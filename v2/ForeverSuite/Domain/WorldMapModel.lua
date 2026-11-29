@@ -137,7 +137,67 @@ function WorldMapModel.ClipOverlayRect(left, bottom, right, top, u1, u2, v1, v2,
     return nl, nb, nr - nl, nt - nb, nu1, nu2, nv1, nv2
 end
 
--- Filters WorldMap `!` quest start pins for a viewed mapID (excludes completed, in-log, wrong-faction, and unmet prereqs).
+local math_abs = math.abs
+local math_floor = math.floor
+local table_sort = table.sort
+
+-- WoW Classic green-quest range below player level (SSOT: delegates to QuestTrackerModel.GetQuestGreenRange).
+function WorldMapModel.GetClassicGreenRange(playerLevel)
+    if ns.Domain and ns.Domain.QuestTrackerModel and type(ns.Domain.QuestTrackerModel.GetQuestGreenRange) == "function" then
+        return ns.Domain.QuestTrackerModel.GetQuestGreenRange(playerLevel)
+    end
+    local lv = (type(playerLevel) == "number" and playerLevel > 0) and math_floor(playerLevel) or 1
+    if lv <= 5 then return 4 end
+    if lv <= 9 then return 5 end
+    if lv <= 19 then return 6 end
+    if lv <= 29 then return 7 end
+    if lv <= 39 then return 8 end
+    if lv <= 49 then return 9 end
+    if lv <= 54 then return 10 end
+    if lv <= 59 then return 11 end
+    return 12
+end
+
+-- Pure level-appropriateness predicate for WorldMap `!` quest start pins.
+-- Modes (opts.levelFilter):
+--   "appropriate" (default): minLevel <= playerLevel AND (playerLevel - below) <= level <= (playerLevel + above)
+--                            where below = (playerLevel >= 60 and 7 or 5), above = 3.
+--   "available":             minLevel <= playerLevel AND level > (playerLevel - classicGreenRange) (excludes gray).
+--   "all":                   no level filtering.
+function WorldMapModel.IsQuestLevelAppropriate(questLevel, minLevel, playerLevel, opts)
+    opts = type(opts) == "table" and opts or {}
+    local mode = opts.levelFilter or "appropriate"
+    if mode == "all" then
+        return true
+    end
+    if type(playerLevel) ~= "number" or playerLevel <= 0 then
+        return true
+    end
+    local pLv = math_floor(playerLevel)
+    local mLv = (type(minLevel) == "number" and minLevel > 0) and math_floor(minLevel) or 0
+    if mLv > 0 and pLv < mLv then
+        return false
+    end
+    local qLv = (type(questLevel) == "number" and questLevel > 0) and math_floor(questLevel) or 0
+    if qLv <= 0 then
+        return true
+    end
+    if mode == "available" then
+        local greenRange = WorldMapModel.GetClassicGreenRange(pLv)
+        return qLv > (pLv - greenRange)
+    end
+    -- Default "appropriate": crisp leveling band (-5/+3, or Lv 53..60 at cap)
+    local below = (type(opts.belowLevels) == "number" and opts.belowLevels >= 0)
+        and math_floor(opts.belowLevels)
+        or ((pLv >= 60) and 7 or 5)
+    local above = (type(opts.aboveLevels) == "number" and opts.aboveLevels >= 0)
+        and math_floor(opts.aboveLevels)
+        or 3
+    return qLv >= (pLv - below) and qLv <= (pLv + above)
+end
+
+-- Filters WorldMap `!` quest start pins for a viewed mapID (excludes completed, in-log, wrong-faction,
+-- unmet prereqs, and out-of-level-band quests when opts.playerLevel is given).
 function WorldMapModel.FilterQuestPins(allPins, mapID, opts)
     local out = {}
     if type(mapID) ~= "number" or mapID <= 0 then
@@ -148,18 +208,61 @@ function WorldMapModel.FilterQuestPins(allPins, mapID, opts)
     local completedSet = type(opts.completedSet) == "table" and opts.completedSet or {}
     local inLogSet = type(opts.inLogSet) == "table" and opts.inLogSet or {}
     local cap = (type(opts.limit) == "number" and opts.limit > 0) and opts.limit or 36
+    local playerLevel = (type(opts.playerLevel) == "number" and opts.playerLevel > 0) and math_floor(opts.playerLevel) or nil
+    local dedupeCoords = (opts.dedupeCoords == true)
 
+    local candidates = {}
     for _, p in ipairs(allPins or {}) do
         if type(p) == "table" and p.mapID == mapID and type(p.questID) == "number" then
             local fOk = (not faction) or p.faction == "Both" or p.faction == "" or p.faction == faction
             local notDone = (completedSet[p.questID] ~= true) and (inLogSet[p.questID] ~= true)
             local prereqOk = (type(p.prereqID) ~= "number") or (p.prereqID <= 0) or (completedSet[p.prereqID] ~= false)
-            if fOk and notDone and prereqOk then
-                table_insert(out, p)
-                if #out >= cap then
-                    break
-                end
+            local lvOk = (playerLevel == nil) or WorldMapModel.IsQuestLevelAppropriate(p.level, p.minLevel, playerLevel, opts)
+            if fOk and notDone and prereqOk and lvOk then
+                table_insert(candidates, p)
             end
+        end
+    end
+
+    if playerLevel then
+        table_sort(candidates, function(a, b)
+            local da = (type(a.level) == "number" and a.level > 0) and math_abs(a.level - playerLevel) or 999
+            local db = (type(b.level) == "number" and b.level > 0) and math_abs(b.level - playerLevel) or 999
+            if da ~= db then
+                return da < db
+            end
+            return (a.questID or 0) < (b.questID or 0)
+        end)
+    end
+
+    local byCoord = dedupeCoords and {} or nil
+    for _, p in ipairs(candidates) do
+        if byCoord and type(p.x) == "number" and type(p.y) == "number" then
+            local ck = tostring(math_floor(p.x * 200 + 0.5)) .. ":" .. tostring(math_floor(p.y * 200 + 0.5))
+            local existing = byCoord[ck]
+            if existing then
+                existing.extraCount = (existing.extraCount or 0) + 1
+            elseif #out < cap then
+                local copy = {
+                    mapID = p.mapID,
+                    x = p.x,
+                    y = p.y,
+                    questID = p.questID,
+                    level = p.level,
+                    minLevel = p.minLevel,
+                    npc = p.npc,
+                    faction = p.faction,
+                    prereqID = p.prereqID,
+                    extraCount = 0,
+                }
+                byCoord[ck] = copy
+                table_insert(out, copy)
+            end
+        else
+            if #out >= cap then
+                break
+            end
+            table_insert(out, p)
         end
     end
     return out

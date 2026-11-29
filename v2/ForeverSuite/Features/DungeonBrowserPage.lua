@@ -134,6 +134,18 @@ function DungeonBrowserPage:EnsureQuickLootHud()
         self.quickLootRows[i] = r
     end
     pop:Hide()
+    if type(_G.UISpecialFrames) == "table" then
+        local found = false
+        for i = 1, #_G.UISpecialFrames do
+            if _G.UISpecialFrames[i] == "ForeverSuiteQuickLootPopup" then
+                found = true
+                break
+            end
+        end
+        if not found then
+            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteQuickLootPopup"
+        end
+    end
     self.quickLootPopup = pop
     return btn
 end

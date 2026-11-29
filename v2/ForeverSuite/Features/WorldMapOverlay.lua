@@ -116,6 +116,26 @@ function WorldMapOverlay:EnsureCard()
     end, "현재 지역 사냥꾼 야수 출현 밀도 히트맵 토글 (ForeverSuite_Data_MapExtra)")
     petHeatBtn:SetPoint("LEFT", heatBtn, "RIGHT", 6, 0)
 
+    local function SyncQuestLvButton(btn, mode)
+        if not btn then return end
+        local m = mode or "appropriate"
+        local lbl = (m == "all") and "전체퀘" or ((m == "available") and "회색제외" or "적정퀘만")
+        btn:SetLabel(lbl)
+        btn:SetActive(m ~= "all")
+    end
+    self._syncQuestLvButton = SyncQuestLvButton
+
+    local questLvBtn = W.MiniButton(card, "적정퀘만", 76, 18, function(btn)
+        local cur = ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate"
+        local nextMode = (cur == "appropriate") and "available" or ((cur == "available") and "all" or "appropriate")
+        local ok = ns.Api.ProfileStore:Set("ui", "worldMapQuestLevelFilter", nextMode)
+        if ok ~= false then
+            SyncQuestLvButton(btn, nextMode)
+        end
+    end, "월드맵 퀘스트 레벨 필터 순환: 적정퀘만(-5/+3 · 60Lv은 53~60) → 회색제외 → 전체퀘")
+    questLvBtn:SetPoint("LEFT", petHeatBtn, "RIGHT", 6, 0)
+    SyncQuestLvButton(questLvBtn, ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate")
+
     local filterBar = W.PillBar(card, {
         { value = "all", label = "전체", width = 44 },
         { value = "dungeon", label = "던전", width = 44 },
@@ -170,6 +190,7 @@ function WorldMapOverlay:EnsureCard()
     self.revealBtn = revealBtn
     self.heatBtn = heatBtn
     self.petHeatBtn = petHeatBtn
+    self.questLvBtn = questLvBtn
     self.collapseBtn = collapseBtn
     return card
 end
@@ -187,6 +208,7 @@ function WorldMapOverlay:SetCollapsed(flag)
         if self.revealBtn then self.revealBtn:Hide() end
         if self.heatBtn then self.heatBtn:Hide() end
         if self.petHeatBtn then self.petHeatBtn:Hide() end
+        if self.questLvBtn then self.questLvBtn:Hide() end
         if self.filterBar then self.filterBar:Hide() end
         for i = 1, MAX_POI_ROWS do
             if self.poiRows[i] then self.poiRows[i]:Hide() end
@@ -197,6 +219,7 @@ function WorldMapOverlay:SetCollapsed(flag)
         if self.revealBtn then self.revealBtn:Show() end
         if self.heatBtn then self.heatBtn:Show() end
         if self.petHeatBtn then self.petHeatBtn:Show() end
+        if self.questLvBtn then self.questLvBtn:Show() end
         if self.filterBar then self.filterBar:Show() end
         self:RefreshPOIs(self.lastMapID)
     end
@@ -468,13 +491,16 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
     local atlasPack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.atlas_npcs
     local qReady = (not self.showQuestPins) or (type(qPack) == "table" and type(qPack.entries) == "table")
     local atlasReady = (type(atlasPack) == "table" and type(atlasPack.entries) == "table")
-    local cacheKey = tostring(mapID) .. "|" .. tostring(self.activeCategory) .. "|" .. tostring(self.showQuestPins) .. "|" .. tostring(qReady) .. "|" .. tostring(atlasReady)
+    local playerLv = ns.Api.GameAdapters.GetPlayerLevel()
+    local levelFilter = (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter")) or "appropriate"
+    local cacheKey = tostring(mapID) .. "|" .. tostring(self.activeCategory) .. "|" .. tostring(self.showQuestPins)
+        .. "|" .. tostring(playerLv or 0) .. "|" .. tostring(levelFilter) .. "|" .. tostring(qReady) .. "|" .. tostring(atlasReady)
     if qReady and self.cachedPinKey == cacheKey and type(self.cachedPinList) == "table" then
         return self.cachedPinList
     end
 
     local combined = {}
-    -- 1. Unaccepted Quest Start `!` pins from ForeverSuite_Data_MapPins (3,609 real Forever pins!)
+    -- 1. Unaccepted Quest Start `!` pins from ForeverSuite_Data_MapPins (filtered by current level band by default)
     if self.showQuestPins and type(qPack) == "table" and type(qPack.entries) == "table" then
         local compSet, logSet = {}, {}
         for _, qp in ipairs(qPack.entries) do
@@ -490,11 +516,15 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
             faction = ns.Api.GameAdapters.GetPlayerFaction(),
             completedSet = compSet,
             inLogSet = logSet,
-            limit = 26,
+            playerLevel = playerLv,
+            levelFilter = levelFilter,
+            dedupeCoords = (levelFilter ~= "all"),
+            limit = (levelFilter == "all") and 26 or 20,
         })
-        local playerLv = ns.Api.GameAdapters.GetPlayerLevel()
         for _, qp in ipairs(qPins) do
             local _, diffCol = ns.Domain.QuestTrackerModel.GetClassicDifficulty(qp.level, playerLv)
+            local extraTxt = (type(qp.extraCount) == "number" and qp.extraCount > 0)
+                and (" 외 " .. tostring(qp.extraCount) .. "건") or ""
             combined[#combined + 1] = {
                 mapID = qp.mapID,
                 x = qp.x,
@@ -505,7 +535,7 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
                 icon = PIN_ICON_BY_KIND.quest,
                 borderCol = diffCol or T.BORDER.GOLD,
                 active = true,
-                label = "퀘스트 #" .. tostring(qp.questID) .. " (" .. tostring(qp.npc or "") .. " · " .. ((type(qp.level) == "number" and qp.level > 0) and ("Lv." .. tostring(qp.level)) or "Lv.-") .. ")",
+                label = "퀘스트 #" .. tostring(qp.questID) .. " (" .. tostring(qp.npc or "") .. " · " .. ((type(qp.level) == "number" and qp.level > 0) and ("Lv." .. tostring(qp.level)) or "Lv.-") .. ")" .. extraTxt,
             }
         end
     end
@@ -610,8 +640,10 @@ function WorldMapOverlay:Tick()
     local clipSig = (metrics and metrics.clip)
         and (tostring(metrics.clip.left) .. ":" .. tostring(metrics.clip.bottom) .. ":" .. tostring(metrics.clip.right) .. ":" .. tostring(metrics.clip.top))
         or ""
+    local lvFilter = (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter")) or "appropriate"
+    local curLv = ns.Api.GameAdapters.GetPlayerLevel() or 0
     local canvasSig = metrics
-        and (tostring(metrics.left) .. ":" .. tostring(metrics.bottom) .. ":" .. tostring(metrics.width) .. ":" .. tostring(metrics.height) .. ":" .. clipSig)
+        and (tostring(metrics.left) .. ":" .. tostring(metrics.bottom) .. ":" .. tostring(metrics.width) .. ":" .. tostring(metrics.height) .. ":" .. clipSig .. ":" .. tostring(curLv) .. ":" .. tostring(lvFilter))
         or ""
     if mapID ~= self.lastMapID or canvasSig ~= self.lastCanvasSig or pinsEnabled ~= self.lastPinsEnabled then
         local mapChanged = (mapID ~= self.lastMapID)
@@ -633,6 +665,9 @@ function WorldMapOverlay:OnWorldMapShown()
         return
     end
     local card = self:EnsureCard()
+    if self.questLvBtn and type(self._syncQuestLvButton) == "function" then
+        self._syncQuestLvButton(self.questLvBtn, ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate")
+    end
     card:Show()
     self.lastMapID = false
     self.lastCanvasSig = nil

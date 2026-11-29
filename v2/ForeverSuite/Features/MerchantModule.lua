@@ -13,8 +13,40 @@ local MerchantModule = {
     repairSeq = 0,
     lastToast = nil,
     quickStrip = nil,
+    watchTicker = nil,
 }
 ns.Features.MerchantModule = MerchantModule
+
+local function IsBlizzMerchantFrameHidden()
+    local mf = _G.MerchantFrame
+    if mf and type(mf.IsShown) == "function" then
+        local ok, shown = pcall(mf.IsShown, mf)
+        if ok and not shown then
+            return true
+        end
+    end
+    return false
+end
+
+local function StopWatchTicker()
+    if MerchantModule.watchTicker then
+        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.CancelTicker) == "function" then
+            ns.Api.GameAdapters.CancelTicker(MerchantModule.watchTicker)
+        end
+        MerchantModule.watchTicker = nil
+    end
+end
+
+local function StartWatchTicker()
+    if MerchantModule.watchTicker then return end
+    if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.StartTicker) == "function" then
+        MerchantModule.watchTicker = ns.Api.GameAdapters.StartTicker(0.25, function()
+            if (not MerchantModule.merchantOpen) or IsBlizzMerchantFrameHidden() then
+                MerchantModule:OnMerchantClosed()
+            end
+        end)
+    end
+end
 
 function MerchantModule:EnsureQuickStrip()
     if self.quickStrip then
@@ -25,7 +57,7 @@ function MerchantModule:EnsureQuickStrip()
     if not (W and T and type(W.HudGlass) == "function") then
         return nil
     end
-    local bar = W.HudGlass(_G.UIParent, 304, 28, "ForeverSuiteMerchantQuickBar", T.ELEVATION.L2_PANEL, {
+    local bar = W.HudGlass(_G.UIParent, 330, 28, "ForeverSuiteMerchantQuickBar", T.ELEVATION.L2_PANEL, {
         bg = { 0.055, 0.048, 0.060, 0.90 },
         border = T.BORDER.GOLD_SOFT,
     })
@@ -55,13 +87,47 @@ function MerchantModule:EnsureQuickStrip()
     end, "판매 보호 아이템 목록 관리 열기")
     protBtn:SetPoint("LEFT", cheapBtn, "RIGHT", 4, 0)
 
+    local closeBtn = W.MiniButton(bar, "×", 20, 20, function()
+        MerchantModule:HideQuickStrip()
+    end, "상점 퀵바 닫기", { ghost = true })
+    closeBtn:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
+
     bar._sellBtn = sellBtn
     bar._repairBtn = repairBtn
     bar._cheapBtn = cheapBtn
     bar._protBtn = protBtn
+    bar._closeBtn = closeBtn
     bar:Hide()
+    if type(bar.HookScript) == "function" then
+        bar:HookScript("OnHide", function(self)
+            -- Guard against parent-only hide (Alt+Z / cutscene hiding UIParent while bar remains shown)
+            if self and type(self.IsShown) == "function" and self:IsShown() then
+                return
+            end
+            StopWatchTicker()
+        end)
+    end
+    if type(_G.UISpecialFrames) == "table" then
+        local found = false
+        for i = 1, #_G.UISpecialFrames do
+            if _G.UISpecialFrames[i] == "ForeverSuiteMerchantQuickBar" then
+                found = true
+                break
+            end
+        end
+        if not found then
+            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteMerchantQuickBar"
+        end
+    end
     self.quickStrip = bar
     return bar
+end
+
+function MerchantModule:HideQuickStrip()
+    StopWatchTicker()
+    if self.quickStrip then
+        self.quickStrip:Hide()
+    end
 end
 
 function MerchantModule:ShowQuickStrip()
@@ -90,6 +156,7 @@ function MerchantModule:ShowQuickStrip()
         bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -108)
     end
     bar:Show()
+    StartWatchTicker()
     return true
 end
 
@@ -356,6 +423,7 @@ end
 function MerchantModule:OnMerchantClosed()
     self.merchantOpen = false
     self.awaitingGuildRepair = nil
+    StopWatchTicker()
     if self.quickStrip then
         self.quickStrip:Hide()
     end
@@ -364,6 +432,14 @@ function MerchantModule:OnMerchantClosed()
     end
     if self.lastToast then
         self.lastToast:Hide()
+    end
+end
+
+function MerchantModule:OnInteractionHide(interactionType)
+    if not self.merchantOpen then return end
+    local merchantType = (_G.Enum and _G.Enum.PlayerInteractionType and _G.Enum.PlayerInteractionType.Merchant) or 5
+    if (not ns.Api.SafeAPI.IsSecret(interactionType) and interactionType == merchantType) or IsBlizzMerchantFrameHidden() then
+        self:OnMerchantClosed()
     end
 end
 

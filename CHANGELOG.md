@@ -2,6 +2,18 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.5.1] - 2026-11-29
+
+### In-Game UX Polish & Popup Close Audit (`Test 33` & `Test 34`, 34/34 PASS · Claude `NITS_ONLY`)
+- **월드맵 적정 레벨 퀘스트 핀 필터 (`Test 33`, 97 assertions)**:
+  - `Domain/WorldMapModel.lua`: `IsQuestLevelAppropriate` (SSOT `QuestTrackerModel.GetQuestGreenRange` 위임), 레벨 근접순 정렬, 동일 NPC 좌표 겹침 핀 `외 N건` 병합.
+  - `Features/WorldMapOverlay.lua`: 1클릭 **`[적정퀘만]`** 3단계 순환 버튼(`적정퀘만(-5/+3 · 60Lv은 53~60) → 회색제외 → 전체퀘`) 및 설정 `ui.worldMapQuestLevelFilter` 추가.
+- **퀘스트 추적기 지역별 완료 보고 표시 (`Test 34`, 30 assertions)**:
+  - `Features/QuestTrackerView.lua` + `Domain/QuestTrackerModel.lua`: 완료 퀘스트의 보고 지역을 신뢰 소스 허용 목록(Blizzard 네이티브 웨이포인트/POI · 로드된 `quest_routes`; 시작 NPC 팩 제외) + `questID`별 O(1) 캐시로 해석해 `지역별` 그룹핑·`현재 지역만` 필터에서 실제 완료 보고 지역 헤더 `(N · 완료 M)` 최상단에 **`완료 보고`** 배지와 안내 행을 표시.
+- **전수 팝업 닫기·ESC 안전 감사 (`Test 31`, 58+ assertions)**:
+  - `Features/MailboxModule.lua` + `Features/MerchantModule.lua` + `Features/Boot/Events.lua`: 우편함 일괄 정리 바와 상점 퀵바 모두에 `×` 닫기 버튼, `ESC`(`UISpecialFrames`), `PLAYER_INTERACTION_MANAGER_FRAME_HIDE`(MailInfo=17 / Merchant=5), Alt+Z 부모 숨김 보호(`self:IsShown()` 가드), `MAIL_SHOW` 1프레임 지연 재확인(`RunAfter(0)`), 열림 중 0.25초 자동 숨김 워치독을 적용.
+  - `CommandPalette`, `SetupWizard`, `QuickLootPopup`, `GlobalSearchPalette` 전수 `UISpecialFrames` `ESC` 닫기 및 `OnHide` 상태 동기화 보강.
+
 ## [6.5.0] - 2026-11-28
 
 ### Strangler Fig Architecture Modularization, Fail-Closed `fsx taint-report` & Docs Sync

@@ -582,6 +582,10 @@ local function ShowRowTooltip(rowBtn)
             sub = sub .. " · Lv." .. tostring(item.level)
         end
         _G.GameTooltip:AddLine(sub, T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3])
+        if item.turnInRelocated and type(item.turnInZone) == "string" and item.turnInZone ~= "" then
+            local origTxt = (type(item.originZone) == "string" and item.originZone ~= "") and (" (원본: " .. item.originZone .. ")") or ""
+            _G.GameTooltip:AddLine("완료 보고 지역: " .. item.turnInZone .. origTxt, T.SEMANTIC.SUCCESS[1], T.SEMANTIC.SUCCESS[2], T.SEMANTIC.SUCCESS[3])
+        end
         for _, obj in ipairs(item.objectives or {}) do
             local c = obj.finished and T.SEMANTIC.SUCCESS or T.TEXT.PRIMARY
             _G.GameTooltip:AddLine((obj.finished and "V " or "· ") .. tostring(obj.text or ""), c[1], c[2], c[3])
@@ -679,8 +683,112 @@ function QuestTrackerView:BuildLiveOpts(extra)
     return opts
 end
 
+-- Trusted turn-in waypoint sources (strict allowlist: excludes start-NPC packs like map_quest_starts/class_quests/dungeon_quests)
+local TRUSTED_TURNIN_SOURCES = {
+    blizz_waypoint = true,
+    blizz_poi_icon = true,
+    blizz_map_waypoint = true,
+    blizz_map_poi = true,
+    fs_pack_quest_routes = true,
+}
+
+-- Read already-loaded dialogue turn-in route without triggering LoadAddOn during QUEST_LOG_UPDATE.
+local function LookupLoadedDialogueRoute(questID)
+    local packs = _G.ForeverSuiteData and _G.ForeverSuiteData.packs
+    local qr = packs and packs.quest_routes
+    if type(qr) ~= "table" or type(qr.entries) ~= "table" then
+        return nil
+    end
+    for _, e in ipairs(qr.entries) do
+        if type(e) == "table" and e.kind == "dialogue" and e.questID == questID
+            and type(e.mapID) == "number" and e.mapID > 0
+        then
+            return e
+        end
+    end
+    return nil
+end
+
+function QuestTrackerView:ClearTurnInCache(onlyUnresolved)
+    if not onlyUnresolved or type(self._turnInCache) ~= "table" then
+        self._turnInCache = {}
+        return
+    end
+    for qid, rec in pairs(self._turnInCache) do
+        if type(rec) ~= "table" or rec.resolved ~= true then
+            self._turnInCache[qid] = nil
+        end
+    end
+end
+
+-- Enrich completed quests with their resolved turn-in zone (mapID + localized zone name)
+-- using a per-questID O(1) cache so QUEST_LOG_UPDATE and combat stay zero-burst and stable.
+function QuestTrackerView:EnrichCompletedTurnInZones(quests)
+    if type(quests) ~= "table" then return quests end
+    local resolveFn = ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.ResolveQuestWaypoint
+    local mapNameFn = ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetMapName
+    if type(resolveFn) ~= "function" or type(mapNameFn) ~= "function" then
+        return quests
+    end
+    self._turnInCache = self._turnInCache or {}
+    local activeIds = {}
+    local inCombat = ns.Api.SafeAPI.InCombat()
+
+    for _, q in ipairs(quests) do
+        if type(q) == "table" and type(q.questID) == "number" and q.questID > 0 then
+            activeIds[q.questID] = true
+            if q.isComplete == true and q.turnInZone == nil and q.turnInMapID == nil then
+                local cached = self._turnInCache[q.questID]
+                if cached == nil and not inCombat then
+                    local rec = { resolved = false }
+                    local wp = resolveFn(q.questID, false)
+                    if type(wp) == "table" and type(wp.mapID) == "number" and wp.mapID > 0
+                        and TRUSTED_TURNIN_SOURCES[wp.source] == true
+                    then
+                        local zName = mapNameFn(wp.mapID)
+                        rec = {
+                            resolved = true,
+                            mapID = wp.mapID,
+                            zone = (type(zName) == "string" and zName ~= "") and zName or nil,
+                            hint = (type(wp.waypointText) == "string" and wp.waypointText ~= "") and wp.waypointText or nil,
+                        }
+                    else
+                        local route = LookupLoadedDialogueRoute(q.questID)
+                        if route then
+                            local zName = mapNameFn(route.mapID)
+                            rec = {
+                                resolved = true,
+                                mapID = route.mapID,
+                                zone = (type(zName) == "string" and zName ~= "") and zName or nil,
+                                hint = (type(route.title) == "string" and route.title ~= "") and route.title or nil,
+                            }
+                        end
+                    end
+                    self._turnInCache[q.questID] = rec
+                    cached = rec
+                end
+                if type(cached) == "table" and cached.resolved == true then
+                    q.turnInMapID = cached.mapID
+                    q.turnInZone = cached.zone
+                    q.turnInHint = cached.hint
+                end
+            elseif q.isComplete ~= true then
+                self._turnInCache[q.questID] = nil
+            end
+        end
+    end
+
+    -- Prune cache entries for quests no longer in log
+    for qid in pairs(self._turnInCache) do
+        if not activeIds[qid] then
+            self._turnInCache[qid] = nil
+        end
+    end
+    return quests
+end
+
 function QuestTrackerView:RefreshLive()
-    local quests = ns.Api.SafeAPI.CollectQuestLog()
+    local quests = self:EnrichCompletedTurnInZones(ns.Api.SafeAPI.CollectQuestLog())
     return self:Render(quests, nil)
 end
 
@@ -757,7 +865,9 @@ function QuestTrackerView:Render(quests, opts)
             row._left:SetText(item.text)
             row._left:SetTextColor(theme.tc[1], theme.tc[2], theme.tc[3], 1)
             row._right:SetText(item.rightText or "")
-            row._right:SetTextColor(theme.rc[1], theme.rc[2], theme.rc[3], 1)
+            local hdrRCol = (snap.groupMode == "zone" and type(item.turnInCount) == "number" and item.turnInCount > 0)
+                and T.SEMANTIC.SUCCESS or theme.rc
+            row._right:SetTextColor(hdrRCol[1], hdrRCol[2], hdrRCol[3], 1)
         elseif item.kind == "quest" then
             local title = item.title
             if not dockApplied then

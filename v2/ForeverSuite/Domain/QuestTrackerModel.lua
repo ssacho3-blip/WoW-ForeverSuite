@@ -126,6 +126,31 @@ function QuestTrackerModel.MatchesCurrentZone(q, ctx)
     end
     local curMap = ctx.currentMapID
     local parMap = ctx.parentMapID
+    local isComplete = (q.isComplete == true)
+    local hasResolvedTurnIn = isComplete and (
+        (type(q.turnInMapID) == "number" and q.turnInMapID > 0)
+        or (type(q.turnInZone) == "string" and q.turnInZone ~= "")
+    )
+
+    -- B2 fix: When a completed quest has a resolved turn-in destination, match ONLY its turn-in
+    -- location so a relocated turn-in zone (e.g. Barrens -> Orgrimmar) never falsely marks the
+    -- destination group as "current zone" while the player is still in the origin zone.
+    if hasResolvedTurnIn then
+        if type(curMap) == "number" and curMap > 0 and type(q.turnInMapID) == "number" and q.turnInMapID == curMap then
+            return true
+        end
+        if type(parMap) == "number" and parMap > 0 and type(q.turnInMapID) == "number" and q.turnInMapID == parMap then
+            return true
+        end
+        if type(ctx.zoneNormSet) == "table" then
+            local tNorm = QuestTrackerModel.NormalizeZoneName(q.turnInZone)
+            if tNorm ~= "" and ctx.zoneNormSet[tNorm] == true then
+                return true
+            end
+        end
+        return false
+    end
+
     if type(curMap) == "number" and curMap > 0 then
         if (type(q.mapID) == "number" and q.mapID == curMap)
             or (type(q.primaryMapID) == "number" and q.primaryMapID == curMap)
@@ -147,6 +172,36 @@ function QuestTrackerModel.MatchesCurrentZone(q, ctx)
         end
     end
     return false
+end
+
+-- Resolves the effective display zone for zone-mode grouping.
+-- Completed quests with a known turn-in zone (or confirmed on the current map via localQuestIDs)
+-- are grouped under their turn-in zone so players immediately see quests ready to complete in each zone.
+function QuestTrackerModel.ResolveEffectiveZone(q, zoneCtx, currentZone)
+    local logZone = (type(q) == "table" and type(q.zone) == "string" and q.zone ~= "") and q.zone or "기타"
+    if type(q) ~= "table" or q.isComplete ~= true then
+        return logZone, false, logZone
+    end
+    local logNorm = QuestTrackerModel.NormalizeZoneName(logZone)
+    -- Prefer confirmed live current-map turn-in POI (localQuestIDs) when player is on that map
+    if type(zoneCtx) == "table" and type(zoneCtx.localQuestIDs) == "table"
+        and type(q.questID) == "number" and zoneCtx.localQuestIDs[q.questID] == true
+        and type(currentZone) == "string" and currentZone ~= ""
+    then
+        local curNorm = QuestTrackerModel.NormalizeZoneName(currentZone)
+        if curNorm == logNorm then
+            return logZone, false, logZone
+        end
+        return currentZone, true, logZone
+    end
+    if type(q.turnInZone) == "string" and q.turnInZone ~= "" then
+        local tNorm = QuestTrackerModel.NormalizeZoneName(q.turnInZone)
+        if tNorm == logNorm then
+            return logZone, false, logZone
+        end
+        return q.turnInZone, true, logZone
+    end
+    return logZone, false, logZone
 end
 
 function QuestTrackerModel.BuildSnapshot(quests, opts)
@@ -199,12 +254,19 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
 
     local filtered = {}
     local questInCurZone = {}
+    local questEffZone = {}
+    local questRelocated = {}
+    local questOriginZone = {}
     local totalAll = 0
     for _, q in ipairs(quests or {}) do
         if type(q) == "table" and type(q.questID) == "number" and q.questID > 0 then
             totalAll = totalAll + 1
             local inCur = hasZoneSignal and QuestTrackerModel.MatchesCurrentZone(q, zoneCtx) or false
             questInCurZone[q.questID] = inCur
+            local effZ, reloc, origZ = QuestTrackerModel.ResolveEffectiveZone(q, zoneCtx, currentZone)
+            questEffZone[q.questID] = effZ
+            questRelocated[q.questID] = reloc
+            questOriginZone[q.questID] = origZ
             local zonePass = (not currentZoneOnly) or (not hasZoneSignal) or inCur
             local watchPass = (not watchedOnly) or (q.isWatched == true) or (q.questID == superQID)
             if zonePass and watchPass then
@@ -226,8 +288,8 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
                 return al < bl
             end
         else
-            local az = (type(a.zone) == "string" and a.zone ~= "") and a.zone or "기타"
-            local bz = (type(b.zone) == "string" and b.zone ~= "") and b.zone or "기타"
+            local az = questEffZone[a.questID] or "기타"
+            local bz = questEffZone[b.questID] or "기타"
             local aCur = questInCurZone[a.questID] and 1 or 0
             local bCur = questInCurZone[b.questID] and 1 or 0
             if aCur ~= bCur then
@@ -235,6 +297,11 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
             end
             if az ~= bz then
                 return az < bz
+            end
+            local aComp = (a.isComplete == true) and 1 or 0
+            local bComp = (b.isComplete == true) and 1 or 0
+            if aComp ~= bComp then
+                return aComp > bComp
             end
         end
         return a.questID < b.questID
@@ -247,7 +314,7 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
     local slotByQuest = {}
 
     for _, q in ipairs(filtered) do
-        local zone = (type(q.zone) == "string" and q.zone ~= "") and q.zone or "기타"
+        local zone = questEffZone[q.questID] or "기타"
         local gKey, gLabel, isCurZone
         if groupMode == "level" then
             local bLow, bLabel = LevelBucket(q.level)
@@ -267,12 +334,16 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
                 label = gLabel,
                 isCurrentZone = isCurZone,
                 isCollapsed = collapsedGroups[gKey] == true,
+                turnInCount = 0,
                 quests = {},
             }
             groupMap[gKey] = grp
             table_insert(groups, grp)
         elseif isCurZone then
             grp.isCurrentZone = true
+        end
+        if q.isComplete == true then
+            grp.turnInCount = grp.turnInCount + 1
         end
 
         local dockSlot = nil
@@ -288,7 +359,13 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
             slotByQuest[q.questID] = dockSlot
         end
 
-        table_insert(grp.quests, { quest = q, dockSlot = dockSlot, zone = zone })
+        table_insert(grp.quests, {
+            quest = q,
+            dockSlot = dockSlot,
+            zone = zone,
+            originZone = questOriginZone[q.questID] or zone,
+            turnInRelocated = questRelocated[q.questID] == true,
+        })
     end
 
     local rows = {}
@@ -300,11 +377,15 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
                 overflowQuestCount = overflowQuestCount + #grp.quests
             else
                 local marker = grp.isCollapsed and "▶ " or "▼ "
+                local hdrRight = (groupMode == "zone" and grp.turnInCount > 0)
+                    and ("(" .. tostring(#grp.quests) .. " · 완료 " .. tostring(grp.turnInCount) .. ")")
+                    or ("(" .. tostring(#grp.quests) .. ")")
                 table_insert(rows, {
                     kind = "header",
                     groupKey = grp.key,
                     text = marker .. grp.label,
-                    rightText = "(" .. tostring(#grp.quests) .. ")",
+                    rightText = hdrRight,
+                    turnInCount = grp.turnInCount,
                     isCurrentZone = grp.isCurrentZone,
                     isCollapsed = grp.isCollapsed,
                     visualState = grp.isCurrentZone and "group_current" or "group_other",
@@ -335,7 +416,8 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
 
                             local objs = type(q.objectives) == "table" and q.objectives or {}
                             local lvNum = (type(q.level) == "number" and q.level > 0) and math_floor(q.level) or 0
-                            local rightTag = isComplete and "완료" or (isFailed and "실패" or (lvNum > 0 and ("Lv." .. tostring(lvNum)) or ""))
+                            local rightTag = isComplete and (item.turnInRelocated and "완료 보고" or "완료")
+                                or (isFailed and "실패" or (lvNum > 0 and ("Lv." .. tostring(lvNum)) or ""))
                             local playerLv = tonumber(opts.playerLevel) or 0
                             local diffTone, diffColor = QuestTrackerModel.GetClassicDifficulty(lvNum, playerLv)
 
@@ -345,6 +427,10 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
                                 title = prefix .. (q.title or ("퀘스트 #" .. tostring(q.questID))),
                                 rawTitle = q.title or ("퀘스트 #" .. tostring(q.questID)),
                                 zone = item.zone,
+                                originZone = item.originZone,
+                                turnInZone = (isComplete and (item.turnInRelocated or (type(q.turnInZone) == "string" and q.turnInZone ~= ""))) and item.zone or nil,
+                                turnInRelocated = item.turnInRelocated == true,
+                                turnInHint = q.turnInHint,
                                 level = lvNum,
                                 difficultyTone = diffTone,
                                 difficultyColor = diffColor,
@@ -361,6 +447,28 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
                             })
 
                             if not qCollapsed then
+                                if isComplete and item.turnInRelocated then
+                                    local hint = (type(q.turnInHint) == "string" and q.turnInHint ~= "")
+                                        and q.turnInHint
+                                        or (item.zone .. " · 원본: " .. tostring(item.originZone))
+                                    table_insert(rows, {
+                                        kind = "objective",
+                                        questID = q.questID,
+                                        rawTitle = q.title or ("퀘스트 #" .. tostring(q.questID)),
+                                        zone = item.zone,
+                                        originZone = item.originZone,
+                                        turnInZone = item.zone,
+                                        turnInRelocated = true,
+                                        level = lvNum,
+                                        isComplete = true,
+                                        isFailed = false,
+                                        isWatched = q.isWatched == true,
+                                        text = "완료 보고 (" .. hint .. ")",
+                                        finished = true,
+                                        objectives = objs,
+                                        visualState = "obj_done",
+                                    })
+                                end
                                 for _, obj in ipairs(objs) do
                                     local oState = DetectObjectiveState(obj)
                                     table_insert(rows, {
@@ -368,6 +476,7 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
                                         questID = q.questID,
                                         rawTitle = q.title or ("퀘스트 #" .. tostring(q.questID)),
                                         zone = item.zone,
+                                        originZone = item.originZone,
                                         level = lvNum,
                                         isComplete = isComplete,
                                         isFailed = isFailed,

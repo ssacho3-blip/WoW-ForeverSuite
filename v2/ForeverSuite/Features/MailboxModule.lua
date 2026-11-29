@@ -15,9 +15,43 @@ local MailboxModule = {
     bar = nil,
     infoLbl = nil,
     collectBtn = nil,
+    closeBtn = nil,
+    watchTicker = nil,
+    showSeq = 0,
     isOpen = false,
 }
 ns.Features.MailboxModule = MailboxModule
+
+local function IsBlizzMailFrameHidden()
+    local mf = _G.MailFrame
+    if mf and type(mf.IsShown) == "function" then
+        local ok, shown = pcall(mf.IsShown, mf)
+        if ok and not shown then
+            return true
+        end
+    end
+    return false
+end
+
+local function StopWatchTicker()
+    if MailboxModule.watchTicker then
+        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.CancelTicker) == "function" then
+            ns.Api.GameAdapters.CancelTicker(MailboxModule.watchTicker)
+        end
+        MailboxModule.watchTicker = nil
+    end
+end
+
+local function StartWatchTicker()
+    if MailboxModule.watchTicker then return end
+    if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.StartTicker) == "function" then
+        MailboxModule.watchTicker = ns.Api.GameAdapters.StartTicker(0.25, function()
+            if (not MailboxModule.isOpen) or IsBlizzMailFrameHidden() then
+                MailboxModule:OnMailClosed()
+            end
+        end)
+    end
+end
 
 function MailboxModule:ShouldYieldToPostal()
     if ns.Api and ns.Api.AddonProbe and type(ns.Api.AddonProbe.IsLoaded) == "function" then
@@ -66,36 +100,69 @@ end
 
 local function EnsureBar()
     if MailboxModule.bar then return MailboxModule.bar end
-    local bar = W.PopupCard(_G.UIParent, 360, 42, "ForeverSuiteMailboxBar", T.ELEVATION.L2_WORKSPACE)
+    local bar = W.PopupCard(_G.UIParent, 392, 42, "ForeverSuiteMailboxBar", T.ELEVATION.L2_WORKSPACE)
     bar:SetPoint("TOP", _G.UIParent, "TOP", 0, -96)
 
     local lbl = W.Label(bar, "우편함 대기 중", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     lbl:SetPoint("LEFT", bar, "LEFT", 12, 0)
 
+    local closeBtn = W.MiniButton(bar, "×", 20, 20, function()
+        MailboxModule:OnMailClosed()
+    end, "우편함 정리 바 닫기", { ghost = true })
+    closeBtn:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+
     local btn = W.Button(bar, "안전 일괄 수령 (COD 제외)", 158, 24, function()
         MailboxModule:CollectAllSafe()
     end, true)
-    btn:SetPoint("RIGHT", bar, "RIGHT", -10, 0)
+    btn:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
     lbl:SetPoint("RIGHT", btn, "LEFT", -8, 0)
+
+    bar:Hide()
+    if type(bar.HookScript) == "function" then
+        bar:HookScript("OnHide", function(self)
+            -- Guard against parent-only hide (e.g. Alt+Z or cutscene hiding UIParent while bar remains shown)
+            if self and type(self.IsShown) == "function" and self:IsShown() then
+                return
+            end
+            MailboxModule.isOpen = false
+            StopWatchTicker()
+        end)
+    end
+    if type(_G.UISpecialFrames) == "table" then
+        local found = false
+        for i = 1, #_G.UISpecialFrames do
+            if _G.UISpecialFrames[i] == "ForeverSuiteMailboxBar" then
+                found = true
+                break
+            end
+        end
+        if not found then
+            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteMailboxBar"
+        end
+    end
 
     MailboxModule.bar = bar
     MailboxModule.infoLbl = lbl
     MailboxModule.collectBtn = btn
-    bar:Hide()
+    MailboxModule.closeBtn = closeBtn
     return bar
 end
 
-function MailboxModule:Refresh()
+function MailboxModule:Refresh(isInitialShow)
     if not self.isOpen then
-        if self.bar then self.bar:Hide() end
+        self:OnMailClosed()
+        return nil
+    end
+    if (not isInitialShow) and IsBlizzMailFrameHidden() then
+        self:OnMailClosed()
         return nil
     end
     if self:ShouldYieldToPostal() then
-        if self.bar then self.bar:Hide() end
+        self:OnMailClosed()
         return nil, "YIELDED_POSTAL"
     end
     if ns.Api.ProfileStore and ns.Api.ProfileStore:Get("qol", "mailboxSafeOpen") == false then
-        if self.bar then self.bar:Hide() end
+        self:OnMailClosed()
         return nil, "DISABLED"
     end
     EnsureBar()
@@ -105,6 +172,20 @@ function MailboxModule:Refresh()
     local codTxt = (summary.codCount > 0) and (" · COD " .. tostring(summary.codCount) .. "건 보호") or ""
     self.infoLbl:SetText("우편 " .. tostring(summary.total) .. "건 (수령 가능 " .. tostring(summary.lootableCount) .. "건)" .. goldTxt .. codTxt)
     self.bar:Show()
+    StartWatchTicker()
+    if isInitialShow and IsBlizzMailFrameHidden() then
+        -- MAIL_SHOW can occasionally fire before Blizzard's MailFrame:Show() on the same frame.
+        -- Defer one frame before auto-closing so valid mailbox opens never flicker shut.
+        self.showSeq = self.showSeq + 1
+        local seq = self.showSeq
+        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
+            ns.Api.GameAdapters.RunAfter(0, function()
+                if MailboxModule.isOpen and MailboxModule.showSeq == seq and IsBlizzMailFrameHidden() then
+                    MailboxModule:OnMailClosed()
+                end
+            end)
+        end
+    end
     return summary, "OK"
 end
 
@@ -161,7 +242,7 @@ end
 
 function MailboxModule:OnMailShow()
     self.isOpen = true
-    return self:Refresh()
+    return self:Refresh(true)
 end
 
 function MailboxModule:OnMailInboxUpdate()
@@ -172,7 +253,16 @@ end
 
 function MailboxModule:OnMailClosed()
     self.isOpen = false
+    StopWatchTicker()
     if self.bar then
         self.bar:Hide()
+    end
+end
+
+function MailboxModule:OnInteractionHide(interactionType)
+    if not self.isOpen then return end
+    local mailType = (_G.Enum and _G.Enum.PlayerInteractionType and _G.Enum.PlayerInteractionType.MailInfo) or 17
+    if (not ns.Api.SafeAPI.IsSecret(interactionType) and interactionType == mailType) or IsBlizzMailFrameHidden() then
+        self:OnMailClosed()
     end
 end

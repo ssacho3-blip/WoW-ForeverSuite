@@ -198,7 +198,8 @@ function Bootstrap:Init()
             ns.Features.StatusPillHud:ApplyVisibility()
         elseif sec == "ui" and key == "showQuickDock" then
             ns.Features.QuickDockHud:ApplyVisibility()
-        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap") then
+        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapQuestLevelFilter" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap") then
+            ns.Features.WorldMapOverlay:InvalidatePinCache()
             ns.Features.WorldMapOverlay:ApplyVisibility()
         elseif sec == "ui" and key == "showMinimapButton" then
             ns.Features.MinimapButton:ApplyVisibility()

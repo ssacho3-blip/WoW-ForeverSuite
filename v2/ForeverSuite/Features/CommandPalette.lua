@@ -253,6 +253,27 @@ local function EnsureUI()
     CommandPalette.rows = rows
     CommandPalette.statusLbl = st
     win:Hide()
+    if type(win.HookScript) == "function" then
+        win:HookScript("OnHide", function(self)
+            -- Guard against parent-only hide (Alt+Z / cutscene hiding UIParent while palette remains shown)
+            if self and type(self.IsShown) == "function" and self:IsShown() then
+                return
+            end
+            CommandPalette.visible = false
+        end)
+    end
+    if type(_G.UISpecialFrames) == "table" then
+        local found = false
+        for i = 1, #_G.UISpecialFrames do
+            if _G.UISpecialFrames[i] == "ForeverSuiteCommandPalette" then
+                found = true
+                break
+            end
+        end
+        if not found then
+            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteCommandPalette"
+        end
+    end
     return win
 end
 

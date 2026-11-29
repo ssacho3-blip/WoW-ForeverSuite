@@ -201,6 +201,17 @@ assert(#ns.Features.CommandPalette.results >= 5, "Empty query shows default Quic
 local cntSearch = ns.Features.CommandPalette:RenderResults("쇼핑리스트")
 assert(cntSearch >= 1, "CommandPalette matches shopping list quick action")
 assertEq(ns.Features.CommandPalette.results[1].kind, "action", "Top result is quick action")
+-- Verify parent-only OnHide (e.g. Alt+Z hiding UIParent while frame:IsShown() stays true) preserves visible=true
+if type(ns.Features.CommandPalette.frame.GetScript) == "function" then
+    local onHideFn = ns.Features.CommandPalette.frame:GetScript("OnHide")
+    if type(onHideFn) == "function" then
+        onHideFn(ns.Features.CommandPalette.frame)
+        assertEq(ns.Features.CommandPalette.visible, true, "CommandPalette OnHide ignores parent-only hide (Alt+Z) when frame:IsShown() is true")
+    end
+end
+-- Verify external Hide (e.g. ESC via UISpecialFrames) syncs visible=false
+ns.Features.CommandPalette.frame:Hide()
+assertEq(ns.Features.CommandPalette.visible, false, "CommandPalette OnHide hook syncs visible=false on ESC hide")
 ns.Features.CommandPalette:Hide()
 assertEq(ns.Features.CommandPalette.visible, false, "CommandPalette closes cleanly")
 
@@ -263,7 +274,45 @@ assertEq(mailRes.takenMails, 1, "Only 1 safe mail collected")
 assertEq(mailRes.skippedCod, 2, "Explicit COD and nil-COD mails both safely skipped (fail-closed)")
 assertEq(takenM[1], 1, "TakeInboxMoney called ONLY on index 1 (never COD index 2 or nil-COD index 3)")
 assertEq(takenI[1], 1, "AutoLootMailItem called ONLY on index 1")
+assert(ns.Features.MailboxModule.closeBtn ~= nil, "MailboxModule bar includes explicit close button")
+-- Verify parent-only OnHide (Alt+Z while bar:IsShown() stays true) keeps mailbox bar alive
+if type(ns.Features.MailboxModule.bar.GetScript) == "function" then
+    local mailOnHide = ns.Features.MailboxModule.bar:GetScript("OnHide")
+    if type(mailOnHide) == "function" then
+        mailOnHide(ns.Features.MailboxModule.bar)
+        assertEq(ns.Features.MailboxModule.isOpen, true, "MailboxModule OnHide ignores parent-only hide (Alt+Z)")
+    end
+end
+-- Verify PLAYER_INTERACTION_MANAGER_FRAME_HIDE (MailInfo=17) and hidden MailFrame auto-close bar
+ns.Features.MailboxModule:OnInteractionHide(17)
+assertEq(ns.Features.MailboxModule.isOpen, false, "OnInteractionHide(17) closes mailbox bar")
+assertEq(ns.Features.MailboxModule.bar:IsShown(), false, "Mailbox bar hidden after OnInteractionHide(17)")
+assertEq(ns.Features.MailboxModule.watchTicker, nil, "Watchdog ticker cancelled when mailbox closes")
+
+local savedMailFrame = _G.MailFrame
+local savedRunAfter = ns.Api.GameAdapters.RunAfter
+local deferredMailCbs = {}
+ns.Api.GameAdapters.RunAfter = function(_, fn)
+    deferredMailCbs[#deferredMailCbs + 1] = fn
+    return true
+end
+_G.MailFrame = { IsShown = function() return false end }
+ns.Features.MailboxModule:OnMailShow()
+assertEq(ns.Features.MailboxModule.isOpen, true, "OnMailShow defers hidden MailFrame check 1 frame to avoid MAIL_SHOW event-order race")
+assert(#deferredMailCbs >= 1, "Deferred RunAfter(0) check scheduled when MailFrame is initially hidden")
+deferredMailCbs[#deferredMailCbs]()
+assertEq(ns.Features.MailboxModule.isOpen, false, "Deferred RunAfter(0) auto-closes mailbox bar if MailFrame remains hidden")
+ns.Api.GameAdapters.RunAfter = savedRunAfter
+_G.MailFrame = savedMailFrame
 ns.Features.MailboxModule:OnMailClosed()
+
+-- Verify MerchantQuickBar also has explicit close button, UISpecialFrames ESC, and OnInteractionHide(5)
+ns.Features.MerchantModule:OnMerchantShow()
+assert(ns.Features.MerchantModule.quickStrip ~= nil and ns.Features.MerchantModule.quickStrip._closeBtn ~= nil, "MerchantQuickBar includes explicit close button")
+ns.Features.MerchantModule:OnInteractionHide(5)
+assertEq(ns.Features.MerchantModule.merchantOpen, false, "MerchantModule OnInteractionHide(5) closes merchant state")
+assertEq(ns.Features.MerchantModule.quickStrip:IsShown(), false, "MerchantQuickBar hidden after OnInteractionHide(5)")
+assertEq(ns.Features.MerchantModule.watchTicker, nil, "MerchantModule watchdog ticker cancelled on close")
 
 _G.GetInboxNumItems = savedGetInboxNum
 _G.GetInboxHeaderInfo = savedGetInboxHdr

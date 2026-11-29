@@ -279,6 +279,20 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
     },
     {
         section = "ui",
+        key = "worldMapQuestLevelFilter",
+        type = "enum",
+        default = "appropriate",
+        label = "월드맵 퀘스트 핀 레벨 필터",
+        desc = "현재 레벨에 맞는 적정 퀘스트만 표시해 지도 산만함을 줄입니다 (-5/+3 · 60레벨은 53~60)",
+        combatSafe = true,
+        options = {
+            { value = "appropriate", label = "적정 레벨(기본)", width = 104 },
+            { value = "available", label = "회색 제외 전체", width = 100 },
+            { value = "all", label = "모든 레벨", width = 76 },
+        },
+    },
+    {
+        section = "ui",
         key = "showCursorRing",
         type = "boolean",
         default = false,

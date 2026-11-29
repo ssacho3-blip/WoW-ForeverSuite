@@ -189,6 +189,18 @@ local function EnsureWizardUI()
     SetupWizard.nextBtn = bNext
     SetupWizard.closeBtn = bClose
     SetupWizard.frame = win
+    if type(_G.UISpecialFrames) == "table" then
+        local found = false
+        for i = 1, #_G.UISpecialFrames do
+            if _G.UISpecialFrames[i] == "ForeverSuiteSetupWizard" then
+                found = true
+                break
+            end
+        end
+        if not found then
+            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteSetupWizard"
+        end
+    end
     return win
 end
 

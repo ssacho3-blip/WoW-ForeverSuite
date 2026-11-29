@@ -147,6 +147,14 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v6:mailClosed", "MAIL_CLOSED", function()
         if ns.Features.MailboxModule then ns.Features.MailboxModule:OnMailClosed() end
     end)
+    ns.Api.EventBus:OnEvent("v6:mailInteractHide", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, interactionType)
+        if ns.Features.MailboxModule and type(ns.Features.MailboxModule.OnInteractionHide) == "function" then
+            ns.Features.MailboxModule:OnInteractionHide(interactionType)
+        end
+        if ns.Features.MerchantModule and type(ns.Features.MerchantModule.OnInteractionHide) == "function" then
+            ns.Features.MerchantModule:OnInteractionHide(interactionType)
+        end
+    end)
     ns.Api.EventBus:OnEvent("v2:qDetail", "QUEST_DETAIL", function()
         ns.Features.QuestAutomation:OnQuestDetail()
         SetDialogueFlag(true)
@@ -324,6 +332,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
     end)
     ns.Api.EventBus:OnEvent("v2:zone", "ZONE_CHANGED_NEW_AREA", function()
+        if ns.Features.QuestTrackerView and type(ns.Features.QuestTrackerView.ClearTurnInCache) == "function" then
+            ns.Features.QuestTrackerView:ClearTurnInCache(true)
+        end
         ns.Features.QuestTrackerView:RefreshLive()
         ns.Features.FishingCardHud:Refresh()
         ns.Features.NavigationHud:Refresh()
