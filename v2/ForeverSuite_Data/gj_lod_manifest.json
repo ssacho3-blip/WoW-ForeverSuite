@@ -556,10 +556,10 @@
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua"
       ],
       "input_count": 638,
-      "output_count": 638,
-      "skipped_count": 0,
+      "output_count": 625,
+      "skipped_count": 13,
       "shards": 2,
-      "output_sha256": "9c947c6a58cf3da2f18c0f22fe00a6fddddcd20de5115b9d398480693b99ec59"
+      "output_sha256": "fb00a5daca91a7b9943abc9f46af1ba70246e4ec3d3af057047fe19d819627ce"
     },
     {
       "addon_name": "ForeverSuite_Data_Atlas",

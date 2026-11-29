@@ -15,6 +15,7 @@ local type = type
 local string_match = string.match
 local string_find = string.find
 local string_gmatch = string.gmatch
+local string_upper = string.upper
 
 local DATA_PACK_ADDONS = {
     "ForeverSuite_Data",
@@ -50,6 +51,12 @@ ns.Features.DbIntegrityAuditor = DbIntegrityAuditor
 
 local function IsPlaceholderTitle(s)
     return type(s) == "string" and string_match(s, "^아이템 #%d+$") ~= nil
+end
+
+local function IsDummyQuestTitle(s)
+    if type(s) ~= "string" or s == "" then return false end
+    local up = string_upper(s)
+    return (string_find(up, "<UNUSED>", 1, true) ~= nil) or (string_find(up, "<NYI>", 1, true) ~= nil)
 end
 
 local function PushSample(list, val, cap)
@@ -108,8 +115,10 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
     local totalRows = 0
     local badCoords = 0
     local placeholderTitles = 0
+    local dummyQuestTitles = 0
     local badCoordSamples = {}
     local placeholderSamples = {}
+    local dummyQuestSamples = {}
     local uniqueMaps = {}
 
     for pid, p in pairs(packs) do
@@ -138,6 +147,10 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
                     if IsPlaceholderTitle(row.title) then
                         placeholderTitles = placeholderTitles + 1
                         PushSample(placeholderSamples, tostring(pid) .. ":" .. tostring(row.itemID or "?"))
+                    end
+                    if IsDummyQuestTitle(row.title) then
+                        dummyQuestTitles = dummyQuestTitles + 1
+                        PushSample(dummyQuestSamples, tostring(pid) .. ":" .. tostring(row.questID or "?"))
                     end
                 end
             end
@@ -297,11 +310,18 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
 
     local incomplete = (#missingRequiredPacks > 0) or (#incompletePacks > 0) or (#failedAddons > 0) or (packCount == 0) or (totalRows == 0)
     local mapPinsLowTitleCoverage = (mpTotal == 0) or (mpWithTitle < math.floor(mpTotal * 0.98))
-    local hardIssues = badCoords + placeholderTitles + missingCatalogItems + mpLevelInversions + mpExactDups + dupRouteNotes + (mapPinsLowTitleCoverage and 1 or 0)
+    local hardIssues = badCoords + placeholderTitles + dummyQuestTitles + missingCatalogItems + mpLevelInversions + mpExactDups + dupRouteNotes + (mapPinsLowTitleCoverage and 1 or 0)
     local liveTotalChecked = liveMapsChecked + liveItemsChecked + liveSpellsChecked + liveQuestsChecked
     local liveIssues = liveMapsUnknown + liveItemsUnknown + liveSpellsUnknown + liveQuestTitleMismatches
+    local liveMissingCategories = {}
+    if next(uniqueMaps) ~= nil and liveMapsChecked == 0 then liveMissingCategories[#liveMissingCategories + 1] = "maps" end
+    if next(itemCatalogSet) ~= nil and liveItemsChecked == 0 then liveMissingCategories[#liveMissingCategories + 1] = "items" end
+    if type(spPack) == "table" and type(spPack.entries) == "table" and #spPack.entries > 0 and liveSpellsChecked == 0 then
+        liveMissingCategories[#liveMissingCategories + 1] = "spells"
+    end
     local anyTruncated = itemsTruncated or spellsTruncated or questsTruncated
-    local liveStatus = (liveTotalChecked == 0) and "UNAVAILABLE" or ((liveIssues > 0) and "WARN" or (anyTruncated and "PARTIAL" or "PASS"))
+    local livePartial = anyTruncated or (#liveMissingCategories > 0)
+    local liveStatus = (liveTotalChecked == 0) and "UNAVAILABLE" or ((liveIssues > 0) and "WARN" or (livePartial and "PARTIAL" or "PASS"))
     local status = incomplete and "INCOMPLETE"
         or ((hardIssues > 0) and "FAIL"
         or (((liveStatus == "WARN") or (liveStatus == "UNAVAILABLE")) and "WARN" or "PASS"))
@@ -320,6 +340,8 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
         badCoordSamples = badCoordSamples,
         placeholderTitles = placeholderTitles,
         placeholderSamples = placeholderSamples,
+        dummyQuestTitles = dummyQuestTitles,
+        dummyQuestSamples = dummyQuestSamples,
         missingCatalogItems = missingCatalogItems,
         missingCatalogSamples = missingCatalogSamples,
         dupRouteNotes = dupRouteNotes,
@@ -340,6 +362,7 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
         liveQuestsChecked = liveQuestsChecked,
         liveQuestTitleMismatches = liveQuestTitleMismatches,
         questMismatchSamples = questMismatchSamples,
+        liveMissingCategories = liveMissingCategories,
         truncated = {
             items = itemsTruncated,
             spells = spellsTruncated,
@@ -366,12 +389,13 @@ function DbIntegrityAuditor:PrintReport(report)
     elseif report.status == "WARN" then
         statusTxt = (report.liveStatus == "UNAVAILABLE") and "주의(실기 API 미응답)" or "주의(실기 API 차이 존재)"
     else
-        statusTxt = (report.liveStatus == "PARTIAL") and "정상(PASS · 일부 상한 적용)" or "정상(PASS)"
+        statusTxt = (report.liveStatus == "PARTIAL") and "정상(PASS · 일부 제한/미응답)" or "정상(PASS)"
     end
     ns.Api.SafeAPI.Print(
         "[DB 검증 " .. statusTxt .. "] 팩 " .. tostring(report.packsLoaded)
         .. "개 · 총 " .. tostring(report.totalRows) .. "행 · 카탈로그 누락 " .. tostring(report.missingCatalogItems)
         .. " · 플레이스홀더 " .. tostring(report.placeholderTitles)
+        .. " · 더미퀘 " .. tostring(report.dummyQuestTitles or 0)
         .. " · 좌표오류 " .. tostring(report.badCoords)
     )
     ns.Api.SafeAPI.Print(
@@ -386,14 +410,19 @@ function DbIntegrityAuditor:PrintReport(report)
         if report.truncated.quests then truncParts[#truncParts + 1] = "퀘스트" end
     end
     local truncNote = (#truncParts > 0) and (" [상한절삭: " .. table.concat(truncParts, ",") .. "]") or ""
+    local missCatNote = (#(report.liveMissingCategories or {}) > 0)
+        and (" [미응답 범주: " .. table.concat(report.liveMissingCategories, ",") .. "]") or ""
     ns.Api.SafeAPI.Print(
         "  실기 API 대조(" .. tostring(report.liveStatus or "?") .. "): 맵 " .. tostring(report.liveMapsChecked)
         .. "개(미확인 " .. tostring(report.liveMapsUnknown)
         .. ") · 아이템 " .. tostring(report.liveItemsChecked) .. "개(미확인 " .. tostring(report.liveItemsUnknown)
         .. ") · 스킬 " .. tostring(report.liveSpellsChecked or 0) .. "개(미확인 " .. tostring(report.liveSpellsUnknown or 0)
         .. ") · 퀘스트 제목 " .. tostring(report.liveQuestsChecked) .. "개(차이 " .. tostring(report.liveQuestTitleMismatches) .. ")"
-        .. truncNote
+        .. truncNote .. missCatNote
     )
+    if #(report.missingRequiredPacks or {}) > 0 then
+        ns.Api.SafeAPI.Print("  [누락 필수 팩] " .. table.concat(report.missingRequiredPacks, ", "))
+    end
     if #(report.failedAddons or {}) > 0 then
         ns.Api.SafeAPI.Print("  [로드 실패 애드온] " .. table.concat(report.failedAddons, ", "))
     end

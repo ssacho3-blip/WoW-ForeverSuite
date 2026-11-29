@@ -186,9 +186,9 @@ function DungeonBrowserPage:ToggleQuickLootPopup()
                     if diff > 0 then deltaTag = " (+" .. tostring(diff) .. "▲)"; rCol = T.SEMANTIC.SUCCESS end
                 end
                 r:SetData({
-                    icon = ns.Api.GameAdapters.GetItemIconSafe(it.itemID),
+                    icon = ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon),
                     borderCol = QualityColor(it.quality),
-                    title = tostring(it.title),
+                    title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
                     subtitle = tostring(b.title or ""),
                     titleCol = QualityColor(it.quality),
                     rightText = (it.itemLevel and it.itemLevel > 0 and ("iLvl " .. tostring(it.itemLevel)) or "") .. deltaTag,
@@ -468,7 +468,7 @@ function DungeonBrowserPage:RenderRight()
                 local drops = ns.Domain.DungeonBrowserModel.GetDropsForBoss(b, self.lootByID)
                 for _, it in ipairs(drops) do
                     local qCol = it.placeholder and T.TEXT.MUTED or QualityColor(it.quality)
-                    local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID) or nil
+                    local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon) or nil
                     local deltaTag = ""
                     local rightCol = T.TEXT.SECONDARY
                     local slotNum = ns.Domain.BiSBrowserModel and ns.Domain.BiSBrowserModel.ResolveEquipSlot(it)
@@ -483,7 +483,7 @@ function DungeonBrowserPage:RenderRight()
                         end
                     end
                     rowsToShow[#rowsToShow + 1] = {
-                        title = tostring(it.title),
+                        title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
                         subtitle = (it.slot and it.slot ~= "") and it.slot or nil,
                         right = (it.itemLevel and it.itemLevel > 0 and ("iLvl " .. tostring(it.itemLevel)) or "") .. deltaTag,
                         color = qCol,

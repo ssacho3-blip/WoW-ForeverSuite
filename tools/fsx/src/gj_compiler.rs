@@ -263,6 +263,24 @@ struct StagedAddon {
     prev_dir: PathBuf,
 }
 
+fn parse_toc_version(toc_path: &Path) -> Result<String> {
+    let content = fs::read_to_string(toc_path)
+        .with_context(|| format!("Cannot read TOC file: {}", toc_path.display()))?;
+    for line in content.lines() {
+        if let Some(rest) = line.trim().strip_prefix("## Version:") {
+            let ver = rest.trim();
+            if !ver.is_empty() {
+                return Ok(ver.to_string());
+            }
+        }
+    }
+    bail!("Missing or empty '## Version:' header in {}", toc_path.display())
+}
+
+fn read_core_toc_version(v2_root: &Path) -> Result<String> {
+    parse_toc_version(&v2_root.join("ForeverSuite").join("ForeverSuite.toc"))
+}
+
 fn stage_lod_addon(
     v2_root: &Path,
     addon_name: &str,
@@ -348,12 +366,13 @@ fn stage_lod_addon(
         });
     }
 
+    let toc_ver = read_core_toc_version(v2_root)?;
     let mut toc = format!(
         "## Interface: 16001, 120105\n\
 ## Title: |cffd4af37Forever|rSuite · {toc_title} (LoD)\n\
 ## Notes: {toc_notes}\n\
 ## Author: Youngseo Cho (Derived from local personal archive)\n\
-## Version: 4.0.0\n\
+## Version: {toc_ver}\n\
 ## LoadOnDemand: 1\n\
 ## Dependencies: ForeverSuite\n\n"
     );
@@ -1867,7 +1886,9 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 for _, id in ipairs(ids) do
                     inp = inp + 1
                     local q = C.ClassQuests[id]
-                    if type(q) == "table" and type(q.name) == "string" and q.name ~= "" then
+                    local qUpper = (type(q) == "table" and type(q.name) == "string") and string.upper(q.name) or ""
+                    local isDummy = (qUpper == "") or string.find(qUpper, "<UNUSED>", 1, true) ~= nil or string.find(qUpper, "<NYI>", 1, true) ~= nil
+                    if type(q) == "table" and type(q.name) == "string" and not isDummy then
                         local st = (type(q.starts) == "table" and q.starts[1]) or nil
                         local stepLines = {}
                         local w = walks[id]
@@ -2905,14 +2926,17 @@ _G.ForeverSuiteMediaAssets = {{\n\
                 full_moon::parse(&manifest_lua)
                     .map_err(|e| anyhow::anyhow!("Invalid AssetsManifest.lua: {e:?}"))?;
                 fs::write(stage_dir.join("AssetsManifest.lua"), manifest_lua.as_bytes())?;
-                let toc = "## Interface: 16001, 120105\n\
+                let media_ver = read_core_toc_version(v2_root)?;
+                let toc = format!(
+                    "## Interface: 16001, 120105\n\
 ## Title: |cffd4af37Forever|rSuite · Media Assets (LoD)\n\
 ## Notes: ForeverSuite LoadOnDemand 던전 내부 지도·화살표·히트맵·알림음·한글 폰트 통합 미디어 팩\n\
 ## Author: Youngseo Cho\n\
-## Version: 4.0.0\n\
+## Version: {media_ver}\n\
 ## LoadOnDemand: 1\n\
 ## Dependencies: ForeverSuite\n\n\
-AssetsManifest.lua\n";
+AssetsManifest.lua\n"
+                );
                 fs::write(stage_dir.join(format!("{addon_name}.toc")), toc.as_bytes())?;
                 staged_addons.push(StagedAddon {
                     stage_dir,
@@ -2996,15 +3020,20 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
     lua.load(
         r#"
         _G.ForeverSuiteData = { packs = {} }
+        _G.__FS_AUDIT_SCHEMA_ERRORS = {}
         function ForeverSuite_RegisterPack(id, schemaVer, meta, shardIdx, shardTotal, entries)
             if type(id) ~= "string" then return end
-            -- Support both legacy 2-arg packs (ForeverSuite_Data/Pack_fishing.lua) and 6-arg sharded LoD packs
+            -- Legacy 2-arg curated packs (e.g. ForeverSuite_Data/Pack_fishing.lua): never populate shardsSeen so they cannot mask required sharded packs
             if type(schemaVer) == "table" and meta == nil then
                 local p = _G.ForeverSuiteData.packs[id]
                 if not p then
-                    p = { id = id, schemaVer = 1, meta = schemaVer, entries = schemaVer.entries or {}, shardsSeen = { [1] = true }, shardTotal = 1, dupShards = 0, mismatchedTotal = false }
+                    p = { id = id, schemaVer = 1, meta = schemaVer, entries = schemaVer.entries or {}, shardsSeen = nil, shardTotal = 0, dupShards = 0, mismatchedTotal = false }
                     _G.ForeverSuiteData.packs[id] = p
                 end
+                return
+            end
+            if schemaVer ~= 2 and schemaVer ~= 6 then
+                _G.__FS_AUDIT_SCHEMA_ERRORS[#_G.__FS_AUDIT_SCHEMA_ERRORS + 1] = "invalid_schema:" .. tostring(id) .. "=" .. tostring(schemaVer)
                 return
             end
             local p = _G.ForeverSuiteData.packs[id]
@@ -3016,6 +3045,7 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
                 p.mismatchedTotal = true
             end
             if type(shardIdx) == "number" then
+                p.shardsSeen = p.shardsSeen or {}
                 if p.shardsSeen[shardIdx] then
                     p.dupShards = p.dupShards + 1
                 else
@@ -3080,8 +3110,11 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
             r##"
             local packs = _G.ForeverSuiteData.packs
             local issues = {}
+            for _, se in ipairs(_G.__FS_AUDIT_SCHEMA_ERRORS or {}) do
+                issues[#issues + 1] = se
+            end
             local packCount, totalRows = 0, 0
-            local badCoords, placeholders = 0, 0
+            local badCoords, placeholders, dummyQuests = 0, 0, 0
             local REQUIRED_PACKS = {
                 "dungeons", "dungeon_bosses", "dungeon_quests", "dungeon_loot",
                 "bis", "rewards", "atlas_npcs", "map_quest_starts", "item_catalog", "quest_routes",
@@ -3127,6 +3160,13 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
                         if type(r.title) == "string" and string.match(r.title, "^아이템 #%d+$") then
                             placeholders = placeholders + 1
                             if #issues < 30 then issues[#issues + 1] = "placeholder:" .. pid .. "#" .. tostring(r.itemID or "?") end
+                        end
+                        if type(r.title) == "string" then
+                            local up = string.upper(r.title)
+                            if string.find(up, "<UNUSED>", 1, true) or string.find(up, "<NYI>", 1, true) then
+                                dummyQuests = dummyQuests + 1
+                                if #issues < 30 then issues[#issues + 1] = "dummy_quest_title:" .. pid .. "#" .. tostring(r.questID or "?") end
+                            end
                         end
                     end
                 end
@@ -3198,6 +3238,31 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
     let mut issues: Vec<String> = Vec::new();
     for pair in issues_tbl.sequence_values::<String>() {
         issues.push(pair.map_err(|e| anyhow::anyhow!("{e}"))?);
+    }
+
+    // Fail-Closed TOC version lockstep: whenever ForeverSuite/ core dir exists, Core TOC must parse cleanly
+    // and EVERY sibling ForeverSuite* dir MUST have a readable .toc with matching ## Version:
+    let core_dir = v2_root.join("ForeverSuite");
+    if core_dir.is_dir() {
+        match read_core_toc_version(v2_root) {
+            Err(e) => issues.push(format!("core_toc_invalid:{e}")),
+            Ok(expected_ver) => {
+                for ent in fs::read_dir(v2_root)? {
+                    let ent = ent?;
+                    let dn = ent.file_name().to_string_lossy().to_string();
+                    if ent.file_type()?.is_dir() && dn.starts_with("ForeverSuite") {
+                        let toc_p = ent.path().join(format!("{dn}.toc"));
+                        match parse_toc_version(&toc_p) {
+                            Err(_) => issues.push(format!("toc_missing_or_invalid:{dn}")),
+                            Ok(found_ver) if found_ver != expected_ver => {
+                                issues.push(format!("toc_version_mismatch:{dn}={found_ver}(expected={expected_ver})"));
+                            }
+                            Ok(_) => {}
+                        }
+                    }
+                }
+            }
+        }
     }
     let pack_count: usize = report.get("packCount").map_err(|e| anyhow::anyhow!("{e}"))?;
     let total_rows: usize = report.get("totalRows").map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -3308,6 +3373,48 @@ mod tests {
         }
         let err4 = audit_lod_packs(d4.path()).unwrap_err().to_string();
         assert!(err4.contains("legacy_stub_required_pack:bis"), "legacy stub must never satisfy required sharded pack, got: {err4}");
+
+        // 5. <UNUSED> dummy quest title + 2-arg legacy RegisterPack + invalid schema 99 -> must FAIL closed
+        let d5 = tempdir()?;
+        let all_dir5 = d5.path().join("ForeverSuite_Data_All");
+        fs::create_dir_all(&all_dir5)?;
+        for req in reqs {
+            let body = if req == "bis" {
+                "ForeverSuite_RegisterPack(\"bis\", { entries = {{ itemID = 100, title = \"2인자 레거시\" }} })\n".to_string()
+            } else if req == "rewards" {
+                "ForeverSuite_RegisterPack(\"rewards\", 99, {}, 1, 1, {{ itemID = 100, title = \"잘못된 스키마\" }})\n".to_string()
+            } else if req == "map_quest_starts" {
+                "ForeverSuite_RegisterPack(\"map_quest_starts\", 2, {}, 1, 1, {{mapID=1436,questID=9,x=0.5,y=0.3,level=15,minLevel=8,npc=\"농부\",title=\"<UNUSED>\"}})\n".to_string()
+            } else {
+                format!("ForeverSuite_RegisterPack(\"{req}\", 2, {{}}, 1, 1, {{{{itemID=100,title=\"정상 아이템\"}}}})\n")
+            };
+            fs::write(all_dir5.join(format!("Pack_{req}_01.lua")), body)?;
+        }
+        let err5 = audit_lod_packs(d5.path()).unwrap_err().to_string();
+        assert!(err5.contains("legacy_stub_required_pack:bis"), "2-arg legacy pack must not satisfy required pack, got: {err5}");
+        assert!(err5.contains("invalid_schema:rewards=99"), "invalid schema must be rejected, got: {err5}");
+        assert!(err5.contains("dummy_quest_title:map_quest_starts#9"), "<UNUSED> dummy quest must fail closed, got: {err5}");
+
+        // 6. Missing or mismatched sibling .toc when Core ForeverSuite/ exists -> must FAIL closed
+        let d6 = tempdir()?;
+        let core_dir6 = d6.path().join("ForeverSuite");
+        let all_dir6 = d6.path().join("ForeverSuite_Data_All");
+        fs::create_dir_all(&core_dir6)?;
+        fs::create_dir_all(&all_dir6)?;
+        fs::write(core_dir6.join("ForeverSuite.toc"), "## Interface: 16001\n## Version: 6.5.8\n")?;
+        for req in reqs {
+            let body = if req == "map_quest_starts" {
+                "ForeverSuite_RegisterPack(\"map_quest_starts\", 2, {}, 1, 1, {{mapID=1436,questID=9,x=0.5,y=0.3,level=15,minLevel=8,npc=\"농부\",title=\"죽음의 땅\"}})\n".to_string()
+            } else {
+                format!("ForeverSuite_RegisterPack(\"{req}\", 2, {{}}, 1, 1, {{{{itemID=100,title=\"정상 아이템\"}}}})\n")
+            };
+            fs::write(all_dir6.join(format!("Pack_{req}_01.lua")), body)?;
+        }
+        let err6_missing = audit_lod_packs(d6.path()).unwrap_err().to_string();
+        assert!(err6_missing.contains("toc_missing_or_invalid:ForeverSuite_Data_All"), "missing sibling toc must fail closed, got: {err6_missing}");
+        fs::write(all_dir6.join("ForeverSuite_Data_All.toc"), "## Interface: 16001\n## Version: 4.0.0\n")?;
+        let err6_mismatch = audit_lod_packs(d6.path()).unwrap_err().to_string();
+        assert!(err6_mismatch.contains("toc_version_mismatch:ForeverSuite_Data_All=4.0.0(expected=6.5.8)"), "mismatched sibling toc must fail closed, got: {err6_mismatch}");
         Ok(())
     }
 }

@@ -277,4 +277,83 @@ C_Map.GetMapInfo = origGetMapInfo
 C_Item.GetItemInfoInstant = origGetItemInst
 if C_Spell then C_Spell.GetSpellInfo = origGetSpellInfo end
 
+------------------------------------------------------------------------
+-- 6. v6.5.8 Regressions: 0 <UNUSED>/<NYI> dummy quests, live icon/name fallback,
+--    optional PENDING pack, Secret name -> nil, and per-category liveMissingCategories
+------------------------------------------------------------------------
+assertEq(rep.dummyQuestTitles, 0, "v6.5.8: 0 <UNUSED>/<NYI> Blizzard dummy quests across all compiled packs")
+
+do
+    local packs = _G.ForeverSuiteData.packs
+    -- Dummy quest Fail-Closed check
+    local cq = packs.class_quests
+    assert(type(cq) == "table" and type(cq.entries) == "table" and #cq.entries >= 600, "v6.5.8: class_quests loaded with >=600 clean rows")
+    cq.entries[#cq.entries + 1] = { questID = 999999, title = "<NYI> Test Quest" }
+    local _, dummyRep = AUD:RunLiveAudit({ loadPacks = false })
+    assertEq(dummyRep.ok, false, "v6.5.8: <NYI> dummy quest fails live audit")
+    assertEq(dummyRep.status, "FAIL", "v6.5.8: <NYI> dummy quest elevates status to FAIL")
+    assert(dummyRep.dummyQuestTitles >= 1, "v6.5.8: dummyQuestTitles counts <NYI> quest")
+    cq.entries[#cq.entries] = nil
+
+    -- Optional sharded pack PENDING -> INCOMPLETE
+    local hp = packs.hunter_pets
+    if type(hp) == "table" then
+        local savedC, savedS = hp._complete, hp._status
+        hp._complete = false
+        hp._status = "PENDING"
+        local _, optPendRep = AUD:RunLiveAudit({ loadPacks = false })
+        assertEq(optPendRep.ok, false, "v6.5.8: optional sharded pack PENDING must fail closed")
+        assertEq(optPendRep.status, "INCOMPLETE", "v6.5.8: optional sharded pack PENDING reports INCOMPLETE")
+        hp._complete, hp._status = savedC, savedS
+    end
+
+    -- Per-category liveMissingCategories: maps responds, items & spells return nil -> PARTIAL
+    local sMap1, sItem1, sSpell1, sTitle1 = ns.Api.GameAdapters.VerifyMapExists, ns.Api.GameAdapters.VerifyItemExists, ns.Api.GameAdapters.VerifySpellExists, ns.Api.GameAdapters.GetQuestTitle
+    ns.Api.GameAdapters.VerifyMapExists = function() return true end
+    ns.Api.GameAdapters.VerifyItemExists = function() return nil end
+    ns.Api.GameAdapters.VerifySpellExists = function() return nil end
+    ns.Api.GameAdapters.GetQuestTitle = function() return nil end
+    local _, partCatRep = AUD:RunLiveAudit({ loadPacks = false })
+    assertEq(partCatRep.liveStatus, "PARTIAL", "v6.5.8: partial live API availability surfaces liveStatus='PARTIAL'")
+    assert(#(partCatRep.liveMissingCategories or {}) >= 2, "v6.5.8: liveMissingCategories records missing items & spells categories")
+    ns.Api.GameAdapters.VerifyMapExists = sMap1
+    ns.Api.GameAdapters.VerifyItemExists = sItem1
+    ns.Api.GameAdapters.VerifySpellExists = sSpell1
+    ns.Api.GameAdapters.GetQuestTitle = sTitle1
+
+    -- Live item icon & name fallbacks (verified WoW 1.60.1 C_Item.GetItemInfoInstant / C_Item.GetItemInfo + C_Secrets safety)
+    local origInst2 = C_Item.GetItemInfoInstant
+    local origInfo2 = C_Item.GetItemInfo
+    C_Item.GetItemInfoInstant = function(id)
+        if id == 235893 then return 235893, "Armor", "Miscellaneous", "INVTYPE_HOLDABLE", 133738 end
+        return origInst2 and origInst2(id)
+    end
+    C_Item.GetItemInfo = function(id)
+        if id == 111111 then return "링켄의 철제 장화" end
+        if id == 222222 then return "실기에서 덮어쓰면 안됨" end
+        return origInfo2 and origInfo2(id)
+    end
+    assertEq(ns.Api.GameAdapters.GetItemIconSafe(235893, ""), 133738, "v6.5.8: GetItemIconSafe resolves live C_Item.GetItemInfoInstant icon for items with empty catalog icon")
+    assertEq(ns.Api.GameAdapters.ResolveItemDisplayName(111111, "Linken's Boots of Iron"), "링켄의 철제 장화", "v6.5.8: ResolveItemDisplayName upgrades ASCII-only English title via live client Korean name")
+    assertEq(ns.Api.GameAdapters.ResolveItemDisplayName(222222, "이미 한글 아이템"), "이미 한글 아이템", "v6.5.8: ResolveItemDisplayName preserves compiled Korean title without live override")
+    C_Item.GetItemInfoInstant = origInst2
+    C_Item.GetItemInfo = origInfo2
+
+    -- N4: Secret map/spell name returns nil (unverifiable), NEVER false (missing)
+    local origIsSec = ns.Api.SafeAPI.IsSecret
+    local origGetMap2 = C_Map.GetMapInfo
+    local origGetSpell2 = C_Spell and C_Spell.GetSpellInfo or nil
+    local secretToken = "__SECRET_NAME__"
+    ns.Api.SafeAPI.IsSecret = function(v) return v == secretToken or (origIsSec and origIsSec(v)) end
+    C_Map.GetMapInfo = function() return { name = secretToken } end
+    assertEq(ns.Api.GameAdapters.VerifyMapExists(1436), nil, "v6.5.8 N4: Secret map name returns nil (unverifiable), not false")
+    if C_Spell then
+        C_Spell.GetSpellInfo = function() return { name = secretToken } end
+        assertEq(ns.Api.GameAdapters.VerifySpellExists(116), nil, "v6.5.8 N4: Secret spell name returns nil (unverifiable), not false")
+        C_Spell.GetSpellInfo = origGetSpell2
+    end
+    C_Map.GetMapInfo = origGetMap2
+    ns.Api.SafeAPI.IsSecret = origIsSec
+end
+
 print("OK: 40_db_integrity_and_cross_verification")

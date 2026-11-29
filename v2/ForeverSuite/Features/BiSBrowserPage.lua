@@ -105,9 +105,10 @@ function BiSBrowserPage:RenderDetail(equippedInfoMap)
 
     local it = rec.item
     local qCol = QualityColor(it.quality)
-    local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID) or nil
+    local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon) or nil
+    local displayTitle = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title)
     local subTxt = "[" .. tostring(it.slot or "장비") .. "]  " .. tostring(rec.badge or "")
-    self.detailPanel:SetHeader(tostring(it.title), subTxt, iconTex, qCol, "★")
+    self.detailPanel:SetHeader(displayTitle, subTxt, iconTex, qCol, "★")
 
     -- Compare against currently equipped slot item (normalize paired ring 12->11 and trinket 14->13)
     local eqInfo = nil
@@ -308,12 +309,12 @@ function BiSBrowserPage:Render(query)
                     row._rec = rec
                     local qCol = QualityColor(it.quality)
                     local bCol = ToneColor(rec.tone)
-                    local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID) or nil
+                    local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon) or nil
                     local isSel = (self.selectedRec and self.selectedRec.item == it)
                     row:SetData({
                         icon = iconTex,
                         borderCol = qCol,
-                        title = tostring(it.title),
+                        title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
                         subtitle = "[" .. tostring(it.slot or "장비") .. "]" .. ((type(it.acq) == "string" and it.acq ~= "") and (" · " .. it.acq) or ""),
                         titleCol = qCol,
                         rightText = (rec.specGrade and ("[" .. rec.specGrade .. "] ") or "") .. tostring(rec.badge or ""),
@@ -444,12 +445,12 @@ function BiSBrowserPage:Build(parent)
                 row._rec = rec
                 local qCol = QualityColor(it.quality)
                 local bCol = ToneColor(rec.tone)
-                local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID) or nil
+                local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon) or nil
                 local isSel = (BiSBrowserPage.selectedRec and BiSBrowserPage.selectedRec.item == it)
                 row:SetData({
                     icon = iconTex,
                     borderCol = qCol,
-                    title = tostring(it.title),
+                    title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
                     subtitle = "[" .. tostring(it.slot or "장비") .. "]" .. ((type(it.acq) == "string" and it.acq ~= "") and (" · " .. it.acq) or ""),
                     titleCol = qCol,
                     rightText = (rec.specGrade and ("[" .. rec.specGrade .. "] ") or "") .. tostring(rec.badge or ""),

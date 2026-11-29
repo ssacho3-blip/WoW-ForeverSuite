@@ -245,22 +245,29 @@ function GameAdapters.GetTradeSnapshot()
     }
 end
 
--- v3.0: Built-in WoW icon & safe whisper/link helpers (0-KB asset strategy; secret-safe input checks first)
-function GameAdapters.GetItemIconSafe(itemID)
+-- v3.0/v6.5.8: Built-in WoW icon & safe whisper/link helpers (0-KB asset strategy; secret-safe input checks first)
+-- Uses verified WoW 1.60.1 C_Item.GetItemInfoInstant -> C_Item.GetItemInfo -> optional compiledIcon fallback
+function GameAdapters.GetItemIconSafe(itemID, compiledIcon)
     if SafeAPI.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
+        if (not SafeAPI.IsSecret(compiledIcon)) and ((type(compiledIcon) == "number" and compiledIcon > 0) or (type(compiledIcon) == "string" and compiledIcon ~= "")) then
+            return compiledIcon
+        end
         return nil
     end
     if C_Item and type(C_Item.GetItemInfoInstant) == "function" then
         local ok, _, _, _, _, icon = pcall(C_Item.GetItemInfoInstant, itemID)
-        if ok and (not SafeAPI.IsSecret(icon)) and (type(icon) == "number" or (type(icon) == "string" and icon ~= "")) then
+        if ok and (not SafeAPI.IsSecret(icon)) and ((type(icon) == "number" and icon > 0) or (type(icon) == "string" and icon ~= "")) then
             return icon
         end
     end
     if C_Item and type(C_Item.GetItemInfo) == "function" then
         local ok, _, _, _, _, _, _, _, _, _, icon = pcall(C_Item.GetItemInfo, itemID)
-        if ok and (not SafeAPI.IsSecret(icon)) and (type(icon) == "number" or (type(icon) == "string" and icon ~= "")) then
+        if ok and (not SafeAPI.IsSecret(icon)) and ((type(icon) == "number" and icon > 0) or (type(icon) == "string" and icon ~= "")) then
             return icon
         end
+    end
+    if (not SafeAPI.IsSecret(compiledIcon)) and ((type(compiledIcon) == "number" and compiledIcon > 0) or (type(compiledIcon) == "string" and compiledIcon ~= "")) then
+        return compiledIcon
     end
     return nil
 end
@@ -445,19 +452,52 @@ function GameAdapters.HasItemInBagsSafe(itemID)
     return ok and (not SafeAPI.IsSecret(cnt)) and type(cnt) == "number" and cnt > 0
 end
 
+local LIVE_ITEM_NAME_CACHE = {}
+local ITEM_LOAD_REQUESTED = {}
+
 function GameAdapters.GetItemNameSafe(itemID)
-    if type(itemID) ~= "number" or itemID <= 0 then return nil end
+    if SafeAPI.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then return nil end
+    local cached = LIVE_ITEM_NAME_CACHE[itemID]
+    if cached ~= nil then return cached end
     if C_Item and type(C_Item.GetItemInfo) == "function" then
         local ok, name = pcall(C_Item.GetItemInfo, itemID)
         if ok and (not SafeAPI.IsSecret(name)) and type(name) == "string" and name ~= "" then
+            LIVE_ITEM_NAME_CACHE[itemID] = name
             return name
         end
     end
     if type(_G.GetItemInfo) == "function" then
         local ok, name = pcall(_G.GetItemInfo, itemID)
         if ok and (not SafeAPI.IsSecret(name)) and type(name) == "string" and name ~= "" then
+            LIVE_ITEM_NAME_CACHE[itemID] = name
             return name
         end
     end
+    if (not ITEM_LOAD_REQUESTED[itemID]) and C_Item and type(C_Item.RequestLoadItemDataByID) == "function" then
+        ITEM_LOAD_REQUESTED[itemID] = true
+        pcall(C_Item.RequestLoadItemDataByID, itemID)
+    end
     return nil
+end
+
+-- v6.5.8: Live Korean client title fallback for English-only or placeholder compiled item titles (Zero-Taint, C_Secrets safe)
+-- Checks UTF-8 Korean Hangul syllables (U+AC00..U+D7AF) before falling back to memoized live client name lookup.
+function GameAdapters.ResolveItemDisplayName(itemID, compiledTitle)
+    local hasCompiled = (type(compiledTitle) == "string" and compiledTitle ~= "")
+    if hasCompiled and (string.find(compiledTitle, "[\234-\237][\128-\191][\128-\191]") ~= nil) and (string.match(compiledTitle, "^아이템 #%d+$") == nil) then
+        return compiledTitle
+    end
+    if (not SafeAPI.IsSecret(itemID)) and type(itemID) == "number" and itemID > 0 then
+        local liveName = GameAdapters.GetItemNameSafe(itemID)
+        if type(liveName) == "string" and liveName ~= "" then
+            return liveName
+        end
+    end
+    if hasCompiled then
+        return compiledTitle
+    end
+    if (not SafeAPI.IsSecret(itemID)) and type(itemID) == "number" and itemID > 0 then
+        return "아이템 #" .. tostring(itemID)
+    end
+    return "항목"
 end

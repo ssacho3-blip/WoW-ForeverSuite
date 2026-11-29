@@ -268,7 +268,10 @@ function CodexPage:RenderPack(query)
         else
             matches = {}
             for _, entry in ipairs(pack.entries or {}) do
-                local title = tostring(entry.title or entry.fish or entry.boss or entry.name or "항목")
+                local rawTitle = entry.title or entry.fish or entry.boss or entry.name or "항목"
+                local title = (type(entry.itemID) == "number" and entry.itemID > 0 and type(ns.Api.GameAdapters.ResolveItemDisplayName) == "function")
+                    and ns.Api.GameAdapters.ResolveItemDisplayName(entry.itemID, rawTitle)
+                    or tostring(rawTitle)
                 local sub = tostring(entry.zone or entry.slot or entry.category or "")
                 local alt = tostring(entry.altName or "")
                 local note = tostring(entry.note or "")
@@ -321,7 +324,10 @@ function CodexPage:RenderPack(query)
         row:SetPoint("TOPLEFT", self.host, "TOPLEFT", 0, -y)
         row:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", rightMargin, -y)
 
-        local title = tostring(entry.title or entry.fish or entry.boss or entry.name or "항목")
+        local rawTitle = entry.title or entry.fish or entry.boss or entry.name or "항목"
+        local title = (type(entry.itemID) == "number" and entry.itemID > 0 and type(ns.Api.GameAdapters.ResolveItemDisplayName) == "function")
+            and ns.Api.GameAdapters.ResolveItemDisplayName(entry.itemID, rawTitle)
+            or tostring(rawTitle)
         if type(entry.questID) == "number" and entry.questID > 0 then
             local comp = ns.Api.GameAdapters.IsQuestCompleted(entry.questID)
             local tag = (comp == true) and "[완료] " or ((comp == false) and "[미완료] " or "[확인 불가] ")
@@ -341,7 +347,7 @@ function CodexPage:RenderPack(query)
         if type(entry.itemLevel) == "number" and entry.itemLevel > 0 and not string_find(sub, "iLvl", 1, true) then
             sub = sub .. (sub ~= "" and " · " or "") .. "iLvl " .. tostring(entry.itemLevel)
         end
-        local iconTex = (type(entry.itemID) == "number" and ns.Api.GameAdapters.GetItemIconSafe(entry.itemID)) or fallbackIcon
+        local iconTex = (type(entry.itemID) == "number" and ns.Api.GameAdapters.GetItemIconSafe(entry.itemID, entry.icon)) or fallbackIcon
 
         row:SetData({
             icon = iconTex,
