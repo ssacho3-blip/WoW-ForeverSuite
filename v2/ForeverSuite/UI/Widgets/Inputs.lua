@@ -262,12 +262,22 @@ function Widgets.PillBar(parent, options, initialValue, onChange)
             self._label:SetPoint("CENTER", self, "CENTER", 0, 0)
             Refresh()
         end)
+        if T and type(T.RegisterSurface) == "function" then
+            T.RegisterSurface(btn, function()
+                Refresh()
+            end)
+        end
         table_insert(bar._pills, { value = opt.value, btn = btn })
         x = x + (opt.width or 84) + T.SPACE.SM
     end
     function bar:SetValue(v)
         self._value = v
         Refresh()
+    end
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(bar, function()
+            Refresh()
+        end)
     end
     Refresh()
     return bar

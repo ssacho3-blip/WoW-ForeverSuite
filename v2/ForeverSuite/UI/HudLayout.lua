@@ -122,31 +122,41 @@ function HudLayout:GetEffectiveAnchor(id)
     }
 end
 
+local function ReadLiveBlizzRect(frame)
+    if type(frame) ~= "table" or type(frame.GetLeft) ~= "function" or type(frame.GetRight) ~= "function"
+        or type(frame.GetBottom) ~= "function" or type(frame.GetTop) ~= "function"
+    then
+        return nil
+    end
+    local okL, l = pcall(frame.GetLeft, frame)
+    local okR, r = pcall(frame.GetRight, frame)
+    local okB, b = pcall(frame.GetBottom, frame)
+    local okT, t = pcall(frame.GetTop, frame)
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    local valid = okL and okR and okB and okT
+        and type(l) == "number" and type(r) == "number" and type(b) == "number" and type(t) == "number"
+        and (not (isSec and (isSec(l) or isSec(r) or isSec(b) or isSec(t))))
+        and r > l and t > b
+    if not valid then
+        return nil
+    end
+    local scale = GetScaleRatioToUIParent(frame)
+    return { left = l * scale, right = r * scale, bottom = b * scale, top = t * scale }
+end
+
 local function GetBlizzardProtectedRects()
     local sw, sh = GetViewportSize()
-    local mm = _G.MinimapCluster or _G.Minimap
-    if type(mm) == "table" and type(mm.GetLeft) == "function" and type(mm.GetRight) == "function"
-        and type(mm.GetBottom) == "function" and type(mm.GetTop) == "function"
-    then
-        local okL, l = pcall(mm.GetLeft, mm)
-        local okR, r = pcall(mm.GetRight, mm)
-        local okB, b = pcall(mm.GetBottom, mm)
-        local okT, t = pcall(mm.GetTop, mm)
-        local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
-        local valid = okL and okR and okB and okT
-            and type(l) == "number" and type(r) == "number" and type(b) == "number" and type(t) == "number"
-            and (not (isSec and (isSec(l) or isSec(r) or isSec(b) or isSec(t))))
-            and r > l and t > b
-        if valid then
-            local scale = GetScaleRatioToUIParent(mm)
-            return {
-                { id = "BlizzMinimap", rect = { left = l * scale, right = r * scale, bottom = b * scale, top = t * scale } },
-            }
-        end
-    end
-    return {
-        { id = "BlizzMinimap", rect = { left = sw - 196, right = sw, bottom = sh - 204, top = sh } },
-    }
+    local out = {}
+    local mmRect = ReadLiveBlizzRect(_G.MinimapCluster or _G.Minimap)
+        or { left = sw - 196, right = sw, bottom = sh - 204, top = sh }
+    out[#out + 1] = { id = "BlizzMinimap", rect = mmRect }
+    local pfRect = ReadLiveBlizzRect(_G.PlayerFrame)
+        or { left = 0, right = 220, bottom = sh - 86, top = sh }
+    out[#out + 1] = { id = "BlizzPlayerFrame", rect = pfRect }
+    local tfRect = ReadLiveBlizzRect(_G.TargetFrame)
+        or { left = 230, right = (sw <= 1024) and 386 or 464, bottom = sh - 86, top = sh }
+    out[#out + 1] = { id = "BlizzTargetFrame", rect = tfRect }
+    return out
 end
 
 function HudLayout:FindOverlaps()
@@ -232,6 +242,15 @@ function HudLayout:ResolveOverlaps()
         local stepY = math_max(8, Snap(pair.oy + 8))
         local stepX = math_max(8, Snap(pair.ox + 8))
 
+        -- Also look up the blocking rect so a small HUD fully enclosed inside a large Blizzard zone (e.g. Minimap) can jump cleanly outside it
+        local blockerRect = nil
+        for _, bz in ipairs(GetBlizzardProtectedRects()) do
+            if bz.id == pair.b or bz.id == pair.a then
+                blockerRect = bz.rect
+                break
+            end
+        end
+
         for _, candId in ipairs({ pair.b, pair.a }) do
             local rec = self.registry[candId]
             if rec then
@@ -240,6 +259,13 @@ function HudLayout:ResolveOverlaps()
                 local dirs = preferUp
                     and { { 0, stepY }, { 0, -stepY }, { -stepX, 0 }, { stepX, 0 } }
                     or { { 0, -stepY }, { 0, stepY }, { -stepX, 0 }, { stepX, 0 } }
+                if blockerRect then
+                    local curR = ResolveAnchorRect(rec.frame, a)
+                    dirs[#dirs + 1] = { 0, -math_max(stepY, Snap(curR.top - blockerRect.bottom + 8)) }
+                    dirs[#dirs + 1] = { 0, math_max(stepY, Snap(blockerRect.top - curR.bottom + 8)) }
+                    dirs[#dirs + 1] = { -math_max(stepX, Snap(curR.right - blockerRect.left + 8)), 0 }
+                    dirs[#dirs + 1] = { math_max(stepX, Snap(blockerRect.right - curR.left + 8)), 0 }
+                end
                 for _, d in ipairs(dirs) do
                     local scale = (a.scale and a.scale > 0) and a.scale or 1.0
                     local cand = {
@@ -452,6 +478,29 @@ local function EnsureControlBar()
     bar._scaleBtns = { minus = scaleMinusBtn, reset = scaleLbl, plus = scalePlusBtn }
     bar._resetOneBtn = resetOneBtn
     bar:Hide()
+    if type(bar.HookScript) == "function" then
+        bar:HookScript("OnHide", function(self)
+            -- Guard against Alt+Z / cutscene hiding UIParent while bar itself remains shown
+            if self and type(self.IsShown) == "function" and self:IsShown() then
+                return
+            end
+            if HudLayout.unlocked then
+                HudLayout:SetUnlocked(false)
+            end
+        end)
+    end
+    if type(_G.UISpecialFrames) == "table" then
+        local found = false
+        for i = 1, #_G.UISpecialFrames do
+            if _G.UISpecialFrames[i] == "ForeverSuiteV3HudEditBar" then
+                found = true
+                break
+            end
+        end
+        if not found then
+            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteV3HudEditBar"
+        end
+    end
     HudLayout.controlBar = bar
     return bar
 end

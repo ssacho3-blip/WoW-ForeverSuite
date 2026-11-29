@@ -114,6 +114,13 @@ local function EnsureUI()
     local card = W.PopupCard(_G.UIParent, PANEL_WIDTH, PANEL_HEIGHT, "ForeverSuiteCharacterDock", T.ELEVATION.L2_WORKSPACE)
     local title = W.Label(card, "★ 캐릭터 확장 브리핑", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     title:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10)
+    title:SetPoint("TOPRIGHT", card, "TOPRIGHT", -34, -10)
+
+    local closeBtn = W.MiniButton(card, "×", 20, 20, function()
+        CharacterDockPanel:OnCharacterHide()
+    end, "캐릭터 확장 브리핑 닫기", { ghost = true })
+    closeBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -8)
+    CharacterDockPanel.closeBtn = closeBtn
 
     local b1 = W.Button(card, "스탯", 72, 22, function() CharacterDockPanel:Render("stats") end, true)
     b1:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)

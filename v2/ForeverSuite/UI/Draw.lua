@@ -340,6 +340,10 @@ function Draw.CreateSurfaceRim(target, borderColor)
 
     if type(target.HookScript) == "function" then
         pcall(target.HookScript, target, "OnShow", function()
+            if type(target.GetFrameStrata) == "function" and type(rim.SetFrameStrata) == "function" then
+                local st = target:GetFrameStrata()
+                if st then rim:SetFrameStrata(st) end
+            end
             local curLvl = (type(target.GetFrameLevel) == "function" and target:GetFrameLevel()) or 1
             rim:SetFrameLevel(curLvl + 1)
             rim:Show()

@@ -161,7 +161,13 @@ function FishingCardHud:Init()
             local entry = btn._fishEntry
             if not entry then return end
             if type(entry.x) == "number" and type(entry.y) == "number" and ns.Features.NavigationHud then
-                ns.Features.NavigationHud:SetWaypoint(entry.x, entry.y, entry.title or "낚시 포인트")
+                local pos = ns.Api.GameAdapters.GetPlayerPosition()
+                local mapID = (type(entry.mapID) == "number" and entry.mapID > 0) and entry.mapID or (pos and pos.mapID)
+                if type(mapID) == "number" and mapID > 0 then
+                    ns.Features.NavigationHud:SetTarget(mapID, entry.x, entry.y, entry.title or "낚시 포인트")
+                else
+                    ns.Api.SafeAPI.Print("낚시 포인트 지도 ID를 확인할 수 없습니다: " .. tostring(entry.title or "?"))
+                end
             else
                 ns.Api.SafeAPI.Print("낚시 대상어: " .. tostring(entry.title or "?") .. " · " .. tostring(entry.zone or "") .. " (숙련 " .. tostring(entry.minSkill or "?") .. ")")
             end

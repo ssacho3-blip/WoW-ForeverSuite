@@ -16,9 +16,9 @@ assertEq(anchor:IsShown(), false, "Tooltip anchor starts hidden during normal ga
 
 local recTT = ns.UI.HudLayout.registry.tooltipAnchor
 assert(recTT ~= nil, "tooltipAnchor registered in HudLayout")
-assertEq(recTT.defaultAnchor.point, "CENTER", "tooltipAnchor defaults to CENTER")
-assertEq(recTT.defaultAnchor.x, 80, "tooltipAnchor default x=80 (clear right of character center)")
-assertEq(recTT.defaultAnchor.y, 24, "tooltipAnchor default y=24")
+assertEq(recTT.defaultAnchor.point, "BOTTOM", "tooltipAnchor defaults to BOTTOM (above ActionBars, clear of character center)")
+assertEq(recTT.defaultAnchor.x, 140, "tooltipAnchor default x=140 (clear of RangeHud, ChatFrame & ActionBars)")
+assertEq(recTT.defaultAnchor.y, 212, "tooltipAnchor default y=212")
 
 -- /fs move unlock previews anchor for dragging, lock hides it again
 ns.UI.HudLayout:SetUnlocked(true)
@@ -100,8 +100,8 @@ _G.GameTooltip_SetDefaultAnchor = savedSetDef
 ns.Features.ThreatMeterHud:Init()
 local recTM = ns.UI.HudLayout.registry.threatMeter
 assert(recTM ~= nil, "threatMeter registered in HudLayout")
-assertEq(recTM.defaultAnchor.point, "TOP", "ThreatMeterHud defaults to TOP of screen")
-assertEq(recTM.defaultAnchor.x, -256, "ThreatMeterHud default x=-256")
+assertEq(recTM.defaultAnchor.point, "TOPRIGHT", "ThreatMeterHud defaults to TOPRIGHT (left of Minimap, clear of TargetFrame)")
+assertEq(recTM.defaultAnchor.x, -200, "ThreatMeterHud default x=-200")
 assertEq(recTM.defaultAnchor.y, -20, "ThreatMeterHud default y=-20")
 assertEq(recTM.directDrag, true, "ThreatMeterHud enables direct drag repositioning")
 

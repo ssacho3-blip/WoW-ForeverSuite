@@ -206,13 +206,28 @@ function TooltipEnhanceModule:EnsureTooltipAnchor()
     end
     frame:Hide()
     self.anchorFrame = frame
+    -- Migrate untouched legacy center-blocking default (CENTER +80, +24) to lower-right-center sightline-safe default (BOTTOM +140, 212)
+    local savedLayout = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("tooltipAnchor")
+    if type(savedLayout) == "table"
+        and savedLayout.point == "CENTER"
+        and savedLayout.x == 80 and savedLayout.y == 24
+        and (savedLayout.scale == nil or savedLayout.scale == 1.0)
+    then
+        ns.Api.ProfileStore:SetLayout("tooltipAnchor", {
+            point = "BOTTOM",
+            relPoint = "BOTTOM",
+            x = 140,
+            y = 212,
+            scale = 1.0,
+        })
+    end
     if ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.Register) == "function" then
         ns.UI.HudLayout:Register("tooltipAnchor", frame, {
-            point = "CENTER",
-            relPoint = "CENTER",
-            x = 80,
-            y = 24,
-        }, "대상·퀘스트 툴팁 위치")
+            point = "BOTTOM",
+            relPoint = "BOTTOM",
+            x = 140,
+            y = 212,
+        }, "대상·퀘스트 툴팁/박스")
     end
     return frame
 end
@@ -296,7 +311,7 @@ function TooltipEnhanceModule:SyncTargetQuestPillAnchor()
         end
         pill:SetPoint("TOP", anchor, "BOTTOM", 0, -4)
     else
-        pill:SetPoint("CENTER", _G.UIParent, "CENTER", 80, -16)
+        pill:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", 80, 132)
     end
 end
 

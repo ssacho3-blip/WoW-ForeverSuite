@@ -33,7 +33,7 @@ local function SnapshotForUndo()
     end
     local snap = {
         uiTheme = ns.Api.ProfileStore:Get("ui", "uiTheme") or "gold",
-        fontPreset = ns.Api.ProfileStore:Get("ui", "fontPreset") or "default_blizz",
+        fontPreset = ns.Api.ProfileStore:Get("ui", "fontPreset") or "default_kr",
         deviceKey = ns.Api.ProfileStore:GetDeviceKey(),
     }
     ns.Api.ProfileStore:SetState("_setupUndoSnapshot", snap)
@@ -102,21 +102,30 @@ local function EnsureWizardUI()
 
     local win = W.PopupCard(_G.UIParent, 440, 296, "ForeverSuiteSetupWizard", T.ELEVATION.L3_OVERLAY)
     win:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 40)
+    if type(W.MakeDraggable) == "function" then
+        W.MakeDraggable(win, "setupWizard", { point = "CENTER", relPoint = "CENTER", x = 0, y = 40 })
+    end
 
-    local ver = (ns.Api and ns.Api.SafeAPI and type(ns.Api.SafeAPI.GetAddonVersion) == "function" and ns.Api.SafeAPI.GetAddonVersion()) or "6.4.0"
+    local ver = (ns.Api and ns.Api.SafeAPI and type(ns.Api.SafeAPI.GetAddonVersion) == "function" and ns.Api.SafeAPI.GetAddonVersion()) or "6.5.4"
     local title = W.Label(win, "★ ForeverSuite v" .. tostring(ver) .. " 초기 연출 마법사", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     title:SetPoint("TOPLEFT", win, "TOPLEFT", 16, -14)
+
+    local topCloseBtn = W.MiniButton(win, "×", 20, 20, function()
+        SetupWizard:Close()
+    end, "마법사 닫기 (ESC)", { ghost = true })
+    topCloseBtn:SetPoint("TOPRIGHT", win, "TOPRIGHT", -10, -12)
 
     -- 3-Step Stepper Badges (1/3 · 2/3 · 3/3)
     local badges = {}
     local stepTags = { "1/3", "2/3", "3/3" }
     for i = 1, 3 do
         local b = W.Badge(win, stepTags[i], "INFO")
-        b:SetSize(44, 20)
-        b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -(16 + (3 - i) * 50), -12)
+        b:SetSize(42, 20)
+        b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -(36 + (3 - i) * 46), -12)
         badges[i] = b
     end
     SetupWizard.stepperBadges = badges
+    SetupWizard.topCloseBtn = topCloseBtn
 
     local stepTitle = W.Label(win, "", "body", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     stepTitle:SetPoint("TOPLEFT", win, "TOPLEFT", 16, -44)
@@ -176,11 +185,7 @@ local function EnsureWizardUI()
     bNext:SetPoint("LEFT", bAction, "RIGHT", 8, 0)
 
     local bClose = W.Button(win, "닫기", 64, 26, function()
-        if Motion and type(Motion.InstantHide) == "function" then
-            Motion.InstantHide(win)
-        else
-            win:Hide()
-        end
+        SetupWizard:Close()
     end)
     bClose:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -16, 14)
 
@@ -202,6 +207,16 @@ local function EnsureWizardUI()
         end
     end
     return win
+end
+
+function SetupWizard:Close()
+    if not self.frame then return false end
+    if Motion and type(Motion.InstantHide) == "function" then
+        Motion.InstantHide(self.frame)
+    else
+        self.frame:Hide()
+    end
+    return true
 end
 
 function SetupWizard:Open(stepNum)

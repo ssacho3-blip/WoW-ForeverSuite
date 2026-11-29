@@ -339,6 +339,11 @@ function W.FlowPillGroup(parent, options, initialValue, maxWidth, onChange)
         btn:SetScript("OnLeave", function()
             Refresh()
         end)
+        if T and type(T.RegisterSurface) == "function" then
+            T.RegisterSurface(btn, function()
+                Refresh()
+            end)
+        end
         table_insert(group._pills, { value = opt.value, btn = btn })
         x = x + pw + gapX
     end
@@ -359,6 +364,11 @@ function W.FlowPillGroup(parent, options, initialValue, maxWidth, onChange)
         return self._value
     end
 
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(group, function()
+            Refresh()
+        end)
+    end
     Refresh()
     return group
 end

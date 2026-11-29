@@ -409,10 +409,13 @@ ns.Features.UtilitiesPage:HandleGdkpCommand("cancel")
 AuditPage("ledger")
 AuditPage("fonts")
 AuditPage("diagnostics")
-for _, cat in ipairs({ "general", "quest", "combat", "ui", "social" }) do
+for _, cat in ipairs({ "all", "quest", "combat", "ui", "qol" }) do
     AuditPage("settings", cat, function()
-        if ns.Features.SettingsPage.SelectCategory then
-            ns.Features.SettingsPage:SelectCategory(cat)
+        if ns.Features.SettingsPage then
+            ns.Features.SettingsPage.activeSection = cat
+            if type(ns.Features.SettingsPage.Render) == "function" then
+                ns.Features.SettingsPage:Render()
+            end
         end
     end)
 end
@@ -486,10 +489,13 @@ local function AuditHudCollisions(sw, sh)
     local Resolve = MakeResolver(sw, sh)
     local huds = {}
     local blizzZones = {
-        { id = "BlizzMinimap",     rect = { left = sw - 196, right = sw, bottom = sh - 200, top = sh } },
-        { id = "BlizzChatFrame1",  rect = { left = 0, right = 440, bottom = 0, top = 220 } },
-        { id = "BlizzBagMicroBar", rect = { left = sw - 310, right = sw, bottom = 0, top = 56 } },
-        { id = "BlizzActionBars",  rect = { left = sw * 0.5 - 280, right = sw * 0.5 + 280, bottom = 0, top = 125 } },
+        { id = "BlizzMinimap",       rect = { left = sw - 196, right = sw, bottom = sh - 200, top = sh } },
+        { id = "BlizzChatFrame1",    rect = { left = 0, right = 440, bottom = 0, top = 220 } },
+        { id = "BlizzBagMicroBar",   rect = { left = sw - 310, right = sw, bottom = 0, top = 56 } },
+        { id = "BlizzActionBars",    rect = { left = sw * 0.5 - 280, right = sw * 0.5 + 280, bottom = 0, top = 125 } },
+        { id = "BlizzPlayerFrame",   rect = { left = 0, right = 220, bottom = sh - 86, top = sh } },
+        { id = "BlizzTargetFrame",   rect = { left = 230, right = (sw <= 1024) and 386 or 464, bottom = sh - 86, top = sh } },
+        { id = "CenterCharSight",    rect = { left = sw * 0.5 - 100, right = sw * 0.5 + 100, bottom = sh * 0.5 - 85, top = sh * 0.5 + 85 } },
     }
     for id, rec in pairs(ns.UI.HudLayout.registry) do
         local r = Resolve(rec.frame)
@@ -506,6 +512,23 @@ local function AuditHudCollisions(sw, sh)
                 end
             end
             huds[#huds + 1] = { id = id, rect = r }
+            -- Also verify worst-case 3-row TargetQuestPill (286x76 hanging TOP->BOTTOM below tooltipAnchor)
+            if id == "tooltipAnchor" then
+                local cx = (r.left + r.right) * 0.5
+                local pillRect = { left = cx - 143, right = cx + 143, bottom = r.bottom - 4 - 76, top = r.bottom - 4 }
+                if pillRect.left < -1 or pillRect.right > sw + 1 or pillRect.bottom < -1 or pillRect.top > sh + 1 then
+                    allIssues[#allIssues + 1] = string.format("[HUD@%dx%d] OFFSCREEN targetQuestPill %s", sw, sh, RectStr(pillRect))
+                end
+                for _, bz in ipairs(blizzZones) do
+                    local ox = math.min(pillRect.right, bz.rect.right) - math.max(pillRect.left, bz.rect.left)
+                    local oy = math.min(pillRect.top, bz.rect.top) - math.max(pillRect.bottom, bz.rect.bottom)
+                    if ox > 1.5 and oy > 1.5 then
+                        allIssues[#allIssues + 1] = string.format("[HUD@%dx%d] BLIZZ_COLLISION(%.0fx%.0fpx) targetQuestPill %s <-> %s %s",
+                            sw, sh, ox, oy, RectStr(pillRect), bz.id, RectStr(bz.rect))
+                    end
+                end
+                huds[#huds + 1] = { id = "targetQuestPill", rect = pillRect }
+            end
         end
     end
     table.sort(huds, function(a, b) return a.id < b.id end)
@@ -550,7 +573,7 @@ do
     hub:FitScaleToViewport()
 end
 
--- Verify QuestTrackerView auto-caps visible rows at 9 on 768h viewports so even 15 active quests never hit ThreatMeter!
+-- Verify QuestTrackerView auto-caps visible rows on 768h/900h viewports to clear bottom Bag/Micro bar (ThreatMeter is now at TOPRIGHT!)
 do
     local origW, origH = UIParent:GetWidth(), UIParent:GetHeight()
     local manyQuests = {}
@@ -560,11 +583,11 @@ do
     UIParent:SetSize(1366, 768)
     ns.Features.QuestTrackerView:Render(manyQuests, nil)
     local h768 = ns.Features.QuestTrackerView.container:GetHeight()
-    assert(h768 <= 262, "On 768h viewport, 15-quest tracker must cap height <=262px to clear ThreatMeter (got " .. tostring(h768) .. ")")
+    assert(h768 >= 320 and h768 <= 410, "On 768h viewport, 15-quest tracker uses reclaimed bottom-right space cleanly (320..410px, got " .. tostring(h768) .. ")")
     UIParent:SetSize(1440, 900)
     ns.Features.QuestTrackerView:Render(manyQuests, nil)
     local h900 = ns.Features.QuestTrackerView.container:GetHeight()
-    assert(h900 <= 386, "On 900h mid-band viewport, 15-quest tracker must continuously cap height <=386px to clear ThreatMeter (got " .. tostring(h900) .. ")")
+    assert(h900 <= 480, "On 900h mid-band viewport, 15-quest tracker stays within 18-row cap (got " .. tostring(h900) .. ")")
     UIParent:SetSize(origW, origH)
     ns.Features.QuestTrackerView:RefreshLive()
 end

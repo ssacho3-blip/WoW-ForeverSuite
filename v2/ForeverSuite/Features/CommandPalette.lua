@@ -145,7 +145,7 @@ local function BuildResultList(query)
             title = s.title,
             sub = s.sub,
             pageId = "settings",
-            query = s.key,
+            query = s.title,
         }
     end
     for _, c in ipairs(res.codex or {}) do
@@ -156,6 +156,7 @@ local function BuildResultList(query)
             title = c.title,
             sub = c.sub,
             pageId = c.pageId,
+            packId = c.packId,
             query = c.query,
         }
     end
@@ -169,13 +170,15 @@ function CommandPalette:ExecuteItem(item)
         local ok = pcall(item.run)
         return ok
     end
-    if ns.UI and ns.UI.CommandHub then
-        if item.subTab and type(ns.UI.CommandHub.JumpTo) == "function" then
-            ns.UI.CommandHub:JumpTo(item.pageId, { subTab = item.subTab, query = item.query })
-        elseif item.pageId then
-            ns.UI.CommandHub:OpenPage(item.pageId, item.query)
+    if ns.UI and ns.UI.CommandHub and item.pageId then
+        if type(ns.UI.CommandHub.JumpTo) == "function" then
+            ns.UI.CommandHub:JumpTo(item.pageId, {
+                subTab = item.subTab,
+                searchQuery = item.query,
+                packId = item.packId,
+            })
+            return true
         end
-        return true
     end
     return false
 end

@@ -9,7 +9,7 @@ local T = ns.UI.Tokens
 local ipairs = ipairs
 
 local MAX_ROWS = 6
-local METER_WIDTH = 216
+local METER_WIDTH = 184
 
 local ThreatMeterHud = {
     card = nil,
@@ -85,26 +85,28 @@ function ThreatMeterHud:Init()
     self.card = card
     self.headerLbl = hdr
 
-    -- Migrate untouched legacy v3/v6.5.1 default (BOTTOMRIGHT -12, 80) to new TOP placement automatically
+    -- Migrate untouched legacy defaults (BOTTOMRIGHT -12, 80 or TOP -256, -20) to TargetFrame-safe TOPRIGHT -200, -20
     local savedLayout = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("threatMeter")
     if type(savedLayout) == "table"
-        and savedLayout.point == "BOTTOMRIGHT"
-        and savedLayout.x == -12 and savedLayout.y == 80
         and (savedLayout.scale == nil or savedLayout.scale == 1.0)
+        and (
+            (savedLayout.point == "BOTTOMRIGHT" and savedLayout.x == -12 and savedLayout.y == 80)
+            or (savedLayout.point == "TOP" and savedLayout.x == -256 and savedLayout.y == -20)
+        )
     then
         ns.Api.ProfileStore:SetLayout("threatMeter", {
-            point = "TOP",
-            relPoint = "TOP",
-            x = -256,
+            point = "TOPRIGHT",
+            relPoint = "TOPRIGHT",
+            x = -200,
             y = -20,
             scale = 1.0,
         })
     end
 
     ns.UI.HudLayout:Register("threatMeter", card, {
-        point = "TOP",
-        relPoint = "TOP",
-        x = -256,
+        point = "TOPRIGHT",
+        relPoint = "TOPRIGHT",
+        x = -200,
         y = -20,
     }, "위협 수준 미터")
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then

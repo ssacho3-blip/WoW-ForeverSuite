@@ -57,7 +57,7 @@ function MerchantModule:EnsureQuickStrip()
     if not (W and T and type(W.HudGlass) == "function") then
         return nil
     end
-    local bar = W.HudGlass(_G.UIParent, 330, 28, "ForeverSuiteMerchantQuickBar", T.ELEVATION.L2_PANEL, {
+    local bar = W.HudGlass(_G.UIParent, 330, 28, "ForeverSuiteMerchantQuickBar", T.ELEVATION.L2_WORKSPACE, {
         bg = { 0.055, 0.048, 0.060, 0.90 },
         border = T.BORDER.GOLD_SOFT,
     })
@@ -133,27 +133,31 @@ end
 function MerchantModule:ShowQuickStrip()
     local bar = self:EnsureQuickStrip()
     if not bar then return false end
-    -- Zero-Taint: read-only MerchantFrame bounds; parent remains strictly _G.UIParent
-    local mf = _G.MerchantFrame
-    local anchored = false
-    if type(mf) == "table" and type(mf.GetLeft) == "function" and type(mf.GetTop) == "function" then
-        local okL, ml = pcall(mf.GetLeft, mf)
-        local okT, mt = pcall(mf.GetTop, mf)
-        if okL and okT and type(ml) == "number" and type(mt) == "number"
-            and (not ns.Api.SafeAPI.IsSecret(ml)) and (not ns.Api.SafeAPI.IsSecret(mt))
-            and ml >= 0 and mt > 0
-        then
-            local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
-            local mfScale = (type(mf.GetEffectiveScale) == "function") and mf:GetEffectiveScale() or uiScale
-            local ratio = (type(uiScale) == "number" and uiScale > 0 and type(mfScale) == "number" and mfScale > 0) and (mfScale / uiScale) or 1.0
-            bar:ClearAllPoints()
-            bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mt * ratio + 4)
-            anchored = true
+    -- Respect user's saved drag position if previously moved; otherwise anchor above Blizzard MerchantFrame
+    local savedPos = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("merchantQuickBar")
+    if not (type(savedPos) == "table" and type(savedPos.point) == "string") then
+        -- Zero-Taint: read-only MerchantFrame bounds; parent remains strictly _G.UIParent
+        local mf = _G.MerchantFrame
+        local anchored = false
+        if type(mf) == "table" and type(mf.GetLeft) == "function" and type(mf.GetTop) == "function" then
+            local okL, ml = pcall(mf.GetLeft, mf)
+            local okT, mt = pcall(mf.GetTop, mf)
+            if okL and okT and type(ml) == "number" and type(mt) == "number"
+                and (not ns.Api.SafeAPI.IsSecret(ml)) and (not ns.Api.SafeAPI.IsSecret(mt))
+                and ml >= 0 and mt > 0
+            then
+                local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
+                local mfScale = (type(mf.GetEffectiveScale) == "function") and mf:GetEffectiveScale() or uiScale
+                local ratio = (type(uiScale) == "number" and uiScale > 0 and type(mfScale) == "number" and mfScale > 0) and (mfScale / uiScale) or 1.0
+                bar:ClearAllPoints()
+                bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mt * ratio + 4)
+                anchored = true
+            end
         end
-    end
-    if not anchored then
-        bar:ClearAllPoints()
-        bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -108)
+        if not anchored then
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -108)
+        end
     end
     bar:Show()
     StartWatchTicker()

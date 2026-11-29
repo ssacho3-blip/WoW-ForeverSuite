@@ -168,9 +168,9 @@ assert(TEM.targetQuestPill._extraLines[1]:IsShown(), "Multi-quest TargetQuestPil
 assert(string.find(TEM.targetQuestPill._extraLines[1]:GetText(), "뿔엄니 돼지 주둥이", 1, true) ~= nil, "Extra row shows Quest #38 snout objective")
 assert(TEM.targetQuestPill:GetHeight() >= 60, "TargetQuestPill expands height cleanly for 2nd quest line")
 
--- Blocker 3 regression: TargetQuestPill anchors directly to ForeverSuiteTooltipAnchor (inherits scale & /fs move)
+-- Blocker 3 regression: TargetQuestPill anchors directly to ForeverSuiteTooltipAnchor (TOP->BOTTOM, clear of character center)
 local pPt, pRel = TEM.targetQuestPill:GetPoint(1)
-assertEq(pPt, "TOP", "B3: TargetQuestPill attaches TOP edge below anchor")
+assertEq(pPt, "TOP", "B3: TargetQuestPill aligns TOP edge below anchor BOTTOM")
 assertEq(pRel, TEM:EnsureTooltipAnchor(), "B3: TargetQuestPill anchors directly to ForeverSuiteTooltipAnchor")
 
 -- Blocker 7 regression: Secret data.lines must never error or leak

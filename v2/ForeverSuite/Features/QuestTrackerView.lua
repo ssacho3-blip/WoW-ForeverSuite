@@ -670,9 +670,9 @@ function QuestTrackerView:BuildLiveOpts(extra)
     if opts.maxVisibleRows == nil then
         local uiH = (_G.UIParent and type(_G.UIParent.GetHeight) == "function") and _G.UIParent:GetHeight() or 1080
         if type(uiH) == "number" and uiH > 0 then
-            -- Continuous viewport budget: tracker top (uiH - 270) down to ThreatMeter top (232) + 12px gap
+            -- Viewport budget: tracker top (uiH - 272) down to bottom bag/micro bar (56) + 38px safe margin
             local chrome = HEADER_HEIGHT + BODY_TOP_PAD + FOOTER_HEIGHT + PADDING_BOTTOM
-            local fitRows = math.floor((uiH - 514 - chrome) / ROW_HEIGHT)
+            local fitRows = math.floor((uiH - 366 - chrome) / ROW_HEIGHT)
             if fitRows < 5 then fitRows = 5 end
             if fitRows > MAX_VISIBLE_ROWS then fitRows = MAX_VISIBLE_ROWS end
             opts.maxVisibleRows = fitRows
@@ -890,9 +890,19 @@ function QuestTrackerView:Render(quests, opts)
             row._right:SetTextColor(rightCol[1], rightCol[2], rightCol[3], 1)
         elseif item.kind == "objective" then
             local prefix = item.finished and "V " or "· "
-            row._left:SetText(prefix .. item.text)
+            local rawObj = tostring(item.text or "")
+            local objMain, objCount = string.match(rawObj, "^(.-)%s*:?%s*(%d+%s*/%s*%d+)%s*$")
+            -- Avoid mis-splitting chained slashes like "단계 1/2/3" (reject when main ends with '/' or digit)
+            if objCount and objMain and objMain ~= "" and not string.match(objMain, "[/%d]$") then
+                row._left:SetText(prefix .. objMain)
+                row._right:SetText(objCount)
+                local rcCol = item.finished and T.SEMANTIC.SUCCESS or T.TEXT.GOLD
+                row._right:SetTextColor(rcCol[1], rcCol[2], rcCol[3], 1)
+            else
+                row._left:SetText(prefix .. rawObj)
+                row._right:SetText("")
+            end
             row._left:SetTextColor(theme.tc[1], theme.tc[2], theme.tc[3], 1)
-            row._right:SetText("")
         else
             row._left:SetText(item.text or "")
             row._left:SetTextColor(theme.tc[1], theme.tc[2], theme.tc[3], 1)

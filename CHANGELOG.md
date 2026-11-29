@@ -2,6 +2,20 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.5.4] - 2026-11-29
+
+### Carbon UI/UX Deep Audit P0 & P1 Polish (`Test 39`, 39/39 PASS · Hardened `Test 19` 0 Collisions · Claude `BRIEF_PERFECT`)
+- **캐릭터 정중앙 가림 해소 & HUD 충돌 전면 제거 (`P0-2`, `P0-3`, `P0-5`)**:
+  - `Features/TooltipEnhanceModule.lua`: `ForeverSuiteTooltipAnchor` + `ForeverSuiteTargetQuestPill`("퀘스트 관련 대상" 박스) 기본 위치를 액션바 바로 위 우하단 여유 구역(`BOTTOM +140, 212`, 배지 `y=132..208`)으로 이동(기존 `CENTER +80, +24` 자동 마이그레이션). 6종 전 해상도에서 캐릭터 정중앙·액션바·채팅창·`RangeHud`·`ShortBuffHud`·`FishingCard` 충돌 0건.
+  - `Features/ThreatMeterHud.lua` + `UI/HudLayout.lua`: 위협 미터를 폭 `184px` · `TOPRIGHT -200, -20`(미니맵 좌측 상단)으로 이동해 `TargetFrame` 정면 겹침 제거(기존 위치 자동 마이그레이션), `GetBlizzardProtectedRects()`에 `PlayerFrame`/`TargetFrame` 추가 및 `ResolveOverlaps()` 완전 탈출 점프 보강.
+  - `Features/MailboxModule.lua` + `UI/Widgets/Controls.lua` + `Features/FishingCardHud.lua`: 우편함 바를 `MailFrame` 상단 앵커(+ 드래그 위치 보존), 알림 토스트를 `TOP 0, -18`로 분리해 상단 중앙 3중 겹침 해소, 낚시 행 클릭을 `NavigationHud:SetTarget`으로 수정.
+- **명령 팔레트 크래시 · 월드맵 토글/Z-Order/핀 시인성 · 테마 · 추적기 · 모달 일관성 (`P0-1`, `P0-4`, `P1-1~P1-4`)**:
+  - `Features/CommandPalette.lua`: 미존재 `OpenPage` 호출을 `CommandHub:JumpTo(pageId, { subTab, searchQuery, packId })`로 통합.
+  - `Features/WorldMapOverlay.lua` + `UI/Draw.lua`: `안개밝힘`·`채집히트맵`·`펫히트맵` 토글 `ProfileStore` 양방향 동기화, `/fs`·`/fs k` 열림 시 핀·안개·히트맵 자동 억제, `_fsSurfaceRim` 스트라타 동기화, 진행(`★`)/완료(`?`) 배지 글리프 + 겹침 핀 `±13px` 팬아웃 + 카드 3행 `314px` 우측 끝 정렬.
+  - `UI/Widgets/Inputs.lua` + `TextComposites.lua` + `Controls.lua`: 다크 테마 전환 시 `PillBar`/`FlowPillGroup` 선택 하이라이트 보존 및 `MiniButton` 표면 리스너 등록.
+  - `Features/QuestTrackerView.lua`: 768p 가시 행을 14행+로 복원(`uiH - 366`)하고 목표 수량(`5/8`)을 `row._right`에 우측 고정 표시(`1/2/3` 오분리 가드 포함).
+  - `UI/HudLayout.lua` + `Features/SetupWizard.lua` + `CharacterDockPanel.lua` + `MerchantModule.lua`: `HudEditBar` ESC 잠금 종료, `SetupWizard` 드래그·`×`·`:Close()`·`"default_kr"` 복원 수정, `CharacterDock` `×` 닫기, `MerchantQuickBar` `L2_WORKSPACE` 스트라타 & 드래그 위치 보존.
+
 ## [6.5.3] - 2026-11-29
 
 ### Westfall Boar Quest Tooltip Fix & WorldMap Active/Turn-In Quest Pins (`Test 38`, 38/38 PASS · Claude `BRIEF_PERFECT`)

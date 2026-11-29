@@ -308,6 +308,11 @@ function Widgets.MiniButton(parent, label, width, height, onClick, tooltipText, 
     btn:SetScript("OnClick", function(self, mouseBtn)
         if onClick then onClick(self, mouseBtn) end
     end)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(btn, function(self)
+            SyncStyle(self)
+        end)
+    end
     SyncStyle(btn)
     return btn
 end
@@ -331,7 +336,7 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
     local col = T.SEMANTIC[semanticKey] or T.BORDER.GOLD
     if not sharedToast then
         local card = Widgets.PopupCard(_G.UIParent, 348, 60, "ForeverSuiteV5Toast", T.ELEVATION.L1_CARD)
-        card:SetPoint("TOP", _G.UIParent, "TOP", 0, -96)
+        card:SetPoint("TOP", _G.UIParent, "TOP", 0, -18)
         local accent = card:CreateTexture(nil, "ARTWORK")
         accent:SetWidth(3)
         accent:SetPoint("TOPLEFT", card, "TOPLEFT", 3, -3)

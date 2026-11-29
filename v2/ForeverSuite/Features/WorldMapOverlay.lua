@@ -39,9 +39,9 @@ local WorldMapOverlay = {
     ticker = nil,
     activeCategory = "all",
     showQuestPins = true,
-    showFogReveal = false,
-    showGatherHeatmap = false,
-    showPetHeatmap = false,
+    showFogReveal = nil,
+    showGatherHeatmap = nil,
+    showPetHeatmap = nil,
     collapsed = false,
     filterBar = nil,
     extraBar = nil,
@@ -131,30 +131,39 @@ function WorldMapOverlay:EnsureCard()
     end, "켜면 월드맵 아무 곳이나 일반 좌클릭으로 바로 내비게이션 지정 (Ctrl+좌클릭 기본 핀도 자동 연동)")
     pinModeBtn:SetPoint("LEFT", wayClearBtn, "RIGHT", 4, 0)
 
-    -- E6 & E7: Fog-of-War Reveal, Gather Heatmap, and Hunter Pet Heatmap toggles
-    local revealBtn = W.MiniButton(card, "안개밝힘", 66, 18, function(btn)
-        WorldMapOverlay.showFogReveal = not WorldMapOverlay.showFogReveal
-        btn:SetActive(WorldMapOverlay.showFogReveal)
+    -- E6 & E7: Fog-of-War Reveal, Gather Heatmap, and Hunter Pet Heatmap toggles (SSOT: ProfileStore + flush right edge x=314)
+    local revealBtn = W.MiniButton(card, "안개밝힘", 68, 18, function(btn)
+        local nextVal = not (ns.Api.ProfileStore:Get("ui", "worldMapReveal") == true)
+        ns.Api.ProfileStore:Set("ui", "worldMapReveal", nextVal)
+        WorldMapOverlay.showFogReveal = nextVal
+        btn:SetActive(nextVal)
         WorldMapOverlay.lastCanvasSig = nil
         WorldMapOverlay:Tick()
     end, "미탐험 지역 안개 밝히기 오버레이 토글 (Zero-Taint)")
     revealBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -82)
+    revealBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapReveal") == true)
 
-    local heatBtn = W.MiniButton(card, "채집히트맵", 72, 18, function(btn)
-        WorldMapOverlay.showGatherHeatmap = not WorldMapOverlay.showGatherHeatmap
-        btn:SetActive(WorldMapOverlay.showGatherHeatmap)
+    local heatBtn = W.MiniButton(card, "채집히트맵", 80, 18, function(btn)
+        local nextVal = not (ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true)
+        ns.Api.ProfileStore:Set("ui", "worldMapHeatmap", nextVal)
+        WorldMapOverlay.showGatherHeatmap = nextVal
+        btn:SetActive(nextVal)
         WorldMapOverlay.lastCanvasSig = nil
         WorldMapOverlay:Tick()
     end, "현재 지역 약초·광맥 채집 밀도 히트맵 토글")
-    heatBtn:SetPoint("LEFT", revealBtn, "RIGHT", 6, 0)
+    heatBtn:SetPoint("LEFT", revealBtn, "RIGHT", 4, 0)
+    heatBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true)
 
-    local petHeatBtn = W.MiniButton(card, "펫히트맵", 66, 18, function(btn)
-        WorldMapOverlay.showPetHeatmap = not WorldMapOverlay.showPetHeatmap
-        btn:SetActive(WorldMapOverlay.showPetHeatmap)
+    local petHeatBtn = W.MiniButton(card, "펫히트맵", 68, 18, function(btn)
+        local nextVal = not (ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true)
+        ns.Api.ProfileStore:Set("ui", "worldMapPetHeatmap", nextVal)
+        WorldMapOverlay.showPetHeatmap = nextVal
+        btn:SetActive(nextVal)
         WorldMapOverlay.lastCanvasSig = nil
         WorldMapOverlay:Tick()
     end, "현재 지역 사냥꾼 야수 출현 밀도 히트맵 토글 (ForeverSuite_Data_MapExtra)")
-    petHeatBtn:SetPoint("LEFT", heatBtn, "RIGHT", 6, 0)
+    petHeatBtn:SetPoint("LEFT", heatBtn, "RIGHT", 4, 0)
+    petHeatBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true)
 
     local function SyncQuestLvButton(btn, mode)
         if not btn then return end
@@ -173,15 +182,15 @@ function WorldMapOverlay:EnsureCard()
             SyncQuestLvButton(btn, nextMode)
         end
     end, "월드맵 퀘스트 레벨 필터 순환: 적정퀘만(-5/+3 · 60Lv은 53~60) → 회색제외 → 전체퀘")
-    questLvBtn:SetPoint("LEFT", petHeatBtn, "RIGHT", 6, 0)
+    questLvBtn:SetPoint("LEFT", petHeatBtn, "RIGHT", 4, 0)
     SyncQuestLvButton(questLvBtn, ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate")
 
     local filterBar = W.PillBar(card, {
-        { value = "all", label = "전체", width = 44 },
-        { value = "dungeon", label = "던전", width = 44 },
-        { value = "trainer", label = "상급자", width = 52 },
-        { value = "service", label = "서비스", width = 52 },
-        { value = "transport", label = "교통편", width = 52 },
+        { value = "all", label = "전체", width = 48 },
+        { value = "dungeon", label = "던전", width = 48 },
+        { value = "trainer", label = "상급자", width = 58 },
+        { value = "service", label = "서비스", width = 58 },
+        { value = "transport", label = "교통편", width = 60 },
     }, self.activeCategory, function(cat)
         WorldMapOverlay.activeCategory = cat
         WorldMapOverlay.cachedPinKey = nil
@@ -395,6 +404,18 @@ local STRATA_ABOVE = {
     TOOLTIP = "TOOLTIP",
 }
 
+local function IsTopModalBlockingMapPins()
+    local hub = ns.UI and ns.UI.CommandHub and ns.UI.CommandHub.window
+    if type(hub) == "table" and type(hub.IsShown) == "function" and hub:IsShown() then
+        return true
+    end
+    local pal = ns.Features and ns.Features.CommandPalette and ns.Features.CommandPalette.frame
+    if type(pal) == "table" and type(pal.IsShown) == "function" and pal:IsShown() then
+        return true
+    end
+    return false
+end
+
 function WorldMapOverlay:SyncMapStrata(metrics)
     local rawStrata = (type(metrics) == "table" and type(metrics.strata) == "string" and metrics.strata ~= "")
         and metrics.strata or "HIGH"
@@ -418,6 +439,15 @@ function WorldMapOverlay:SyncMapStrata(metrics)
         end
         if type(self.card.SetFrameLevel) == "function" then
             pcall(self.card.SetFrameLevel, self.card, cardLevel)
+        end
+        local rim = self.card._fsSurfaceRim
+        if rim then
+            if type(rim.SetFrameStrata) == "function" then
+                pcall(rim.SetFrameStrata, rim, targetStrata)
+            end
+            if type(rim.SetFrameLevel) == "function" then
+                pcall(rim.SetFrameLevel, rim, cardLevel + 1)
+            end
         end
     end
 end
@@ -452,7 +482,11 @@ function WorldMapOverlay:EnsureCanvasPin(idx)
     local ico = W.IconFrame(pin, 20)
     ico:SetPoint("CENTER", pin, "CENTER", 0, 0)
     if type(ico.EnableMouse) == "function" then ico:EnableMouse(false) end
+    local badge = W.Label(ico, "", "small", T.TEXT.GOLD, { justifyH = "CENTER", wordWrap = false, outline = "OUTLINE" })
+    badge:SetPoint("BOTTOMRIGHT", ico, "BOTTOMRIGHT", 2, -2)
+    badge:Hide()
     pin._icon = ico
+    pin._badge = badge
     pin:Hide()
     self.pinPool[idx] = pin
     return pin
@@ -512,10 +546,25 @@ function WorldMapOverlay:RenderMapExtras(mapID, metrics)
     for i = 1, #self.revealTexPool do self.revealTexPool[i]:Hide() end
     for i = 1, #self.heatTexPool do self.heatTexPool[i]:Hide() end
     for i = 1, #self.petHeatTexPool do self.petHeatTexPool[i]:Hide() end
-    if not (mapID and metrics) then return 0, 0, 0 end
-    local wantReveal = self.showFogReveal or (ns.Api.ProfileStore:Get("ui", "worldMapReveal") == true)
-    local wantHeat = self.showGatherHeatmap or (ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true)
-    local wantPetHeat = self.showPetHeatmap or (ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true)
+    if not (mapID and metrics) or IsTopModalBlockingMapPins() then return 0, 0, 0 end
+    local wantReveal
+    if self.showFogReveal ~= nil then
+        wantReveal = (self.showFogReveal == true)
+    else
+        wantReveal = (ns.Api.ProfileStore:Get("ui", "worldMapReveal") == true)
+    end
+    local wantHeat
+    if self.showGatherHeatmap ~= nil then
+        wantHeat = (self.showGatherHeatmap == true)
+    else
+        wantHeat = (ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true)
+    end
+    local wantPetHeat
+    if self.showPetHeatmap ~= nil then
+        wantPetHeat = (self.showPetHeatmap == true)
+    else
+        wantPetHeat = (ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true)
+    end
     if not (wantReveal or wantHeat or wantPetHeat) then return 0, 0, 0 end
 
     if not ns.Api.SafeAPI.InCombat() then
@@ -776,8 +825,18 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
     return combined
 end
 
+local PIN_FANOUT_OFFSETS = {
+    { 0, 0 },
+    { 13, 0 },
+    { -13, 0 },
+    { 0, 13 },
+    { 0, -13 },
+    { 11, 11 },
+    { -11, 11 },
+}
+
 function WorldMapOverlay:RenderCanvasPins(mapID, metrics)
-    if not (mapID and metrics) or ns.Api.ProfileStore:Get("ui", "showWorldMapPins") == false then
+    if not (mapID and metrics) or ns.Api.ProfileStore:Get("ui", "showWorldMapPins") == false or IsTopModalBlockingMapPins() then
         self:HideCanvasPins()
         return 0
     end
@@ -786,11 +845,16 @@ function WorldMapOverlay:RenderCanvasPins(mapID, metrics)
 
     local combined = self:BuildPinListForMap(mapID)
     local shown = 0
+    local screenBuckets = {}
     for i = 1, (#combined > MAX_CANVAS_PINS and MAX_CANVAS_PINS or #combined) do
         local item = combined[i]
         local sx, sy = ns.Domain.WorldMapModel.ProjectMapToScreen(item.x, item.y, metrics)
         if sx and sy then
             shown = shown + 1
+            local bk = tostring(math.floor(sx / 12 + 0.5)) .. ":" .. tostring(math.floor(sy / 12 + 0.5))
+            local occ = (screenBuckets[bk] or 0) + 1
+            screenBuckets[bk] = occ
+            local off = PIN_FANOUT_OFFSETS[((occ - 1) % #PIN_FANOUT_OFFSETS) + 1]
             local pin = self:EnsureCanvasPin(shown)
             pin._pinData = item
             pin._tooltipText = item.label .. " · 클릭 /way"
@@ -800,8 +864,18 @@ function WorldMapOverlay:RenderCanvasPins(mapID, metrics)
                 pin._icon:SetIcon(item.icon, item.borderCol, item.glyph)
                 pin._icon:Show()
             end
+            if pin._badge then
+                if item.kind == "quest_active" or item.kind == "quest_turnin" then
+                    pin._badge:SetText(item.glyph)
+                    local bc = item.borderCol or T.TEXT.GOLD
+                    pin._badge:SetTextColor(bc[1], bc[2], bc[3], 1)
+                    pin._badge:Show()
+                else
+                    pin._badge:Hide()
+                end
+            end
             pin:ClearAllPoints()
-            pin:SetPoint("CENTER", _G.UIParent, "BOTTOMLEFT", sx, sy)
+            pin:SetPoint("CENTER", _G.UIParent, "BOTTOMLEFT", sx + off[1], sy + off[2])
             pin:Show()
         end
     end
@@ -853,8 +927,9 @@ function WorldMapOverlay:Tick()
     local curLv = ns.Api.GameAdapters.GetPlayerLevel() or 0
     local dataEpoch = (ns.Api.DataHub and type(ns.Api.DataHub.GetEpoch) == "function" and ns.Api.DataHub:GetEpoch()) or 0
     local superID = ns.Api.SafeAPI.GetSuperTrackedQuestID() or 0
+    local modalBlocking = IsTopModalBlockingMapPins() and "1" or "0"
     local canvasSig = metrics
-        and (tostring(metrics.left) .. ":" .. tostring(metrics.bottom) .. ":" .. tostring(metrics.width) .. ":" .. tostring(metrics.height) .. ":" .. clipSig .. ":" .. tostring(curLv) .. ":" .. tostring(lvFilter) .. ":" .. tostring(dataEpoch) .. ":" .. tostring(superID))
+        and (tostring(metrics.left) .. ":" .. tostring(metrics.bottom) .. ":" .. tostring(metrics.width) .. ":" .. tostring(metrics.height) .. ":" .. clipSig .. ":" .. tostring(curLv) .. ":" .. tostring(lvFilter) .. ":" .. tostring(dataEpoch) .. ":" .. tostring(superID) .. ":" .. modalBlocking)
         or ""
     if mapID ~= self.lastMapID or canvasSig ~= self.lastCanvasSig or pinsEnabled ~= self.lastPinsEnabled then
         local mapChanged = (mapID ~= self.lastMapID)
@@ -876,6 +951,18 @@ function WorldMapOverlay:OnWorldMapShown()
         return
     end
     local card = self:EnsureCard()
+    if self.revealBtn then
+        self.showFogReveal = (ns.Api.ProfileStore:Get("ui", "worldMapReveal") == true)
+        self.revealBtn:SetActive(self.showFogReveal)
+    end
+    if self.heatBtn then
+        self.showGatherHeatmap = (ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true)
+        self.heatBtn:SetActive(self.showGatherHeatmap)
+    end
+    if self.petHeatBtn then
+        self.showPetHeatmap = (ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true)
+        self.petHeatBtn:SetActive(self.showPetHeatmap)
+    end
     if self.questLvBtn and type(self._syncQuestLvButton) == "function" then
         self._syncQuestLvButton(self.questLvBtn, ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate")
     end
@@ -911,6 +998,13 @@ function WorldMapOverlay:StopAndHide()
 end
 
 function WorldMapOverlay:ApplyVisibility()
+    -- Sync extra-overlay toggles cleanly when SettingsPage changes ProfileStore while map is open/closed
+    self.showFogReveal = nil
+    self.showGatherHeatmap = nil
+    self.showPetHeatmap = nil
+    if self.revealBtn then self.revealBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapReveal") == true) end
+    if self.heatBtn then self.heatBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true) end
+    if self.petHeatBtn then self.petHeatBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true) end
     if ns.Api.ProfileStore:Get("ui", "showWorldMapOverlay") == false then
         self:StopAndHide()
     elseif ns.Api.SafeAPI.IsWorldMapShown() then
