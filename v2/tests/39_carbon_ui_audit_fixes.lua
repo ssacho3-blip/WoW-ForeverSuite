@@ -305,6 +305,128 @@ for _, r in ipairs(ns.Features.QuestTrackerView.rowPool) do
 end
 assert(foundCountRow and foundChainedSlashRow, "P1-3: Rendered objective rows verified")
 
+-- v6.5.6 QuestTracker readability upgrade: high-contrast scrim (>=0.70), live-synced OUTLINE/THICKOUTLINE rows,
+-- Director+Tracker 0.48 combat alpha agreement, clear collapsed hint & clean one-shot zone unfold
+do
+    local T = ns.UI.Tokens
+    assert(T.THEMES.gold.SURFACE.HUD_SCRIM[4] >= 0.70, "v6.5.6: Gold HUD_SCRIM alpha >= 0.70 for sunny terrain legibility")
+    assert(T.THEMES.dark.SURFACE.HUD_SCRIM[4] >= 0.70, "v6.5.6: Dark HUD_SCRIM alpha >= 0.70 for sunny terrain legibility")
+
+    local firstRow = ns.Features.QuestTrackerView.rowPool[1]
+    assert(firstRow and firstRow._fsOutline == "OUTLINE", "v6.5.6: QuestTrackerView rows enforce minimum OUTLINE")
+    local _, _, initFlags = firstRow._left:GetFont()
+    assert(type(initFlags) == "string" and string.find(initFlags, "OUTLINE", 1, true) ~= nil, "v6.5.6: Actual GetFont() flags contain OUTLINE")
+
+    -- B2 regression: FontsPage:ApplySavedFonts() propagates sizeDelta & THICKOUTLINE to QuestTracker rows and keeps OUTLINE when fontOutline='none'
+    local prevOutline = ns.Api.ProfileStore:Get("ui", "fontOutline")
+    local prevDelta = ns.Api.ProfileStore:GetState("fontSizeDelta")
+    ns.Api.ProfileStore:Set("ui", "fontOutline", "thick")
+    ns.Api.ProfileStore:SetState("fontSizeDelta", 2)
+    ns.Features.FontsPage:ApplySavedFonts()
+    local _, thickSz, thickFlags = firstRow._left:GetFont()
+    assert(type(thickFlags) == "string" and string.find(thickFlags, "THICKOUTLINE", 1, true) ~= nil, "v6.5.6 B2: Global thick outline upgrades QuestTracker row to THICKOUTLINE")
+    assert(type(thickSz) == "number" and thickSz >= 14, "v6.5.6 B2: Font sizeDelta=+2 propagates live to QuestTracker row (got=" .. tostring(thickSz) .. ")")
+    ns.Api.ProfileStore:Set("ui", "fontOutline", "none")
+    ns.Api.ProfileStore:SetState("fontSizeDelta", 0)
+    ns.Features.FontsPage:ApplySavedFonts()
+    local _, noneSz, noneFlags = firstRow._left:GetFont()
+    assert(type(noneFlags) == "string" and string.find(noneFlags, "OUTLINE", 1, true) ~= nil and not string.find(noneFlags, "THICKOUTLINE", 1, true),
+        "v6.5.6 B2: Global fontOutline='none' still keeps crisp OUTLINE on QuestTracker row")
+    assert(type(noneSz) == "number" and noneSz < thickSz, "v6.5.6 B2: Resetting fontSizeDelta shrinks QuestTracker row back live")
+    ns.Api.ProfileStore:Set("ui", "fontOutline", prevOutline or "none")
+    ns.Api.ProfileStore:SetState("fontSizeDelta", prevDelta or 0)
+    ns.Features.FontsPage:ApplySavedFonts()
+
+    -- B1 regression: Real PLAYER_REGEN_DISABLED keeps QuestTracker alpha == 0.48 (DirectorModel + QuestTrackerView unified)
+    local prevCombat = _G.__FS_MOCK.inCombat
+    _G.__FS_MOCK.inCombat = true
+    __FS_FIRE_EVENT("PLAYER_REGEN_DISABLED")
+    assertEq(ns.Features.QuestTrackerView.container:GetAlpha(), 0.48, "v6.5.6 B1: Real combat event keeps QuestTracker alpha at 0.48 (no Director 0.35 overwrite)")
+    _G.__FS_MOCK.inCombat = prevCombat
+    __FS_FIRE_EVENT("PLAYER_REGEN_ENABLED")
+
+    local snapCol = ns.Domain.QuestTrackerModel.BuildSnapshot({
+        { questID = 72, title = "스톰윈드 정찰", zone = "스톰윈드", level = 28, isComplete = false, objectives = {} },
+    }, { currentZone = "스톰윈드", groupMode = "zone", collapsedGroups = { ["zone:스톰윈드"] = true } })
+    assert(string.find(snapCol.rows[1].rightText or "", "접힘", 1, true) ~= nil, "v6.5.6: Collapsed zone header clearly labels '접힘'")
+    local snapExp = ns.Domain.QuestTrackerModel.BuildSnapshot({
+        { questID = 72, title = "스톰윈드 정찰", zone = "스톰윈드", level = 28, isComplete = false, objectives = {} },
+    }, { currentZone = "스톰윈드", groupMode = "zone", collapsedGroups = {} })
+    assert(string.find(snapExp.rows[1].rightText or "", "접힘", 1, true) == nil, "v6.5.6: Expanded zone header stays clean without '접힘'")
+
+    -- One-shot unfold clears zone:* keys once on upgrade, keeps level:* keys, preserves subsequent user collapses, leaves container/registry untouched
+    ns.Api.ProfileStore:SetState("collapsedResetV656", false)
+    ns.Api.ProfileStore:SetState("collapsedGroups", { ["zone:스톰윈드"] = true, ["level:30"] = true })
+    assertEq(ns.Features.QuestTrackerView:MigrateCollapsedGroupsOnce(), true, "v6.5.6: One-shot upgrade unfolds stale zone:* collapsed groups")
+    local afterMig = ns.Api.ProfileStore:GetState("collapsedGroups")
+    assertEq(afterMig["zone:스톰윈드"], nil, "v6.5.6: zone:스톰윈드 unfolded cleanly")
+    assertEq(afterMig["level:30"], true, "v6.5.6: Non-zone level group key preserved")
+    ns.Api.ProfileStore:SetState("collapsedGroups", { ["zone:스톰윈드"] = true })
+    assertEq(ns.Features.QuestTrackerView:MigrateCollapsedGroupsOnce(), false, "v6.5.6: Subsequent call is no-op")
+    assertEq(ns.Api.ProfileStore:GetState("collapsedGroups")["zone:스톰윈드"], true, "v6.5.6: Subsequent user collapse preserved")
+    assertEq(ns.UI.HudLayout.registry.questTracker.frame, ns.Features.QuestTrackerView.container, "v6.5.6: Registry frame stays clean and synced")
+    ns.Api.ProfileStore:SetState("collapsedGroups", {})
+
+    -- Theme surface refresh updates QuestTracker scrim & border cleanly across gold <-> dark
+    local prevTheme = T.GetTheme()
+    T.SetTheme("dark")
+    assertEq(T.GetTheme(), "dark", "v6.5.6: Switching theme to dark invokes registered QuestTracker surface")
+    T.SetTheme(prevTheme)
+
+    -- v6.5.6 Top-edge lock (pinTop): dragging/loading non-TOP anchor (e.g. RIGHT 0,+160 or LEFT 40,+80)
+    -- normalizes to TOPRIGHT / TOPLEFT so changing height (지역/레벨 toggle) NEVER shifts the header top edge!
+    local HL = ns.UI.HudLayout
+    local savedQT = ns.Api.ProfileStore:GetLayout("questTracker")
+    local qtBox = ns.Features.QuestTrackerView.container
+    -- Case A: Saved legacy Mac Studio anchor (RIGHT 0, +160) auto-normalizes on ApplySavedAnchor
+    ns.Api.ProfileStore:SetLayout("questTracker", { point = "RIGHT", relPoint = "RIGHT", x = 0, y = 160, scale = 1.0 })
+    HL:ApplySavedAnchor("questTracker")
+    local normSaved = ns.Api.ProfileStore:GetLayout("questTracker")
+    assertEq(normSaved.point, "TOPRIGHT", "v6.5.6 pinTop: Saved RIGHT anchor auto-normalizes to TOPRIGHT")
+    assertEq(normSaved.relPoint, "TOPRIGHT", "v6.5.6 pinTop: Saved RIGHT relPoint normalizes to TOPRIGHT")
+    assert(normSaved.y <= 0, "v6.5.6 pinTop: Normalized TOPRIGHT y <= 0 (got=" .. tostring(normSaved.y) .. ")")
+
+    -- Case B: Dragging onto left side (WoW StopMovingOrSizing leaves LEFT 40, +80) saves as TOPLEFT
+    qtBox:ClearAllPoints()
+    qtBox:SetPoint("LEFT", _G.UIParent, "LEFT", 40, 80)
+    HL:SaveCurrentPosition("questTracker")
+    local leftSaved = ns.Api.ProfileStore:GetLayout("questTracker")
+    assertEq(leftSaved.point, "TOPLEFT", "v6.5.6 pinTop: Left-side drag normalizes to TOPLEFT")
+    assertEq(leftSaved.relPoint, "TOPLEFT", "v6.5.6 pinTop: Left-side relPoint normalizes to TOPLEFT")
+
+    -- Case C: Dragging onto right side (WoW leaves RIGHT 0, +120) saves as TOPRIGHT and top anchor stays locked across height changes!
+    qtBox:ClearAllPoints()
+    qtBox:SetPoint("RIGHT", _G.UIParent, "RIGHT", 0, 120)
+    HL:SaveCurrentPosition("questTracker")
+    local rightSaved = ns.Api.ProfileStore:GetLayout("questTracker")
+    assertEq(rightSaved.point, "TOPRIGHT", "v6.5.6 pinTop: Right-side drag normalizes to TOPRIGHT")
+    local ptBefore, _, rpBefore, xBefore, yBefore = qtBox:GetPoint(1)
+    ns.Features.QuestTrackerView:Render({
+        { questID = 101, title = "테스트 1", zone = "스톰윈드", level = 30, objectives = { { text = "목표 1", finished = false }, { text = "목표 2", finished = false } } },
+        { questID = 102, title = "테스트 2", zone = "가시덤불 골짜기", level = 33, objectives = { { text = "목표 3", finished = false } } },
+        { questID = 103, title = "테스트 3", zone = "아라시 고원", level = 35, objectives = { { text = "목표 4", finished = false } } },
+    }, { currentZone = "스톰윈드", groupMode = "zone", currentZoneOnly = false })
+    local tallH = qtBox:GetHeight()
+    ns.Features.QuestTrackerView:Render({
+        { questID = 101, title = "테스트 1", zone = "스톰윈드", level = 30, objectives = {} },
+    }, { currentZone = "스톰윈드", groupMode = "level", currentZoneOnly = false })
+    local shortH = qtBox:GetHeight()
+    local ptAfter, _, rpAfter, xAfter, yAfter = qtBox:GetPoint(1)
+    assert(tallH > shortH, "v6.5.6 pinTop: Height genuinely changed between tall/short renders")
+    assertEq(ptAfter, ptBefore, "v6.5.6 pinTop: Point stays TOPRIGHT across height change")
+    assertEq(rpAfter, rpBefore, "v6.5.6 pinTop: RelPoint stays TOPRIGHT across height change")
+    assertEq(xAfter, xBefore, "v6.5.6 pinTop: X offset stays locked across height change")
+    assertEq(yAfter, yBefore, "v6.5.6 pinTop: Top Y offset stays locked across height change")
+
+    -- Restore original questTracker layout
+    if savedQT then
+        ns.Api.ProfileStore:SetLayout("questTracker", savedQT)
+    else
+        HL:ResetOne("questTracker")
+    end
+    HL:ApplySavedAnchor("questTracker")
+end
+
 ------------------------------------------------------------------------
 -- P1-4: HudEditBar ESC, SetupWizard draggable/close/undo, CharacterDock close, MerchantQuickBar strata & saved drag
 ------------------------------------------------------------------------

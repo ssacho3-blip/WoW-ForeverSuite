@@ -97,6 +97,9 @@ function FontsPage:ApplySavedFonts()
     end
 
     self.lastAppliedPreset = presetId
+    if W and type(W.RefreshOutlinedLabels) == "function" then
+        W.RefreshOutlinedLabels()
+    end
     if self.statusLbl then
         local preset = ns.Domain.FontModel.GetPreset(presetId)
         self.statusLbl:SetText(

@@ -191,6 +191,60 @@ function Widgets.ApplyGoldBorderChrome(frame, opts)
     return frame
 end
 
+local _outlinedLabels = setmetatable({}, { __mode = "k" })
+
+local function ResolveEffectiveOutline(baseFlags, minOutline)
+    local bf = type(baseFlags) == "string" and baseFlags or ""
+    if string.find(bf, "THICKOUTLINE", 1, true) then
+        return bf
+    end
+    local target = (type(minOutline) == "string" and minOutline ~= "") and minOutline or "OUTLINE"
+    if string.find(bf, target, 1, true) then
+        return bf
+    end
+    if bf == "" then
+        return target
+    end
+    return bf .. "," .. target
+end
+
+function Widgets.SyncLabelOutline(fs)
+    if type(fs) ~= "table" or not fs._fsMinOutline or type(fs.SetFont) ~= "function" then
+        return false
+    end
+    local roleObjName = T.GetFont(fs._fsFontRole or "body")
+    local roleObj = roleObjName and _G[roleObjName]
+    local path, sz, baseFlags
+    if type(roleObj) == "table" and type(roleObj.GetFont) == "function" then
+        local okR, rp, rs, rf = pcall(roleObj.GetFont, roleObj)
+        if okR and type(rp) == "string" and type(rs) == "number" and rs > 0 then
+            path, sz, baseFlags = rp, rs, rf
+        end
+    end
+    if not path and type(fs.GetFont) == "function" then
+        local okF, fp, fz, ff = pcall(fs.GetFont, fs)
+        if okF and type(fp) == "string" and type(fz) == "number" and fz > 0 then
+            path, sz, baseFlags = fp, fz, ff
+        end
+    end
+    if path and sz then
+        local effFlags = ResolveEffectiveOutline(baseFlags, fs._fsMinOutline)
+        pcall(fs.SetFont, fs, path, fs._fsCustomSize or sz, effFlags)
+        return true
+    end
+    return false
+end
+
+function Widgets.RefreshOutlinedLabels()
+    local count = 0
+    for fs in pairs(_outlinedLabels) do
+        if Widgets.SyncLabelOutline(fs) then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 function Widgets.Label(parent, text, role, color, opts)
     local fs = parent:CreateFontString(nil, "OVERLAY", T.GetFont(role or "body"))
     fs:SetText(tostring(text or ""))
@@ -215,11 +269,12 @@ function Widgets.Label(parent, text, role, color, opts)
         if opts.wordWrap ~= nil and type(fs.SetWordWrap) == "function" then
             fs:SetWordWrap(opts.wordWrap)
         end
-        if opts.outline and type(fs.GetFont) == "function" and type(fs.SetFont) == "function" then
-            local okF, path, sz = pcall(fs.GetFont, fs)
-            if okF and type(path) == "string" and type(sz) == "number" and sz > 0 then
-                pcall(fs.SetFont, fs, path, opts.fontSize or sz, type(opts.outline) == "string" and opts.outline or "OUTLINE")
-            end
+        if opts.outline and type(fs.SetFont) == "function" then
+            fs._fsFontRole = role or "body"
+            fs._fsMinOutline = type(opts.outline) == "string" and opts.outline or "OUTLINE"
+            fs._fsCustomSize = opts.fontSize
+            _outlinedLabels[fs] = true
+            Widgets.SyncLabelOutline(fs)
         end
     end
     return fs

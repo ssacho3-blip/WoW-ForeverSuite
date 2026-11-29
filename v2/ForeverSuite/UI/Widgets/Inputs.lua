@@ -24,7 +24,7 @@ local pcall = pcall
 local type = type
 
 -- 6. ListRow (interactive clipped flat row with left status accent, bottom separator, custom satin gauge, hover & tooltip)
-function Widgets.ListRow(parent, height, onClick)
+function Widgets.ListRow(parent, height, onClick, opts)
     local row = CreateFrame("Button", nil, parent)
     row:SetHeight(height or 24)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -61,12 +61,14 @@ function Widgets.ListRow(parent, height, onClick)
     spark:Hide()
     row._gaugeSpark = spark
 
-    row._right = Widgets.Label(row, "", "mono", T.TEXT.SECONDARY, { justifyH = "RIGHT", wordWrap = false })
+    local rowOutline = (type(opts) == "table" and opts.outline) or nil
+    row._right = Widgets.Label(row, "", "mono", T.TEXT.SECONDARY, { justifyH = "RIGHT", wordWrap = false, outline = rowOutline })
     row._right:SetPoint("RIGHT", row, "RIGHT", -T.SPACE.SM, 0)
 
-    row._left = Widgets.Label(row, "", "body", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false })
+    row._left = Widgets.Label(row, "", "body", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false, outline = rowOutline })
     row._left:SetPoint("LEFT", row, "LEFT", T.SPACE.SM, 0)
     row._left:SetPoint("RIGHT", row._right, "LEFT", -6, 0)
+    row._fsOutline = rowOutline
 
     function row:SetGauge(pct, col, maxWidth)
         if type(pct) ~= "number" or pct <= 0 or not col then

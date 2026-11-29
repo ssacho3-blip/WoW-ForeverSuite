@@ -129,7 +129,7 @@ function ThreatMeterHud:Init()
         relPoint = "TOP",
         x = -228,
         y = -96,
-    }, "위협 수준 미터")
+    }, "위협 수준 미터", nil, { pinTop = true })
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
         ns.UI.HudLayout:EnableDirectDrag("threatMeter", card, {
             requireShift = false,

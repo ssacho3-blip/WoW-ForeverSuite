@@ -550,7 +550,46 @@ local function EnsureDragOverlay(rec)
     return ov
 end
 
-function HudLayout:Register(id, frame, defaultAnchor, label, onMoved)
+local function IsTopPinnedAnchor(a)
+    if type(a) ~= "table" then return false end
+    local pt = a.point
+    local rp = a.relPoint or pt
+    return (pt == "TOPLEFT" or pt == "TOP" or pt == "TOPRIGHT") and (rp == pt)
+end
+
+local function NormalizeAnchorToTop(rec, rawAnchor, preferLiveRect)
+    if not (rec and rec.pinTop == true and type(rawAnchor) == "table") then
+        return rawAnchor
+    end
+    if IsTopPinnedAnchor(rawAnchor) then
+        return rawAnchor
+    end
+    local sw, sh = GetViewportSize()
+    local scale = ClampScale(rawAnchor.scale or 1.0)
+    local rect = ResolveAnchorRect(rec.frame, rawAnchor, not preferLiveRect)
+    local cx = (rect.left + rect.right) * 0.5
+    local topY = math_min(0, Snap((rect.top - sh) / scale))
+    if cx >= sw * 0.5 then
+        local rightX = math_min(0, Snap((rect.right - sw) / scale))
+        return {
+            point = "TOPRIGHT",
+            relPoint = "TOPRIGHT",
+            x = rightX,
+            y = topY,
+            scale = scale,
+        }
+    end
+    local leftX = math_max(0, Snap(rect.left / scale))
+    return {
+        point = "TOPLEFT",
+        relPoint = "TOPLEFT",
+        x = leftX,
+        y = topY,
+        scale = scale,
+    }
+end
+
+function HudLayout:Register(id, frame, defaultAnchor, label, onMoved, opts)
     if not (id and frame and defaultAnchor) then
         return false
     end
@@ -565,6 +604,7 @@ function HudLayout:Register(id, frame, defaultAnchor, label, onMoved)
         onMoved = onMoved,
         overlay = nil,
         directDrag = false,
+        pinTop = (type(opts) == "table" and opts.pinTop == true) and true or false,
     }
     self:ApplySavedAnchor(id)
     return true
@@ -640,6 +680,12 @@ function HudLayout:ApplySavedAnchor(id)
         return false
     end
     local snapped = self:GetEffectiveAnchor(id)
+    if rec.pinTop == true and not IsTopPinnedAnchor(snapped) then
+        snapped = NormalizeAnchorToTop(rec, snapped, false)
+        if ns.Api and ns.Api.ProfileStore and type(ns.Api.ProfileStore:GetLayout(id)) == "table" then
+            ns.Api.ProfileStore:SetLayout(id, snapped)
+        end
+    end
     rec.frame:ClearAllPoints()
     rec.frame:SetPoint(snapped.point, _G.UIParent, snapped.relPoint, snapped.x, snapped.y)
     local scaleApplied = true
@@ -674,6 +720,9 @@ function HudLayout:SaveCurrentPosition(id)
         y = Snap(y),
         scale = prev and prev.scale or 1.0,
     }
+    if rec.pinTop == true then
+        anchor = NormalizeAnchorToTop(rec, anchor, true)
+    end
     if ns.Api.ProfileStore then
         ns.Api.ProfileStore:SetLayout(id, anchor)
     end

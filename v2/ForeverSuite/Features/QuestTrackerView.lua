@@ -23,19 +23,18 @@ local PADDING_X = 6
 local PADDING_BOTTOM = 6
 local MAX_VISIBLE_ROWS = 18
 
--- Airy GodJohnson / Kaliel's Tracker aesthetic:
--- Left-to-right gradient fade-out zone banners + transparent floating quest & objective rows (zero opaque spreadsheet feel!)
+-- High-contrast obsidian scrim + outlined typography for effortless legibility over sunny bright terrain
 local ROW_THEMES = {
-    group_current  = { bg = { 1.00, 0.90, 0.62, 0.92 }, accent = { 0.96, 0.80, 0.30, 1.00 }, ax = 0, aw = 3, sep = { 0.72, 0.56, 0.20, 0.42 }, pad = 10, tc = T.TEXT.GOLD, rc = T.TEXT.GOLD, fadeRight = true, useZoneRibbon = true },
-    group_other    = { bg = { 0.78, 0.76, 0.82, 0.74 }, accent = { 0.55, 0.66, 0.84, 0.82 }, ax = 0, aw = 2, sep = { 0.32, 0.28, 0.20, 0.32 }, pad = 10, tc = T.TEXT.PRIMARY, rc = T.TEXT.SECONDARY, fadeRight = true, useZoneRibbon = true },
-    quest_super    = { bg = { 0.28, 0.21, 0.05, 0.42 }, accent = { 0.98, 0.83, 0.28, 1.00 }, ax = 0, aw = 3, sep = nil, pad = 10, tc = T.TEXT.GOLD, rc = T.TEXT.GOLD, fadeRight = true },
-    quest_complete = { bg = { 0.05, 0.20, 0.10, 0.30 }, accent = { 0.29, 0.87, 0.50, 0.92 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = T.SEMANTIC.SUCCESS, rc = T.SEMANTIC.SUCCESS, fadeRight = true },
-    quest_failed   = { bg = { 0.26, 0.06, 0.07, 0.34 }, accent = { 0.97, 0.44, 0.44, 0.95 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = T.SEMANTIC.DANGER, rc = T.SEMANTIC.DANGER, fadeRight = true },
-    quest_active   = { bg = { 0.04, 0.04, 0.05, 0.14 }, accent = { 0.55, 0.66, 0.84, 0.72 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = T.TEXT.PRIMARY, rc = T.TEXT.SECONDARY, fadeRight = true },
-    obj_done       = { bg = { 0.00, 0.00, 0.00, 0.00 }, accent = { 0.24, 0.66, 0.40, 0.55 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = T.SEMANTIC.SUCCESS, rc = T.TEXT.MUTED },
-    obj_progress   = { bg = { 0.00, 0.00, 0.00, 0.00 }, accent = { 0.96, 0.76, 0.24, 0.72 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = T.SEMANTIC.WARN, rc = T.TEXT.MUTED },
-    obj_pending    = { bg = { 0.00, 0.00, 0.00, 0.00 }, accent = { 0.34, 0.32, 0.28, 0.42 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = T.TEXT.PRIMARY, rc = T.TEXT.MUTED },
-    empty          = { bg = { 0.00, 0.00, 0.00, 0.00 }, accent = nil, ax = 0, aw = 0, sep = nil, pad = 10, tc = T.TEXT.MUTED, rc = T.TEXT.MUTED },
+    group_current  = { bg = { 1.00, 0.90, 0.62, 0.96 }, accent = { 0.98, 0.82, 0.30, 1.00 }, ax = 0, aw = 3, sep = { 0.78, 0.62, 0.22, 0.55 }, pad = 10, tc = T.TEXT.GOLD, rc = T.TEXT.GOLD, fadeRight = true, useZoneRibbon = true },
+    group_other    = { bg = { 0.76, 0.78, 0.86, 0.86 }, accent = { 0.58, 0.70, 0.88, 0.90 }, ax = 0, aw = 2, sep = { 0.36, 0.32, 0.24, 0.44 }, pad = 10, tc = { 0.97, 0.96, 0.94, 1.00 }, rc = { 0.86, 0.84, 0.80, 1.00 }, fadeRight = true, useZoneRibbon = true },
+    quest_super    = { bg = { 0.32, 0.24, 0.06, 0.58 }, accent = { 1.00, 0.84, 0.28, 1.00 }, ax = 0, aw = 3, sep = nil, pad = 10, tc = T.TEXT.GOLD, rc = T.TEXT.GOLD, fadeRight = true },
+    quest_complete = { bg = { 0.05, 0.24, 0.12, 0.48 }, accent = { 0.32, 0.92, 0.54, 0.96 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = T.SEMANTIC.SUCCESS, rc = T.SEMANTIC.SUCCESS, fadeRight = true },
+    quest_failed   = { bg = { 0.30, 0.06, 0.08, 0.52 }, accent = { 0.98, 0.44, 0.44, 0.96 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = T.SEMANTIC.DANGER, rc = T.SEMANTIC.DANGER, fadeRight = true },
+    quest_active   = { bg = { 0.06, 0.06, 0.08, 0.38 }, accent = { 0.58, 0.70, 0.88, 0.84 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = { 0.98, 0.96, 0.90, 1.00 }, rc = { 0.86, 0.83, 0.78, 1.00 }, fadeRight = true },
+    obj_done       = { bg = { 0.03, 0.10, 0.06, 0.28 }, accent = { 0.30, 0.82, 0.48, 0.78 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 0.42, 0.96, 0.58, 1.00 }, rc = { 0.42, 0.96, 0.58, 1.00 } },
+    obj_progress   = { bg = { 0.08, 0.07, 0.03, 0.32 }, accent = { 1.00, 0.80, 0.26, 0.86 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 1.00, 0.90, 0.45, 1.00 }, rc = { 1.00, 0.88, 0.38, 1.00 } },
+    obj_pending    = { bg = { 0.04, 0.04, 0.05, 0.26 }, accent = { 0.48, 0.46, 0.42, 0.62 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 0.96, 0.95, 0.92, 1.00 }, rc = { 0.88, 0.86, 0.80, 1.00 } },
+    empty          = { bg = { 0.04, 0.04, 0.05, 0.24 }, accent = nil, ax = 0, aw = 0, sep = nil, pad = 10, tc = T.TEXT.SECONDARY, rc = T.TEXT.GOLD },
 }
 
 local QuestTrackerView = {
@@ -272,8 +271,10 @@ function QuestTrackerView:UpdateCombatVisuals(inCombatOverride)
         inCombat = ns.Api.SafeAPI.InCombat()
     end
     local fadeEnabled = GetSetting("combatFade", true) ~= false
-    -- Invariant I2: Combat fade mutates ONLY the card's SetAlpha (never touches QuestItemDock)
-    self.container:SetAlpha((inCombat and fadeEnabled) and 0.35 or 1.0)
+    -- Invariant I2: Combat fade mutates ONLY the card's SetAlpha (never touches QuestItemDock); synced with DirectorModel
+    local combatAlpha = (ns.Domain and ns.Domain.DirectorModel and ns.Domain.DirectorModel.ALPHA_MATRIX
+        and ns.Domain.DirectorModel.ALPHA_MATRIX.COMBAT and ns.Domain.DirectorModel.ALPHA_MATRIX.COMBAT.questTracker) or 0.48
+    self.container:SetAlpha((inCombat and fadeEnabled) and combatAlpha or 1.0)
 end
 
 function QuestTrackerView:SyncToolbarLabels()
@@ -368,12 +369,47 @@ function QuestTrackerView:Init()
     if self.container then
         return self.container
     end
-    -- v5.0 Airy Borderless Quest Tracker (GodJohnson / Kaliel's aesthetic: zero outer boxy frame!)
+    -- High-contrast floating obsidian scrim (preserves _fsHudStyle = "floating") + crisp 1px perimeter border
     local box = W.HudFloating(_G.UIParent, TRACKER_WIDTH, HEADER_HEIGHT + 44, "ForeverSuiteV2QuestTracker", T.ELEVATION.L1_CARD)
     local scrim = box:CreateTexture(nil, "BACKGROUND", nil, -5)
     scrim:SetAllPoints(box)
     scrim:SetColorTexture(T.SURFACE.HUD_SCRIM[1], T.SURFACE.HUD_SCRIM[2], T.SURFACE.HUD_SCRIM[3], T.SURFACE.HUD_SCRIM[4])
     box._fsBg = scrim
+    box._fsScrimAlpha = T.SURFACE.HUD_SCRIM[4]
+    local px = T.PixelSize(box, 1)
+    local bCol = T.BORDER.HUD_GLASS or { 0.39, 0.31, 0.17, 0.62 }
+    local bTop = box:CreateTexture(nil, "BORDER")
+    bTop:SetHeight(px)
+    bTop:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+    bTop:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
+    bTop:SetColorTexture(bCol[1], bCol[2], bCol[3], 0.62)
+    local bBot = box:CreateTexture(nil, "BORDER")
+    bBot:SetHeight(px)
+    bBot:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 0, 0)
+    bBot:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+    bBot:SetColorTexture(bCol[1], bCol[2], bCol[3], 0.62)
+    local bLeft = box:CreateTexture(nil, "BORDER")
+    bLeft:SetWidth(px)
+    bLeft:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+    bLeft:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 0, 0)
+    bLeft:SetColorTexture(bCol[1], bCol[2], bCol[3], 0.62)
+    local bRight = box:CreateTexture(nil, "BORDER")
+    bRight:SetWidth(px)
+    bRight:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, 0)
+    bRight:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+    bRight:SetColorTexture(bCol[1], bCol[2], bCol[3], 0.62)
+    box._fsBorderEdges = { bTop, bBot, bLeft, bRight }
+    if T.RegisterSurface then
+        T.RegisterSurface(box, function(f)
+            if f._fsBg then
+                f._fsBg:SetColorTexture(T.SURFACE.HUD_SCRIM[1], T.SURFACE.HUD_SCRIM[2], T.SURFACE.HUD_SCRIM[3], T.SURFACE.HUD_SCRIM[4])
+            end
+            local bc = T.BORDER.HUD_GLASS or { 0.39, 0.31, 0.17, 0.62 }
+            for _, edge in ipairs(f._fsBorderEdges or {}) do
+                edge:SetColorTexture(bc[1], bc[2], bc[3], 0.62)
+            end
+        end)
+    end
     box:SetClampedToScreen(true)
     if type(box.EnableMouseWheel) == "function" then
         box:EnableMouseWheel(true)
@@ -384,8 +420,8 @@ function QuestTrackerView:Init()
 
     -- Sculpted zone-ribbon header bar (direct drag when unlocked)
     local hdr = W.HudGlass(box, TRACKER_WIDTH - 2, HEADER_HEIGHT, nil, nil, {
-        bg = { 0.085, 0.072, 0.055, 0.78 },
-        border = { 0.65, 0.50, 0.20, 0.45 },
+        bg = { 0.075, 0.062, 0.045, 0.92 },
+        border = { 0.78, 0.62, 0.24, 0.72 },
     })
     hdr:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
     hdr:SetPoint("TOPRIGHT", box, "TOPRIGHT", -1, -1)
@@ -434,7 +470,7 @@ function QuestTrackerView:Init()
 
     title:SetPoint("RIGHT", btnMode, "LEFT", -6, 0)
 
-    local hint = W.Label(box, "", "small", T.TEXT.MUTED, { justifyH = "CENTER", wordWrap = false })
+    local hint = W.Label(box, "", "small", T.TEXT.SECONDARY, { justifyH = "CENTER", wordWrap = false, outline = "OUTLINE" })
     hint:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 6, 4)
     hint:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -6, 4)
     hint:Hide()
@@ -467,14 +503,39 @@ function QuestTrackerView:Init()
         y = -272,
     }, "퀘스트 추적기", function(anchor)
         QuestTrackerView:SyncDockAnchor(anchor)
-    end)
+    end, { pinTop = true })
     if type(ns.UI.HudLayout.SetDirectDragFlag) == "function" then
         ns.UI.HudLayout:SetDirectDragFlag("questTracker", true)
     end
 
+    self:MigrateCollapsedGroupsOnce()
     self:SyncToolbarLabels()
     self:UpdateCombatVisuals()
     return box
+end
+
+function QuestTrackerView:MigrateCollapsedGroupsOnce()
+    local ps = ns.Api and ns.Api.ProfileStore
+    if not ps or ps:GetState("collapsedResetV656") == true then
+        return false
+    end
+    local cg = ps:GetState("collapsedGroups")
+    local changed = false
+    if type(cg) == "table" then
+        local kept = {}
+        for k, v in pairs(cg) do
+            if type(k) == "string" and string.sub(k, 1, 5) == "zone:" then
+                changed = true
+            else
+                kept[k] = v
+            end
+        end
+        if changed then
+            ps:SetState("collapsedGroups", kept)
+        end
+    end
+    ps:SetState("collapsedResetV656", true)
+    return changed
 end
 
 function QuestTrackerView:OnRowClick(rowBtn, mouseBtn)
@@ -566,10 +627,24 @@ end
 
 local function ShowRowTooltip(rowBtn)
     local item = rowBtn and rowBtn._rowData
-    if type(item) ~= "table" or (item.kind ~= "quest" and item.kind ~= "objective") then
+    if type(item) ~= "table" then
         return
     end
     if not (_G.GameTooltip and type(_G.GameTooltip.SetOwner) == "function") then
+        return
+    end
+    -- Mode-neutral header tooltip
+    if item.kind == "header" then
+        pcall(function()
+            _G.GameTooltip:SetOwner(rowBtn, "ANCHOR_LEFT")
+            _G.GameTooltip:ClearLines()
+            _G.GameTooltip:AddLine(tostring(item.text or "퀘스트 그룹"), T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3])
+            _G.GameTooltip:AddLine(item.isCollapsed and "클릭하여 접힌 퀘스트 목록 펼치기" or "클릭하여 이 그룹 퀘스트 접기", T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3])
+            _G.GameTooltip:Show()
+        end)
+        return
+    end
+    if item.kind ~= "quest" and item.kind ~= "objective" then
         return
     end
     pcall(function()
@@ -617,7 +692,7 @@ function QuestTrackerView:EnsureRow(idx)
     end
     local row = W.ListRow(self.container, ROW_HEIGHT, function(btn, mouseBtn)
         QuestTrackerView:OnRowClick(btn, mouseBtn)
-    end)
+    end, { outline = "OUTLINE" })
     row:SetTooltipHandler(ShowRowTooltip, HideRowTooltip)
     self.rowPool[idx] = row
     return row
@@ -865,8 +940,9 @@ function QuestTrackerView:Render(quests, opts)
             row._left:SetText(item.text)
             row._left:SetTextColor(theme.tc[1], theme.tc[2], theme.tc[3], 1)
             row._right:SetText(item.rightText or "")
-            local hdrRCol = (snap.groupMode == "zone" and type(item.turnInCount) == "number" and item.turnInCount > 0)
-                and T.SEMANTIC.SUCCESS or theme.rc
+            local hdrRCol = item.isCollapsed and T.SEMANTIC.WARN
+                or ((snap.groupMode == "zone" and type(item.turnInCount) == "number" and item.turnInCount > 0)
+                    and T.SEMANTIC.SUCCESS or theme.rc)
             row._right:SetTextColor(hdrRCol[1], hdrRCol[2], hdrRCol[3], 1)
         elseif item.kind == "quest" then
             local title = item.title

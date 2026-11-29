@@ -53,12 +53,12 @@ Dir:RegisterChannel("fishingCard", {
     SetAlpha = function(_, a) chAlphas.fishingCard = a end,
 })
 
--- Enter COMBAT immediately (0ms), fishingCard -> 0.0, questTracker -> 0.35
+-- Enter COMBAT immediately (0ms), fishingCard -> 0.0, questTracker -> 0.48
 local stC, modeC = Dir:ApplySignals({ inCombat = true, hasFishingPole = true })
 assertEq(stC, "COMBAT", "enters COMBAT")
 assertEq(modeC, "IMMEDIATE", "COMBAT is immediate")
 assertEq(chAlphas.fishingCard, 0.0, "fishingCard instant 0 alpha in combat")
-assertEq(chAlphas.questTracker, 0.35, "questTracker dimmed to 0.35 in combat")
+assertEq(chAlphas.questTracker, 0.48, "questTracker dimmed to 0.48 in combat")
 
 -- Exit COMBAT -> 1.2s hold! Re-entering combat cancels the hold (zero strobing on Feign Death!)
 local stHold, modeHold = Dir:ApplySignals({ inCombat = false, hasFishingPole = true })

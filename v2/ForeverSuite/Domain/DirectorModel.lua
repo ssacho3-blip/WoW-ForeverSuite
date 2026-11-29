@@ -53,7 +53,7 @@ DirectorModel.ALPHA_MATRIX = {
         toast        = 0.00,
     },
     COMBAT = {
-        questTracker = 0.35,
+        questTracker = 0.48,
         navArrow     = 0.65,
         fishingCard  = 0.00,
         statusPill   = 0.95,

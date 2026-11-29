@@ -380,6 +380,9 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
                 local hdrRight = (groupMode == "zone" and grp.turnInCount > 0)
                     and ("(" .. tostring(#grp.quests) .. " · 완료 " .. tostring(grp.turnInCount) .. ")")
                     or ("(" .. tostring(#grp.quests) .. ")")
+                if grp.isCollapsed then
+                    hdrRight = hdrRight .. " · 접힘"
+                end
                 table_insert(rows, {
                     kind = "header",
                     groupKey = grp.key,
