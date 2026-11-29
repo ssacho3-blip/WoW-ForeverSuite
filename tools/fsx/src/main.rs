@@ -96,14 +96,20 @@ enum Commands {
         #[arg(long, default_value_t = 30)]
         datapack_max_mb: u64,
     },
-    /// Parse Blizzard Logs/taint.log and ForeverSuite SavedVariables diagnostics/GJ usage telemetry
+    /// Parse Blizzard Logs/taint.log and ForeverSuite SavedVariables diagnostics (Fail-Closed on ForeverSuite taint)
     TaintReport {
         /// Path to WoW _forever_/Logs/taint.log
         #[arg(long)]
         taint_log: Option<PathBuf>,
-        /// Path to WTF/.../SavedVariables/ForeverSuite.lua
+        /// Path to WTF/.../SavedVariables/ForeverSuiteV2DB / ForeverSuite.lua
         #[arg(long)]
         saved_vars: Option<PathBuf>,
+        /// Optional JSON evidence output path for Phase 4 QA release bundling
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Report-only mode: do not exit non-zero even when ForeverSuite taint is detected
+        #[arg(long, default_value_t = false)]
+        allow_fail: bool,
     },
 }
 
@@ -197,6 +203,13 @@ fn main() -> Result<()> {
         Commands::TaintReport {
             taint_log,
             saved_vars,
-        } => taint_report::run_report(taint_log.as_deref(), saved_vars.as_deref()),
+            out,
+            allow_fail,
+        } => taint_report::run_report(
+            taint_log.as_deref(),
+            saved_vars.as_deref(),
+            out.as_deref(),
+            allow_fail,
+        ),
     }
 }

@@ -1,0 +1,184 @@
+-- Module: Features/Boot/Slash.lua
+-- Responsibility: Registers /fs, /fs2, /way, /way2, /fsdb slash commands (extracted from Bootstrap.lua via Strangler Fig).
+-- Layer: Features
+local _, ns = ...
+ns.Features = ns.Features or {}
+ns.Features.Boot = ns.Features.Boot or {}
+
+local tostring = tostring
+local string_match = string.match
+local string_lower = string.lower
+
+function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
+    if type(_G.SlashCmdList) ~= "table" then
+        return false
+    end
+
+    local function HandleMainSlash(raw)
+        local trimmed = string_match(tostring(raw or ""), "^%s*(.-)%s*$") or ""
+        local cmd, rest = string_match(trimmed, "^(%S+)%s*(.*)$")
+        cmd = cmd and string_lower(cmd) or ""
+        if cmd == "move" then
+            local unlocked, reason = ns.UI.HudLayout:ToggleUnlock()
+            if reason == "IN_COMBAT" then
+                ns.Api.SafeAPI.Print("전투 중에는 HUD 이동 모드를 켤 수 없습니다.")
+            else
+                if type(syncDirectorState) == "function" then
+                    syncDirectorState(nil, true)
+                end
+                ns.Api.SafeAPI.Print(unlocked and "HUD 이동 모드 활성화 (/fs move)" or "HUD 위치 잠금")
+            end
+        elseif cmd == "home" or cmd == "codex" or cmd == "ledger" or cmd == "settings" or cmd == "utilities" or cmd == "fonts"
+            or cmd == "dungeons" or cmd == "bis" or cmd == "professions" or cmd == "questguide" or cmd == "partyfinder"
+            or cmd == "diagnostics"
+        then
+            local win = ns.UI.CommandHub:EnsureWindow()
+            win:Show()
+            ns.UI.CommandHub:SelectPage(cmd)
+        elseif cmd == "train" then
+            ns.Features.CharacterAssistModule:PrintTrainableSummary()
+        elseif cmd == "gdkp" then
+            ns.Features.UtilitiesPage:HandleGdkpCommand(rest)
+        elseif cmd == "farm" then
+            ns.Features.TradeLogModule:HandleFarmCommand(rest)
+        elseif cmd == "fav" then
+            ns.Features.UtilitiesPage:HandleFavCommand(rest)
+        elseif cmd == "profile" then
+            ns.Features.UtilitiesPage:HandleProfileCommand(rest)
+        elseif cmd == "kw" then
+            ns.Features.ChatToolsModule:SetKeywords(rest)
+        elseif cmd == "watch" then
+            ns.Features.PartyFinderPage:SetWatchKeywords(rest)
+        elseif cmd == "quickloot" then
+            ns.Features.DungeonBrowserPage:ToggleQuickLootPopup()
+        elseif cmd == "channel" then
+            ns.Features.ChatToolsModule:JoinChannel(rest ~= "" and rest or "파티찾기")
+        elseif cmd == "greet" then
+            local gKind, gText = string_match(rest or "", "^(%S+)%s+(.+)$")
+            if gKind == "join" or gKind == "welcome" then
+                ns.Features.AutoGreetingModule:SetCustomMessage(gKind, gText)
+                ns.Api.SafeAPI.Print("자동 인사(" .. gKind .. ") 문구 저장됨: " .. gText)
+            elseif gKind == "filter" then
+                ns.Features.AutoGreetingModule:SetExcludedBuffs(gText)
+                ns.Api.SafeAPI.Print("버프 감사 제외 목록 저장됨: " .. gText)
+            else
+                ns.Api.SafeAPI.Print("사용법: /fs greet <join|welcome|filter> <문구>")
+            end
+        elseif cmd == "preset" then
+            local pSub, pArg = string_match(rest or "", "^(%S+)%s*(.*)$")
+            pSub = pSub and string_lower(pSub) or ""
+            if pSub == "cvar" then
+                ns.Features.PresetManagerModule:ApplyRecommendedGameCVars()
+            elseif pSub == "barsave" then
+                ns.Features.PresetManagerModule:SaveActionBarLoadout(pArg)
+            elseif pSub == "barload" then
+                ns.Features.PresetManagerModule:RestoreActionBarLoadout(pArg)
+            elseif pSub == "import" then
+                ns.Features.PresetManagerModule:ImportEditModeLayout(pArg, "ForeverSuite")
+            elseif pSub == "sync" then
+                ns.Features.PresetManagerModule:SyncSharedSettingsToChar()
+                ns.Api.SafeAPI.Print("계정 설정을 캐릭터에 동기화했습니다.")
+            elseif pSub == "load" then
+                ns.Features.PresetManagerModule:RestoreSharedSettingsFromChar()
+            else
+                ns.Api.SafeAPI.Print("사용법: /fs preset <cvar|barsave|barload|import|sync|load>")
+            end
+        elseif cmd == "cd" then
+            local cSub, cArg = string_match(rest or "", "^(%S+)%s*(.*)$")
+            cSub = cSub and string_lower(cSub) or ""
+            if cSub == "add" then
+                ns.Features.ProcCooldownHud:AddCustomCooldown(cArg)
+            elseif cSub == "clear" then
+                ns.Features.ProcCooldownHud:ClearCustomCooldowns()
+            else
+                ns.Api.SafeAPI.Print("사용법: /fs cd <add <spellID>|clear>")
+            end
+        elseif cmd == "party" then
+            ns.Features.ChatToolsModule:PrintPartyClassRoster()
+        elseif cmd == "protect" then
+            ns.Features.MerchantModule:ToggleProtectItem(rest)
+        elseif cmd == "cheap" then
+            ns.Features.MerchantModule:PrintCheapestItems()
+        elseif cmd == "layer" then
+            local layer = ns.Api.GameAdapters.GetZoneLayerID("target")
+            ns.Api.SafeAPI.Print(layer and ("현재 대상 위상(ZoneUID): #" .. tostring(layer)) or "대상을 선택하면 위상(ZoneUID)을 확인할 수 있습니다.")
+        elseif cmd == "xp" then
+            ns.Features.QoLModule:HandleXPCommand(rest)
+        elseif cmd == "pull" then
+            ns.Features.EncounterTimerHud:HandlePullCommand(rest)
+        elseif cmd == "timer" then
+            ns.Features.EncounterTimerHud:PrintStatus()
+        elseif cmd == "clearway" then
+            ns.Features.NavigationHud:Clear()
+            ns.Api.SafeAPI.Print("웨이포인트를 해제했습니다.")
+        elseif cmd == "bridges" then
+            if ns.Bridges and ns.Bridges.BridgeHost then
+                local summary = ns.Bridges.BridgeHost:GetSummary()
+                local parts = {}
+                for i = 1, #summary do
+                    local s = summary[i]
+                    parts[#parts + 1] = s.target .. "=" .. s.state
+                end
+                ns.Api.SafeAPI.Print("외부 브리지 공존 상태: " .. table.concat(parts, " | "))
+            end
+        elseif cmd == "reset" then
+            if ns.Bridges and ns.Bridges.BridgeHost then
+                ns.Bridges.BridgeHost:Reset(rest ~= "" and rest or nil)
+                ns.Api.SafeAPI.Print("Coexistence/Bridge 상태를 재초기화했습니다.")
+            end
+        elseif cmd == "setup" then
+            ns.Features.SetupWizard:HandleCommand(string_lower(rest or ""))
+        elseif cmd == "k" or cmd == "palette" or cmd == "search" then
+            ns.Features.CommandPalette:Toggle(rest)
+        elseif cmd == "mail" then
+            ns.Features.MailboxModule:CollectAllSafe()
+        elseif cmd == "track" then
+            ns.Features.TrackingSwitcher:HandleCommand(rest)
+        elseif cmd == "fish" then
+            ns.Features.FishingCardHud:HandleCommand(rest)
+        elseif cmd == "dock" then
+            local shown = ns.Features.QuickDockHud:Toggle()
+            ns.Api.SafeAPI.Print(shown and "빠른 도구 바 표시 ON" or "빠른 도구 바 숨김 OFF")
+        elseif cmd == "help" then
+            ns.Api.SafeAPI.Print("허브 페이지: /fs [dungeons|bis|professions|questguide|codex|partyfinder|utilities|ledger|fonts|settings|move]")
+            ns.Api.SafeAPI.Print("기능 커맨드: /fs [k|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
+        else
+            ns.UI.CommandHub:Toggle()
+        end
+    end
+
+    _G.SLASH_FOREVERSUITE1 = "/fs"
+    _G.SLASH_FOREVERSUITE2 = "/fs2"
+    _G.SlashCmdList["FOREVERSUITE"] = HandleMainSlash
+    _G.SlashCmdList["FOREVERSUITEV2"] = HandleMainSlash
+
+    local function HandleWaySlash(raw)
+        ns.Features.NavigationHud:HandleWaySlash(raw)
+    end
+    _G.SLASH_FOREVERSUITEWAY1 = "/way"
+    _G.SLASH_FOREVERSUITEWAY2 = "/way2"
+    _G.SlashCmdList["FOREVERSUITEWAY"] = HandleWaySlash
+    _G.SlashCmdList["FOREVERSUITEWAYV2"] = HandleWaySlash
+
+    local function HandleDbSlash(raw)
+        local trimmed = string_match(tostring(raw or ""), "^%s*(.-)%s*$") or ""
+        local sub, arg = string_match(trimmed, "^(%S+)%s*(.*)$")
+        sub = sub and string_lower(sub) or ""
+        arg = arg and string_lower(arg) or ""
+        if sub == "restore" and arg == "v5" then
+            local ok, reason = ns.Api.ProfileStore:RestoreV5()
+            if ok then
+                ns.Api.SafeAPI.Print("v5 백업 스냅샷으로 복원했습니다. /reload 로 반영하세요.")
+            else
+                ns.Api.SafeAPI.Print("복원 가능한 v5 백업이 없습니다 (" .. tostring(reason) .. ").")
+            end
+        else
+            local ver = ns.Api.ProfileStore.db and ns.Api.ProfileStore.db.schemaVersion or "?"
+            local dev = ns.Api.ProfileStore:GetDeviceKey()
+            ns.Api.SafeAPI.Print("ForeverSuite DB 스키마 v" .. tostring(ver) .. " · 기기키=" .. tostring(dev) .. " · 복원: /fsdb restore v5")
+        end
+    end
+    _G.SLASH_FOREVERSUITEDB1 = "/fsdb"
+    _G.SlashCmdList["FOREVERSUITEDB"] = HandleDbSlash
+    return true
+end

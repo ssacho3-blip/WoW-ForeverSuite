@@ -1,0 +1,278 @@
+-- Module: Api/Adapters/Fishing.lua
+-- Responsibility: Strangler Fig adapter slice (Fishing) attached to ns.Api.GameAdapters.
+-- Layer: Api
+local _, ns = ...
+local SafeAPI = ns.Api.SafeAPI
+local UNAVAILABLE = SafeAPI.UNAVAILABLE
+local GameAdapters = ns.Api.GameAdapters
+local IsTruthy = GameAdapters._IsTruthy
+local type = type
+local pcall = pcall
+local ipairs = ipairs
+local pairs = pairs
+local tonumber = tonumber
+local tostring = tostring
+local string_match = string.match
+
+local KNOWN_FISHING_POLE_IDS = {
+    [6256] = true,  -- 낚싯대 (Fishing Pole)
+    [6365] = true,  -- 튼튼한 낚싯대 (Strong Fishing Pole)
+    [6366] = true,  -- 검은나무 낚싯대 (Darkwood Fishing Pole)
+    [6367] = true,  -- 커다란 철제 낚싯대 (Big Iron Fishing Pole)
+    [12225] = true, -- 블럼프 가문의 낚싯대 (Blump Family Fishing Pole)
+    [19022] = true, -- 내트 페이글의 최고급 낚싯대 FC-5000 (Nat Pagle's Extreme Angler FC-5000)
+    [19970] = true, -- 아케이나이트 낚싯대 (Arcanite Fishing Pole)
+    [25978] = true, -- 세스의 흑연 낚싯대 (Seth's Graphite Fishing Pole)
+    [44050] = true, -- 칼루아크 명품 낚싯대 (Mastercraft Kalu'ak Fishing Pole)
+    [45858] = true, -- 내트의 행운 낚싯대 (Nat's Lucky Fishing Pole)
+}
+
+local function IsFishingPoleItemID(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return false
+    end
+    if KNOWN_FISHING_POLE_IDS[itemID] then
+        return true
+    end
+    if C_Item and type(C_Item.GetItemInfo) == "function" then
+        local ok, _, _, _, _, _, _, itemSubType, _, _, _, _, classID, subClassID = pcall(C_Item.GetItemInfo, itemID)
+        if ok then
+            if (not SafeAPI.IsSecret(classID)) and (not SafeAPI.IsSecret(subClassID))
+                and classID == 2 and subClassID == 20
+            then
+                return true
+            end
+            if (not SafeAPI.IsSecret(itemSubType)) and type(itemSubType) == "string" then
+                local low = string.lower(itemSubType)
+                if string.find(low, "fishing", 1, true) or string.find(itemSubType, "낚싯대", 1, true) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+function GameAdapters.IsFishingPoleEquipped()
+    if type(_G.GetInventoryItemID) ~= "function" then
+        return false
+    end
+    local itemID = SafeAPI.SafeRead(_G.GetInventoryItemID, "player", 16)
+    if itemID == UNAVAILABLE or type(itemID) ~= "number" then
+        return false
+    end
+    return IsFishingPoleItemID(itemID)
+end
+
+-- F2: Fishing skill level & main-hand lure duration reader
+function GameAdapters.GetFishingStatusSafe()
+    local hasLure, lureMs = false, 0
+    if type(_G.GetWeaponEnchantInfo) == "function" then
+        local ok, mh, mhExp = pcall(_G.GetWeaponEnchantInfo)
+        if ok and (not SafeAPI.IsSecret(mh)) and IsTruthy(mh) then
+            hasLure = true
+            if (not SafeAPI.IsSecret(mhExp)) and type(mhExp) == "number" and mhExp > 0 then
+                lureMs = mhExp
+            end
+        end
+    end
+    local skill, maxSkill = nil, nil
+    if type(_G.GetNumSkillLines) == "function" and type(_G.GetSkillLineInfo) == "function" then
+        local n = SafeAPI.SafeRead(_G.GetNumSkillLines)
+        if n ~= UNAVAILABLE and type(n) == "number" then
+            for i = 1, n do
+                local ok, sName, isHdr, _, sRank, _, _, sMax = pcall(_G.GetSkillLineInfo, i)
+                if ok and (not SafeAPI.IsSecret(sName)) and not isHdr
+                    and (sName == "낚시" or sName == "Fishing")
+                then
+                    if not SafeAPI.IsSecret(sRank) and type(sRank) == "number" then skill = sRank end
+                    if not SafeAPI.IsSecret(sMax) and type(sMax) == "number" then maxSkill = sMax end
+                    break
+                end
+            end
+        end
+    end
+    return {
+        hasLure = hasLure,
+        lureSec = math.floor(lureMs / 1000),
+        skill = skill,
+        maxSkill = maxSkill,
+    }
+end
+
+GameAdapters.FISHING_LURES = {
+    { itemID = 6533, bonus = 100, fallbackName = "아쿠아다이내믹 물고기 유인기" },
+    { itemID = 7307, bonus = 75,  fallbackName = "살덩이 벌레" },
+    { itemID = 6532, bonus = 75,  fallbackName = "빛나는 미끼" },
+    { itemID = 6811, bonus = 50,  fallbackName = "아쿠아다이내믹 물고기 렌즈" },
+    { itemID = 6530, bonus = 50,  fallbackName = "밤벌레" },
+    { itemID = 6529, bonus = 25,  fallbackName = "반짝이는 미끼" },
+}
+
+function GameAdapters.FindBestFishingLureInBags()
+    local items = GameAdapters.ScanBagItems()
+    local byID = {}
+    for i = 1, #items do
+        local it = items[i]
+        if type(it.itemID) == "number" and not it.isLocked then
+            local rec = byID[it.itemID]
+            if not rec then
+                byID[it.itemID] = {
+                    itemID = it.itemID,
+                    name = it.name,
+                    count = it.stackCount or 1,
+                    bag = it.bag,
+                    slot = it.slot,
+                }
+            else
+                rec.count = rec.count + (it.stackCount or 1)
+            end
+        end
+    end
+    for i = 1, #GameAdapters.FISHING_LURES do
+        local spec = GameAdapters.FISHING_LURES[i]
+        local found = byID[spec.itemID]
+        if found then
+            return {
+                itemID = spec.itemID,
+                bonus = spec.bonus,
+                name = (found.name and found.name ~= ("#" .. tostring(spec.itemID))) and found.name or spec.fallbackName,
+                count = found.count,
+                bag = found.bag,
+                slot = found.slot,
+            }
+        end
+    end
+    return nil
+end
+
+function GameAdapters.FindFishingPoleInBags()
+    local items = GameAdapters.ScanBagItems()
+    for i = 1, #items do
+        local it = items[i]
+        if type(it.itemID) == "number" and not it.isLocked and IsFishingPoleItemID(it.itemID) then
+            return { itemID = it.itemID, name = it.name, bag = it.bag, slot = it.slot }
+        end
+    end
+    return nil
+end
+
+function GameAdapters.GetEquippedWeaponsSafe()
+    if type(_G.GetInventoryItemID) ~= "function" then
+        return nil, nil
+    end
+    local mh = SafeAPI.SafeRead(_G.GetInventoryItemID, "player", 16)
+    local oh = SafeAPI.SafeRead(_G.GetInventoryItemID, "player", 17)
+    mh = (mh ~= UNAVAILABLE and type(mh) == "number" and mh > 0) and mh or nil
+    oh = (oh ~= UNAVAILABLE and type(oh) == "number" and oh > 0) and oh or nil
+    return mh, oh
+end
+
+function GameAdapters.EquipItemByIDSafe(itemID)
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return false, "INVALID_ITEM"
+    end
+    if type(_G.EquipItemByName) == "function" then
+        local ok = pcall(_G.EquipItemByName, itemID)
+        if ok then return true, "EQUIPPED" end
+    end
+    -- Fallback: locate item in bags and UseContainerItem OOC
+    local items = GameAdapters.ScanBagItems()
+    for i = 1, #items do
+        local it = items[i]
+        if it.itemID == itemID and not it.isLocked then
+            if C_Container and type(C_Container.UseContainerItem) == "function" then
+                local ok = pcall(C_Container.UseContainerItem, it.bag, it.slot)
+                if ok then return true, "USED_BAG_ITEM" end
+            end
+        end
+    end
+    return false, "NOT_FOUND"
+end
+
+local FISHING_AUDIO_CVARS = {
+    { name = "Sound_SFXVolume", target = "1.0" },
+    { name = "Sound_AmbienceVolume", target = "0.15" },
+    { name = "Sound_MusicVolume", target = "0.15" },
+}
+
+function GameAdapters.SetFishingSoundBoostSafe(enable)
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    local ps = ns.Api and ns.Api.ProfileStore
+    if enable then
+        for i = 1, #FISHING_AUDIO_CVARS do
+            local spec = FISHING_AUDIO_CVARS[i]
+            local cur = GameAdapters.GetCVarRaw(spec.name)
+            if cur ~= nil and ps and type(ps.RecordCvarJournal) == "function" then
+                ps:RecordCvarJournal(spec.name, tostring(cur))
+            end
+            GameAdapters.SetCVarSafe(spec.name, spec.target)
+        end
+        return true, "BOOST_ON"
+    else
+        local journal = ps and ps.db and ps.db.v2 and ps.db.v2.state and ps.db.v2.state.cvarRestoreJournal
+        for i = 1, #FISHING_AUDIO_CVARS do
+            local spec = FISHING_AUDIO_CVARS[i]
+            local orig = type(journal) == "table" and journal[spec.name] or nil
+            if orig ~= nil then
+                if GameAdapters.SetCVarSafe(spec.name, orig) and ps and type(ps.ClearCvarJournal) == "function" then
+                    ps:ClearCvarJournal(spec.name)
+                end
+            end
+        end
+        return true, "BOOST_OFF"
+    end
+end
+
+local FISHING_INTERACT_CVARS = {
+    { name = "SoftTargetInteract", target = "3" },
+    { name = "SoftTargetInteractArc", target = "2" },
+    { name = "SoftTargetInteractRange", target = "30" },
+    { name = "SoftTargetIconGameObject", target = "1" },
+}
+
+function GameAdapters.SetFishingOneKeyInteractSafe(enable)
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    local ps = ns.Api and ns.Api.ProfileStore
+    if enable then
+        for i = 1, #FISHING_INTERACT_CVARS do
+            local spec = FISHING_INTERACT_CVARS[i]
+            local cur = GameAdapters.GetCVarRaw(spec.name)
+            if cur ~= nil and ps and type(ps.RecordCvarJournal) == "function" then
+                ps:RecordCvarJournal(spec.name, tostring(cur))
+            end
+            GameAdapters.SetCVarSafe(spec.name, spec.target)
+        end
+        return true, "INTERACT_ON"
+    else
+        local journal = ps and ps.db and ps.db.v2 and ps.db.v2.state and ps.db.v2.state.cvarRestoreJournal
+        for i = 1, #FISHING_INTERACT_CVARS do
+            local spec = FISHING_INTERACT_CVARS[i]
+            local orig = type(journal) == "table" and journal[spec.name] or nil
+            if orig ~= nil then
+                if GameAdapters.SetCVarSafe(spec.name, orig) and ps and type(ps.ClearCvarJournal) == "function" then
+                    ps:ClearCvarJournal(spec.name)
+                end
+            end
+        end
+        return true, "INTERACT_OFF"
+    end
+end
+
+function GameAdapters.GetFishingSpellNameSafe()
+    local ids = { 7620, 7731, 7732, 18248, 33095 }
+    for i = 1, #ids do
+        local name = GameAdapters.GetSpellName(ids[i])
+        if type(name) == "string" and name ~= "" then
+            return name
+        end
+    end
+    return "낚시"
+end

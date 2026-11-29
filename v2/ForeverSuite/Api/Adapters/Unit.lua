@@ -1,0 +1,441 @@
+-- Module: Api/Adapters/Unit.lua
+-- Responsibility: Strangler Fig adapter slice (Unit) attached to ns.Api.GameAdapters.
+-- Layer: Api
+local _, ns = ...
+local SafeAPI = ns.Api.SafeAPI
+local UNAVAILABLE = SafeAPI.UNAVAILABLE
+local GameAdapters = ns.Api.GameAdapters
+local IsTruthy = GameAdapters._IsTruthy
+local type = type
+local pcall = pcall
+local ipairs = ipairs
+local pairs = pairs
+local tonumber = tonumber
+local tostring = tostring
+local string_match = string.match
+
+function GameAdapters.IsPlayerDeadOrGhostState()
+    if type(_G.UnitIsDeadOrGhost) ~= "function" then
+        return nil
+    end
+    local v = SafeAPI.SafeRead(_G.UnitIsDeadOrGhost, "player")
+    if v == UNAVAILABLE then
+        return nil
+    end
+    return IsTruthy(v)
+end
+
+function GameAdapters.IsPlayerDeadOrGhost()
+    return GameAdapters.IsPlayerDeadOrGhostState() == true
+end
+
+function GameAdapters.GetPlayerClass()
+    if type(_G.UnitClass) == "function" then
+        local ok, _, cls = pcall(_G.UnitClass, "player")
+        if ok and (not SafeAPI.IsSecret(cls)) and type(cls) == "string" then
+            return cls
+        end
+    end
+    return nil
+end
+
+function GameAdapters.GetPlayerClassAndBuffs(spellList)
+    local engClass = GameAdapters.GetPlayerClass()
+    local knownSet = {}
+    local activeSet = {}
+    local auraReadable = (C_UnitAuras and type(C_UnitAuras.GetPlayerAuraBySpellID) == "function") and true or false
+    for _, sid in ipairs(spellList or {}) do
+        local isKnown = false
+        if C_Spell and type(C_Spell.IsSpellKnown) == "function" then
+            local k = SafeAPI.SafeRead(C_Spell.IsSpellKnown, sid)
+            if k ~= UNAVAILABLE and IsTruthy(k) then isKnown = true end
+        elseif type(_G.IsPlayerSpell) == "function" then
+            local k = SafeAPI.SafeRead(_G.IsPlayerSpell, sid)
+            if k ~= UNAVAILABLE and IsTruthy(k) then isKnown = true end
+        end
+        if isKnown then knownSet[sid] = true end
+
+        if auraReadable then
+            local a = SafeAPI.SafeRead(C_UnitAuras.GetPlayerAuraBySpellID, sid)
+            if a == UNAVAILABLE then
+                auraReadable = false
+            elseif type(a) == "table" then
+                activeSet[sid] = true
+            end
+        end
+    end
+    local hasMainHandEnchant = nil
+    if type(_G.GetWeaponEnchantInfo) == "function" then
+        local okW, mh = pcall(_G.GetWeaponEnchantInfo)
+        if okW and not SafeAPI.IsSecret(mh) then
+            hasMainHandEnchant = IsTruthy(mh)
+        end
+    end
+    return engClass, knownSet, activeSet, hasMainHandEnchant, auraReadable
+end
+
+function GameAdapters.GetPlayerHealth()
+    if type(_G.UnitHealth) ~= "function" or type(_G.UnitHealthMax) ~= "function" then
+        return nil, nil
+    end
+    local hp = SafeAPI.SafeRead(_G.UnitHealth, "player")
+    local hpMax = SafeAPI.SafeRead(_G.UnitHealthMax, "player")
+    if hp == UNAVAILABLE or hpMax == UNAVAILABLE or type(hp) ~= "number" or type(hpMax) ~= "number" then
+        return nil, nil
+    end
+    return hp, hpMax
+end
+
+function GameAdapters.GetPlayerXPInfo()
+    if type(_G.UnitXP) ~= "function" or type(_G.UnitXPMax) ~= "function" or type(_G.UnitLevel) ~= "function" then
+        return nil, nil, nil, nil, 0, false
+    end
+    local okX, xp = pcall(_G.UnitXP, "player")
+    local okM, maxXP = pcall(_G.UnitXPMax, "player")
+    local okL, lvl = pcall(_G.UnitLevel, "player")
+    if not (okX and okM and okL) then
+        return nil, nil, nil, nil, 0, false
+    end
+    if SafeAPI.IsSecret(xp) or SafeAPI.IsSecret(maxXP) or SafeAPI.IsSecret(lvl)
+        or type(xp) ~= "number" or xp < 0
+        or type(maxXP) ~= "number" or maxXP < 0
+        or type(lvl) ~= "number" or lvl < 1
+    then
+        return nil, nil, nil, nil, 0, false
+    end
+    local maxLvl = nil
+    if type(_G.GetMaxPlayerLevel) == "function" then
+        local ml = SafeAPI.SafeRead(_G.GetMaxPlayerLevel)
+        if ml ~= UNAVAILABLE and type(ml) == "number" and ml > 0 then
+            maxLvl = ml
+        end
+    end
+    local rested = 0
+    if type(_G.GetXPExhaustion) == "function" then
+        local r = SafeAPI.SafeRead(_G.GetXPExhaustion)
+        if r ~= UNAVAILABLE and type(r) == "number" and r > 0 then
+            rested = r
+        end
+    end
+    return math.floor(xp), math.floor(maxXP), math.floor(lvl), maxLvl, math.floor(rested), true
+end
+
+function GameAdapters.GetPlayerName()
+    if type(_G.UnitName) ~= "function" then return nil end
+    local ok, name = pcall(_G.UnitName, "player")
+    if ok and (not SafeAPI.IsSecret(name)) and type(name) == "string" and name ~= "" then
+        return name
+    end
+    return nil
+end
+
+function GameAdapters.GetPlayerClassLocalized()
+    if type(_G.UnitClass) ~= "function" then return nil, nil end
+    local ok, loc, eng = pcall(_G.UnitClass, "player")
+    if ok and (not SafeAPI.IsSecret(loc)) and (not SafeAPI.IsSecret(eng)) and type(eng) == "string" then
+        return (type(loc) == "string" and loc or eng), eng
+    end
+    return nil, nil
+end
+
+function GameAdapters.GetPlayerLevel()
+    if type(_G.UnitLevel) ~= "function" then return nil end
+    local lvl = SafeAPI.SafeRead(_G.UnitLevel, "player")
+    if lvl ~= UNAVAILABLE and type(lvl) == "number" and lvl >= 1 then
+        return math.floor(lvl)
+    end
+    return nil
+end
+
+function GameAdapters.GetUnspentTalentPoints()
+    if type(_G.UnitCharacterPoints) == "function" then
+        local pts = SafeAPI.SafeRead(_G.UnitCharacterPoints, "player")
+        if pts ~= UNAVAILABLE and type(pts) == "number" and pts >= 0 then
+            return math.floor(pts)
+        end
+    end
+    if type(_G.GetUnspentTalentPoints) == "function" then
+        local pts = SafeAPI.SafeRead(_G.GetUnspentTalentPoints)
+        if pts ~= UNAVAILABLE and type(pts) == "number" and pts >= 0 then
+            return math.floor(pts)
+        end
+    end
+    return nil
+end
+
+-- Returns (units, ok): ok=false when group size is unreadable while in group (Fail-Closed for F3).
+function GameAdapters.GetRosterUnitTokens()
+    local units = { "player" }
+    local inGroup = GameAdapters.IsInGroupState()
+    local isRaid = GameAdapters.IsInRaidState()
+    if inGroup == nil or isRaid == nil then
+        return units, false
+    end
+    if not inGroup then
+        return units, true
+    end
+    if type(_G.GetNumGroupMembers) ~= "function" then
+        return units, false
+    end
+    local n = SafeAPI.SafeRead(_G.GetNumGroupMembers)
+    if n == UNAVAILABLE or type(n) ~= "number" or n <= 0 then
+        return units, false
+    end
+    local num = math.floor(n)
+    if isRaid then
+        units = {}
+        local cap = (num > 40) and 40 or num
+        for i = 1, cap do
+            units[#units + 1] = "raid" .. tostring(i)
+        end
+    elseif num > 1 then
+        local cap = (num - 1 > 4) and 4 or (num - 1)
+        for i = 1, cap do
+            units[#units + 1] = "party" .. tostring(i)
+        end
+    end
+    return units, true
+end
+
+-- Invariant I1: Checks SafeAPI.IsSecret FIRST on all 5 returns of UnitDetailedThreatSituation before any op.
+function GameAdapters.GetUnitThreatSample(unit, targetUnit)
+    if type(_G.UnitDetailedThreatSituation) ~= "function" then
+        return nil
+    end
+    local target = targetUnit or "target"
+    if type(_G.UnitExists) == "function" then
+        local ex = SafeAPI.SafeRead(_G.UnitExists, target)
+        if ex == UNAVAILABLE or not IsTruthy(ex) then
+            return nil
+        end
+    end
+    local ok, isTanking, status, scaledPct, rawPct, threatValue = pcall(_G.UnitDetailedThreatSituation, unit, target)
+    if not ok then
+        return nil
+    end
+    local name = unit
+    if type(_G.UnitName) == "function" then
+        local okN, rawName = pcall(_G.UnitName, unit)
+        if okN and (not SafeAPI.IsSecret(rawName)) and type(rawName) == "string" and rawName ~= "" then
+            name = rawName
+        end
+    end
+    local cls = nil
+    if type(_G.UnitClass) == "function" then
+        local okC, _, eng = pcall(_G.UnitClass, unit)
+        if okC and (not SafeAPI.IsSecret(eng)) and type(eng) == "string" then
+            cls = eng
+        end
+    end
+    if SafeAPI.IsSecret(isTanking) or SafeAPI.IsSecret(status)
+        or SafeAPI.IsSecret(scaledPct) or SafeAPI.IsSecret(rawPct) or SafeAPI.IsSecret(threatValue)
+    then
+        return { unit = unit, name = name, class = cls, isSecret = true }
+    end
+    if scaledPct == nil and threatValue == nil then
+        return nil
+    end
+    return {
+        unit = unit,
+        name = name,
+        class = cls,
+        isPlayer = GameAdapters.IsUnitPlayer(unit),
+        isSecret = false,
+        isTanking = IsTruthy(isTanking),
+        status = (type(status) == "number") and status or 0,
+        scaledPct = (type(scaledPct) == "number") and scaledPct or nil,
+        rawPct = (type(rawPct) == "number") and rawPct or nil,
+        threatValue = (type(threatValue) == "number") and threatValue or nil,
+    }
+end
+
+function GameAdapters.GetPlayerFaction()
+    if type(_G.UnitFactionGroup) ~= "function" then return nil end
+    local ok, eng = pcall(_G.UnitFactionGroup, "player")
+    if ok and (not SafeAPI.IsSecret(eng)) and type(eng) == "string" and eng ~= "" then
+        return eng
+    end
+    return nil
+end
+
+function GameAdapters.GetPlayerRaceLocalized()
+    if type(_G.UnitRace) ~= "function" then return nil, nil end
+    local ok, loc, eng = pcall(_G.UnitRace, "player")
+    if ok then
+        loc = (not SafeAPI.IsSecret(loc) and type(loc) == "string" and loc ~= "") and loc or nil
+        eng = (not SafeAPI.IsSecret(eng) and type(eng) == "string" and eng ~= "") and eng or nil
+        return loc, eng
+    end
+    return nil, nil
+end
+
+-- KPI-10: Secret-safe Combo Points reader (Rogue / Feral Druid)
+function GameAdapters.GetComboPointsSafe()
+    if type(_G.UnitPower) == "function" then
+        local pts = SafeAPI.SafeRead(_G.UnitPower, "player", 4)
+        local maxP = (type(_G.UnitPowerMax) == "function") and SafeAPI.SafeRead(_G.UnitPowerMax, "player", 4) or 5
+        if pts ~= UNAVAILABLE and type(pts) == "number" then
+            return pts, (maxP ~= UNAVAILABLE and type(maxP) == "number" and maxP > 0) and maxP or 5
+        end
+    end
+    if type(_G.GetComboPoints) == "function" then
+        local pts = SafeAPI.SafeRead(_G.GetComboPoints, "player", "target")
+        if pts ~= UNAVAILABLE and type(pts) == "number" then
+            return pts, 5
+        end
+    end
+    return 0, 5
+end
+
+-- KPI-10: Secret-safe & combat-safe Target Range check using CheckInteractDistance (B2: skipped in combat to avoid ADDON_ACTION_BLOCKED)
+function GameAdapters.GetTargetRangeFlags()
+    if SafeAPI.InCombat() then
+        return true, nil, nil, nil, nil
+    end
+    if type(_G.UnitExists) ~= "function" then return false end
+    local ex = SafeAPI.SafeRead(_G.UnitExists, "target")
+    if ex == UNAVAILABLE or not IsTruthy(ex) then
+        return false
+    end
+    if type(_G.CheckInteractDistance) ~= "function" then
+        return true, nil, nil, nil, nil
+    end
+    local function CheckDist(idx)
+        local v = SafeAPI.SafeRead(_G.CheckInteractDistance, "target", idx)
+        if v == UNAVAILABLE then return nil end
+        return IsTruthy(v)
+    end
+    return true, CheckDist(3), CheckDist(2), CheckDist(1), CheckDist(4)
+end
+
+-- KPI-12: Extended Character Stats (nil-safe, zero fabricated zeros)
+function GameAdapters.GetExtendedCharacterStats()
+    local st = {}
+    if type(_G.UnitAttackPower) == "function" then
+        local ok, base, pos, neg = pcall(_G.UnitAttackPower, "player")
+        if ok and (not SafeAPI.IsSecret(base)) and type(base) == "number" then
+            local p = (not SafeAPI.IsSecret(pos) and type(pos) == "number") and pos or 0
+            local n = (not SafeAPI.IsSecret(neg) and type(neg) == "number") and neg or 0
+            st.attackPower = base + p + n
+        end
+    end
+    if type(_G.GetCritChance) == "function" then
+        local v = SafeAPI.SafeRead(_G.GetCritChance)
+        if v ~= UNAVAILABLE and type(v) == "number" then st.meleeCrit = v end
+    end
+    if type(_G.GetSpellCritChance) == "function" then
+        local best = nil
+        for school = 2, 7 do
+            local v = SafeAPI.SafeRead(_G.GetSpellCritChance, school)
+            if v ~= UNAVAILABLE and type(v) == "number" and (not best or v > best) then best = v end
+        end
+        st.spellCrit = best
+    end
+    if type(_G.GetSpellBonusDamage) == "function" then
+        local best = nil
+        for school = 2, 7 do
+            local v = SafeAPI.SafeRead(_G.GetSpellBonusDamage, school)
+            if v ~= UNAVAILABLE and type(v) == "number" and (not best or v > best) then best = v end
+        end
+        st.spellPower = best
+    end
+    if type(_G.UnitArmor) == "function" then
+        local ok, _, eff = pcall(_G.UnitArmor, "player")
+        if ok and (not SafeAPI.IsSecret(eff)) and type(eff) == "number" then st.armor = eff end
+    end
+    if type(_G.GetDodgeChance) == "function" then
+        local v = SafeAPI.SafeRead(_G.GetDodgeChance)
+        if v ~= UNAVAILABLE and type(v) == "number" then st.dodge = v end
+    end
+    if type(_G.GetParryChance) == "function" then
+        local v = SafeAPI.SafeRead(_G.GetParryChance)
+        if v ~= UNAVAILABLE and type(v) == "number" then st.parry = v end
+    end
+    if type(_G.GetBlockChance) == "function" then
+        local v = SafeAPI.SafeRead(_G.GetBlockChance)
+        if v ~= UNAVAILABLE and type(v) == "number" then st.block = v end
+    end
+    if type(_G.GetUnitSpeed) == "function" then
+        local ok, curSpd, runSpd = pcall(_G.GetUnitSpeed, "player")
+        local eff = (ok and not SafeAPI.IsSecret(runSpd) and type(runSpd) == "number" and runSpd > 0) and runSpd
+            or ((ok and not SafeAPI.IsSecret(curSpd) and type(curSpd) == "number" and curSpd >= 0) and curSpd or nil)
+        if eff ~= nil then
+            st.moveSpeedPct = math.floor((eff / 7.0) * 100 + 0.5)
+        end
+    end
+    -- Phase 3 v6 extended stats (Carbon audit: Healing, Ranged AP, MP5 cast/base, Melee/Spell Hit%)
+    st.meleeAP = st.attackPower
+    st.speedPct = st.moveSpeedPct
+    if type(_G.GetSpellBonusHealing) == "function" then
+        local h = SafeAPI.SafeRead(_G.GetSpellBonusHealing)
+        if h ~= UNAVAILABLE and type(h) == "number" then st.healingPower = h end
+    end
+    if type(_G.UnitRangedAttackPower) == "function" then
+        local ok, base, pos, neg = pcall(_G.UnitRangedAttackPower, "player")
+        if ok and (not SafeAPI.IsSecret(base)) and type(base) == "number" then
+            local p = (not SafeAPI.IsSecret(pos) and type(pos) == "number") and pos or 0
+            local n = (not SafeAPI.IsSecret(neg) and type(neg) == "number") and neg or 0
+            st.rangedAP = base + p + n
+        end
+    end
+    if type(_G.GetManaRegen) == "function" then
+        local ok, base, casting = pcall(_G.GetManaRegen)
+        if ok and (not SafeAPI.IsSecret(base)) and type(base) == "number" then
+            st.mp5Base = math.floor(base * 5 + 0.5)
+            st.mp5Cast = ((not SafeAPI.IsSecret(casting)) and type(casting) == "number") and math.floor(casting * 5 + 0.5) or nil
+        end
+    end
+    if type(_G.GetHitModifier) == "function" then
+        local mh = SafeAPI.SafeRead(_G.GetHitModifier)
+        if mh ~= UNAVAILABLE and type(mh) == "number" then st.meleeHitPct = mh end
+    end
+    if type(_G.GetSpellHitModifier) == "function" then
+        local sh = SafeAPI.SafeRead(_G.GetSpellHitModifier)
+        if sh ~= UNAVAILABLE and type(sh) == "number" then st.spellHitPct = sh end
+    end
+    return st
+end
+
+function GameAdapters.GetPlayerXPSnapshot()
+    local cur = (type(_G.UnitXP) == "function") and SafeAPI.SafeRead(_G.UnitXP, "player") or UNAVAILABLE
+    local maxV = (type(_G.UnitXPMax) == "function") and SafeAPI.SafeRead(_G.UnitXPMax, "player") or UNAVAILABLE
+    if cur == UNAVAILABLE or maxV == UNAVAILABLE or type(cur) ~= "number" or type(maxV) ~= "number" or maxV <= 0 then
+        return nil
+    end
+    local rest = (type(_G.GetXPExhaustion) == "function") and SafeAPI.SafeRead(_G.GetXPExhaustion) or UNAVAILABLE
+    local restNum = (rest ~= UNAVAILABLE and type(rest) == "number" and rest > 0) and rest or 0
+    return {
+        xp = cur,
+        xpMax = maxV,
+        xpPct = math.floor((cur / maxV) * 100 + 0.5),
+        restedPct = math.floor((restNum / maxV) * 100 + 0.5),
+    }
+end
+
+function GameAdapters.IsPlayerFeignDeath()
+    if type(_G.UnitIsFeignDeath) == "function" then
+        local v = SafeAPI.SafeRead(_G.UnitIsFeignDeath, "player")
+        return v ~= SafeAPI.UNAVAILABLE and v == true
+    end
+    return false
+end
+
+function GameAdapters.IsPlayerMounted()
+    if type(_G.IsMounted) == "function" then
+        local v = SafeAPI.SafeRead(_G.IsMounted)
+        return v ~= SafeAPI.UNAVAILABLE and v == true
+    end
+    return false
+end
+
+function GameAdapters.GetPlayerCharKeySafe()
+    local name = GameAdapters.GetPlayerName()
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local realm = SafeAPI.GetCanonicalRealm()
+    if realm == nil or realm == UNAVAILABLE or type(realm) ~= "string" or realm == "" then
+        return nil
+    end
+    return name .. "-" .. realm
+end

@@ -1,0 +1,349 @@
+-- Module: Api/Adapters/Social.lua
+-- Responsibility: Strangler Fig adapter slice (Social) attached to ns.Api.GameAdapters.
+-- Layer: Api
+local _, ns = ...
+local SafeAPI = ns.Api.SafeAPI
+local UNAVAILABLE = SafeAPI.UNAVAILABLE
+local GameAdapters = ns.Api.GameAdapters
+local IsTruthy = GameAdapters._IsTruthy
+local type = type
+local pcall = pcall
+local ipairs = ipairs
+local pairs = pairs
+local tonumber = tonumber
+local tostring = tostring
+local string_match = string.match
+
+function GameAdapters.HasSelfResOption()
+    if type(_G.HasSoulstone) ~= "function" then
+        return nil
+    end
+    local ok, res = pcall(_G.HasSoulstone)
+    if (not ok) or SafeAPI.IsSecret(res) then
+        return nil
+    end
+    if type(res) == "string" then
+        return res ~= ""
+    end
+    return IsTruthy(res)
+end
+
+function GameAdapters.ReleaseSpiritSafe()
+    if type(_G.RepopMe) ~= "function" then
+        return false
+    end
+    local ok = pcall(_G.RepopMe)
+    return ok and true or false
+end
+
+-- Fail-closed combat check for Resurrection: checks player combat, caster combat, active boss encounter,
+-- IsEncounterInProgress, and refuses if UnitAffectingCombat is missing/errors/secret or casterName is unreadable.
+function GameAdapters.IsResurrectInCombat(casterName, bossActive)
+    if bossActive == true then
+        return true
+    end
+    if SafeAPI.InCombat() then
+        return true
+    end
+    if type(_G.IsEncounterInProgress) == "function" then
+        local enc = SafeAPI.SafeRead(_G.IsEncounterInProgress)
+        if enc == UNAVAILABLE or IsTruthy(enc) then
+            return true
+        end
+    end
+    if type(_G.UnitAffectingCombat) ~= "function" then
+        return true
+    end
+    local okP, resP = pcall(_G.UnitAffectingCombat, "player")
+    if (not okP) or SafeAPI.IsSecret(resP) or IsTruthy(resP) then
+        return true
+    end
+    if SafeAPI.IsSecret(casterName) or type(casterName) ~= "string" or casterName == "" then
+        return true
+    end
+    if type(_G.UnitExists) == "function" then
+        local ex = SafeAPI.SafeRead(_G.UnitExists, casterName)
+        if ex == UNAVAILABLE or not IsTruthy(ex) then
+            return true
+        end
+    end
+    local okC, resC = pcall(_G.UnitAffectingCombat, casterName)
+    if (not okC) or SafeAPI.IsSecret(resC) or IsTruthy(resC) then
+        return true
+    end
+    return false
+end
+
+function GameAdapters.HasActiveChatEditBox()
+    if type(_G.ChatEdit_GetActiveWindow) ~= "function" then return false end
+    local edit = SafeAPI.SafeRead(_G.ChatEdit_GetActiveWindow)
+    return edit ~= nil and edit ~= UNAVAILABLE
+end
+
+function GameAdapters.AcceptResurrectSafe(casterName, bossActive)
+    if GameAdapters.IsResurrectInCombat(casterName, bossActive) then
+        return false, "IN_COMBAT"
+    end
+    if type(_G.AcceptResurrect) ~= "function" then
+        return false, "UNSUPPORTED"
+    end
+    local ok = pcall(_G.AcceptResurrect)
+    return ok and true or false, ok and "ACCEPTED" or "FAILED"
+end
+
+local function NormalizeRealmToken(rawRealm)
+    if type(rawRealm) ~= "string" or rawRealm == "" then
+        return nil
+    end
+    local cleaned = string.gsub(rawRealm, "[%s%-']", "")
+    if cleaned == "" then
+        return nil
+    end
+    return string.lower(cleaned)
+end
+
+-- Parses "Name-Realm" or "Name" (attaching ownRealmNorm ONLY when no '-' suffix is present).
+local function NormalizeFullName(raw, ownRealmNorm)
+    if type(raw) ~= "string" or raw == "" then
+        return nil, nil
+    end
+    local base, realm = string_match(raw, "^([^%-]+)%-(.+)$")
+    if base and realm then
+        return string.lower(base), NormalizeRealmToken(realm)
+    end
+    if not ownRealmNorm then
+        return nil, nil
+    end
+    return string.lower(raw), ownRealmNorm
+end
+
+local function NamesMatchSameRealm(targetBase, targetRealm, candidateRaw, ownRealmNorm)
+    local cBase, cRealm = NormalizeFullName(candidateRaw, ownRealmNorm)
+    return (cBase ~= nil) and (cRealm ~= nil) and (cBase == targetBase) and (cRealm == targetRealm)
+end
+
+function GameAdapters.IsTrustedInviter(inviterName)
+    if SafeAPI.IsSecret(inviterName) or type(inviterName) ~= "string" or inviterName == "" then
+        return false
+    end
+    local ownRealmNorm = NormalizeRealmToken(SafeAPI.GetCanonicalRealm())
+    local targetBase, targetRealm = NormalizeFullName(inviterName, ownRealmNorm)
+    if (not targetBase) or (not targetRealm) then
+        return false
+    end
+    if C_FriendList and type(C_FriendList.GetNumFriends) == "function" and type(C_FriendList.GetFriendInfoByIndex) == "function" then
+        local numF = SafeAPI.SafeRead(C_FriendList.GetNumFriends)
+        if numF ~= UNAVAILABLE and type(numF) == "number" and numF > 0 then
+            for i = 1, numF do
+                local info = SafeAPI.SafeRead(C_FriendList.GetFriendInfoByIndex, i)
+                if info ~= UNAVAILABLE and type(info) == "table" and (not SafeAPI.IsSecret(info.name)) then
+                    if NamesMatchSameRealm(targetBase, targetRealm, info.name, ownRealmNorm) then
+                        return true
+                    end
+                end
+            end
+        end
+    elseif type(_G.GetNumFriends) == "function" and type(_G.GetFriendInfo) == "function" then
+        local numF = SafeAPI.SafeRead(_G.GetNumFriends)
+        if numF ~= UNAVAILABLE and type(numF) == "number" and numF > 0 then
+            for i = 1, numF do
+                local okF, fName = pcall(_G.GetFriendInfo, i)
+                if okF and (not SafeAPI.IsSecret(fName)) and NamesMatchSameRealm(targetBase, targetRealm, fName, ownRealmNorm) then
+                    return true
+                end
+            end
+        end
+    end
+    if type(_G.GetNumGuildMembers) == "function" and type(_G.GetGuildRosterInfo) == "function" then
+        local numG = SafeAPI.SafeRead(_G.GetNumGuildMembers)
+        if numG ~= UNAVAILABLE and type(numG) == "number" and numG > 0 then
+            for i = 1, numG do
+                local okG, gName = pcall(_G.GetGuildRosterInfo, i)
+                if okG and (not SafeAPI.IsSecret(gName)) and NamesMatchSameRealm(targetBase, targetRealm, gName, ownRealmNorm) then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+function GameAdapters.AcceptGroupInviteSafe()
+    if type(_G.AcceptGroup) ~= "function" then
+        return false
+    end
+    local ok = pcall(_G.AcceptGroup)
+    return ok and true or false
+end
+
+function GameAdapters.IsInRaidState()
+    if type(_G.IsInRaid) ~= "function" then return nil end
+    local v = SafeAPI.SafeRead(_G.IsInRaid)
+    if v == UNAVAILABLE then return nil end
+    return IsTruthy(v)
+end
+
+function GameAdapters.IsInGroupState()
+    if type(_G.IsInGroup) ~= "function" then return nil end
+    local v = SafeAPI.SafeRead(_G.IsInGroup)
+    if v == UNAVAILABLE then return nil end
+    return IsTruthy(v)
+end
+
+function GameAdapters.IsInRaidSafe()
+    return GameAdapters.IsInRaidState() == true
+end
+
+function GameAdapters.IsInGroupSafe()
+    return GameAdapters.IsInGroupState() == true
+end
+
+-- Returns (name, status): status is "OK" | "SECRET" | "UNKNOWN" (rejects UNKNOWNOBJECT / unresolved names, F3)
+function GameAdapters.GetUnitNameSafe(unit)
+    if type(_G.UnitName) ~= "function" then return nil, "UNKNOWN" end
+    local ok, raw = pcall(_G.UnitName, unit)
+    if not ok then return nil, "UNKNOWN" end
+    if SafeAPI.IsSecret(raw) then return nil, "SECRET" end
+    if type(raw) ~= "string" or raw == "" then return nil, "UNKNOWN" end
+    local unk = _G.UNKNOWNOBJECT
+    if (type(unk) == "string" and raw == unk) or raw == "알 수 없음" or raw == "Unknown" then
+        return nil, "UNKNOWN"
+    end
+    return raw, "OK"
+end
+
+function GameAdapters.IsUnitPlayer(unit)
+    if unit == "player" then return true end
+    if type(_G.UnitIsUnit) == "function" then
+        local v = SafeAPI.SafeRead(_G.UnitIsUnit, unit, "player")
+        if v ~= UNAVAILABLE then
+            return IsTruthy(v)
+        end
+    end
+    return false
+end
+
+function GameAdapters.IsChatMessagingLocked()
+    if C_ChatInfo and type(C_ChatInfo.InChatMessagingLockdown) == "function" then
+        local v = SafeAPI.SafeRead(C_ChatInfo.InChatMessagingLockdown)
+        if v == UNAVAILABLE then
+            return true
+        end
+        return IsTruthy(v)
+    end
+    return false
+end
+
+function GameAdapters.SendChatSafe(msg, channel, target)
+    if SafeAPI.InCombat() or GameAdapters.IsChatMessagingLocked() then
+        return false, "LOCKED"
+    end
+    if SafeAPI.IsSecret(msg) or type(msg) ~= "string" or msg == "" then
+        return false, "INVALID_MSG"
+    end
+    local clean = string.gsub(msg, "|", "")
+    local ch = (type(channel) == "string" and channel ~= "") and channel or "PARTY"
+    if C_ChatInfo and type(C_ChatInfo.SendChatMessage) == "function" then
+        local ok = pcall(C_ChatInfo.SendChatMessage, clean, ch, nil, target)
+        return ok and true or false, ok and "SENT" or "FAILED"
+    end
+    if type(_G.SendChatMessage) == "function" then
+        local ok = pcall(_G.SendChatMessage, clean, ch, nil, target)
+        return ok and true or false, ok and "SENT" or "FAILED"
+    end
+    return false, "UNSUPPORTED"
+end
+
+function GameAdapters.DoEmoteSafe(token, target)
+    if SafeAPI.InCombat() or GameAdapters.IsChatMessagingLocked() then
+        return false, "LOCKED"
+    end
+    if type(_G.DoEmote) ~= "function" or type(token) ~= "string" or token == "" then
+        return false, "UNSUPPORTED"
+    end
+    local ok = pcall(_G.DoEmote, token, target)
+    return ok and true or false, ok and "SENT" or "FAILED"
+end
+
+-- Opens WoW chat input pre-filled with `/w <sender> <prefill>` without auto-sending (zero spam, zero taint).
+-- Strictly verifies the active chat edit box received the exact draft (supporting both Blizzard FrameXML deferred
+-- setText=1/text=draft and immediate GetText()==draft); fails closed so caller opens CopyPasteModal if unverified.
+function GameAdapters.OpenWhisperDraftSafe(sender, prefillText)
+    if SafeAPI.IsSecret(sender) or type(sender) ~= "string" or sender == "" then
+        return false, "INVALID_SENDER"
+    end
+    if SafeAPI.IsSecret(prefillText) then
+        return false, "SECRET_TEXT"
+    end
+    local cleanSender = string.gsub(sender, "[|%c]", "")
+    local msg = (type(prefillText) == "string" and prefillText ~= "") and string.gsub(prefillText, "[|%c]", "") or ""
+    local draft = "/w " .. cleanSender .. " " .. msg
+    if type(_G.ChatFrame_OpenChat) ~= "function" or type(_G.ChatEdit_GetActiveWindow) ~= "function" then
+        return false, "UNSUPPORTED"
+    end
+    local ok = pcall(_G.ChatFrame_OpenChat, draft)
+    if not ok then
+        return false, "OPEN_FAILED"
+    end
+    local edit = SafeAPI.SafeRead(_G.ChatEdit_GetActiveWindow)
+    if type(edit) ~= "table" or edit == UNAVAILABLE then
+        return false, "NOT_OPENED"
+    end
+    if (not SafeAPI.IsSecret(edit.setText)) and edit.setText == 1
+        and (not SafeAPI.IsSecret(edit.text)) and edit.text == draft
+    then
+        return true, "OPENED"
+    end
+    if type(edit.GetText) == "function" then
+        local okT, txt = pcall(edit.GetText, edit)
+        if okT and (not SafeAPI.IsSecret(txt)) and type(txt) == "string" and txt == draft then
+            return true, "OPENED"
+        end
+    end
+    return false, "DRAFT_MISMATCH"
+end
+
+-- G4/G5: Safe channel join, dynamic channel index lookup, & chat font size
+function GameAdapters.GetChannelIndexByNameSafe(channelName)
+    if type(channelName) ~= "string" or channelName == "" then return nil end
+    if type(_G.GetChannelName) == "function" then
+        local ok, idx = pcall(_G.GetChannelName, channelName)
+        if ok and (not SafeAPI.IsSecret(idx)) and type(idx) == "number" and idx > 0 then
+            return idx
+        end
+    end
+    return nil
+end
+
+function GameAdapters.JoinChannelSafe(channelName)
+    if SafeAPI.InCombat() or type(channelName) ~= "string" or channelName == "" then return false end
+    if type(_G.JoinPermanentChannel) == "function" then
+        return pcall(_G.JoinPermanentChannel, channelName) and true or false
+    end
+    if type(_G.JoinChannelByName) == "function" then
+        return pcall(_G.JoinChannelByName, channelName) and true or false
+    end
+    return false
+end
+
+function GameAdapters.SetChatFontSizeSafe(size)
+    if SafeAPI.InCombat() then return false, "IN_COMBAT" end
+    local sz = tonumber(size)
+    if not sz or sz < 10 or sz > 24 then return false, "INVALID_SIZE" end
+    local applied = 0
+    local maxW = _G.NUM_CHAT_WINDOWS or 10
+    for i = 1, maxW do
+        local cf = _G["ChatFrame" .. tostring(i)]
+        if cf then
+            if type(_G.FCF_SetChatWindowFontSize) == "function" then
+                if pcall(_G.FCF_SetChatWindowFontSize, nil, cf, sz) then applied = applied + 1 end
+            elseif type(cf.SetFont) == "function" and type(cf.GetFont) == "function" then
+                local ok, p, _, fl = pcall(cf.GetFont, cf)
+                if ok and type(p) == "string" and pcall(cf.SetFont, cf, p, sz, fl or "") then
+                    applied = applied + 1
+                end
+            end
+        end
+    end
+    return applied > 0, applied
+end

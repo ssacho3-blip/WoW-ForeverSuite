@@ -1,0 +1,511 @@
+-- Module: UI/Widgets/Inputs.lua
+-- Responsibility: Strangler Fig UI primitive slice (Inputs) attached to ns.UI.Widgets.
+-- Layer: UI
+local _, ns = ...
+local T = ns.UI.Tokens
+local NS = ns.UI.NineSlice
+local Draw = ns.UI.Draw
+local Motion = ns.UI.Motion
+local Widgets = ns.UI.Widgets
+local ApplyGradientSafe = Widgets._ApplyGradientSafe
+local PaintGradientBg = Widgets._PaintGradientBg
+local PaintBox = Widgets._PaintBox
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local math_min = math.min
+local math_max = math.max
+local math_floor = math.floor
+local math_cos = math.cos
+local math_sin = math.sin
+local math_pi = math.pi
+local table_insert = table.insert
+local pcall = pcall
+local type = type
+
+-- 6. ListRow (interactive clipped flat row with left status accent, bottom separator, custom satin gauge, hover & tooltip)
+function Widgets.ListRow(parent, height, onClick)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetHeight(height or 24)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row._baseBg = { 0, 0, 0, 0 }
+    PaintBox(row, row._baseBg, nil)
+
+    local accent = row:CreateTexture(nil, "ARTWORK")
+    accent:SetWidth(3)
+    accent:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -2)
+    accent:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 2)
+    accent:Hide()
+    row._accent = accent
+
+    local sep = row:CreateTexture(nil, "ARTWORK")
+    sep:SetHeight(T.PixelSize(row, 1))
+    sep:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+    sep:Hide()
+    row._sep = sep
+
+    local gauge = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    gauge:SetTexture((T.UI_ART and T.UI_ART.statusFill) or (T.MEDIA and T.MEDIA.STATUSBAR_BLIZ) or "Interface\\TargetingFrame\\UI-StatusBar")
+    gauge:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -1)
+    gauge:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 1)
+    gauge:SetWidth(1)
+    gauge:Hide()
+    row._gauge = gauge
+
+    local spark = row:CreateTexture(nil, "ARTWORK")
+    spark:SetWidth(2)
+    spark:SetPoint("TOPRIGHT", gauge, "TOPRIGHT", 0, 0)
+    spark:SetPoint("BOTTOMRIGHT", gauge, "BOTTOMRIGHT", 0, 0)
+    spark:SetColorTexture(1, 0.96, 0.85, 0.70)
+    spark:Hide()
+    row._gaugeSpark = spark
+
+    row._right = Widgets.Label(row, "", "mono", T.TEXT.SECONDARY, { justifyH = "RIGHT", wordWrap = false })
+    row._right:SetPoint("RIGHT", row, "RIGHT", -T.SPACE.SM, 0)
+
+    row._left = Widgets.Label(row, "", "body", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false })
+    row._left:SetPoint("LEFT", row, "LEFT", T.SPACE.SM, 0)
+    row._left:SetPoint("RIGHT", row._right, "LEFT", -6, 0)
+
+    function row:SetGauge(pct, col, maxWidth)
+        if type(pct) ~= "number" or pct <= 0 or not col then
+            self._gauge:Hide()
+            if self._gaugeSpark then self._gaugeSpark:Hide() end
+            return
+        end
+        local clamped = (pct > 100) and 100 or pct
+        local baseW = maxWidth or (type(self.GetWidth) == "function" and self:GetWidth()) or 220
+        if not baseW or baseW < 20 then baseW = 220 end
+        local w = math_floor((clamped / 100) * baseW + 0.5)
+        if w < 2 then w = 2 end
+        self._gauge:SetWidth(w)
+        if type(self._gauge.SetVertexColor) == "function" then
+            self._gauge:SetVertexColor(col[1], col[2], col[3], col[4] or 0.65)
+        else
+            self._gauge:SetColorTexture(col[1], col[2], col[3], col[4] or 0.65)
+        end
+        self._gauge:Show()
+        if self._gaugeSpark then self._gaugeSpark:Show() end
+    end
+
+    function row:SetRowStyle(bgCol, accentCol, accentX, accentW, sepCol, leftPad, fadeRight, ribbonTex)
+        self._baseBg = bgCol or { 0, 0, 0, 0 }
+        self._fadeRight = fadeRight == true
+        self._ribbonTex = ribbonTex
+        if ribbonTex and type(self._fsBg.SetTexture) == "function" then
+            pcall(self._fsBg.SetTexture, self._fsBg, ribbonTex)
+            if type(self._fsBg.SetVertexColor) == "function" then
+                pcall(self._fsBg.SetVertexColor, self._fsBg, self._baseBg[1] or 1, self._baseBg[2] or 1, self._baseBg[3] or 1, self._baseBg[4] or 0.90)
+            end
+        elseif self._fadeRight and (self._baseBg[4] or 0) > 0.01 then
+            self._fsBg:SetColorTexture(1, 1, 1, 1)
+            if not ApplyGradientSafe(self._fsBg, "HORIZONTAL",
+                { self._baseBg[1], self._baseBg[2], self._baseBg[3], self._baseBg[4] or 0.5 },
+                { self._baseBg[1], self._baseBg[2], self._baseBg[3], 0.0 }
+            ) then
+                self._fsBg:SetColorTexture(self._baseBg[1], self._baseBg[2], self._baseBg[3], self._baseBg[4] or 0)
+            end
+        else
+            self._fsBg:SetColorTexture(self._baseBg[1], self._baseBg[2], self._baseBg[3], self._baseBg[4] or 0)
+        end
+        if accentCol and (accentW or 3) > 0 then
+            self._accent:ClearAllPoints()
+            self._accent:SetWidth(accentW or 3)
+            self._accent:SetPoint("TOPLEFT", self, "TOPLEFT", accentX or 0, -2)
+            self._accent:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", accentX or 0, 2)
+            self._accent:SetColorTexture(accentCol[1], accentCol[2], accentCol[3], accentCol[4] or 1)
+            self._accent:Show()
+        else
+            self._accent:Hide()
+        end
+        if sepCol then
+            self._sep:SetColorTexture(sepCol[1], sepCol[2], sepCol[3], sepCol[4] or 0.5)
+            self._sep:Show()
+        else
+            self._sep:Hide()
+        end
+        if type(leftPad) == "number" then
+            self._left:ClearAllPoints()
+            self._left:SetPoint("LEFT", self, "LEFT", leftPad, 0)
+            self._left:SetPoint("RIGHT", self._right, "LEFT", -6, 0)
+        end
+    end
+
+    function row:SetTooltipHandler(onEnterFn, onLeaveFn)
+        self._onTooltipEnter = onEnterFn
+        self._onTooltipLeave = onLeaveFn
+    end
+
+    row:SetScript("OnEnter", function(self)
+        if not self._ribbonTex then
+            self._fsBg:SetColorTexture(T.SURFACE.HOVER[1], T.SURFACE.HOVER[2], T.SURFACE.HOVER[3], 0.65)
+        elseif type(self._fsBg.SetVertexColor) == "function" then
+            pcall(self._fsBg.SetVertexColor, self._fsBg, 1.0, 0.94, 0.78, 1.0)
+        end
+        if type(self._onTooltipEnter) == "function" then
+            self._onTooltipEnter(self)
+        end
+    end)
+    row:SetScript("OnLeave", function(self)
+        local bg = self._baseBg or { 0, 0, 0, 0 }
+        if self._ribbonTex and type(self._fsBg.SetVertexColor) == "function" then
+            pcall(self._fsBg.SetVertexColor, self._fsBg, bg[1] or 1, bg[2] or 1, bg[3] or 1, bg[4] or 0.90)
+        elseif self._fadeRight and (bg[4] or 0) > 0.01 then
+            self._fsBg:SetColorTexture(1, 1, 1, 1)
+            if not ApplyGradientSafe(self._fsBg, "HORIZONTAL",
+                { bg[1], bg[2], bg[3], bg[4] or 0.5 },
+                { bg[1], bg[2], bg[3], 0.0 }
+            ) then
+                self._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 0)
+            end
+        else
+            self._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 0)
+        end
+        if type(self._onTooltipLeave) == "function" then
+            self._onTooltipLeave(self)
+        end
+    end)
+    row:SetScript("OnClick", function(self, mouseBtn)
+        if onClick then onClick(self, mouseBtn) end
+    end)
+    return row
+end
+
+-- 7. TabRail (Left vertical navigation rail with gold active indicator)
+function Widgets.TabRail(parent, width, items, onSelect)
+    local rail = CreateFrame("Frame", nil, parent)
+    rail:SetWidth(width or 152)
+    PaintBox(rail, T.SURFACE.SUNKEN, T.BORDER.SUBTLE)
+    rail._buttons = {}
+    rail._activeId = nil
+
+    function rail:SetActive(id)
+        self._activeId = id
+        for _, item in ipairs(self._buttons) do
+            local active = (item.id == id)
+            local bg = active and T.SURFACE.GOLD_TINT or { 0, 0, 0, 0 }
+            item.btn._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4])
+            local tc = active and T.TEXT.GOLD or T.TEXT.SECONDARY
+            item.btn._label:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+            if active then item.accent:Show() else item.accent:Hide() end
+        end
+    end
+
+    local y = -T.SPACE.SM
+    for _, def in ipairs(items or {}) do
+        local btn = CreateFrame("Button", nil, rail)
+        btn:SetHeight(26)
+        btn:SetPoint("TOPLEFT", rail, "TOPLEFT", T.SPACE.XS, y)
+        btn:SetPoint("TOPRIGHT", rail, "TOPRIGHT", -T.SPACE.XS, y)
+        PaintBox(btn, { 0, 0, 0, 0 }, nil)
+        local accent = btn:CreateTexture(nil, "ARTWORK")
+        accent:SetWidth(2)
+        accent:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -4)
+        accent:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 4)
+        accent:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 1)
+        accent:Hide()
+        local lbl = Widgets.Label(btn, def.label, "body", T.TEXT.SECONDARY)
+        lbl:SetPoint("LEFT", btn, "LEFT", T.SPACE.MD, 0)
+        btn._label = lbl
+        btn:SetScript("OnClick", function()
+            rail:SetActive(def.id)
+            if onSelect then onSelect(def.id) end
+        end)
+        table_insert(rail._buttons, { id = def.id, btn = btn, accent = accent })
+        y = y - 29
+    end
+    return rail
+end
+
+-- 8. PillBar (preserves metallic gradient cleanly across selection & hover)
+function Widgets.PillBar(parent, options, initialValue, onChange)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetHeight(26)
+    bar._pills = {}
+    bar._value = initialValue
+
+    local function Refresh()
+        for _, p in ipairs(bar._pills) do
+            local sel = (p.value == bar._value)
+            local bg = sel and T.SURFACE.GOLD_TINT or T.SURFACE.ELEVATED
+            local bd = sel and T.BORDER.GOLD or T.BORDER.HAIRLINE
+            local tc = sel and T.TEXT.GOLD or T.TEXT.SECONDARY
+            PaintGradientBg(p.btn._fsBg, bg, 0.80, 1.24)
+            Widgets.SetBorderColor(p.btn, bd)
+            p.btn._label:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+        end
+    end
+
+    local x = 0
+    for _, opt in ipairs(options or {}) do
+        local btn = Widgets.Button(bar, opt.label, opt.width or 84, 24, function()
+            local prev = bar._value
+            bar._value = opt.value
+            Refresh()
+            if onChange then
+                local res = onChange(opt.value)
+                if res == false then
+                    bar._value = prev
+                    Refresh()
+                end
+            end
+        end)
+        btn:SetPoint("LEFT", bar, "LEFT", x, 0)
+        btn:SetScript("OnLeave", function(self)
+            self._label:ClearAllPoints()
+            self._label:SetPoint("CENTER", self, "CENTER", 0, 0)
+            Refresh()
+        end)
+        btn:SetScript("OnMouseUp", function(self)
+            self._label:ClearAllPoints()
+            self._label:SetPoint("CENTER", self, "CENTER", 0, 0)
+            Refresh()
+        end)
+        table_insert(bar._pills, { value = opt.value, btn = btn })
+        x = x + (opt.width or 84) + T.SPACE.SM
+    end
+    function bar:SetValue(v)
+        self._value = v
+        Refresh()
+    end
+    Refresh()
+    return bar
+end
+
+-- 9. Toggle (Fixed B4: full-row hover feedback, authentic gold checkmark icon, right-bounded label)
+function Widgets.Toggle(parent, label, initialVal, onChange)
+    local row = CreateFrame("Button", nil, parent)
+    row:SetHeight(26)
+    row._checked = initialVal and true or false
+    PaintBox(row, { 0, 0, 0, 0 }, nil)
+
+    local box = CreateFrame("Frame", nil, row)
+    box:SetSize(16, 16)
+    box:SetPoint("LEFT", row, "LEFT", 4, 0)
+    PaintBox(box, T.SURFACE.SUNKEN, T.BORDER.HAIRLINE)
+
+    local check = box:CreateTexture(nil, "OVERLAY")
+    check:SetSize(18, 18)
+    check:SetPoint("CENTER", box, "CENTER", 1, 1)
+    if type(check.SetTexture) == "function" then
+        pcall(check.SetTexture, check, (T.MEDIA and T.MEDIA.CHECKMARK) or "Interface\\Buttons\\UI-CheckBox-Check")
+    end
+    if type(check.SetVertexColor) == "function" then
+        pcall(check.SetVertexColor, check, T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+    end
+
+    local lbl = Widgets.Label(row, label, "body", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false })
+    lbl:SetPoint("LEFT", box, "RIGHT", T.SPACE.SM, 0)
+    lbl:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+
+    local function Sync()
+        if row._checked then
+            check:Show()
+            Widgets.SetBorderColor(box, T.BORDER.GOLD)
+            box._fsBg:SetColorTexture(T.SURFACE.GOLD_TINT[1], T.SURFACE.GOLD_TINT[2], T.SURFACE.GOLD_TINT[3], 0.90)
+        else
+            check:Hide()
+            Widgets.SetBorderColor(box, T.BORDER.HAIRLINE)
+            box._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], 0.95)
+        end
+    end
+
+    function row:SetChecked(v)
+        self._checked = v and true or false
+        Sync()
+    end
+
+    row:SetScript("OnEnter", function(self)
+        self._fsBg:SetColorTexture(T.SURFACE.HOVER[1], T.SURFACE.HOVER[2], T.SURFACE.HOVER[3], 0.45)
+        Widgets.SetBorderColor(box, T.BORDER.GOLD)
+    end)
+    row:SetScript("OnLeave", function(self)
+        self._fsBg:SetColorTexture(0, 0, 0, 0)
+        Sync()
+    end)
+    row:SetScript("OnClick", function(self)
+        local prev = self._checked
+        self._checked = not prev
+        Sync()
+        if onChange then
+            local res = onChange(self._checked)
+            if res == false then
+                self._checked = prev
+                Sync()
+            end
+        end
+    end)
+    Sync()
+    row._box = box
+    row._check = check
+    row._label = lbl
+    return row
+end
+
+-- 10. Slider (Fixed B3: recessed groove track + live gold progress fill + visible thumb via SetThumbTexture!)
+function Widgets.Slider(parent, label, minVal, maxVal, step, initialVal, onChange)
+    local lo = minVal or 0
+    local hi = maxVal or 100
+    local init = initialVal or lo
+    local holder = CreateFrame("Frame", nil, parent)
+    holder:SetHeight(38)
+    local lbl = Widgets.Label(holder, label, "small", T.TEXT.SECONDARY)
+    lbl:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+    local valTxt = Widgets.Label(holder, tostring(init), "mono", T.TEXT.GOLD)
+    valTxt:SetPoint("TOPRIGHT", holder, "TOPRIGHT", 0, 0)
+
+    local slider = CreateFrame("Slider", nil, holder)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetHeight(16)
+    slider:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", 0, 2)
+    slider:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 2)
+    PaintBox(slider, T.SURFACE.SUNKEN, T.BORDER.HAIRLINE)
+
+    -- Recessed groove texture
+    local groove = slider:CreateTexture(nil, "BACKGROUND", nil, 0)
+    groove:SetPoint("TOPLEFT", slider, "TOPLEFT", 1, -1)
+    groove:SetPoint("BOTTOMRIGHT", slider, "BOTTOMRIGHT", -1, 1)
+    if T.UI_ART and T.UI_ART.statusGroove and type(groove.SetTexture) == "function" then
+        pcall(groove.SetTexture, groove, T.UI_ART.statusGroove)
+    else
+        groove:SetColorTexture(0.03, 0.03, 0.04, 0.90)
+    end
+
+    -- Live filled gold progress bar
+    local fill = slider:CreateTexture(nil, "ARTWORK", nil, 1)
+    fill:SetTexture((T.UI_ART and T.UI_ART.statusFill) or T.MEDIA.STATUSBAR_BLIZ)
+    fill:SetPoint("TOPLEFT", slider, "TOPLEFT", 1, -2)
+    fill:SetPoint("BOTTOMLEFT", slider, "BOTTOMLEFT", 1, 2)
+    fill:SetWidth(2)
+    if type(fill.SetVertexColor) == "function" then
+        fill:SetVertexColor(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.92)
+    end
+
+    -- Real Blizzard Slider thumb texture (fixes invisible thumb!)
+    local thumbPath = (T.UI_ART and T.UI_ART.iconRing) or T.MEDIA.WHITE
+    if type(slider.SetThumbTexture) == "function" then
+        pcall(slider.SetThumbTexture, slider, thumbPath)
+        local tObj = type(slider.GetThumbTexture) == "function" and slider:GetThumbTexture() or nil
+        if tObj then
+            if type(tObj.SetSize) == "function" then tObj:SetSize(16, 16) end
+            if type(tObj.SetVertexColor) == "function" then
+                tObj:SetVertexColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+            end
+            slider._thumbTex = tObj
+        end
+    end
+
+    -- Crisp gold visual thumb knob synced with ratio (guarantees visibility on all WoW clients & headless mocks)
+    local knob = slider:CreateTexture(nil, "OVERLAY")
+    knob:SetSize(12, 16)
+    knob:SetColorTexture(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 0.98)
+    knob:SetPoint("CENTER", slider, "LEFT", 6, 0)
+    slider._thumbKnob = knob
+    slider._fillBar = fill
+
+    local function SyncVisual(v)
+        local span = hi - lo
+        local ratio = (span > 0) and ((v - lo) / span) or 0
+        if ratio < 0 then ratio = 0 end
+        if ratio > 1 then ratio = 1 end
+        local sw = (type(slider.GetWidth) == "function" and slider:GetWidth()) or 220
+        if not sw or sw < 24 then sw = 220 end
+        local usable = math_max(12, sw - 2)
+        local fillW = math_max(2, math_floor(usable * ratio + 0.5))
+        fill:SetWidth(fillW)
+        local kx = 6 + math_floor((sw - 12) * ratio + 0.5)
+        knob:ClearAllPoints()
+        knob:SetPoint("CENTER", slider, "LEFT", kx, 0)
+    end
+
+    slider:SetMinMaxValues(lo, hi)
+    slider:SetValueStep(step or 1)
+    slider:SetObeyStepOnDrag(true)
+    slider:SetValue(init)
+    SyncVisual(init)
+
+    slider:SetScript("OnValueChanged", function(_, v)
+        local displayV = (step and step < 1) and string.format("%.2f", v) or tostring(math_floor(v + 0.5))
+        valTxt:SetText(displayV)
+        SyncVisual(v)
+        if onChange then onChange(v) end
+    end)
+    slider:SetScript("OnEnter", function(self)
+        Widgets.SetBorderColor(self, T.BORDER.GOLD)
+    end)
+    slider:SetScript("OnLeave", function(self)
+        Widgets.SetBorderColor(self, T.BORDER.HAIRLINE)
+    end)
+    if type(slider.HookScript) == "function" then
+        pcall(slider.HookScript, slider, "OnSizeChanged", function(self)
+            local cur = (type(self.GetValue) == "function" and self:GetValue()) or init
+            SyncVisual(cur)
+        end)
+    end
+
+    holder._slider = slider
+    holder._valTxt = valTxt
+    holder._fill = fill
+    holder._thumbKnob = knob
+    return holder
+end
+
+-- 11. SearchBox (Magnifying glass icon + inline clear X + gold focus ring)
+function Widgets.SearchBox(parent, width, placeholder, onChange)
+    local box = CreateFrame("EditBox", nil, parent)
+    box:SetSize(width or 180, 24)
+    box:SetAutoFocus(false)
+    box:SetTextInsets(24, 20, 0, 0)
+    box:SetFontObject(T.GetFont("small"))
+    PaintBox(box, T.SURFACE.SUNKEN, T.BORDER.HAIRLINE)
+
+    local icon = box:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(13, 13)
+    icon:SetPoint("LEFT", box, "LEFT", 6, 0)
+    if type(icon.SetTexture) == "function" then
+        pcall(icon.SetTexture, icon, (T.MEDIA and T.MEDIA.SEARCH_ICON) or "Interface\\Common\\UI-Searchbox-Icon")
+    end
+    if type(icon.SetVertexColor) == "function" then
+        pcall(icon.SetVertexColor, icon, T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 0.85)
+    end
+
+    local ph = Widgets.Label(box, placeholder or "검색...", "small", T.TEXT.MUTED)
+    ph:SetPoint("LEFT", box, "LEFT", 24, 0)
+
+    local clearBtn = CreateFrame("Button", nil, box)
+    clearBtn:SetSize(16, 16)
+    clearBtn:SetPoint("RIGHT", box, "RIGHT", -4, 0)
+    local clearLbl = Widgets.Label(clearBtn, "×", "small", T.TEXT.SECONDARY, { justifyH = "CENTER" })
+    clearLbl:SetPoint("CENTER", clearBtn, "CENTER", 0, 0)
+    clearBtn:Hide()
+    clearBtn:SetScript("OnClick", function()
+        box:SetText("")
+        box:ClearFocus()
+    end)
+
+    box:SetScript("OnTextChanged", function(self)
+        local txt = self:GetText() or ""
+        if txt == "" then
+            ph:Show()
+            clearBtn:Hide()
+        else
+            ph:Hide()
+            clearBtn:Show()
+        end
+        if onChange then onChange(txt) end
+    end)
+    box:SetScript("OnEditFocusGained", function(self)
+        Widgets.SetBorderColor(self, T.BORDER.GOLD)
+    end)
+    box:SetScript("OnEditFocusLost", function(self)
+        Widgets.SetBorderColor(self, T.BORDER.HAIRLINE)
+    end)
+    box:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    box._placeholder = ph
+    box._searchIcon = icon
+    box._clearBtn = clearBtn
+    return box
+end

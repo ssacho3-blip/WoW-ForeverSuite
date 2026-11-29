@@ -2,6 +2,50 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.5.0] - 2026-11-28
+
+### Strangler Fig Architecture Modularization, Fail-Closed `fsx taint-report` & Docs Sync
+- **4대 God-File Strangler Fig 분할 (100% 하위 호환 · `Test 32`)**:
+  - `Api/GameAdapters.lua` (`2,585L → 378L`) → `Api/Adapters/{Map,Item,Fishing,Unit,Aura,Spell,Social}.lua` 7개 도메인 슬라이스 분리.
+  - `UI/Widgets.lua` (`1,772L → 271L`) + `UI/CompositeWidgets.lua` (`1,155L → 336L`) → `UI/Widgets/{Arrow3D,Containers,Controls,Inputs,ListComposites,TextComposites}.lua` 6개 슬라이스 분리.
+  - `Features/UtilitiesPage.lua` (`1,203L → 336L`) → `Features/Utilities/{Bookmarks,Gdkp,Render}.lua` 3개 슬라이스 분리.
+  - `Features/Bootstrap.lua` (`884L → 347L`) → `Features/Boot/{Events,Slash}.lua` 분리(기존 `Schemas.lua`와 함께 Boot 3분할 완성).
+- **Rust `fsx taint-report` Fail-Closed 업그레이드 (`cargo test` 22/22 PASS)**:
+  - ForeverSuite 귀속 오염 vs 서드파티 오염 분리 집계, `AddOn '...'`·공백/콜론 구분·하이픈 애드온·`in combat` 생략·대소문자 무관 스택 참조 및 `foreversuite` 불변 안전망, 빈/무관 입력 `NOT_RUN` Fail-Closed, `depth==1` 직계 트리 하강(`ForeverSuiteV2DB` → `v2` → `diagnostics`, `taintTotal`+`taintCounts` 필수 · 손상/잘린 파일·백업·미끼 테이블 배제 · `SECRET`/`UNKNOWN` 감지), `--out <json>` 증거 번들 출력.
+- **리포지토리 문서 동기화**: `README.md`, `CHANGELOG.md`, `docs/ARCHITECTURE.md`를 `v6.5.0` 기준으로 최신화하고 Phase 4 실클라 `Q1~Q5` QA 런북 추가.
+
+## [6.4.0] - 2026-11-28
+
+### Master Spec & Benchmark P0 + P1 Full Parity (`Test 31`, 47 assertions · GLM-5.3 `NITS_ONLY`)
+- **P0 실전 연동 6건**:
+  - `Api/Adapters/Duration.lua` (`C_DurationUtil`)를 `ProcCooldownHud`·`CombatHudPack`에 실전 연결(`GameAdapters.GetPlayerHelpfulAuras` `auraInstanceID` 전파).
+  - `TooltipEnhanceModule` + `TooltipModel`: `Auctionator` 상점가 중복 표시 양보 + `Syndicator` 계정 전체 보유량(`부캐 보유 (Syndicator)`) 표시.
+  - `Bridges/Spoken.lua` + `FishingCardHud` + `Bootstrap`: Spoken TTS 재생 중 낚시 음향 강조 자동 일시정지/재개 및 전투 종료(`PLAYER_REGEN_ENABLED`) 후 `ReconcileSpokenAudio()` 재조정.
+  - `CharacterDockPanel`: 스킬 탭 `[★ 직업 상급자 3D 화살표 안내]` 1클릭 길안내(`atlas_npcs` 진영·동일 맵 우선 매칭).
+  - `FishingCardHud`: 미끼 `<60초` 골드/위험 점멸 경고 및 활성 퀘스트 어종 `★ [퀘]` 강조.
+  - `Features/CommandPalette.lua`: 독립 `L3_OVERLAY` 빠른 명령 팔레트(`/fs k` · `/fs palette` · `/fs search`).
+- **P1 아키텍처 & QoL 5건**:
+  - `Features/Boot/Schemas.lua` 선언형 스키마 추출, `GameAdapters.SOUNDKIT_CATALOG` 0KB 내장 알림음 8종.
+  - `Domain/MailboxModel.lua` + `Features/MailboxModule.lua`: Zero-Taint 우편함 안전 일괄 수령(`/fs mail`, Fail-Closed COD 차단 · `Postal` 자동 양보 · 다중 첨부 안전 수령).
+  - `SetupWizard`: 동적 버전 타이틀 및 기기 식별자 제외 3기기 휴대 프로필 내보내기(`FS6|FS2:...`, `/fs setup export`).
+
+## [6.3.0] - 2026-11-28
+
+### Economy Synergy, AltCooldown Auto-Sync & Gathering QoL (`Test 30`, 71 assertions · GLM-5.3 `NITS_ONLY`)
+- `Auctionator`·`Syndicator` 실시간 UI 통합: 전문기술 부족 재료 쇼핑리스트 생성(부캐 재고 차감), 낚시 HUD 어종 시세, 파밍 순골드+경매품 합산 시급(GPH), 캐릭터 도크 계정 통합 골드.
+- `AltCooldown` 자동 기록기(32-bit 음수 `startTime` 보정 + Fail-Closed 가드), `TrackingSwitcher` 채집 추적 누락 경보 & 비전투 4초 자동 교대(`/fs track auto`), `CharacterGuideModel` `table.sort` 비교기 수정.
+
+## [6.2.0] - 2026-11-28
+
+### Split Core + DataPack Release, Curated Sounds & Quest/Buff UX
+- `fsx package` & GitHub Actions 2-파일 분리 배포(`ForeverSuite-vX.Y.Z.zip` Core + `ForeverSuite-DataPack-vX.Y.Z.zip` + SHA-256).
+- 4종 큐레이션 사운드 Fail-Closed 번들, 35/35 던전/공격대 데이터 완성, 퀘스트 현재 지역 필터 · 완료 `띵동` 알림 · 자동 버프 감사 · Lv<60 경험치 버프 만료 경보.
+
+## [6.1.0] - 2026-11-28
+
+### UI Visual Overhaul (`Test 26`, 210 assertions · `Test 27`, 674 asset integrity checks)
+- `UI/Draw.lua` · `UI/Motion.lua` · `UI/VirtualList.lua` 도입, 갓존슨 × DialogueUI × Baganator 시각 융합 오버홀, 18 UI_ART + 9 직업 + 18 커스텀 + 화살표 에셋 무결성 전수 검증.
+
 ## [6.0.0] - 2026-11-28
 
 ### Architecture & Release ("길 C: 단일 연출자 OS 셸 + 외부 전문 앱 편입")

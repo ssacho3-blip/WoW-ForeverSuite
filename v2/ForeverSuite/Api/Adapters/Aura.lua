@@ -1,0 +1,166 @@
+-- Module: Api/Adapters/Aura.lua
+-- Responsibility: Strangler Fig adapter slice (Aura) attached to ns.Api.GameAdapters.
+-- Layer: Api
+local _, ns = ...
+local SafeAPI = ns.Api.SafeAPI
+local UNAVAILABLE = SafeAPI.UNAVAILABLE
+local GameAdapters = ns.Api.GameAdapters
+local IsTruthy = GameAdapters._IsTruthy
+local type = type
+local pcall = pcall
+local ipairs = ipairs
+local pairs = pairs
+local tonumber = tonumber
+local tostring = tostring
+local string_match = string.match
+
+-- Scans player's helpful external auras for newly received single-target buffs (F5 runtime consumer, secret-safe).
+-- Returns (casterName, buffName, status) where status is "OK" | "UNREADABLE".
+-- Fail-Closed: if ANY aura or its fields are secret/unreadable, leaves seenAuraIDs untouched and returns "UNREADABLE".
+function GameAdapters.ScanNewExternalBuff(seenAuraIDs)
+    if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then
+        return nil, nil, "UNREADABLE"
+    end
+    seenAuraIDs = seenAuraIDs or {}
+    local current = {}
+    local foundCaster, foundBuff = nil, nil
+    for i = 1, 40 do
+        local aura = SafeAPI.SafeRead(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+        if aura == UNAVAILABLE then
+            return nil, nil, "UNREADABLE"
+        end
+        if type(aura) ~= "table" then
+            break
+        end
+        if SafeAPI.IsSecret(aura.spellId) or SafeAPI.IsSecret(aura.name) or SafeAPI.IsSecret(aura.sourceUnit) then
+            return nil, nil, "UNREADABLE"
+        end
+        local sid = aura.spellId
+        local bName = aura.name
+        local src = aura.sourceUnit
+        local dur = (not SafeAPI.IsSecret(aura.duration)) and aura.duration or nil
+        if type(sid) == "number" and sid > 0 then
+            current[sid] = true
+            local durOk = (type(dur) ~= "number") or dur <= 0 or dur >= 180
+            if (not foundCaster) and (not seenAuraIDs[sid]) and durOk and type(src) == "string" and src ~= "" and not GameAdapters.IsUnitPlayer(src) then
+                local isPlayerCaster = true
+                if type(_G.UnitIsPlayer) == "function" then
+                    local up = SafeAPI.SafeRead(_G.UnitIsPlayer, src)
+                    if up ~= UNAVAILABLE and up == false then
+                        isPlayerCaster = false
+                    end
+                end
+                if isPlayerCaster then
+                    local cName, st = GameAdapters.GetUnitNameSafe(src)
+                    if st == "OK" and type(bName) == "string" and bName ~= "" then
+                        foundCaster, foundBuff = cName, bName
+                    end
+                end
+            end
+        end
+    end
+    for k in pairs(seenAuraIDs) do seenAuraIDs[k] = nil end
+    for k, v in pairs(current) do seenAuraIDs[k] = v end
+    return foundCaster, foundBuff, "OK"
+end
+
+-- Secret-safe scan of all current player HELPFUL auras (Fail-Closed: returns nil, false on ANY unreadable/Secret aura)
+function GameAdapters.ScanPlayerHelpfulAuras()
+    if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then
+        return nil, false
+    end
+    local out = {}
+    for i = 1, 40 do
+        local aura = SafeAPI.SafeRead(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+        if aura == UNAVAILABLE then
+            return nil, false
+        end
+        if type(aura) ~= "table" then
+            break
+        end
+        if SafeAPI.IsSecret(aura.spellId) or SafeAPI.IsSecret(aura.name) then
+            return nil, false
+        end
+        local sid = aura.spellId
+        local bName = aura.name
+        if type(bName) == "string" and bName ~= "" then
+            out[#out + 1] = {
+                spellId = (type(sid) == "number") and sid or 0,
+                name = bName,
+            }
+        end
+    end
+    return out, true
+end
+
+-- KPI-10: Secret-safe player helpful auras with expirationTime for Short Buff HUD
+function GameAdapters.GetPlayerHelpfulAuras()
+    local out = {}
+    if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then
+        return out
+    end
+    for i = 1, 40 do
+        local a = SafeAPI.SafeRead(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+        if a == UNAVAILABLE or type(a) ~= "table" then
+            break
+        end
+        if (not SafeAPI.IsSecret(a.name)) and (not SafeAPI.IsSecret(a.duration)) and (not SafeAPI.IsSecret(a.expirationTime))
+            and type(a.name) == "string" and type(a.duration) == "number" and type(a.expirationTime) == "number"
+        then
+            out[#out + 1] = {
+                name = a.name,
+                spellId = (not SafeAPI.IsSecret(a.spellId)) and a.spellId or nil,
+                auraInstanceID = (not SafeAPI.IsSecret(a.auraInstanceID)) and a.auraInstanceID or nil,
+                duration = a.duration,
+                expirationTime = a.expirationTime,
+            }
+        end
+    end
+    return out
+end
+
+function GameAdapters.GetGatheringTrackers()
+    local out = {}
+    if not (C_Minimap and type(C_Minimap.GetNumTrackingTypes) == "function" and type(C_Minimap.GetTrackingInfo) == "function") then
+        return out
+    end
+    local n = SafeAPI.SafeRead(C_Minimap.GetNumTrackingTypes)
+    if n == SafeAPI.UNAVAILABLE or type(n) ~= "number" or n <= 0 then
+        return out
+    end
+    for i = 1, n do
+        local ok, infoOrName, _, active, category = pcall(C_Minimap.GetTrackingInfo, i)
+        if ok then
+            local name, isActive, isSpell
+            if type(infoOrName) == "table" then
+                name = infoOrName.name
+                isActive = infoOrName.active == true
+                isSpell = infoOrName.type == "spell" or infoOrName.subType == 1
+            else
+                name = infoOrName
+                isActive = active == true
+                isSpell = (category == "spell")
+            end
+            if type(name) == "string" and name ~= "" and isSpell then
+                if string.find(name, "약초", 1, true) or string.find(name, "광맥", 1, true)
+                    or string.find(name, "광물", 1, true) or string.find(name, "보물", 1, true)
+                    or string.find(name, "Herb", 1, true) or string.find(name, "Mineral", 1, true)
+                    or string.find(name, "Treasure", 1, true)
+                then
+                    out[#out + 1] = { index = i, name = name, active = isActive }
+                end
+            end
+        end
+    end
+    return out
+end
+
+function GameAdapters.SetTrackingSafe(trackingIndex, active)
+    if SafeAPI.InCombat() or type(trackingIndex) ~= "number" or trackingIndex < 1 then
+        return false
+    end
+    if C_Minimap and type(C_Minimap.SetTracking) == "function" then
+        return pcall(C_Minimap.SetTracking, trackingIndex, active == true) and true or false
+    end
+    return false
+end

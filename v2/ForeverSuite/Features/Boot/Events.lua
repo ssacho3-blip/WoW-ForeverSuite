@@ -1,0 +1,401 @@
+-- Module: Features/Boot/Events.lua
+-- Responsibility: Wires lifecycle & feature EventBus subscriptions (extracted from Bootstrap.lua via Strangler Fig).
+-- Layer: Features
+local _, ns = ...
+ns.Features = ns.Features or {}
+ns.Features.Boot = ns.Features.Boot or {}
+
+local type = type
+local pcall = pcall
+
+local function RefreshHomeIfVisible()
+    if ns.UI and ns.UI.CommandHub and ns.UI.CommandHub.activePageId == "home"
+        and ns.UI.CommandHub.window and type(ns.UI.CommandHub.window.IsShown) == "function"
+        and ns.UI.CommandHub.window:IsShown()
+        and ns.Features.HomePage and type(ns.Features.HomePage.OnShow) == "function"
+    then
+        ns.Features.HomePage:OnShow()
+    end
+end
+
+function ns.Features.Boot.WireEvents(ctx)
+    local ApplyTrackerModeSafely = ctx.applyTrackerMode
+    local RecordTaintEvent = ctx.recordTaint
+    local SyncDirectorState = ctx.syncDirector
+    local SetDialogueFlag = ctx.setDialogue
+
+    ns.Api.EventBus:OnEvent("v2:addonLoaded", "ADDON_LOADED", function(_, addonName)
+        if ns.Bridges and ns.Bridges.BridgeHost and type(addonName) == "string" then
+            ns.Bridges.BridgeHost:OnAddonLoaded(addonName)
+        end
+        ns.Blizzard.WorldMapAdapter:Init()
+        ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
+    end)
+
+    ns.Api.EventBus:OnEvent("v2:enterWorld", "PLAYER_ENTERING_WORLD", function()
+        ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
+        ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
+        ns.Features.DungeonBrowserPage:OnInstanceChanged()
+        ns.Features.ThreatMeterHud:Refresh()
+        ns.Features.QoLModule:SyncSessionXP()
+        ns.Features.AutoGreetingModule:SyncInitialRoster()
+        ns.Features.CharacterAssistModule:CheckTalents(false)
+        ns.Features.UtilitiesPage:RecordCurrentCharacter()
+        ns.Features.ProfessionPage:SyncAltCooldowns(true)
+        ns.Features.TrackingSwitcher:CheckMissingTrackingAlert(false)
+        ns.Features.TrackingSwitcher:SyncAutoCycle()
+        ns.Features.NavigationHud:SyncSuperTrackedQuest(false)
+        SetDialogueFlag(false)
+        SyncDirectorState(nil, true)
+        RefreshHomeIfVisible()
+    end)
+    ns.Api.EventBus:OnEvent("v2:questWatchChanged", "QUEST_WATCH_LIST_CHANGED", function()
+        ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
+    end)
+    ns.Api.EventBus:OnEvent("v2:levelUpTracker", "PLAYER_LEVEL_UP", function()
+        ns.Features.QuestTrackerView:RefreshLive()
+        if ns.Features.WorldMapOverlay and type(ns.Features.WorldMapOverlay.InvalidatePinCache) == "function" then
+            ns.Features.WorldMapOverlay:InvalidatePinCache()
+        end
+        RefreshHomeIfVisible()
+    end)
+    ns.Api.EventBus:OnEvent("v2:groupRoster", "GROUP_ROSTER_UPDATE", function()
+        ns.Features.AutoGreetingModule:OnGroupRosterUpdate()
+    end)
+    ns.Api.EventBus:OnEvent("v2:charPoints", "CHARACTER_POINTS_CHANGED", function()
+        ns.Features.CharacterAssistModule:CheckTalents(false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:questLog", "QUEST_LOG_UPDATE", function()
+        ns.Features.QuestTrackerView:RefreshLive()
+        ns.Features.QuestAnnounceModule:OnQuestLogUpdate()
+        ns.Features.QuestExtraModule:CheckCollectionAlerts()
+        ns.Features.QuestExtraModule:BroadcastPartyQuestSync(false)
+        ns.Features.QuestExtraModule:SyncProximityTicker()
+        if ns.Features.WorldMapOverlay and type(ns.Features.WorldMapOverlay.InvalidatePinCache) == "function" then
+            ns.Features.WorldMapOverlay:InvalidatePinCache()
+        end
+        ns.Features.NavigationHud:OnQuestLogUpdate()
+    end)
+    ns.Api.EventBus:OnEvent("v2:superTrack", "SUPER_TRACKING_CHANGED", function()
+        ns.Features.QuestTrackerView:RefreshLive()
+        ns.Features.NavigationHud:SyncSuperTrackedQuest(false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:bags", "BAG_UPDATE_DELAYED", function()
+        ns.Features.StatusPillHud:RefreshLive()
+        ns.Features.ProfessionPage:RecordBagBankMaterials(false)
+        ns.Features.QuestExtraModule:CheckCollectionAlerts()
+        if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
+            ns.Features.FishingCardHud:Refresh()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v6:fishLoot", "CHAT_MSG_LOOT", function(_, msg)
+        if ns.Api.SafeAPI.IsSecret(msg) then return end
+        if ns.Features.TradeLogModule and type(ns.Features.TradeLogModule.OnLootMessage) == "function" then
+            ns.Features.TradeLogModule:OnLootMessage(msg)
+        end
+        if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
+            ns.Features.FishingCardHud:OnLootMessage(msg)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v6:logoutCleanup", "PLAYER_LOGOUT", function()
+        if ns.Features.ProfessionPage and type(ns.Features.ProfessionPage.SyncAltCooldowns) == "function" then
+            pcall(ns.Features.ProfessionPage.SyncAltCooldowns, ns.Features.ProfessionPage, false, true)
+        end
+        if ns.Features.FishingCardHud then
+            if ns.Features.FishingCardHud.soundBoost then
+                ns.Features.FishingCardHud:ToggleSoundBoost(false)
+            end
+            if ns.Features.FishingCardHud.oneKeyInteract then
+                ns.Features.FishingCardHud:ToggleOneKeyInteract(false)
+            end
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v4:bankOpen", "BANKFRAME_OPENED", function()
+        ns.Features.ProfessionPage:RecordBagBankMaterials(true)
+    end)
+    ns.Api.EventBus:OnEvent("v4:lootRoll", "START_LOOT_ROLL", function(_, rollID)
+        ns.Features.DungeonBrowserPage:OnStartLootRoll(rollID)
+    end)
+    ns.Api.EventBus:OnEvent("v4:spellCd", "SPELL_UPDATE_COOLDOWN", function()
+        ns.Features.ProcCooldownHud:RefreshCooldowns()
+        ns.Features.ProfessionPage:SyncAltCooldowns(false)
+    end)
+    ns.Api.EventBus:OnEvent("v6:bagCd", "BAG_UPDATE_COOLDOWN", function()
+        ns.Features.ProfessionPage:SyncAltCooldowns(false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:durability", "UPDATE_INVENTORY_DURABILITY", function()
+        ns.Features.StatusPillHud:RefreshLive()
+        ns.Features.MerchantModule:ResolvePendingGuildRepair("event")
+    end)
+    ns.Api.EventBus:OnEvent("v2:money", "PLAYER_MONEY", function()
+        ns.Features.StatusPillHud:RefreshLive()
+        ns.Features.LedgerPage:SyncFromPlayerMoney()
+        ns.Features.UtilitiesPage:RecordCurrentCharacter()
+    end)
+    ns.Api.EventBus:OnEvent("v2:merchantShow", "MERCHANT_SHOW", function()
+        ns.Features.MerchantModule:OnMerchantShow()
+    end)
+    ns.Api.EventBus:OnEvent("v2:merchantClose", "MERCHANT_CLOSED", function()
+        ns.Features.MerchantModule:OnMerchantClosed()
+    end)
+    ns.Api.EventBus:OnEvent("v6:mailShow", "MAIL_SHOW", function()
+        if ns.Features.MailboxModule then ns.Features.MailboxModule:OnMailShow() end
+    end)
+    ns.Api.EventBus:OnEvent("v6:mailUpdate", "MAIL_INBOX_UPDATE", function()
+        if ns.Features.MailboxModule then ns.Features.MailboxModule:OnMailInboxUpdate() end
+    end)
+    ns.Api.EventBus:OnEvent("v6:mailClosed", "MAIL_CLOSED", function()
+        if ns.Features.MailboxModule then ns.Features.MailboxModule:OnMailClosed() end
+    end)
+    ns.Api.EventBus:OnEvent("v2:qDetail", "QUEST_DETAIL", function()
+        ns.Features.QuestAutomation:OnQuestDetail()
+        SetDialogueFlag(true)
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v6:gossipShow", "GOSSIP_SHOW", function()
+        SetDialogueFlag(true)
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v6:gossipClosed", "GOSSIP_CLOSED", function()
+        SetDialogueFlag(false)
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v6:qFinished", "QUEST_FINISHED", function()
+        SetDialogueFlag(false)
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v6:mountChanged", "PLAYER_MOUNT_DISPLAY_CHANGED", function()
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:qProgress", "QUEST_PROGRESS", function()
+        ns.Features.QuestAutomation:OnQuestProgress()
+        SetDialogueFlag(true)
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:qComplete", "QUEST_COMPLETE", function()
+        ns.Features.QuestAutomation:OnQuestComplete()
+        SetDialogueFlag(true)
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v6:qTurnedIn", "QUEST_TURNED_IN", function(_, questID)
+        if ns.Api.SafeAPI.IsSecret(questID) then return end
+        ns.Features.QuestExtraModule:OnQuestTurnedIn(questID)
+    end)
+    ns.Api.EventBus:OnEvent("v6:qGreeting", "QUEST_GREETING", function()
+        SetDialogueFlag(true)
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:qAccepted", "QUEST_ACCEPTED", function(_, a1, a2)
+        if ns.Api.SafeAPI.IsSecret(a1) or ns.Api.SafeAPI.IsSecret(a2) then return end
+        local qid = (type(a2) == "number") and a2 or a1
+        if type(qid) == "number" and qid > 0 then
+            ns.Features.QuestAutomation:OnQuestAccepted(qid)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v2:lootReady", "LOOT_READY", function()
+        ns.Features.QoLModule:OnLootReady()
+    end)
+    ns.Api.EventBus:OnEvent("v2:playerDead", "PLAYER_DEAD", function()
+        ns.Features.EncounterTimerHud:OnPlayerDead()
+        ns.Features.QoLModule:OnPlayerDead()
+        ns.Features.CorpseGuideModule:OnPlayerDead()
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:playerAlive", "PLAYER_ALIVE", function()
+        ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
+        ns.Features.CorpseGuideModule:Refresh()
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:playerUnghost", "PLAYER_UNGHOST", function()
+        ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
+        ns.Features.CorpseGuideModule:OnPlayerRevived()
+        SyncDirectorState(nil, false)
+    end)
+    ns.Api.EventBus:OnEvent("v2:resRequest", "RESURRECT_REQUEST", function(_, casterName)
+        ns.Features.QoLModule:OnResurrectRequest(casterName)
+    end)
+    ns.Api.EventBus:OnEvent("v2:partyInvite", "PARTY_INVITE_REQUEST", function(_, inviterName)
+        ns.Features.QoLModule:OnPartyInviteRequest(inviterName)
+    end)
+    ns.Api.EventBus:OnEvent("v2:xpUpdate", "PLAYER_XP_UPDATE", function()
+        ns.Features.QoLModule:SyncSessionXP()
+    end)
+    ns.Api.EventBus:OnEvent("v2:levelUp", "PLAYER_LEVEL_UP", function(_, newLevel)
+        ns.Features.QoLModule:SyncSessionXP()
+        ns.Features.CharacterAssistModule:CheckTalents(true)
+        ns.Features.UtilitiesPage:RecordCurrentCharacter()
+        ns.Features.QuestExtraModule:CheckGrowthMilestone(newLevel)
+    end)
+    ns.Api.EventBus:OnEvent("v2:encStart", "ENCOUNTER_START", function(_, _, encounterName)
+        ns.Features.EncounterTimerHud:OnEncounterStart(encounterName)
+    end)
+    ns.Api.EventBus:OnEvent("v2:encEnd", "ENCOUNTER_END", function(_, _, encounterName, _, _, success)
+        ns.Features.EncounterTimerHud:OnEncounterEnd(encounterName, success)
+        ns.Features.DungeonBrowserPage:OnBossKilled(encounterName, success)
+    end)
+    ns.Api.EventBus:OnEvent("v2:aura", "UNIT_AURA", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if unit == "player" then
+            ns.Features.CombatAssistHud:Refresh()
+            ns.Features.CombatHudPack:RefreshShortBuffs()
+            ns.Features.ProcCooldownHud:RefreshProcs()
+            ns.Features.AutoGreetingModule:OnPlayerAuraChanged()
+            ns.Features.QuestExtraModule:CheckXpBuffExpiry()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v2:power", "UNIT_POWER_UPDATE", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if unit == "player" then ns.Features.CombatHudPack:RefreshCombo() end
+    end)
+    ns.Api.EventBus:OnEvent("v2:targetChanged", "PLAYER_TARGET_CHANGED", function()
+        ns.Features.CombatHudPack:RefreshCombo()
+        ns.Features.CombatHudPack:RefreshRange()
+    end)
+    ns.Api.EventBus:OnEvent("v2:tradeShow", "TRADE_SHOW", function()
+        ns.Features.TradeLogModule:OnTradeShow()
+    end)
+    ns.Api.EventBus:OnEvent("v2:tradeMoney", "TRADE_MONEY_CHANGED", function()
+        ns.Features.TradeLogModule:OnTradeUpdated()
+    end)
+    ns.Api.EventBus:OnEvent("v2:tradePItem", "TRADE_PLAYER_ITEM_CHANGED", function()
+        ns.Features.TradeLogModule:OnTradeUpdated()
+    end)
+    ns.Api.EventBus:OnEvent("v2:tradeTItem", "TRADE_TARGET_ITEM_CHANGED", function()
+        ns.Features.TradeLogModule:OnTradeUpdated()
+    end)
+    ns.Api.EventBus:OnEvent("v2:tradeAccept", "TRADE_ACCEPT_UPDATE", function(_, pAcc, tAcc)
+        ns.Features.TradeLogModule:OnTradeAcceptUpdate(pAcc, tAcc)
+    end)
+    ns.Api.EventBus:OnEvent("v2:tradeInfo", "UI_INFO_MESSAGE", function(_, _, msg)
+        ns.Features.TradeLogModule:OnInfoMessage(msg)
+    end)
+    ns.Api.EventBus:OnEvent("v2:tradeClosed", "TRADE_CLOSED", function()
+        ns.Features.TradeLogModule:OnTradeClosed()
+    end)
+    ns.Api.EventBus:OnEvent("v2:hp", "UNIT_HEALTH", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if unit == "player" then ns.Features.CombatAssistHud:Refresh() end
+    end)
+    ns.Api.EventBus:OnEvent("v2:enchant", "WEAPON_ENCHANT_CHANGED", function()
+        ns.Features.CombatAssistHud:Refresh()
+    end)
+    ns.Api.EventBus:OnEvent("v2:equip", "UNIT_INVENTORY_CHANGED", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if unit == "player" then
+            ns.Features.FishingCardHud:Refresh()
+            SyncDirectorState(nil, false)
+            if ns.Features.BiSBrowserPage and ns.Features.BiSBrowserPage.host
+                and type(ns.Features.BiSBrowserPage.host.IsVisible) == "function"
+                and ns.Features.BiSBrowserPage.host:IsVisible()
+            then
+                ns.Features.BiSBrowserPage:Render(ns.Features.BiSBrowserPage.lastQuery)
+            end
+        end
+    end)
+    local itemInfoPending = false
+    ns.Api.EventBus:OnEvent("v2:itemInfo", "GET_ITEM_INFO_RECEIVED", function(_, itemID, okFlag)
+        if ns.Api.SafeAPI.IsSecret(itemID) or ns.Api.SafeAPI.IsSecret(okFlag) or okFlag == false then return end
+        if itemInfoPending then return end
+        local bisVis = ns.Features.BiSBrowserPage and ns.Features.BiSBrowserPage.host
+            and type(ns.Features.BiSBrowserPage.host.IsVisible) == "function"
+            and ns.Features.BiSBrowserPage.host:IsVisible()
+        local dungVis = ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.host
+            and type(ns.Features.DungeonBrowserPage.host.IsVisible) == "function"
+            and ns.Features.DungeonBrowserPage.host:IsVisible()
+        if not (bisVis or dungVis) then return end
+        itemInfoPending = true
+        local function flush()
+            itemInfoPending = false
+            if ns.Features.BiSBrowserPage and ns.Features.BiSBrowserPage.host
+                and type(ns.Features.BiSBrowserPage.host.IsVisible) == "function"
+                and ns.Features.BiSBrowserPage.host:IsVisible()
+            then
+                ns.Features.BiSBrowserPage:Render(ns.Features.BiSBrowserPage.lastQuery)
+            end
+            if ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.host
+                and type(ns.Features.DungeonBrowserPage.host.IsVisible) == "function"
+                and ns.Features.DungeonBrowserPage.host:IsVisible()
+            then
+                ns.Features.DungeonBrowserPage:RenderRight()
+            end
+        end
+        if not ns.Api.GameAdapters.RunAfter(0.25, flush) then
+            flush()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v2:zone", "ZONE_CHANGED_NEW_AREA", function()
+        ns.Features.QuestTrackerView:RefreshLive()
+        ns.Features.FishingCardHud:Refresh()
+        ns.Features.NavigationHud:Refresh()
+        ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
+        ns.Features.QuestExtraModule:CheckProximityAlerts()
+        ns.Features.QuestExtraModule:SyncProximityTicker()
+        ns.Features.TrackingSwitcher:CheckMissingTrackingAlert(false)
+        RefreshHomeIfVisible()
+    end)
+    ns.Api.EventBus:OnEvent("v2:zoneSub", "ZONE_CHANGED", function()
+        ns.Features.QuestTrackerView:RefreshLive()
+    end)
+    ns.Api.EventBus:OnEvent("v2:zoneIndoors", "ZONE_CHANGED_INDOORS", function()
+        ns.Features.QuestTrackerView:RefreshLive()
+    end)
+    ns.Api.EventBus:OnEvent("v2:combatStart", "PLAYER_REGEN_DISABLED", function()
+        if ns.UI and ns.UI.Motion and type(ns.UI.Motion.SnapAllForCombat) == "function" then
+            ns.UI.Motion.SnapAllForCombat()
+        end
+        if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
+            ns.UI.HudLayout:SetUnlocked(false)
+        end
+        if ns.Secure and ns.Secure.FishingCastButton then
+            ns.Secure.FishingCastButton:OnCombatEntered()
+        end
+        if ns.Features.FishingCardHud and type(ns.Features.FishingCardHud.OnCombatEntered) == "function" then
+            ns.Features.FishingCardHud:OnCombatEntered()
+        end
+        ns.Features.QuestTrackerView:UpdateCombatVisuals(true)
+        ns.Features.CombatAssistHud:Refresh(true)
+        ns.Features.CombatHudPack:RefreshRange(true)
+        ns.Features.ThreatMeterHud:OnCombatStart()
+        ns.Features.CursorTrailHud:ApplyVisibility(true)
+        ns.Features.EncounterTimerHud:OnCombatStart()
+        ns.Features.QuestExtraModule:SyncProximityTicker(true)
+        ns.Features.TrackingSwitcher:StopAutoCycle()
+        SyncDirectorState(true, true)
+    end)
+    ns.Api.EventBus:OnEvent("v2:combatEnd", "PLAYER_REGEN_ENABLED", function()
+        ns.Secure.CombatQueue:Flush()
+        ns.Api.NavPort.FlushIfSafe()
+        ns.Features.NavigationHud:SyncSuperTrackedQuest(false)
+        if ns.Features.FishingCardHud and type(ns.Features.FishingCardHud.ReconcileSpokenAudio) == "function" then
+            ns.Features.FishingCardHud:ReconcileSpokenAudio()
+        end
+        if ns.Features.WorldMapOverlay and type(ns.Features.WorldMapOverlay.InvalidatePinCache) == "function" then
+            ns.Features.WorldMapOverlay:InvalidatePinCache()
+        end
+        if ns.Features.FontsPage and not ns.Features.FontsPage.lastAppliedPreset then
+            ns.Features.FontsPage:ApplySavedFonts()
+        end
+        ns.Features.QuestTrackerView:UpdateCombatVisuals(false)
+        ns.Features.QuestTrackerView:ReRenderLast()
+        ns.Features.CombatAssistHud:Refresh(false)
+        ns.Features.CombatHudPack:RefreshRange(false)
+        ns.Features.ThreatMeterHud:OnCombatEnd()
+        ns.Features.CursorTrailHud:ApplyVisibility(false)
+        ns.Features.EncounterTimerHud:OnCombatEnd()
+        ns.Features.QoLModule:ApplyCameraZoomIfEnabled()
+        ns.Features.QuestExtraModule:SyncProximityTicker(false)
+        ns.Features.TrackingSwitcher:SyncAutoCycle()
+        if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
+            ns.Features.FishingCardHud:Refresh()
+        end
+        SyncDirectorState(false, false)
+    end)
+
+    ns.Api.EventBus:OnEvent("v2:taintBlocked", "ADDON_ACTION_BLOCKED", function(_, addonName, funcName)
+        RecordTaintEvent("BLOCKED", addonName, funcName)
+    end)
+    ns.Api.EventBus:OnEvent("v2:taintForbidden", "ADDON_ACTION_FORBIDDEN", function(_, addonName, funcName)
+        RecordTaintEvent("FORBIDDEN", addonName, funcName)
+    end)
+    return true
+end

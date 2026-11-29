@@ -1,8 +1,8 @@
 ## Interface: 16001, 120105
 ## Title: |cffd4af37Forever|rSuite
-## Notes: WoW Forever 1.60.1 Zero-Taint · 단일 연출자 OS 셸 + 외부 전문 앱 편입 (v6.4)
+## Notes: WoW Forever 1.60.1 Zero-Taint · 단일 연출자 OS 셸 + 외부 전문 앱 편입 (v6.5)
 ## Author: Youngseo Cho
-## Version: 6.4.0
+## Version: 6.5.0
 ## SavedVariables: ForeverSuiteV2DB, ForeverSuiteDB
 ## SavedVariablesPerCharacter: ForeverSuiteV2CharDB, ForeverSuiteCharDB
 ## OptionalDeps: Baganator, Syndicator, Auctionator, DialogueUI, Spoken, Platynator, ForeverTotems, RareScanner, LibSharedMedia-3.0, ForeverSuite_Media, ForeverSuite_Media_Assets, ForeverSuite_Fonts_Global, ForeverSuite_Data
@@ -47,6 +47,13 @@ Api/AddonProbe.lua
 Api/DataHub.lua
 Api/Adapters/Duration.lua
 Api/GameAdapters.lua
+Api/Adapters/Map.lua
+Api/Adapters/Item.lua
+Api/Adapters/Fishing.lua
+Api/Adapters/Unit.lua
+Api/Adapters/Aura.lua
+Api/Adapters/Spell.lua
+Api/Adapters/Social.lua
 Api/EventBus.lua
 Api/ProfileStore.lua
 Secure/CombatQueue.lua
@@ -69,6 +76,12 @@ UI/Draw.lua
 UI/Motion.lua
 UI/NineSlice.lua
 UI/Widgets.lua
+UI/Widgets/Arrow3D.lua
+UI/Widgets/Containers.lua
+UI/Widgets/Controls.lua
+UI/Widgets/Inputs.lua
+UI/Widgets/ListComposites.lua
+UI/Widgets/TextComposites.lua
 UI/CompositeWidgets.lua
 UI/VirtualList.lua
 UI/HudLayout.lua
@@ -105,6 +118,9 @@ Features/ProfessionPage.lua
 Features/QuestGuidePage.lua
 Features/PartyFinderPage.lua
 Features/UtilitiesPage.lua
+Features/Utilities/Bookmarks.lua
+Features/Utilities/Gdkp.lua
+Features/Utilities/Render.lua
 Features/FontsPage.lua
 Features/QuestExtraModule.lua
 Features/ProcCooldownHud.lua
@@ -117,4 +133,6 @@ Features/CommandPalette.lua
 Features/MailboxModule.lua
 Features/DiagnosticsPage.lua
 Features/Boot/Schemas.lua
+Features/Boot/Events.lua
+Features/Boot/Slash.lua
 Features/Bootstrap.lua
