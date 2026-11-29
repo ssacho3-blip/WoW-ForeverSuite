@@ -9,7 +9,11 @@ local T = ns.UI.Tokens
 local ipairs = ipairs
 
 local MAX_ROWS = 6
+local NARROW_MAX_ROWS = 4
+local NARROW_VIEWPORT_WIDTH = 1316
 local METER_WIDTH = 184
+local ROW_HEIGHT = 16
+local DEFAULT_HEIGHT = 88
 
 local ThreatMeterHud = {
     card = nil,
@@ -19,6 +23,14 @@ local ThreatMeterHud = {
     lastSnapshot = nil,
 }
 ns.Features.ThreatMeterHud = ThreatMeterHud
+
+function ThreatMeterHud:GetMaxVisibleRows()
+    local sw = (_G.UIParent and type(_G.UIParent.GetWidth) == "function") and _G.UIParent:GetWidth() or 1366
+    if type(sw) == "number" and sw > 0 and sw < NARROW_VIEWPORT_WIDTH then
+        return NARROW_MAX_ROWS
+    end
+    return MAX_ROWS
+end
 
 local function ToneColor(tone)
     if tone == "GOLD" then return T.TEXT.GOLD end
@@ -33,7 +45,7 @@ function ThreatMeterHud:Init()
         return self.card
     end
     -- WoW 1.60.1 native damagemeters atlases (feature-detected) with translucent dark glass fallback
-    local card = W.HudGlass(_G.UIParent, METER_WIDTH, 152, "ForeverSuiteThreatMeter", T.ELEVATION.L1_CARD, {
+    local card = W.HudGlass(_G.UIParent, METER_WIDTH, DEFAULT_HEIGHT, "ForeverSuiteThreatMeter", T.ELEVATION.L1_CARD, {
         bg = { 0.042, 0.038, 0.048, 0.64 },
         border = T.BORDER.HUD_GLASS,
     })
@@ -41,25 +53,25 @@ function ThreatMeterHud:Init()
         card._fsUsesNativeAtlas = true
     end
     local hdrBar = card:CreateTexture(nil, "BACKGROUND", nil, 0)
-    hdrBar:SetHeight(22)
+    hdrBar:SetHeight(20)
     hdrBar:SetPoint("TOPLEFT", card, "TOPLEFT", 1, -1)
     hdrBar:SetPoint("TOPRIGHT", card, "TOPRIGHT", -1, -1)
     if not (T.TrySetAtlas and T.TrySetAtlas(hdrBar, "ui-damagemeters-header-bar", false)) then
         hdrBar:SetColorTexture(0.11, 0.09, 0.07, 0.72)
     end
     local hdr = W.Label(card, "★ 위협 수준 (Threat)", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
-    hdr:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -6)
-    hdr:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -6)
+    hdr:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -4)
+    hdr:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -4)
     local hdrRule = card:CreateTexture(nil, "ARTWORK")
     hdrRule:SetHeight(T.PixelSize(card, 1))
-    hdrRule:SetPoint("TOPLEFT", card, "TOPLEFT", 6, -21)
-    hdrRule:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -21)
+    hdrRule:SetPoint("TOPLEFT", card, "TOPLEFT", 6, -19)
+    hdrRule:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -19)
     hdrRule:SetColorTexture(T.BORDER.GOLD_SOFT[1], T.BORDER.GOLD_SOFT[2], T.BORDER.GOLD_SOFT[3], 0.55)
 
     for i = 1, MAX_ROWS do
-        local row = W.ListRow(card, 20, nil)
-        row:SetPoint("TOPLEFT", card, "TOPLEFT", 4, -(24 + (i - 1) * 20))
-        row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -4, -(24 + (i - 1) * 20))
+        local row = W.ListRow(card, ROW_HEIGHT, nil)
+        row:SetPoint("TOPLEFT", card, "TOPLEFT", 4, -(21 + (i - 1) * ROW_HEIGHT))
+        row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -4, -(21 + (i - 1) * ROW_HEIGHT))
         -- B1: Rows have no click handlers; disable mouse on rows so dragging ANY part of the card works seamlessly
         if type(row.EnableMouse) == "function" then
             row:EnableMouse(false)
@@ -85,29 +97,38 @@ function ThreatMeterHud:Init()
     self.card = card
     self.headerLbl = hdr
 
-    -- Migrate untouched legacy defaults (BOTTOMRIGHT -12, 80 or TOP -256, -20) to TargetFrame-safe TOPRIGHT -200, -20
-    local savedLayout = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("threatMeter")
-    if type(savedLayout) == "table"
+    -- One-shot migration of untouched legacy defaults (BOTTOMRIGHT -12, 80 | TOP -256, -20 | TOPRIGHT -200, -20)
+    -- to upper-center-left TOP -228, -96 (clears MinimapCluster 256px, BuffFrame, TargetFrame, NavArrow, QuickDock)
+    local ps = ns.Api and ns.Api.ProfileStore
+    local alreadyMigrated = ps and ps:Get("combat", "threatAnchorMigratedV655") == true
+    local savedLayout = ps and ps:GetLayout("threatMeter")
+    if (not alreadyMigrated)
+        and type(savedLayout) == "table"
         and (savedLayout.scale == nil or savedLayout.scale == 1.0)
+        and (savedLayout.relPoint == nil or savedLayout.relPoint == savedLayout.point)
         and (
             (savedLayout.point == "BOTTOMRIGHT" and savedLayout.x == -12 and savedLayout.y == 80)
             or (savedLayout.point == "TOP" and savedLayout.x == -256 and savedLayout.y == -20)
+            or (savedLayout.point == "TOPRIGHT" and savedLayout.x == -200 and savedLayout.y == -20)
         )
     then
-        ns.Api.ProfileStore:SetLayout("threatMeter", {
-            point = "TOPRIGHT",
-            relPoint = "TOPRIGHT",
-            x = -200,
-            y = -20,
+        ps:SetLayout("threatMeter", {
+            point = "TOP",
+            relPoint = "TOP",
+            x = -228,
+            y = -96,
             scale = 1.0,
         })
     end
+    if ps and not alreadyMigrated then
+        ps:Set("combat", "threatAnchorMigratedV655", true)
+    end
 
     ns.UI.HudLayout:Register("threatMeter", card, {
-        point = "TOPRIGHT",
-        relPoint = "TOPRIGHT",
-        x = -200,
-        y = -20,
+        point = "TOP",
+        relPoint = "TOP",
+        x = -228,
+        y = -96,
     }, "위협 수준 미터")
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
         ns.UI.HudLayout:EnableDirectDrag("threatMeter", card, {
@@ -152,7 +173,8 @@ function ThreatMeterHud:Refresh()
         end
     end
 
-    local snap = ns.Domain.ThreatModel.BuildSnapshot(samples, MAX_ROWS)
+    local maxRows = self:GetMaxVisibleRows()
+    local snap = ns.Domain.ThreatModel.BuildSnapshot(samples, maxRows)
     self.lastSnapshot = snap
 
     if snap.mode == "EMPTY" then
@@ -194,7 +216,7 @@ function ThreatMeterHud:Refresh()
         end
     end
 
-    self.card:SetHeight(30 + count * 20)
+    self.card:SetHeight(24 + count * ROW_HEIGHT)
     self.card:Show()
     return snap
 end

@@ -489,12 +489,13 @@ local function AuditHudCollisions(sw, sh)
     local Resolve = MakeResolver(sw, sh)
     local huds = {}
     local blizzZones = {
-        { id = "BlizzMinimap",       rect = { left = sw - 196, right = sw, bottom = sh - 200, top = sh } },
+        { id = "BlizzMinimap",       rect = { left = sw - 256, right = sw, bottom = sh - 212, top = sh } },
+        { id = "BlizzBuffFrame",     rect = { left = math.max(sw * 0.5 + 130, sw - 560), right = sw - 256, bottom = sh - 136, top = sh } },
         { id = "BlizzChatFrame1",    rect = { left = 0, right = 440, bottom = 0, top = 220 } },
         { id = "BlizzBagMicroBar",   rect = { left = sw - 310, right = sw, bottom = 0, top = 56 } },
         { id = "BlizzActionBars",    rect = { left = sw * 0.5 - 280, right = sw * 0.5 + 280, bottom = 0, top = 125 } },
-        { id = "BlizzPlayerFrame",   rect = { left = 0, right = 220, bottom = sh - 86, top = sh } },
-        { id = "BlizzTargetFrame",   rect = { left = 230, right = (sw <= 1024) and 386 or 464, bottom = sh - 86, top = sh } },
+        { id = "BlizzPlayerFrame",   rect = { left = 0, right = 220, bottom = sh - 94, top = sh } },
+        { id = "BlizzTargetFrame",   rect = { left = 230, right = (sw <= 1024) and 386 or 464, bottom = sh - 94, top = sh } },
         { id = "CenterCharSight",    rect = { left = sw * 0.5 - 100, right = sw * 0.5 + 100, bottom = sh * 0.5 - 85, top = sh * 0.5 + 85 } },
     }
     for id, rec in pairs(ns.UI.HudLayout.registry) do
@@ -545,14 +546,38 @@ local function AuditHudCollisions(sw, sh)
     end
 end
 
--- Verify ALL 6 real UIParent viewports: 4K low-scale (2101x1182, 1920x1080), mid-band (1440x900),
--- 4K auto-scale (1366x768), MacBook Pro 16" Retina auto-scale (1188x768), and Remote 4:3 auto-scale (1024x768)!
+-- Verify ALL 7 real UIParent viewports: Mac Studio 4K (2133x1200), 4K low-scale (2101x1182, 1920x1080),
+-- mid-band (1440x900), 4K auto-scale (1366x768), MacBook Pro 16" Retina (1188x768), and Remote 4:3 (1024x768)!
+AuditHudCollisions(2133, 1200)
 AuditHudCollisions(2101, 1182)
 AuditHudCollisions(1920, 1080)
 AuditHudCollisions(1440, 900)
 AuditHudCollisions(1366, 768)
 AuditHudCollisions(1188, 768)
 AuditHudCollisions(1024, 768)
+
+-- Also verify ThreatMeterHud in-combat 5-row and 6-row heights across ALL 7 viewports (using responsive GetMaxVisibleRows cap!)
+do
+    local tm = ns.Features.ThreatMeterHud
+    local tmCard = tm.card
+    local origH = tmCard:GetHeight()
+    local origW, origVH = UIParent:GetWidth(), UIParent:GetHeight()
+    local allVps = {
+        { 2133, 1200 }, { 2101, 1182 }, { 1920, 1080 }, { 1440, 900 },
+        { 1366, 768 }, { 1188, 768 }, { 1024, 768 },
+    }
+    for _, vp in ipairs(allVps) do
+        UIParent:SetSize(vp[1], vp[2])
+        local cap = tm:GetMaxVisibleRows()
+        for _, partyRows in ipairs({ 5, 6 }) do
+            local shown = math.min(partyRows, cap)
+            tmCard:SetHeight(24 + shown * 16)
+            AuditHudCollisions(vp[1], vp[2])
+        end
+    end
+    UIParent:SetSize(origW, origVH)
+    tmCard:SetHeight(origH)
+end
 
 -- Verify CommandHub responsive FitScaleToViewport across 4K, 4:3, and narrow windowed viewports
 do
@@ -573,7 +598,7 @@ do
     hub:FitScaleToViewport()
 end
 
--- Verify QuestTrackerView auto-caps visible rows on 768h/900h viewports to clear bottom Bag/Micro bar (ThreatMeter is now at TOPRIGHT!)
+-- Verify QuestTrackerView auto-caps visible rows on 768h/900h viewports to clear bottom Bag/Micro bar (ThreatMeter is now at TOP -228, -96!)
 do
     local origW, origH = UIParent:GetWidth(), UIParent:GetHeight()
     local manyQuests = {}

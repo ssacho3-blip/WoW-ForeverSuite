@@ -32,8 +32,8 @@ end
 assert(reg.comboHud.defaultAnchor.y == -116 and reg.rangeHud.defaultAnchor.y == -148, "Combo and Range HUDs must not stack at (0,0)")
 assert(reg.clockHud.defaultAnchor.point == "TOPRIGHT" and reg.clockHud.defaultAnchor.y == -216, "Clock HUD must anchor cleanly below Blizzard Minimap and above StatusPill")
 
--- 4. Fix #3: ThreatMeterHud anchors cleanly at TOPRIGHT (left of Minimap, clear of TargetFrame & BagBar)
-assert(reg.threatMeter.defaultAnchor.point == "TOPRIGHT" and reg.threatMeter.defaultAnchor.y == -20, "ThreatMeter default anchors at TOPRIGHT y=-20")
+-- 4. Fix #3: ThreatMeterHud anchors cleanly at TOP -228, -96 (clears MinimapCluster 256px, BuffFrame, TargetFrame, NavArrow, QuickDock)
+assert(reg.threatMeter.defaultAnchor.point == "TOP" and reg.threatMeter.defaultAnchor.x == -228 and reg.threatMeter.defaultAnchor.y == -96, "ThreatMeter default anchors at TOP -228, -96")
 assert(reg.fishingCard.defaultAnchor.point == "BOTTOMLEFT" and reg.fishingCard.defaultAnchor.y == 356, "FishingCard must anchor cleanly at BOTTOMLEFT y=356 above SkillCooldown/Chat")
 
 -- 5. Floating HUD Edit Control Bar & Preview-Show of hidden HUDs during unlock

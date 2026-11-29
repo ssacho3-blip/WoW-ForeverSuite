@@ -113,8 +113,27 @@ function ThreatModel.BuildSnapshot(samples, maxRows)
         end
     end
 
-    for i = 1, math_min(#valid, cap) do
-        local v = valid[i]
+    local selected = {}
+    local playerInSelected = false
+    local playerEntry = nil
+    for i = 1, #valid do
+        if valid[i].isPlayer and not playerEntry then
+            playerEntry = valid[i]
+        end
+        if i <= cap then
+            selected[#selected + 1] = valid[i]
+            if valid[i].isPlayer then
+                playerInSelected = true
+            end
+        end
+    end
+    -- Always keep the player's own threat row visible when capped (e.g. 4-row narrow viewport or 40-man raid)
+    if (not playerInSelected) and playerEntry and cap >= 2 and #selected == cap then
+        selected[cap] = playerEntry
+    end
+
+    for i = 1, #selected do
+        local v = selected[i]
         local ratio = 0
         if v.scaledPct ~= nil then
             ratio = math_max(0, math_min(1, v.scaledPct / 100))

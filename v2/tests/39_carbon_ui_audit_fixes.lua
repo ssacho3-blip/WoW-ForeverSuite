@@ -47,16 +47,133 @@ assertEq(migTT.x, 140, "P0-2: Untouched legacy CENTER +80, +24 auto-migrates to 
 assertEq(migTT.y, 212, "P0-2: Untouched legacy CENTER +80, +24 auto-migrates to y=212")
 
 ------------------------------------------------------------------------
--- P0-3: ThreatMeterHud clear of TargetFrame + auto-migration from legacy TOP -256, -20
+-- P0-3: ThreatMeterHud clear of MinimapCluster (256px), BuffFrame, TargetFrame + one-shot migration + narrow-viewport cap
 ------------------------------------------------------------------------
 local TMH = ns.Features.ThreatMeterHud
+ns.Api.ProfileStore:Set("combat", "threatAnchorMigratedV655", false)
 ns.Api.ProfileStore:SetLayout("threatMeter", { point = "TOP", relPoint = "TOP", x = -256, y = -20, scale = 1.0 })
 TMH.card = nil
 TMH:Init()
 local migTM = ns.Api.ProfileStore:GetLayout("threatMeter")
-assertEq(migTM.point, "TOPRIGHT", "P0-3: Legacy TOP -256, -20 auto-migrates to TOPRIGHT")
-assertEq(migTM.x, -200, "P0-3: Migrated ThreatMeter x=-200")
-assertEq(TMH.card:GetWidth(), 184, "P0-3: ThreatMeter width=184 fits cleanly between NavArrow and Minimap at 1024x768")
+assertEq(migTM.point, "TOP", "P0-3: Legacy TOP -256, -20 auto-migrates to TOP")
+assertEq(migTM.x, -228, "P0-3: Migrated ThreatMeter x=-228")
+assertEq(migTM.y, -96, "P0-3: Migrated ThreatMeter y=-96")
+assertEq(TMH.card:GetWidth(), 184, "P0-3: ThreatMeter width=184")
+assertEq(TMH.card:GetHeight(), 88, "P0-3: ThreatMeter compact default height=88 clears QuickDock on 768h")
+
+-- v6.5.5 regression: v6.5.4 TOPRIGHT -200, -20 (which overlapped MinimapCluster + BuffFrame) also auto-migrates once!
+ns.Api.ProfileStore:Set("combat", "threatAnchorMigratedV655", false)
+ns.Api.ProfileStore:SetLayout("threatMeter", { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -200, y = -20, scale = 1.0 })
+TMH.card = nil
+TMH:Init()
+local migTM2 = ns.Api.ProfileStore:GetLayout("threatMeter")
+assertEq(migTM2.point, "TOP", "v6.5.5: Legacy v6.5.4 TOPRIGHT -200, -20 auto-migrates to TOP")
+assertEq(migTM2.x, -228, "v6.5.5: Migrated v6.5.4 ThreatMeter x=-228")
+assertEq(migTM2.y, -96, "v6.5.5: Migrated v6.5.4 ThreatMeter y=-96")
+
+-- One-shot guard: if user intentionally drags back to TOPRIGHT -200, -20 AFTER migration, Init() must NOT overwrite it
+ns.Api.ProfileStore:SetLayout("threatMeter", { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -200, y = -20, scale = 1.0 })
+TMH.card = nil
+TMH:Init()
+local keptTM = ns.Api.ProfileStore:GetLayout("threatMeter")
+assertEq(keptTM.point, "TOPRIGHT", "v6.5.5: One-shot migration preserves deliberate user placement on subsequent reloads")
+ns.Api.ProfileStore:SetLayout("threatMeter", { point = "TOP", relPoint = "TOP", x = -228, y = -96, scale = 1.0 })
+ns.UI.HudLayout:ApplySavedAnchor("threatMeter")
+
+-- Narrow viewport (1188x768 MacBook Pro) 5-man combat: caps to 4 rows (88px), pins player row #5 into slot #4, 0 overlaps with QuickDock!
+do
+    local origW, origH = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
+    local prevCombat = _G.__FS_MOCK.inCombat
+    local prevGroup = _G.__FS_MOCK.inGroup
+    local prevMembers = _G.__FS_MOCK.groupMembers
+    local prevThreat = _G.__FS_MOCK.threatData
+    _G.UIParent:SetSize(1188, 768)
+    assertEq(TMH:GetMaxVisibleRows(), 4, "v6.5.5: Narrow viewport (<1316px) caps ThreatMeter to 4 rows to clear QuickDock")
+    _G.__FS_MOCK.inCombat = true
+    _G.__FS_MOCK.inGroup = true
+    _G.__FS_MOCK.groupMembers = 5
+    _G.__FS_MOCK.threatData = {
+        party1 = { true,  3, 100, 100, 50000 },
+        party2 = { false, 1,  85,  85, 42000 },
+        party3 = { false, 1,  75,  75, 37000 },
+        party4 = { false, 1,  65,  65, 32000 },
+        player = { false, 0,  40,  40, 20000 },
+    }
+    local snap = TMH:Refresh()
+    assertEq(#snap.rows, 4, "v6.5.5: 5-man combat on 1188x768 displays 4 rows")
+    assertEq(TMH.card:GetHeight(), 88, "v6.5.5: 4-row ThreatMeter height=88px clears QuickDock on 1188x768")
+    assertEq(snap.rows[4].unit, "player", "v6.5.5: Player ranked #5 is pinned to row #4 when capped")
+    TMH:OnCombatEnd()
+    _G.__FS_MOCK.inCombat = prevCombat
+    _G.__FS_MOCK.inGroup = prevGroup
+    _G.__FS_MOCK.groupMembers = prevMembers
+    _G.__FS_MOCK.threatData = prevThreat
+    _G.UIParent:SetSize(origW, origH)
+end
+
+-- v6.5.5 regression: HudLayout:FindOverlaps() live Blizzard frame DDT (nil, tiny stub, normal Buff/Debuff, and C_Secrets fallback)
+do
+    local HL = ns.UI.HudLayout
+    local savedAnchor = ns.Api.ProfileStore:GetLayout("threatMeter")
+    local origBuff, origDebuff = _G.BuffFrame, _G.DebuffFrame
+
+    -- Case 1: nil BuffFrame -> fallback protects BOTH 256px BlizzMinimap AND BlizzBuffFrame
+    _G.BuffFrame = nil
+    _G.DebuffFrame = nil
+    ns.Api.ProfileStore:SetLayout("threatMeter", { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -200, y = -20, scale = 1.0 })
+    HL:ApplySavedAnchor("threatMeter")
+    local ovs1 = HL:FindOverlaps()
+    local hitMinimap, hitBuff = false, false
+    for _, p in ipairs(ovs1) do
+        if p.a == "threatMeter" and p.b == "BlizzMinimap" then hitMinimap = true end
+        if p.a == "threatMeter" and p.b == "BlizzBuffFrame" then hitBuff = true end
+    end
+    assertEq(hitMinimap, true, "v6.5.5: HudLayout detects TOPRIGHT -200,-20 colliding with 256px BlizzMinimap")
+    assertEq(hitBuff, true, "v6.5.5: HudLayout detects TOPRIGHT -200,-20 colliding with fallback BlizzBuffFrame")
+
+    -- Case 2: tiny 1x1 BuffFrame stub -> still falls back to standard BlizzBuffFrame footprint
+    _G.BuffFrame = { GetLeft = function() return 10 end, GetRight = function() return 11 end, GetBottom = function() return 10 end, GetTop = function() return 11 end }
+    local ovs2 = HL:FindOverlaps()
+    local hitBuffStub = false
+    for _, p in ipairs(ovs2) do
+        if p.a == "threatMeter" and p.b == "BlizzBuffFrame" then hitBuffStub = true end
+    end
+    assertEq(hitBuffStub, true, "v6.5.5: Tiny 1x1 BuffFrame stub safely uses fallback BlizzBuffFrame rect")
+
+    -- Case 3: live BuffFrame + live DebuffFrame rects -> both detected cleanly
+    local sw, sh = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
+    _G.BuffFrame = { GetLeft = function() return sw - 460 end, GetRight = function() return sw - 260 end, GetBottom = function() return sh - 100 end, GetTop = function() return sh - 12 end }
+    _G.DebuffFrame = { GetLeft = function() return sw - 420 end, GetRight = function() return sw - 260 end, GetBottom = function() return sh - 150 end, GetTop = function() return sh - 104 end }
+    ns.Api.ProfileStore:SetLayout("threatMeter", { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -270, y = -60, scale = 1.0 })
+    HL:ApplySavedAnchor("threatMeter")
+    local ovs3 = HL:FindOverlaps()
+    local hitLiveBuff, hitLiveDebuff = false, false
+    for _, p in ipairs(ovs3) do
+        if p.a == "threatMeter" and p.b == "BlizzBuffFrame" then hitLiveBuff = true end
+        if p.a == "threatMeter" and p.b == "BlizzDebuffFrame" then hitLiveDebuff = true end
+    end
+    assertEq(hitLiveBuff, true, "v6.5.5: Live BuffFrame rect overlap detected")
+    assertEq(hitLiveDebuff, true, "v6.5.5: Live DebuffFrame rect overlap detected")
+
+    -- Case 4: C_Secrets tainted BuffFrame coordinates -> safe fallback without error
+    if type(_G.FS_MakeSecret) == "function" then
+        _G.BuffFrame = { GetLeft = function() return _G.FS_MakeSecret("bf_l", "number") end, GetRight = function() return 500 end, GetBottom = function() return 600 end, GetTop = function() return 700 end }
+        _G.DebuffFrame = nil
+        ns.Api.ProfileStore:SetLayout("threatMeter", { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -200, y = -20, scale = 1.0 })
+        HL:ApplySavedAnchor("threatMeter")
+        local ovs4 = HL:FindOverlaps()
+        local hitSecFallback = false
+        for _, p in ipairs(ovs4) do
+            if p.a == "threatMeter" and p.b == "BlizzBuffFrame" then hitSecFallback = true end
+        end
+        assertEq(hitSecFallback, true, "v6.5.5: Secret BuffFrame coords fall back safely without comparison taint")
+    end
+
+    _G.BuffFrame = origBuff
+    _G.DebuffFrame = origDebuff
+    ns.Api.ProfileStore:SetLayout("threatMeter", savedAnchor)
+    HL:ApplySavedAnchor("threatMeter")
+end
 
 ------------------------------------------------------------------------
 -- P0-4 & P1-2: WorldMap 3-toggle ProfileStore SSOT (can turn OFF!), modal pin suppression, _fsSurfaceRim strata, pin fanout

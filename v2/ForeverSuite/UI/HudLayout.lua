@@ -148,13 +148,22 @@ local function GetBlizzardProtectedRects()
     local sw, sh = GetViewportSize()
     local out = {}
     local mmRect = ReadLiveBlizzRect(_G.MinimapCluster or _G.Minimap)
-        or { left = sw - 196, right = sw, bottom = sh - 204, top = sh }
+        or { left = sw - 256, right = sw, bottom = sh - 212, top = sh }
     out[#out + 1] = { id = "BlizzMinimap", rect = mmRect }
+    local liveBuff = ReadLiveBlizzRect(_G.BuffFrame)
+    local buffRect = (liveBuff and (liveBuff.right - liveBuff.left) >= 40 and (liveBuff.top - liveBuff.bottom) >= 32)
+        and liveBuff
+        or { left = math_max(sw * 0.5 + 130, sw - 560), right = sw - 256, bottom = sh - 136, top = sh }
+    out[#out + 1] = { id = "BlizzBuffFrame", rect = buffRect }
+    local liveDebuff = ReadLiveBlizzRect(_G.DebuffFrame)
+    if liveDebuff and (liveDebuff.right - liveDebuff.left) >= 32 and (liveDebuff.top - liveDebuff.bottom) >= 28 then
+        out[#out + 1] = { id = "BlizzDebuffFrame", rect = liveDebuff }
+    end
     local pfRect = ReadLiveBlizzRect(_G.PlayerFrame)
-        or { left = 0, right = 220, bottom = sh - 86, top = sh }
+        or { left = 0, right = 220, bottom = sh - 94, top = sh }
     out[#out + 1] = { id = "BlizzPlayerFrame", rect = pfRect }
     local tfRect = ReadLiveBlizzRect(_G.TargetFrame)
-        or { left = 230, right = (sw <= 1024) and 386 or 464, bottom = sh - 86, top = sh }
+        or { left = 230, right = (sw <= 1024) and 386 or 464, bottom = sh - 94, top = sh }
     out[#out + 1] = { id = "BlizzTargetFrame", rect = tfRect }
     return out
 end

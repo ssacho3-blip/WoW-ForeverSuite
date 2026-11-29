@@ -100,9 +100,9 @@ _G.GameTooltip_SetDefaultAnchor = savedSetDef
 ns.Features.ThreatMeterHud:Init()
 local recTM = ns.UI.HudLayout.registry.threatMeter
 assert(recTM ~= nil, "threatMeter registered in HudLayout")
-assertEq(recTM.defaultAnchor.point, "TOPRIGHT", "ThreatMeterHud defaults to TOPRIGHT (left of Minimap, clear of TargetFrame)")
-assertEq(recTM.defaultAnchor.x, -200, "ThreatMeterHud default x=-200")
-assertEq(recTM.defaultAnchor.y, -20, "ThreatMeterHud default y=-20")
+assertEq(recTM.defaultAnchor.point, "TOP", "ThreatMeterHud defaults to TOP (upper-center-left, clear of MinimapCluster, BuffFrame, TargetFrame, NavArrow)")
+assertEq(recTM.defaultAnchor.x, -228, "ThreatMeterHud default x=-228")
+assertEq(recTM.defaultAnchor.y, -96, "ThreatMeterHud default y=-96")
 assertEq(recTM.directDrag, true, "ThreatMeterHud enables direct drag repositioning")
 
 local tmCard = ns.Features.ThreatMeterHud.card
