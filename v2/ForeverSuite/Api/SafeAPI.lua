@@ -314,6 +314,19 @@ function SafeAPI.CollectQuestLog()
                         end
                     end
                 end
+                -- Classic Era fallback: if C_QuestLog.GetQuestObjectives returned empty, read GetQuestLogLeaderBoard
+                if #objs == 0 and type(_G.GetNumQuestLeaderBoards) == "function" and type(_G.GetQuestLogLeaderBoard) == "function" then
+                    local lbCount = SafeAPI.SafeRead(_G.GetNumQuestLeaderBoards, i)
+                    if lbCount ~= UNAVAILABLE and type(lbCount) == "number" and lbCount > 0 then
+                        for j = 1, lbCount do
+                            local okLb, desc, _, done = pcall(_G.GetQuestLogLeaderBoard, j, i)
+                            if okLb and (not SafeAPI.IsSecret(desc)) and type(desc) == "string" and desc ~= "" then
+                                local fin = (not SafeAPI.IsSecret(done)) and (done == true or done == 1)
+                                objs[#objs + 1] = { text = desc, finished = fin }
+                            end
+                        end
+                    end
+                end
                 local isComplete = false
                 if type(C_QuestLog.IsComplete) == "function" then
                     local comp = SafeAPI.SafeRead(C_QuestLog.IsComplete, qid)

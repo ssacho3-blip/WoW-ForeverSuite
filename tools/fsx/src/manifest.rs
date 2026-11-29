@@ -92,6 +92,7 @@ pub fn verified_c_apis() -> &'static HashSet<&'static str> {
             "C_SuperTrack.SetSuperTrackedUserWaypoint",
             "C_Timer.After",
             "C_Timer.NewTicker",
+            "C_TooltipInfo.GetUnit",
             "C_UnitAuras.GetAuraApplicationDisplayCount",
             "C_UnitAuras.GetAuraDataByIndex",
             "C_UnitAuras.GetAuraDuration",

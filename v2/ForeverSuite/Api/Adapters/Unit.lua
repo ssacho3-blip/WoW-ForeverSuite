@@ -63,7 +63,26 @@ function GameAdapters.GetUnitQuestContext(unit)
             isRelated = true
         end
     end
-    if not name and not isRelated then
+    local tooltipQuestLines = {}
+    if C_TooltipInfo and type(C_TooltipInfo.GetUnit) == "function" then
+        local data = SafeAPI.SafeRead(C_TooltipInfo.GetUnit, tok)
+        if data ~= UNAVAILABLE and type(data) == "table" then
+            local rawLines = data.lines
+            if (not SafeAPI.IsSecret(rawLines)) and type(rawLines) == "table" then
+                local maxLines = (#rawLines > 24) and 24 or #rawLines
+                for i = 1, maxLines do
+                    local ln = rawLines[i]
+                    if (not SafeAPI.IsSecret(ln)) and type(ln) == "table" then
+                        local txt = ln.leftText
+                        if (not SafeAPI.IsSecret(txt)) and type(txt) == "string" and txt ~= "" then
+                            tooltipQuestLines[#tooltipQuestLines + 1] = txt
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if not name and not isRelated and #tooltipQuestLines == 0 then
         return nil
     end
     return {
@@ -71,6 +90,7 @@ function GameAdapters.GetUnitQuestContext(unit)
         name = name or "",
         isPlayer = isPlayer,
         isBlizzRelated = isRelated,
+        tooltipQuestLines = tooltipQuestLines,
     }
 end
 

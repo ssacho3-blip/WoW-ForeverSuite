@@ -242,6 +242,7 @@ function TooltipEnhanceModule:OnUnitTooltip(tooltip, unit, existingLines)
     local activeQuests = ns.Api.SafeAPI.CollectQuestLog()
     local matches = ns.Domain.TooltipModel.MatchUnitQuestObjectives(ctx.name, activeQuests, {
         existingLines = existingLines,
+        tooltipQuestLines = ctx.tooltipQuestLines,
         isBlizzRelated = ctx.isBlizzRelated,
         includeCompleted = false,
     })
@@ -280,7 +281,26 @@ function TooltipEnhanceModule:OnUnitTooltip(tooltip, unit, existingLines)
     return added
 end
 
--- Compact clicked-target quest badge anchored directly below ForeverSuiteTooltipAnchor (moves automatically with /fs move!)
+-- Anchor clicked-target quest badge directly to ForeverSuiteTooltipAnchor and mirror its HudLayout scale
+function TooltipEnhanceModule:SyncTargetQuestPillAnchor()
+    local pill = self.targetQuestPill
+    if not pill then return end
+    pill:ClearAllPoints()
+    local anchor = self:EnsureTooltipAnchor()
+    if anchor then
+        if type(anchor.GetScale) == "function" and type(pill.SetScale) == "function" then
+            local okS, sc = pcall(anchor.GetScale, anchor)
+            if okS and type(sc) == "number" and sc > 0 then
+                pcall(pill.SetScale, pill, sc)
+            end
+        end
+        pill:SetPoint("TOP", anchor, "BOTTOM", 0, -4)
+    else
+        pill:SetPoint("CENTER", _G.UIParent, "CENTER", 80, -16)
+    end
+end
+
+-- Multi-quest clicked-target quest badge anchored directly below ForeverSuiteTooltipAnchor (moves & scales automatically with /fs move!)
 function TooltipEnhanceModule:EnsureTargetQuestPill()
     if self.targetQuestPill then
         return self.targetQuestPill
@@ -289,31 +309,44 @@ function TooltipEnhanceModule:EnsureTargetQuestPill()
     if not (W and type(W.HudGlass) == "function") then
         return nil
     end
-    local anchor = self:EnsureTooltipAnchor()
-    local pill = W.HudGlass(_G.UIParent, 260, 38, "ForeverSuiteTargetQuestPill", T.ELEVATION.L1_CARD, {
-        bg = { 0.048, 0.042, 0.056, 0.84 },
-        border = T.BORDER.GOLD_SOFT,
+    self:EnsureTooltipAnchor()
+    local pill = W.HudGlass(_G.UIParent, 286, 44, "ForeverSuiteTargetQuestPill", T.ELEVATION.L1_CARD, {
+        bg = { 0.048, 0.042, 0.056, 0.90 },
+        border = T.BORDER.GOLD,
+        accentBar = true,
     })
-    if anchor then
-        pill:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
-    else
-        pill:SetPoint("CENTER", _G.UIParent, "CENTER", 80, -16)
+    if type(pill.SetClampedToScreen) == "function" then
+        pill:SetClampedToScreen(true)
+    end
+    if type(pill.SetFrameLevel) == "function" then
+        pcall(pill.SetFrameLevel, pill, 50)
     end
     if type(pill.EnableMouse) == "function" then
         pill:EnableMouse(false)
     end
     local titleLbl = W.Label(pill, "", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
-    titleLbl:SetPoint("TOPLEFT", pill, "TOPLEFT", 8, -5)
-    titleLbl:SetPoint("TOPRIGHT", pill, "TOPRIGHT", -8, -5)
+    titleLbl:SetPoint("TOPLEFT", pill, "TOPLEFT", 10, -6)
+    titleLbl:SetPoint("TOPRIGHT", pill, "TOPRIGHT", -8, -6)
 
     local objLbl = W.Label(pill, "", "small", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
-    objLbl:SetPoint("TOPLEFT", pill, "TOPLEFT", 8, -20)
-    objLbl:SetPoint("TOPRIGHT", pill, "TOPRIGHT", -8, -20)
+    objLbl:SetPoint("TOPLEFT", pill, "TOPLEFT", 10, -23)
+    objLbl:SetPoint("TOPRIGHT", pill, "TOPRIGHT", -8, -23)
+
+    local extraLines = {}
+    for i = 1, 2 do
+        local ln = W.Label(pill, "", "small", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
+        ln:SetPoint("TOPLEFT", pill, "TOPLEFT", 10, -(23 + i * 16))
+        ln:SetPoint("TOPRIGHT", pill, "TOPRIGHT", -8, -(23 + i * 16))
+        ln:Hide()
+        extraLines[i] = ln
+    end
 
     pill._titleLbl = titleLbl
     pill._objLbl = objLbl
+    pill._extraLines = extraLines
     pill:Hide()
     self.targetQuestPill = pill
+    self:SyncTargetQuestPillAnchor()
     return pill
 end
 
@@ -329,39 +362,68 @@ function TooltipEnhanceModule:RefreshTargetQuestPill()
     end
     local activeQuests = ns.Api.SafeAPI.CollectQuestLog()
     local matches = ns.Domain.TooltipModel.MatchUnitQuestObjectives(ctx.name, activeQuests, {
+        tooltipQuestLines = ctx.tooltipQuestLines,
         isBlizzRelated = ctx.isBlizzRelated,
         includeCompleted = true,
     })
-    -- Prefer unfinished objectives first; count only remaining unfinished objectives in "외 N건" (N7)
-    local chosen = nil
+    -- Order unfinished objectives first, then completed objectives so all relevant quests on the mob surface cleanly
+    local ordered = {}
     local unfinishedCount = 0
     for _, m in ipairs(matches) do
         if not m.finished then
             unfinishedCount = unfinishedCount + 1
-            if not chosen then chosen = m end
+            ordered[#ordered + 1] = m
         end
     end
-    if not chosen and #matches > 0 then
-        chosen = matches[1]
+    for _, m in ipairs(matches) do
+        if m.finished then
+            ordered[#ordered + 1] = m
+        end
     end
+    local chosen = ordered[1]
     if not chosen and not ctx.isBlizzRelated then
         if self.targetQuestPill then self.targetQuestPill:Hide() end
         return false, "NO_MATCH"
     end
     local pill = self:EnsureTargetQuestPill()
     if not pill then return false, "NO_UI" end
+    self:SyncTargetQuestPillAnchor()
     if chosen then
-        local countForExtra = (not chosen.finished) and unfinishedCount or #matches
+        local countForExtra = (not chosen.finished) and unfinishedCount or #ordered
         local extra = (countForExtra > 1) and (" 외 " .. tostring(countForExtra - 1) .. "건") or ""
         pill._titleLbl:SetText("★ " .. chosen.title .. extra)
         local objSuffix = chosen.finished and " (완료!)" or ""
         pill._objLbl:SetText("· " .. chosen.objectiveText .. objSuffix)
         local col = chosen.finished and T.SEMANTIC.SUCCESS or T.TEXT.PRIMARY
         pill._objLbl:SetTextColor(col[1], col[2], col[3], 1)
+
+        local extraShown = 0
+        for i = 1, 2 do
+            local lbl = pill._extraLines and pill._extraLines[i]
+            local m2 = ordered[i + 1]
+            if lbl and m2 then
+                local suf2 = m2.finished and " (완료!)" or ""
+                local prefix2 = (m2.questID ~= chosen.questID) and ("[" .. m2.title .. "] ") or ""
+                lbl:SetText("· " .. prefix2 .. m2.objectiveText .. suf2)
+                local col2 = m2.finished and T.SEMANTIC.SUCCESS or T.TEXT.SECONDARY
+                lbl:SetTextColor(col2[1], col2[2], col2[3], 1)
+                lbl:Show()
+                extraShown = extraShown + 1
+            elseif lbl then
+                lbl:Hide()
+            end
+        end
+        pill:SetHeight(44 + extraShown * 16)
     else
         pill._titleLbl:SetText("★ 퀘스트 관련 대상: " .. (ctx.name ~= "" and ctx.name or "대상"))
         pill._objLbl:SetText("· 진행 중인 퀘스트 목표와 연계된 몬스터")
         pill._objLbl:SetTextColor(T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], 1)
+        for i = 1, 2 do
+            if pill._extraLines and pill._extraLines[i] then
+                pill._extraLines[i]:Hide()
+            end
+        end
+        pill:SetHeight(44)
     end
     pill:Show()
     return true, chosen and chosen.objectiveText or "RELATED"

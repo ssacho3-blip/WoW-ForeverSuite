@@ -2,6 +2,18 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.5.3] - 2026-11-29
+
+### Westfall Boar Quest Tooltip Fix & WorldMap Active/Turn-In Quest Pins (`Test 38`, 38/38 PASS · Claude `BRIEF_PERFECT`)
+- **몹 클릭·마우스오버 한국어 복합 종명 & 서버 확정 퀘스트 매칭 (`Test 38`, 54 assertions)**:
+  - `Domain/TooltipModel.lua`: 한국어 복합 종명 정규화(`뿔엄니멧돼지` ↔ `뿔엄니 돼지 간`, 맨 종명 `돼지/늑대/거미/곰` 오탐 차단), 일반 진영 처치(`데피아즈단 약탈자` → `데피아즈단 처치`, 역할별 오탐 차단), 서버 툴팁 라인 우선 매칭(`tooltipQuestLines`) 추가.
+  - `Api/Adapters/Unit.lua` + `Blizzard/TooltipAdapter.lua` + `tools/fsx/src/manifest.rs`: `C_TooltipInfo.GetUnit` 및 `TooltipDataProcessor` `data.lines` 추출 (`C_Secrets` 선검사 적용).
+  - `Api/SafeAPI.lua`: `C_QuestLog.GetQuestObjectives` 빈 결과 시 클래식 `GetNumQuestLeaderBoards` / `GetQuestLogLeaderBoard` 폴백 추가.
+  - `Features/TooltipEnhanceModule.lua` + `Features/Bootstrap.lua`: `ForeverSuiteTargetQuestPill`을 최대 3줄 동적 높이·금색 강조 바·화면 클램프·앵커 직접 부착 및 스케일 동기화로 업그레이드.
+- **서부 몰락지대 및 전 지역 월드맵 진행 중(`★`)·완료 보고(`?`) 퀘스트 핀 & 스트라타 승격**:
+  - `Api/Adapters/Map.lua`: `GameAdapters.GetActiveQuestPinsOnMap(mapID)` 추가 (`C_QuestLog.GetQuestsOnMap` + 블리자드 검증 웨이포인트 전용 폴백, 시작 NPC 팩 혼입 차단).
+  - `Features/WorldMapOverlay.lua` + `Features/Boot/Events.lua`: 완료 보고 `?`(초록)·진행 중 `★`(파랑/금색)·미수락 `!`(노랑) 3종 핀 표시(동일 좌표 중복 병합, `22x22`, 최대 48개), `SyncMapStrata` 상위 스트라타/레벨(`DIALOG` / `+3000`) 승격으로 캔버스 가림 제거, 핀 클릭 시 `source="quest"` 슈퍼트랙 연동 + `dismissedQuestID` 초기화 + `SUPER_TRACKING_CHANGED` 캐시 무효화.
+
 ## [6.5.2] - 2026-11-29
 
 ### Real-Gameplay UX Upgrade: `km` Navigation, Map-Click/Coord Input, Center Tooltip Anchor, Top Threat Meter & Unit Quest Tooltip/Dingdong (`Test 35~37`, 37/37 PASS · Claude `NITS_ONLY`)

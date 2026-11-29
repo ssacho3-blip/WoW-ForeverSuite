@@ -186,6 +186,29 @@ local function ReadVisibleTooltipLines(tt)
     return out
 end
 
+local function ReadDataLines(data)
+    local out = {}
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    if (isSec and isSec(data)) or type(data) ~= "table" then
+        return out
+    end
+    local rawLines = data.lines
+    if (isSec and isSec(rawLines)) or type(rawLines) ~= "table" then
+        return out
+    end
+    local maxLines = (#rawLines > 24) and 24 or #rawLines
+    for i = 1, maxLines do
+        local ln = rawLines[i]
+        if (not (isSec and isSec(ln))) and type(ln) == "table" then
+            local txt = ln.leftText
+            if (not (isSec and isSec(txt))) and type(txt) == "string" and txt ~= "" then
+                out[#out + 1] = txt
+            end
+        end
+    end
+    return out
+end
+
 local function ResolveTooltipUnitToken(tt, data)
     if type(tt.GetUnit) == "function" then
         local okU, _, unit = pcall(tt.GetUnit, tt)
@@ -203,6 +226,10 @@ local function ResolveTooltipUnitToken(tt, data)
             if okT and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(tg)) and tg == data.guid then
                 return "target"
             end
+            local okF, fg = pcall(_G.UnitGUID, "focus")
+            if okF and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(fg)) and fg == data.guid then
+                return "focus"
+            end
         end
     end
     return nil
@@ -217,6 +244,17 @@ local function DispatchUnit(tt, data)
         return
     end
     local lines = ReadVisibleTooltipLines(tt)
+    local dataLines = ReadDataLines(data)
+    if #dataLines > 0 then
+        local seen = {}
+        for i = 1, #lines do seen[lines[i]] = true end
+        for i = 1, #dataLines do
+            if not seen[dataLines[i]] then
+                seen[dataLines[i]] = true
+                lines[#lines + 1] = dataLines[i]
+            end
+        end
+    end
     TooltipAdapter.onUnitCallback(tt, unit, lines)
 end
 

@@ -89,6 +89,9 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:superTrack", "SUPER_TRACKING_CHANGED", function()
         ns.Features.QuestTrackerView:RefreshLive()
         ns.Features.NavigationHud:SyncSuperTrackedQuest(false)
+        if ns.Features.WorldMapOverlay and type(ns.Features.WorldMapOverlay.InvalidatePinCache) == "function" then
+            ns.Features.WorldMapOverlay:InvalidatePinCache()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:bags", "BAG_UPDATE_DELAYED", function()
         ns.Features.StatusPillHud:RefreshLive()

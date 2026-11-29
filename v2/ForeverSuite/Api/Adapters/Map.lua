@@ -444,6 +444,113 @@ function GameAdapters.ResolveQuestWaypoint(questID, allowLoadPacks)
     return nil
 end
 
+-- Returns active/in-progress & completed turn-in quest pins located on mapID (Zero-Taint, C_Secrets-safe).
+-- Combines Blizzard C_QuestLog.GetQuestsOnMap(mapID) with active quest log waypoints for mapID so zones like
+-- Westfall (1436) always display accepted quest objectives & turn-in `?` markers alongside unaccepted `!` starts.
+function GameAdapters.GetActiveQuestPinsOnMap(mapID)
+    local out = {}
+    if SafeAPI.IsSecret(mapID) or type(mapID) ~= "number" or mapID <= 0 then
+        return out
+    end
+    local activeQuests = SafeAPI.CollectQuestLog()
+    local byQid = {}
+    for _, q in ipairs(activeQuests) do
+        if type(q) == "table" and type(q.questID) == "number" and q.questID > 0 then
+            byQid[q.questID] = q
+        end
+    end
+    local superID = SafeAPI.GetSuperTrackedQuestID()
+    local seenQid = {}
+
+    local function SummarizeObjective(q, isComplete)
+        if isComplete then return "완료 보고 가능" end
+        if type(q) == "table" and type(q.objectives) == "table" then
+            for _, o in ipairs(q.objectives) do
+                if type(o) == "table" and o.finished ~= true and type(o.text) == "string" and o.text ~= "" then
+                    return o.text
+                end
+            end
+        end
+        return ""
+    end
+
+    local function PushPin(qid, x, y, isEndHint, sourceTag)
+        if seenQid[qid] then return end
+        local q = byQid[qid]
+        if not q then return end
+        seenQid[qid] = true
+        local isComp = (q.isComplete == true) or (isEndHint == true) or ReadQuestReadyState(qid)
+        out[#out + 1] = {
+            questID = qid,
+            mapID = mapID,
+            x = x,
+            y = y,
+            title = q.title or ReadQuestTitleSafe(qid) or ("퀘스트 #" .. tostring(qid)),
+            isComplete = isComp,
+            isSuperTracked = (superID == qid),
+            objectiveSummary = SummarizeObjective(q, isComp),
+            source = sourceTag,
+        }
+    end
+
+    -- 1. Blizzard C_QuestLog.GetQuestsOnMap(mapID): server-verified POIs for accepted quests on this map
+    if C_QuestLog and type(C_QuestLog.GetQuestsOnMap) == "function" then
+        local rows = SafeAPI.SafeRead(C_QuestLog.GetQuestsOnMap, mapID)
+        if rows ~= UNAVAILABLE and type(rows) == "table" then
+            for _, poi in ipairs(rows) do
+                if type(poi) == "table" and not SafeAPI.IsSecret(poi) then
+                    local okF, pqid, isStart, isEnd, px, py = pcall(function()
+                        return poi.questID, poi.isQuestStart, poi.isQuestEnd, poi.x, poi.y
+                    end)
+                    if okF and (not SafeAPI.IsSecret(pqid)) and type(pqid) == "number" and pqid > 0
+                        and (not SafeAPI.IsSecret(isStart)) and (not isStart)
+                        and IsValidWaypoint(mapID, px, py)
+                    then
+                        local endFlag = (not SafeAPI.IsSecret(isEnd)) and (isEnd == true)
+                        PushPin(pqid, px, py, endFlag, "blizz_map_poi")
+                    end
+                end
+            end
+        end
+    end
+
+    local BLIZZ_WP_SOURCES = {
+        blizz_waypoint = true,
+        blizz_poi_icon = true,
+        blizz_map_waypoint = true,
+        blizz_map_poi = true,
+    }
+    -- 2. Per-quest map waypoint fallback for any remaining active quest belonging to mapID
+    --    (accept ONLY Blizzard-verified objective/turn-in sources; never place active pins on static quest-giver start coords!)
+    for _, q in ipairs(activeQuests) do
+        local qid = q.questID
+        if type(qid) == "number" and qid > 0 and not seenQid[qid] then
+            local placed = false
+            if C_QuestLog and type(C_QuestLog.GetNextWaypointForMap) == "function" then
+                local okW, wx, wy = pcall(C_QuestLog.GetNextWaypointForMap, qid, mapID)
+                if okW and IsValidWaypoint(mapID, wx, wy) then
+                    PushPin(qid, wx, wy, q.isComplete == true, "blizz_map_waypoint")
+                    placed = true
+                end
+            end
+            if not placed and (q.mapID == mapID or q.primaryMapID == mapID) then
+                local wp = GameAdapters.ResolveQuestWaypoint(qid, false)
+                if wp and wp.mapID == mapID and BLIZZ_WP_SOURCES[wp.source] and IsValidWaypoint(mapID, wp.x, wp.y) then
+                    PushPin(qid, wp.x, wp.y, wp.isComplete == true or q.isComplete == true, wp.source)
+                end
+            end
+        end
+    end
+
+    -- Sort: Completed turn-in `?` first, then super-tracked active quest, then remaining by questID
+    table.sort(out, function(a, b)
+        if a.isComplete ~= b.isComplete then return a.isComplete end
+        if a.isSuperTracked ~= b.isSuperTracked then return a.isSuperTracked end
+        return a.questID < b.questID
+    end)
+    return out
+end
+
 function GameAdapters.GetCursorScreenPosition()
     if type(_G.GetCursorPosition) ~= "function" then
         return nil, nil

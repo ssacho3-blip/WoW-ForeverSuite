@@ -157,6 +157,9 @@ function Bootstrap:Init()
         ns.Features.CombatAssistHud:Refresh()
         ns.Features.EncounterTimerHud:Refresh()
         ns.Features.StatusPillHud:ApplyVisibility()
+        if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.SyncTargetQuestPillAnchor) == "function" then
+            ns.Features.TooltipEnhanceModule:SyncTargetQuestPillAnchor()
+        end
     end)
 
     ns.Api.EventBus:Subscribe("hud:layout_unlocked", function()

@@ -12,7 +12,7 @@ local type = type
 
 local OVERLAY_WIDTH = 324
 local MAX_POI_ROWS = 5
-local MAX_CANVAS_PINS = 36
+local MAX_CANVAS_PINS = 48
 
 local CLICK_HINT_LABELS = {
     alt_left = "Alt+좌클릭",
@@ -384,20 +384,32 @@ function WorldMapOverlay:EnsurePinLayer()
     return layer
 end
 
+local STRATA_ABOVE = {
+    BACKGROUND = "DIALOG",
+    LOW = "DIALOG",
+    MEDIUM = "DIALOG",
+    HIGH = "DIALOG",
+    DIALOG = "FULLSCREEN",
+    FULLSCREEN = "FULLSCREEN_DIALOG",
+    FULLSCREEN_DIALOG = "FULLSCREEN_DIALOG",
+    TOOLTIP = "TOOLTIP",
+}
+
 function WorldMapOverlay:SyncMapStrata(metrics)
-    local targetStrata = (type(metrics) == "table" and type(metrics.strata) == "string" and metrics.strata ~= "")
-        and metrics.strata or T.ELEVATION.L3_OVERLAY
-    -- Ensure maximized FULLSCREEN_DIALOG WorldMapFrame never occludes pins or the coordinate card
-    if targetStrata == "BACKGROUND" or targetStrata == "LOW" or targetStrata == "MEDIUM" then
-        targetStrata = T.ELEVATION.L2_HUB
-    end
+    local rawStrata = (type(metrics) == "table" and type(metrics.strata) == "string" and metrics.strata ~= "")
+        and metrics.strata or "HIGH"
+    -- Promote strictly above WorldMapFrame.ScrollContainer / internal MapCanvas pins (FrameLevel 2000+)
+    -- so ForeverSuite pins and coordinate bar are NEVER occluded behind the map canvas!
+    local targetStrata = STRATA_ABOVE[rawStrata] or T.ELEVATION.L3_OVERLAY
     local baseLevel = (type(metrics) == "table" and type(metrics.level) == "number") and metrics.level or 10
+    local pinLevel = (rawStrata == "FULLSCREEN_DIALOG" or rawStrata == "TOOLTIP") and (baseLevel + 3000) or (baseLevel + 20)
+    local cardLevel = pinLevel + 20
     if self.pinLayer then
         if type(self.pinLayer.SetFrameStrata) == "function" then
             pcall(self.pinLayer.SetFrameStrata, self.pinLayer, targetStrata)
         end
         if type(self.pinLayer.SetFrameLevel) == "function" then
-            pcall(self.pinLayer.SetFrameLevel, self.pinLayer, baseLevel + 20)
+            pcall(self.pinLayer.SetFrameLevel, self.pinLayer, pinLevel)
         end
     end
     if self.card then
@@ -405,7 +417,7 @@ function WorldMapOverlay:SyncMapStrata(metrics)
             pcall(self.card.SetFrameStrata, self.card, targetStrata)
         end
         if type(self.card.SetFrameLevel) == "function" then
-            pcall(self.card.SetFrameLevel, self.card, baseLevel + 35)
+            pcall(self.card.SetFrameLevel, self.card, cardLevel)
         end
     end
 end
@@ -415,18 +427,29 @@ function WorldMapOverlay:EnsureCanvasPin(idx)
         return self.pinPool[idx]
     end
     local layer = self:EnsurePinLayer()
-    local pin = W.MiniButton(layer, "!", 20, 20, function(btn)
+    local pin = W.MiniButton(layer, "!", 22, 22, function(btn)
         local p = btn._pinData
         if type(p) ~= "table" or type(p.mapID) ~= "number" then return end
         local title = tostring(p.label or p.name or ("퀘스트 #" .. tostring(p.questID or "")))
-        if ns.Features.NavigationHud then
+        local isActiveQuestPin = (p.kind == "quest_active" or p.kind == "quest_turnin") and type(p.questID) == "number" and p.questID > 0
+        if isActiveQuestPin then
+            ns.Api.NavPort.RequestSuperTrack(p.questID)
+            if ns.Features.NavigationHud then
+                ns.Features.NavigationHud.dismissedQuestID = nil
+                ns.Features.NavigationHud:SetTarget(p.mapID, p.x, p.y, title, {
+                    source = "quest",
+                    questID = p.questID,
+                    isComplete = (p.kind == "quest_turnin"),
+                })
+            end
+        elseif ns.Features.NavigationHud then
             ns.Features.NavigationHud:SetTarget(p.mapID, p.x, p.y, title)
         else
             ns.Api.NavPort.SetWaypoint(p.mapID, p.x, p.y)
         end
         ns.Api.SafeAPI.Print("월드맵 핀 내비게이션: " .. title .. " (" .. ns.Domain.WorldMapModel.FormatCoordPair(p.x, p.y) .. ")")
     end, "클릭하여 /way 안내")
-    local ico = W.IconFrame(pin, 18)
+    local ico = W.IconFrame(pin, 20)
     ico:SetPoint("CENTER", pin, "CENTER", 0, 0)
     if type(ico.EnableMouse) == "function" then ico:EnableMouse(false) end
     pin._icon = ico
@@ -607,6 +630,8 @@ end
 
 local PIN_ICON_BY_KIND = {
     quest = "Interface\\GossipFrame\\AvailableQuestIcon",
+    quest_turnin = "Interface\\GossipFrame\\ActiveQuestIcon",
+    quest_active = "Interface\\Icons\\INV_Scroll_03",
     dungeon = "Interface\\Icons\\INV_Misc_Map_01",
     trainer = "Interface\\Icons\\Trade_BlackSmithing",
     transport = T.ICON.CUSTOM.transport,
@@ -616,6 +641,7 @@ local PIN_ICON_BY_KIND = {
 function WorldMapOverlay:InvalidatePinCache()
     self.cachedPinKey = nil
     self.cachedPinList = nil
+    self.lastCanvasSig = nil
 end
 
 function WorldMapOverlay:BuildPinListForMap(mapID)
@@ -629,15 +655,60 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
     local atlasPack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.atlas_npcs
     local qReady = (not self.showQuestPins) or (type(qPack) == "table" and type(qPack.entries) == "table")
     local atlasReady = (type(atlasPack) == "table" and type(atlasPack.entries) == "table")
+    local dataEpoch = (ns.Api.DataHub and type(ns.Api.DataHub.GetEpoch) == "function" and ns.Api.DataHub:GetEpoch()) or 0
     local playerLv = ns.Api.GameAdapters.GetPlayerLevel()
     local levelFilter = (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter")) or "appropriate"
+    local activePins = (self.showQuestPins and type(ns.Api.GameAdapters.GetActiveQuestPinsOnMap) == "function")
+        and ns.Api.GameAdapters.GetActiveQuestPinsOnMap(mapID) or {}
+    local activeSigParts = {}
+    for _, ap in ipairs(activePins) do
+        activeSigParts[#activeSigParts + 1] = tostring(ap.questID) .. ":" .. (ap.isComplete and "1" or "0")
+            .. ":" .. (ap.isSuperTracked and "S" or "N")
+            .. ":" .. tostring(math.floor((ap.x or 0) * 200 + 0.5)) .. "," .. tostring(math.floor((ap.y or 0) * 200 + 0.5))
+            .. ":" .. tostring(ap.objectiveSummary or "")
+    end
     local cacheKey = tostring(mapID) .. "|" .. tostring(self.activeCategory) .. "|" .. tostring(self.showQuestPins)
         .. "|" .. tostring(playerLv or 0) .. "|" .. tostring(levelFilter) .. "|" .. tostring(qReady) .. "|" .. tostring(atlasReady)
+        .. "|" .. tostring(dataEpoch) .. "|" .. table.concat(activeSigParts, ",")
     if qReady and self.cachedPinKey == cacheKey and type(self.cachedPinList) == "table" then
         return self.cachedPinList
     end
 
     local combined = {}
+    -- 0. Accepted Completed Turn-In `?` & Active Objective `★` pins on this map (priority #1, deduped per coord bucket)
+    if self.showQuestPins and #activePins > 0 then
+        local activeByCoord = {}
+        for _, ap in ipairs(activePins) do
+            local isComp = (ap.isComplete == true)
+            local ck = (isComp and "T:" or "A:") .. tostring(math.floor((ap.x or 0) * 200 + 0.5)) .. ":" .. tostring(math.floor((ap.y or 0) * 200 + 0.5))
+            local existing = activeByCoord[ck]
+            if existing then
+                existing._extraCount = (existing._extraCount or 0) + 1
+                existing.label = existing._baseLabel .. " 외 " .. tostring(existing._extraCount) .. "건"
+            else
+                local objNote = (type(ap.objectiveSummary) == "string" and ap.objectiveSummary ~= "")
+                    and (" (" .. ap.objectiveSummary .. ")") or ""
+                local baseLbl = (isComp and "[완료 보고] " or "[진행 중] ") .. tostring(ap.title or ("퀘스트 #" .. tostring(ap.questID))) .. objNote
+                local rec = {
+                    mapID = ap.mapID,
+                    x = ap.x,
+                    y = ap.y,
+                    questID = ap.questID,
+                    kind = isComp and "quest_turnin" or "quest_active",
+                    glyph = isComp and "?" or "★",
+                    icon = isComp and PIN_ICON_BY_KIND.quest_turnin or PIN_ICON_BY_KIND.quest_active,
+                    borderCol = isComp and T.SEMANTIC.SUCCESS or (ap.isSuperTracked and T.BORDER.GOLD or T.SEMANTIC.INFO),
+                    active = true,
+                    label = baseLbl,
+                    _baseLabel = baseLbl,
+                    _extraCount = 0,
+                }
+                activeByCoord[ck] = rec
+                combined[#combined + 1] = rec
+            end
+        end
+    end
+
     -- 1. Unaccepted Quest Start `!` pins from ForeverSuite_Data_MapPins (filtered by current level band by default)
     if self.showQuestPins and type(qPack) == "table" and type(qPack.entries) == "table" then
         local compSet, logSet = {}, {}
@@ -780,8 +851,10 @@ function WorldMapOverlay:Tick()
         or ""
     local lvFilter = (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter")) or "appropriate"
     local curLv = ns.Api.GameAdapters.GetPlayerLevel() or 0
+    local dataEpoch = (ns.Api.DataHub and type(ns.Api.DataHub.GetEpoch) == "function" and ns.Api.DataHub:GetEpoch()) or 0
+    local superID = ns.Api.SafeAPI.GetSuperTrackedQuestID() or 0
     local canvasSig = metrics
-        and (tostring(metrics.left) .. ":" .. tostring(metrics.bottom) .. ":" .. tostring(metrics.width) .. ":" .. tostring(metrics.height) .. ":" .. clipSig .. ":" .. tostring(curLv) .. ":" .. tostring(lvFilter))
+        and (tostring(metrics.left) .. ":" .. tostring(metrics.bottom) .. ":" .. tostring(metrics.width) .. ":" .. tostring(metrics.height) .. ":" .. clipSig .. ":" .. tostring(curLv) .. ":" .. tostring(lvFilter) .. ":" .. tostring(dataEpoch) .. ":" .. tostring(superID))
         or ""
     if mapID ~= self.lastMapID or canvasSig ~= self.lastCanvasSig or pinsEnabled ~= self.lastPinsEnabled then
         local mapChanged = (mapID ~= self.lastMapID)
