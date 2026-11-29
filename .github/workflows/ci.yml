@@ -25,6 +25,7 @@ jobs:
           ./tools/fsx/target/debug/fsx check v2/ForeverSuite
           ./tools/fsx/target/debug/fsx check v2/ForeverSuite_Media
           ./tools/fsx/target/debug/fsx check v2/ForeverSuite_Data
+          ./tools/fsx/target/debug/fsx data audit --v2-root v2
           ./tools/fsx/target/debug/fsx test v2
           ./tools/fsx/target/debug/fsx install --source v2 --addons-dir /tmp --prune-legacy --dry-run
           ./tools/fsx/target/debug/fsx package --source v2 --out /tmp/fsx-ci-dist --max-mb 18 --datapack-max-mb 30

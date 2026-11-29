@@ -22,7 +22,7 @@ local UI_ROOT = MEDIA_ROOT .. "UI\\"
 local ICON_ROOT = MEDIA_ROOT .. "Icons\\"
 
 local Media = {
-    version = "6.5.6",
+    version = "6.5.7",
     fonts = {
         bodyPath = BASE_FONT,
         monoPath = MONO_FONT,

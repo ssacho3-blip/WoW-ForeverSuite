@@ -196,6 +196,20 @@ function WorldMapModel.IsQuestLevelAppropriate(questLevel, minLevel, playerLevel
     return qLv >= (pLv - below) and qLv <= (pLv + above)
 end
 
+-- Canonicalize faction vocabularies across all packs ("A"/"Alliance" -> "Alliance", "H"/"Horde" -> "Horde", "AH"/"Both"/"" -> "Both").
+function WorldMapModel.NormalizeFaction(f)
+    if type(f) ~= "string" or f == "" then
+        return "Both"
+    end
+    if f == "A" or f == "Alliance" then
+        return "Alliance"
+    end
+    if f == "H" or f == "Horde" then
+        return "Horde"
+    end
+    return "Both"
+end
+
 -- Filters WorldMap `!` quest start pins for a viewed mapID (excludes completed, in-log, wrong-faction,
 -- unmet prereqs, and out-of-level-band quests when opts.playerLevel is given).
 function WorldMapModel.FilterQuestPins(allPins, mapID, opts)
@@ -204,7 +218,8 @@ function WorldMapModel.FilterQuestPins(allPins, mapID, opts)
         return out
     end
     opts = type(opts) == "table" and opts or {}
-    local faction = opts.faction
+    local faction = opts.faction and WorldMapModel.NormalizeFaction(opts.faction) or nil
+    if faction == "Both" then faction = nil end
     local completedSet = type(opts.completedSet) == "table" and opts.completedSet or {}
     local inLogSet = type(opts.inLogSet) == "table" and opts.inLogSet or {}
     local cap = (type(opts.limit) == "number" and opts.limit > 0) and opts.limit or 36
@@ -214,7 +229,8 @@ function WorldMapModel.FilterQuestPins(allPins, mapID, opts)
     local candidates = {}
     for _, p in ipairs(allPins or {}) do
         if type(p) == "table" and p.mapID == mapID and type(p.questID) == "number" then
-            local fOk = (not faction) or p.faction == "Both" or p.faction == "" or p.faction == faction
+            local pf = WorldMapModel.NormalizeFaction(p.faction)
+            local fOk = (not faction) or pf == "Both" or pf == faction
             local notDone = (completedSet[p.questID] ~= true) and (inLogSet[p.questID] ~= true)
             local prereqOk = (type(p.prereqID) ~= "number") or (p.prereqID <= 0) or (completedSet[p.prereqID] ~= false)
             local lvOk = (playerLevel == nil) or WorldMapModel.IsQuestLevelAppropriate(p.level, p.minLevel, playerLevel, opts)
@@ -248,6 +264,7 @@ function WorldMapModel.FilterQuestPins(allPins, mapID, opts)
                     x = p.x,
                     y = p.y,
                     questID = p.questID,
+                    title = p.title,
                     level = p.level,
                     minLevel = p.minLevel,
                     npc = p.npc,
@@ -268,17 +285,21 @@ function WorldMapModel.FilterQuestPins(allPins, mapID, opts)
     return out
 end
 
-function WorldMapModel.FilterPOIs(pois, mapID, category, query, limit)
+function WorldMapModel.FilterPOIs(pois, mapID, category, query, limit, faction)
     local out = {}
     if type(mapID) ~= "number" or mapID <= 0 then
         return out
     end
     local q = string_lower(tostring(query or ""))
     local maxN = (type(limit) == "number" and limit > 0) and limit or 12
+    local normPlayerFaction = faction and WorldMapModel.NormalizeFaction(faction) or nil
+    if normPlayerFaction == "Both" then normPlayerFaction = nil end
     for _, p in ipairs(pois or {}) do
         if type(p) == "table" and p.mapID == mapID then
             local catOk = (not category) or category == "all" or p.category == category or p.kind == category
-            if catOk then
+            local pf = WorldMapModel.NormalizeFaction(p.faction)
+            local facOk = (not normPlayerFaction) or pf == "Both" or pf == normPlayerFaction
+            if catOk and facOk then
                 local name = tostring(p.name or "")
                 local svc = tostring(p.service or "")
                 local hay = string_lower(name .. " " .. svc)

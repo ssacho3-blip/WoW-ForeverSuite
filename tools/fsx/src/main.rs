@@ -138,6 +138,11 @@ enum DataAction {
         #[arg(long)]
         v2_root: PathBuf,
     },
+    /// Audit cross-pack DB referential integrity, placeholders, coordinates, and Korean title coverage across v2/ForeverSuite_Data*
+    Audit {
+        #[arg(long)]
+        v2_root: PathBuf,
+    },
 }
 
 fn main() -> Result<()> {
@@ -167,6 +172,7 @@ fn main() -> Result<()> {
             DataAction::CompileGj { zip, v2_root } => {
                 gj_compiler::compile_gj_lod_packs(&zip, &v2_root)
             }
+            DataAction::Audit { v2_root } => gj_compiler::audit_lod_packs(&v2_root),
         },
         Commands::Install {
             source,

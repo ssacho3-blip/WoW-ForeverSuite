@@ -41,7 +41,9 @@
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonBiSData/ItemCatalogData315.lua"
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
       "input_count": 70,
       "output_count": 35,
@@ -87,7 +89,9 @@
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonBiSData/ItemCatalogData315.lua"
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
       "input_count": 373,
       "output_count": 373,
@@ -133,7 +137,9 @@
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonBiSData/ItemCatalogData315.lua"
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
       "input_count": 529,
       "output_count": 529,
@@ -179,13 +185,15 @@
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonBiSData/ItemCatalogData315.lua"
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
       "input_count": 5352,
       "output_count": 5352,
       "skipped_count": 0,
       "shards": 12,
-      "output_sha256": "5fdf9bb4193b331f2cc325edd3c904c03b62dae0ebdfc49990594ce22032bd86"
+      "output_sha256": "2fb7a3f48dde1c1cecf621dde6e5c01e27a49de6eb48482bddbc6ead093c2e7a"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -225,7 +233,9 @@
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonBiSData/ItemCatalogData315.lua"
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
       "input_count": 1008,
       "output_count": 1008,
@@ -271,7 +281,9 @@
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonBiSData/ItemCatalogData315.lua"
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
       "input_count": 377,
       "output_count": 377,
@@ -317,7 +329,9 @@
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonBiSData/ItemCatalogData315.lua"
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
       "input_count": 71,
       "output_count": 71,
@@ -630,10 +644,10 @@
         "GodJohnsonGoldBorder/MapQuestStartData.lua"
       ],
       "input_count": 3709,
-      "output_count": 3709,
-      "skipped_count": 0,
+      "output_count": 3708,
+      "skipped_count": 1,
       "shards": 9,
-      "output_sha256": "25f0d48eac2ec9855eca80f373e57e0c900fa4212f4658ac5e2c9ea7049e3ba0"
+      "output_sha256": "cacd491bc28899541430d7c627de357ed99ca1dc36cf8b923bd23c18727df43a"
     },
     {
       "addon_name": "ForeverSuite_Data_Items",
@@ -641,14 +655,15 @@
       "title": "전체 아이템 레퍼런스 카탈로그",
       "source_files": [
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/TooltipTranslation438.lua"
       ],
-      "input_count": 3072,
-      "output_count": 3072,
-      "skipped_count": 0,
-      "shards": 7,
-      "output_sha256": "9b7fcf44b319e7c40d8facae07490fcc49fa5bd72da392ace9d684161bbf40d5"
+      "input_count": 6879,
+      "output_count": 6857,
+      "skipped_count": 22,
+      "shards": 16,
+      "output_sha256": "b921fd6577de7c747a1ea3c00a1dda7ef178f6b1faa2795badffa39578438e38"
     },
     {
       "addon_name": "ForeverSuite_Data_Items",
@@ -656,6 +671,7 @@
       "title": "아이템·툴팁 영한 번역 사전",
       "source_files": [
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/TooltipTranslation438.lua"
       ],
@@ -680,7 +696,7 @@
       "output_count": 541,
       "skipped_count": 0,
       "shards": 2,
-      "output_sha256": "c57c7c5c72409f1a105e892f0051491f869b55f4320378fccf3c389d955da82a"
+      "output_sha256": "5b5fc06b079dffc88aa4421add8c3b6b273f611ad69b5eadf1a40b20be7f053d"
     },
     {
       "addon_name": "ForeverSuite_Data_QuestExtra",

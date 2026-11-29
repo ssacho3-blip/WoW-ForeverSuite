@@ -295,6 +295,53 @@ local function ReadQuestTitleSafe(questID)
     return nil
 end
 
+function GameAdapters.GetQuestTitle(questID)
+    if type(questID) ~= "number" or questID <= 0 then return nil end
+    return ReadQuestTitleSafe(questID)
+end
+
+-- Live WoW 1.60.1 client cross-verification probes (Zero-Taint read-only, C_Secrets safe)
+function GameAdapters.VerifyMapExists(mapID)
+    if type(mapID) ~= "number" or mapID <= 0 then return nil end
+    if C_Map and type(C_Map.GetMapInfo) == "function" then
+        local info = SafeAPI.SafeRead(C_Map.GetMapInfo, mapID)
+        if info == UNAVAILABLE then return nil end
+        if type(info) == "table" then
+            if SafeAPI.IsSecret(info.name) then return nil end
+            if type(info.name) == "string" and info.name ~= "" then
+                return true, info.name
+            end
+        end
+        return false, nil
+    end
+    return nil
+end
+
+function GameAdapters.VerifyItemExists(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then return nil end
+    local fn = (C_Item and type(C_Item.GetItemInfoInstant) == "function" and C_Item.GetItemInfoInstant)
+        or (type(GetItemInfoInstant) == "function" and GetItemInfoInstant)
+        or nil
+    if not fn then return nil end
+    local v = SafeAPI.SafeRead(fn, itemID)
+    if v == UNAVAILABLE then return nil end
+    return (type(v) == "number" and v > 0)
+end
+
+function GameAdapters.VerifySpellExists(spellID)
+    if type(spellID) ~= "number" or spellID <= 0 then return nil end
+    if C_Spell and type(C_Spell.GetSpellInfo) == "function" then
+        local info = SafeAPI.SafeRead(C_Spell.GetSpellInfo, spellID)
+        if info == UNAVAILABLE then return nil end
+        if type(info) == "table" then
+            if SafeAPI.IsSecret(info.name) then return nil end
+            return type(info.name) == "string" and info.name ~= ""
+        end
+        return false
+    end
+    return nil
+end
+
 local function ReadQuestReadyState(questID)
     if C_QuestLog and type(C_QuestLog.IsComplete) == "function" then
         local v = SafeAPI.SafeRead(C_QuestLog.IsComplete, questID)

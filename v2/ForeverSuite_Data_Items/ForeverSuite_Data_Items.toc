@@ -13,4 +13,13 @@ Pack_item_catalog_04.lua
 Pack_item_catalog_05.lua
 Pack_item_catalog_06.lua
 Pack_item_catalog_07.lua
+Pack_item_catalog_08.lua
+Pack_item_catalog_09.lua
+Pack_item_catalog_10.lua
+Pack_item_catalog_11.lua
+Pack_item_catalog_12.lua
+Pack_item_catalog_13.lua
+Pack_item_catalog_14.lua
+Pack_item_catalog_15.lua
+Pack_item_catalog_16.lua
 Pack_item_translations_01.lua

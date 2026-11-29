@@ -364,7 +364,8 @@ end
 
 function WorldMapOverlay:RefreshPOIs(mapID)
     if not self.card or self.collapsed then return end
-    local pois = ns.Domain.WorldMapModel.FilterPOIs(CollectCombinedPOIs(), mapID, self.activeCategory, "", MAX_POI_ROWS)
+    local faction = ns.Api.GameAdapters.GetPlayerFaction()
+    local pois = ns.Domain.WorldMapModel.FilterPOIs(CollectCombinedPOIs(), mapID, self.activeCategory, "", MAX_POI_ROWS, faction)
     for i = 1, MAX_POI_ROWS do
         local row = self.poiRows[i]
         local p = pois[i]
@@ -716,8 +717,10 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
             .. ":" .. tostring(math.floor((ap.x or 0) * 200 + 0.5)) .. "," .. tostring(math.floor((ap.y or 0) * 200 + 0.5))
             .. ":" .. tostring(ap.objectiveSummary or "")
     end
+    local factionKey = tostring(ns.Api.GameAdapters.GetPlayerFaction() or "")
     local cacheKey = tostring(mapID) .. "|" .. tostring(self.activeCategory) .. "|" .. tostring(self.showQuestPins)
-        .. "|" .. tostring(playerLv or 0) .. "|" .. tostring(levelFilter) .. "|" .. tostring(qReady) .. "|" .. tostring(atlasReady)
+        .. "|" .. tostring(playerLv or 0) .. "|" .. tostring(levelFilter) .. "|" .. factionKey
+        .. "|" .. tostring(qReady) .. "|" .. tostring(atlasReady)
         .. "|" .. tostring(dataEpoch) .. "|" .. table.concat(activeSigParts, ",")
     if qReady and self.cachedPinKey == cacheKey and type(self.cachedPinList) == "table" then
         return self.cachedPinList
@@ -783,6 +786,9 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
             local _, diffCol = ns.Domain.QuestTrackerModel.GetClassicDifficulty(qp.level, playerLv)
             local extraTxt = (type(qp.extraCount) == "number" and qp.extraCount > 0)
                 and (" 외 " .. tostring(qp.extraCount) .. "건") or ""
+            local liveTitle = (type(qp.title) == "string" and qp.title ~= "") and qp.title
+                or (type(ns.Api.GameAdapters.GetQuestTitle) == "function" and ns.Api.GameAdapters.GetQuestTitle(qp.questID))
+                or ("퀘스트 #" .. tostring(qp.questID))
             combined[#combined + 1] = {
                 mapID = qp.mapID,
                 x = qp.x,
@@ -793,13 +799,13 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
                 icon = PIN_ICON_BY_KIND.quest,
                 borderCol = diffCol or T.BORDER.GOLD,
                 active = true,
-                label = "퀘스트 #" .. tostring(qp.questID) .. " (" .. tostring(qp.npc or "") .. " · " .. ((type(qp.level) == "number" and qp.level > 0) and ("Lv." .. tostring(qp.level)) or "Lv.-") .. ")" .. extraTxt,
+                label = liveTitle .. " (" .. tostring(qp.npc or "") .. " · " .. ((type(qp.level) == "number" and qp.level > 0) and ("Lv." .. tostring(qp.level)) or "Lv.-") .. ")" .. extraTxt,
             }
         end
     end
 
-    -- 2. Service NPC / Trainer / Dungeon Entrance / Transport Dock pins on this map
-    local pois = ns.Domain.WorldMapModel.FilterPOIs(CollectCombinedPOIs(), mapID, self.activeCategory, "", 10)
+    -- 2. Service NPC / Trainer / Dungeon Entrance / Transport Dock pins on this map (filtered by player faction)
+    local pois = ns.Domain.WorldMapModel.FilterPOIs(CollectCombinedPOIs(), mapID, self.activeCategory, "", 10, ns.Api.GameAdapters.GetPlayerFaction())
     for _, p in ipairs(pois) do
         local cat = p.category or "service"
         local g = (cat == "dungeon") and "D"

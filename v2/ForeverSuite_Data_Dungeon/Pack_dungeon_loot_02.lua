@@ -1,6 +1,6 @@
 -- Auto-generated LoadOnDemand shard (2/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 2, 12, {
-{equipSlot=0,itemID=10824,itemLevel=0,quality=1,reqLevel=0,title="[Amberglow Talisman]",zone="던전 드랍"},
+{equipSlot=0,itemID=10824,itemLevel=0,quality=1,reqLevel=0,title="적열의 부적",zone="던전 드랍"},
 {altName="Dire Nail",boss="에라니쿠스의 사령",dungeon="가라앉은 사원",equipSlot=16,itemID=10828,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="재앙 손톱",zone="가라앉은 사원 · 에라니쿠스의 사령"},
 {altName="Dragon's Eye",boss="에라니쿠스의 사령",dungeon="가라앉은 사원",equipSlot=2,itemID=10829,itemLevel=0,quality=1,reqLevel=0,slot="목",title="용의 눈",zone="가라앉은 사원 · 에라니쿠스의 사령"},
 {altName="Horns of Eranikus",boss="에라니쿠스의 사령",dungeon="가라앉은 사원",equipSlot=1,itemID=10833,itemLevel=0,quality=1,reqLevel=0,slot="머리",title="에라니쿠스의 뿔",zone="가라앉은 사원 · 에라니쿠스의 사령"},
@@ -22,7 +22,7 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {altName="Prison Cell Key",boss="대심문관 게르스탄",dungeon="검은바위 나락",equipSlot=0,itemID=11140,itemLevel=1,itemType="기타",quality=1,reqLevel=0,slot="기타",title="석실 감옥 열쇠",zone="검은바위 나락 · 대심문관 게르스탄"},
 {altName="Dark Keeper Key",equipSlot=0,itemID=11197,itemLevel=1,itemType="기타",quality=1,reqLevel=0,slot="기타",title="암흑의 문지기 열쇠",zone="기타"},
 {altName="Formula: Enchant Weapon - Fiery Weapon",boss="화염술사 로어그레인",dungeon="검은바위 나락",equipSlot=0,itemID=11207,itemLevel=53,quality=2,reqLevel=0,title="주문식: 무기 마법부여 - 불타는 무기",zone="검은바위 나락 · 화염술사 로어그레인"},
-{equipSlot=0,itemID=11262,itemLevel=0,quality=1,reqLevel=0,title="[Orb of Lorica]",zone="던전 드랍"},
+{equipSlot=0,itemID=11262,itemLevel=0,quality=1,reqLevel=0,title="로리카의 보주",zone="던전 드랍"},
 {boss="골렘 군주 아젤마크",dungeon="검은바위 나락",equipSlot=0,itemID=11268,itemLevel=1,quality=1,reqLevel=0,title="아젤마크의 머리카락",zone="검은바위 나락 · 골렘 군주 아젤마크"},
 {boss="갈간 파이어해머",dungeon="울다만",equipSlot=3,itemID=11310,itemLevel=47,quality=3,reqLevel=42,slot="어깨",title="불점쟁이 어깨보호대",zone="울다만 · 갈간 파이어해머"},
 {boss="갈간 파이어해머",dungeon="울다만",equipSlot=15,itemID=11311,itemLevel=47,quality=3,reqLevel=42,slot="등",title="불비늘 단망토",zone="울다만 · 갈간 파이어해머"},

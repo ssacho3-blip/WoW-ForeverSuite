@@ -442,6 +442,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
         .with_context(|| format!("Invalid ZIP archive: {}", zip_path.display()))?;
     let mut all_prov: Vec<GjPackProvenance> = Vec::new();
     let mut staged_addons: Vec<StagedAddon> = Vec::new();
+    let mut referenced_item_rows: Vec<String> = Vec::new();
 
     let stage_res: Result<()> = (|| {
         // ---------------------------------------------------------------------
@@ -807,6 +808,8 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ItemReferenceData5089.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ItemTranslation445.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/ItemCatalogData315.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/BiSData.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/BiSQuestRewards452.lua", false, &mut src)?;
 
             let (l_in, l_skip, l_rows) = collect_entries_from_lua(
                 &lua,
@@ -848,6 +851,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local refData = (type(C.PrepareItemReferenceCatalog5089) == "function") and C.PrepareItemReferenceCatalog5089() or {}
                 local refItems = (type(refData) == "table" and type(refData.items) == "table") and refData.items or {}
                 local catItems = (type(C.ItemCatalogData315) == "table" and type(C.ItemCatalogData315.items) == "table") and C.ItemCatalogData315.items or {}
+                local bisItems = (type(C.BiSData) == "table" and type(C.BiSData.items) == "table") and C.BiSData.items or {}
                 local transNames = (type(C.ItemTranslations445) == "table" and type(C.ItemTranslations445.names) == "table") and C.ItemTranslations445.names or {}
                 for id in pairs(bossByItem) do
                     local cur = merged[id]
@@ -889,6 +893,18 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                     inp = inp + 1
                     local it = merged[id]
                     local name = type(it.name) == "string" and it.name or nil
+                    local ref = refItems[id]
+                    local cat = catItems[id]
+                    local bis = bisItems[id]
+                    local canonicalKo = transNames[id]
+                        or (type(ref) == "table" and type(ref.koName) == "string" and ref.koName ~= "" and not string.match(ref.koName, "^아이템 #%d+$") and ref.koName)
+                        or (type(ref) == "table" and type(ref.name) == "string" and ref.name ~= "" and not string.match(ref.name, "^아이템 #%d+$") and ref.name)
+                        or (type(bis) == "table" and type(bis.name) == "string" and bis.name ~= "" and not string.match(bis.name, "^아이템 #%d+$") and bis.name)
+                        or (type(cat) == "table" and type(cat.name) == "string" and cat.name ~= "" and not string.match(cat.name, "^아이템 #%d+$") and cat.name)
+                        or nil
+                    if canonicalKo and (not name or name == "" or string.match(name, "^아이템 #%d+$") or string.match(name, "^%[.*%]$")) then
+                        name = canonicalKo
+                    end
                     if name and name ~= "" then
                         local src = bossByItem[id]
                         local slotName = type(it.slot) == "string" and it.slot or ""
@@ -1094,6 +1110,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            referenced_item_rows.extend(l_rows.iter().cloned());
             let mut d_packs = vec![
                 ("dungeons".into(), "던전 가이드 전체".into(), "dungeon".into(), src.clone(), d_in, d_skip, d_rows),
                 ("dungeon_bosses".into(), "던전 보스 및 드랍 매핑".into(), "dungeon".into(), src.clone(), b_in, b_skip, b_rows),
@@ -1276,6 +1293,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            referenced_item_rows.extend(rows.iter().cloned());
             let mut bis_packs = vec![("bis".into(), "BiS 장비 및 획득처 전체".into(), "bis".into(), src.clone(), inp, skip, rows)];
             if !ev_rows.is_empty() {
                 bis_packs.push(("bis_evidence".into(), "직업·전문화별 BiS 능력치 우선순위 가이드".into(), "bis".into(), src, ev_in, ev_skip, ev_rows));
@@ -1588,6 +1606,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            referenced_item_rows.extend(rows.iter().cloned());
             let (st, prov) = stage_lod_addon(
                 v2_root,
                 "ForeverSuite_Data_Reward",
@@ -2063,6 +2082,8 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 r#"
                 local C = GJCompanion
                 local rows, inp, skip = {}, 0, 0
+                local seenPin = {}
+                local getTitle = (type(C.MapQuestLocalTitle) == "function") and C.MapQuestLocalTitle or nil
                 local mids = {}
                 for mid in pairs(C.MapQuestStartZones or {}) do
                     if type(mid) == "number" then mids[#mids+1] = mid end
@@ -2093,18 +2114,32 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 local faction = (f[5] and f[5] ~= "") and f[5] or "Both"
                                 local prereq = tonumber(f[9]) or 0
                                 local lvl = tonumber(f[13]) or minL
+                                if minL > 0 and lvl < minL then
+                                    lvl = minL
+                                end
                                 local npc = (f[14] and f[14] ~= "") and f[14] or ("퀘스트 #" .. tostring(qid))
-                                rows[#rows+1] = {
-                                    mapID = mid,
-                                    questID = qid,
-                                    x = rx / 10000.0,
-                                    y = ry / 10000.0,
-                                    level = lvl,
-                                    minLevel = minL,
-                                    faction = faction,
-                                    prereqID = prereq,
-                                    npc = npc,
-                                }
+                                local dedupKey = tostring(mid) .. ":" .. tostring(qid) .. ":" .. tostring(rx) .. ":" .. tostring(ry) .. ":" .. npc
+                                if seenPin[dedupKey] then
+                                    skip = skip + 1
+                                else
+                                    seenPin[dedupKey] = true
+                                    local qTitle = getTitle and getTitle(qid) or nil
+                                    local row = {
+                                        mapID = mid,
+                                        questID = qid,
+                                        x = rx / 10000.0,
+                                        y = ry / 10000.0,
+                                        level = lvl,
+                                        minLevel = minL,
+                                        faction = faction,
+                                        prereqID = prereq,
+                                        npc = npc,
+                                    }
+                                    if type(qTitle) == "string" and qTitle ~= "" then
+                                        row.title = qTitle
+                                    end
+                                    rows[#rows+1] = row
+                                end
                             else
                                 skip = skip + 1
                             end
@@ -2137,6 +2172,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             let lua = create_sandboxed_lua()?;
             let mut src = Vec::new();
             let has_ref = exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ItemReferenceData5089.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/ItemCatalogData315.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ItemTranslation445.lua", false, &mut src)?;
             exec_zip_lua_patched(
                 &lua,
@@ -2146,19 +2182,68 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 &mut src,
                 &[("local exact={", "GJCompanion.TooltipExact438={")],
             )?;
+            // Seed all itemIDs referenced by dungeon_loot, bis, and rewards so item_catalog achieves 100% referential integrity
+            if !referenced_item_rows.is_empty() {
+                let mut seed_lua = String::with_capacity(referenced_item_rows.len() * 140 + 64);
+                seed_lua.push_str("GJCompanion._RefItemRows = {\n");
+                for r in &referenced_item_rows {
+                    seed_lua.push_str(r);
+                    seed_lua.push_str(",\n");
+                }
+                seed_lua.push_str("}\n");
+                lua.load(&seed_lua)
+                    .set_name("_ref_item_seed")
+                    .set_mode(ChunkMode::Text)
+                    .exec()
+                    .map_err(|e| anyhow::anyhow!("Failed loading referenced item seed: {e}"))?;
+            }
 
             let mut item_packs = Vec::new();
-            if has_ref {
+            if has_ref || !referenced_item_rows.is_empty() {
                 let (c_in, c_skip, c_rows) = collect_entries_from_lua(
                     &lua,
                     r#"
                     local C = GJCompanion
                     local data = (type(C.PrepareItemReferenceCatalog5089) == "function") and C.PrepareItemReferenceCatalog5089() or {}
                     local items = (type(data) == "table" and type(data.items) == "table") and data.items or {}
+                    local db2Items = (type(C.ItemCatalogData315) == "table" and type(C.ItemCatalogData315.items) == "table") and C.ItemCatalogData315.items or {}
                     local trans = (type(C.ItemTranslations445) == "table" and type(C.ItemTranslations445.names) == "table") and C.ItemTranslations445.names or {}
-                    local rows, inp, skip = {}, 0, 0
+                    local function IsPlaceholder(s)
+                        return type(s) ~= "string" or s == "" or string.match(s, "^아이템 #%d+$") ~= nil
+                    end
+                    local refById = {}
+                    for _, r in ipairs(C._RefItemRows or {}) do
+                        if type(r) == "table" and type(r.itemID) == "number" and r.itemID > 0 then
+                            local cur = refById[r.itemID]
+                            if not cur then
+                                refById[r.itemID] = r
+                            else
+                                if IsPlaceholder(cur.title) and (not IsPlaceholder(r.title)) then
+                                    cur.title = r.title
+                                end
+                                if (cur.altName == nil or cur.altName == "") and type(r.altName) == "string" and r.altName ~= "" then
+                                    cur.altName = r.altName
+                                end
+                                if (cur.itemLevel or 0) <= 0 and type(r.itemLevel) == "number" and r.itemLevel > 0 then
+                                    cur.itemLevel = r.itemLevel
+                                end
+                                if (cur.quality or 1) <= 1 and type(r.quality) == "number" and r.quality > 1 then
+                                    cur.quality = r.quality
+                                end
+                                if (cur.equipSlot or 0) <= 0 and type(r.equipSlot) == "number" and r.equipSlot > 0 then
+                                    cur.equipSlot = r.equipSlot
+                                end
+                                if (cur.slot == nil or cur.slot == "") and type(r.slot) == "string" and r.slot ~= "" then
+                                    cur.slot = r.slot
+                                end
+                            end
+                        end
+                    end
+                    local idSet = {}
+                    for id in pairs(items) do if type(id) == "number" and id > 0 then idSet[id] = true end end
+                    for id in pairs(refById) do idSet[id] = true end
                     local ids = {}
-                    for id in pairs(items) do if type(id) == "number" then ids[#ids+1] = id end end
+                    for id in pairs(idSet) do ids[#ids+1] = id end
                     table.sort(ids)
                     local INV_NAME = {
                         [1]="머리",[2]="목",[3]="어깨",[4]="속옷",[5]="가슴",[6]="허리",[7]="다리",[8]="발",
@@ -2166,27 +2251,57 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         [16]="등",[17]="양손",[18]="가방",[19]="휘장",[20]="가슴",[21]="주장비",[22]="보조장비",
                         [23]="보조장비",[25]="투척",[26]="원거리",[28]="성물",
                     }
+                    local rows, inp, skip = {}, 0, 0
                     for _, id in ipairs(ids) do
                         inp = inp + 1
                         local it = items[id]
-                        local koName = trans[id] or (type(it) == "table" and (it.koName or it.name)) or nil
-                        local enName = (type(it) == "table" and type(it.enName) == "string") and it.enName or ((type(it) == "table" and type(it.altName) == "string") and it.altName or "")
-                        local title = (type(koName) == "string" and koName ~= "") and koName or ((enName ~= "") and enName or nil)
-                        if type(it) == "table" and title then
-                            local inv = type(it.inventoryType) == "number" and it.inventoryType or 0
-                            local slotName = INV_NAME[inv] or ""
+                        local rr = refById[id]
+                        local db2 = db2Items[id]
+                        local cand1 = trans[id]
+                        local cand2 = (type(it) == "table") and (it.koName or it.name) or nil
+                        local cand3 = (type(rr) == "table") and rr.title or nil
+                        local enName = (type(it) == "table" and type(it.enName) == "string" and it.enName ~= "") and it.enName
+                            or ((type(it) == "table" and type(it.altName) == "string" and it.altName ~= "") and it.altName
+                            or ((type(rr) == "table" and type(rr.altName) == "string") and rr.altName or ""))
+                        local title = nil
+                        if not IsPlaceholder(cand1) then title = cand1
+                        elseif not IsPlaceholder(cand2) then title = cand2
+                        elseif not IsPlaceholder(cand3) then title = cand3
+                        elseif not IsPlaceholder(enName) then title = enName
+                        elseif rr and type(rr.title) == "string" and rr.title ~= "" then title = rr.title
+                        end
+                        if title then
+                            local inv = (type(it) == "table" and type(it.inventoryType) == "number" and it.inventoryType > 0) and it.inventoryType
+                                or ((type(db2) == "table" and type(db2.inventoryType) == "number" and db2.inventoryType > 0) and db2.inventoryType
+                                or ((type(rr) == "table" and type(rr.equipSlot) == "number" and rr.equipSlot > 0) and rr.equipSlot or 0))
+                            local slotName = INV_NAME[inv]
+                                or ((type(db2) == "table" and type(db2.slot) == "string" and db2.slot ~= "") and db2.slot
+                                or ((type(rr) == "table" and type(rr.slot) == "string") and rr.slot or ""))
+                            local iconId = (type(it) == "table" and type(it.icon) == "number" and it.icon > 0) and it.icon
+                                or ((type(db2) == "table" and type(db2.icon) == "number" and db2.icon > 0) and db2.icon or 0)
+                            local classId = (type(it) == "table" and type(it.classID) == "number" and it.classID > 0) and it.classID
+                                or ((type(db2) == "table" and type(db2.classID) == "number" and db2.classID > 0) and db2.classID or 0)
+                            local quality = (type(it) == "table" and type(it.quality) == "number" and it.quality > 1) and it.quality
+                                or ((type(rr) == "table" and type(rr.quality) == "number" and rr.quality > 0) and rr.quality
+                                or ((type(it) == "table" and type(it.quality) == "number") and it.quality or 1))
+                            local iLvl = (type(it) == "table" and type(it.itemLevel) == "number" and it.itemLevel > 0) and it.itemLevel
+                                or ((type(rr) == "table" and type(rr.itemLevel) == "number" and rr.itemLevel > 0) and rr.itemLevel or 0)
+                            local setName = (type(it) == "table" and type(it.setName) == "string") and it.setName or ""
+                            local zone = (setName ~= "") and ("세트 · " .. setName)
+                                or (slotName ~= "" and slotName
+                                or ((type(rr) == "table" and type(rr.zone) == "string" and rr.zone ~= "") and rr.zone or "아이템 도감"))
                             rows[#rows+1] = {
                                 itemID = id,
                                 title = title,
                                 altName = enName,
-                                quality = type(it.quality) == "number" and it.quality or 1,
-                                itemLevel = type(it.itemLevel) == "number" and it.itemLevel or 0,
-                                icon = type(it.icon) == "number" and it.icon or 0,
+                                quality = quality,
+                                itemLevel = iLvl,
+                                icon = iconId,
                                 slot = slotName,
                                 equipSlot = inv,
-                                classID = type(it.classID) == "number" and it.classID or 0,
-                                setName = type(it.setName) == "string" and it.setName or "",
-                                zone = (type(it.setName) == "string" and it.setName ~= "") and ("세트 · " .. it.setName) or (slotName ~= "" and slotName or "아이템 도감"),
+                                classID = classId,
+                                setName = setName,
+                                zone = zone,
                             }
                         else
                             skip = skip + 1
@@ -2311,9 +2426,15 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                     for _, obj in ipairs(C.QuestInteractionAdditions[qid] or {}) do
                         inp = inp + 1
                         if type(obj) == "table" and type(obj.name) == "string" and obj.name ~= "" then
-                            local tLabels = {}
+                            local tLabels, seenLbl = {}, {}
                             for _, tg in ipairs(obj.targets or {}) do
-                                if type(tg) == "table" and tg.label then tLabels[#tLabels+1] = tostring(tg.label) end
+                                if type(tg) == "table" and tg.label then
+                                    local lbl = tostring(tg.label)
+                                    if lbl ~= "" and not seenLbl[lbl] then
+                                        seenLbl[lbl] = true
+                                        tLabels[#tLabels+1] = lbl
+                                    end
+                                end
                             end
                             rows[#rows+1] = {
                                 kind = "interact",
@@ -2869,6 +2990,235 @@ AssetsManifest.lua\n";
     Ok(())
 }
 
+/// Cross-pack referential integrity, schema, coordinate, placeholder, and Korean title audit across all v2/ForeverSuite_Data* packs.
+pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
+    let lua = create_sandboxed_lua()?;
+    lua.load(
+        r#"
+        _G.ForeverSuiteData = { packs = {} }
+        function ForeverSuite_RegisterPack(id, schemaVer, meta, shardIdx, shardTotal, entries)
+            if type(id) ~= "string" then return end
+            -- Support both legacy 2-arg packs (ForeverSuite_Data/Pack_fishing.lua) and 6-arg sharded LoD packs
+            if type(schemaVer) == "table" and meta == nil then
+                local p = _G.ForeverSuiteData.packs[id]
+                if not p then
+                    p = { id = id, schemaVer = 1, meta = schemaVer, entries = schemaVer.entries or {}, shardsSeen = { [1] = true }, shardTotal = 1, dupShards = 0, mismatchedTotal = false }
+                    _G.ForeverSuiteData.packs[id] = p
+                end
+                return
+            end
+            local p = _G.ForeverSuiteData.packs[id]
+            if not p or type(p.shardsSeen) ~= "table" or p.schemaVer == 1 then
+                p = { id = id, schemaVer = schemaVer, meta = meta, entries = {}, shardsSeen = {}, shardTotal = shardTotal or 1, dupShards = 0, mismatchedTotal = false }
+                _G.ForeverSuiteData.packs[id] = p
+            end
+            if type(shardTotal) == "number" and shardTotal > 0 and p.shardTotal ~= shardTotal then
+                p.mismatchedTotal = true
+            end
+            if type(shardIdx) == "number" then
+                if p.shardsSeen[shardIdx] then
+                    p.dupShards = p.dupShards + 1
+                else
+                    p.shardsSeen[shardIdx] = true
+                end
+            end
+            for _, e in ipairs(entries or {}) do
+                p.entries[#p.entries + 1] = e
+            end
+        end
+        "#,
+    )
+    .set_mode(ChunkMode::Text)
+    .exec()
+    .map_err(|e| anyhow::anyhow!("audit VM init failed: {e}"))?;
+
+    let mut addon_dirs: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(v2_root).with_context(|| format!("Cannot read {}", v2_root.display()))? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if entry.file_type()?.is_dir() && name.starts_with("ForeverSuite_Data") {
+            addon_dirs.push(entry.path());
+        }
+    }
+    addon_dirs.sort();
+    if addon_dirs.is_empty() {
+        bail!("No ForeverSuite_Data* packs found under {}", v2_root.display());
+    }
+
+    let mut files_loaded = 0usize;
+    for dir in &addon_dirs {
+        let mut luas: Vec<PathBuf> = Vec::new();
+        for ent in fs::read_dir(dir)? {
+            let ent = ent?;
+            let p = ent.path();
+            if p.extension().and_then(|s| s.to_str()) == Some("lua") {
+                let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                if fname.starts_with("Pack_") {
+                    luas.push(p);
+                }
+            }
+        }
+        luas.sort();
+        for f in luas {
+            let src = fs::read_to_string(&f)
+                .with_context(|| format!("Failed reading {}", f.display()))?;
+            lua.load(&src)
+                .set_name(f.to_string_lossy().as_ref())
+                .set_mode(ChunkMode::Text)
+                .exec()
+                .map_err(|e| anyhow::anyhow!("Lua load error in {}: {e}", f.display()))?;
+            files_loaded += 1;
+        }
+    }
+
+    if files_loaded == 0 {
+        bail!("fsx data audit FAILED: 0 Pack_*.lua shard files found under {}", v2_root.display());
+    }
+
+    let report: Table = lua
+        .load(
+            r##"
+            local packs = _G.ForeverSuiteData.packs
+            local issues = {}
+            local packCount, totalRows = 0, 0
+            local badCoords, placeholders = 0, 0
+            local REQUIRED_PACKS = {
+                "dungeons", "dungeon_bosses", "dungeon_quests", "dungeon_loot",
+                "bis", "rewards", "atlas_npcs", "map_quest_starts", "item_catalog", "quest_routes",
+            }
+            for _, reqId in ipairs(REQUIRED_PACKS) do
+                local rp = packs[reqId]
+                if not rp or #(rp.entries or {}) == 0 then
+                    issues[#issues + 1] = "missing_or_empty_required_pack:" .. reqId
+                elseif type(rp.shardsSeen) ~= "table" or (tonumber(rp.shardTotal) or 0) < 1 then
+                    issues[#issues + 1] = "legacy_stub_required_pack:" .. reqId
+                end
+            end
+            for pid, p in pairs(packs) do
+                packCount = packCount + 1
+                if p.mismatchedTotal then
+                    issues[#issues + 1] = "shard_total_mismatch:" .. pid
+                end
+                if (p.dupShards or 0) > 0 then
+                    issues[#issues + 1] = "duplicate_shard:" .. pid
+                end
+                if type(p.shardsSeen) == "table" then
+                    local st = tonumber(p.shardTotal) or 1
+                    for si = 1, st do
+                        if not p.shardsSeen[si] then
+                            issues[#issues + 1] = "missing_shard:" .. pid .. "#" .. tostring(si) .. "/" .. tostring(st)
+                        end
+                    end
+                end
+                for _, r in ipairs(p.entries or {}) do
+                    totalRows = totalRows + 1
+                    if type(r) == "table" then
+                        if r.x ~= nil or r.y ~= nil then
+                            if type(r.x) ~= "number" or type(r.y) ~= "number" or r.x ~= r.x or r.y ~= r.y then
+                                badCoords = badCoords + 1
+                            elseif pid == "map_reveal" then
+                                if r.x < 0 or r.y < 0 or (type(r.w) == "number" and r.w <= 0) or (type(r.h) == "number" and r.h <= 0) then
+                                    badCoords = badCoords + 1
+                                end
+                            elseif r.x < 0 or r.x > 1 or r.y < 0 or r.y > 1 then
+                                badCoords = badCoords + 1
+                            end
+                        end
+                        if type(r.title) == "string" and string.match(r.title, "^아이템 #%d+$") then
+                            placeholders = placeholders + 1
+                            if #issues < 30 then issues[#issues + 1] = "placeholder:" .. pid .. "#" .. tostring(r.itemID or "?") end
+                        end
+                    end
+                end
+            end
+            if totalRows == 0 then issues[#issues + 1] = "zero_total_rows" end
+            if badCoords > 0 then issues[#issues + 1] = "badCoords=" .. tostring(badCoords) end
+
+            local cat = {}
+            for _, r in ipairs((packs.item_catalog and packs.item_catalog.entries) or {}) do
+                if type(r.itemID) == "number" and r.itemID > 0 then cat[r.itemID] = true end
+            end
+            local missingCat = 0
+            for _, refId in ipairs({ "bis", "dungeon_loot", "rewards" }) do
+                for _, r in ipairs((packs[refId] and packs[refId].entries) or {}) do
+                    if type(r.itemID) == "number" and r.itemID > 0 and not cat[r.itemID] then
+                        missingCat = missingCat + 1
+                        if #issues < 30 then issues[#issues + 1] = "missing_catalog:" .. refId .. "#" .. tostring(r.itemID) end
+                    end
+                end
+            end
+
+            local mpTotal, mpWithTitle, mpInv, mpDups = 0, 0, 0, 0
+            local seenMp = {}
+            for _, r in ipairs((packs.map_quest_starts and packs.map_quest_starts.entries) or {}) do
+                mpTotal = mpTotal + 1
+                if type(r.title) == "string" and r.title ~= "" then mpWithTitle = mpWithTitle + 1 end
+                if type(r.minLevel) == "number" and type(r.level) == "number" and r.level > 0 and r.minLevel > r.level then
+                    mpInv = mpInv + 1
+                end
+                local dk = tostring(r.mapID) .. ":" .. tostring(r.questID) .. ":" .. tostring(r.npc) .. ":" .. tostring(r.x) .. ":" .. tostring(r.y)
+                if seenMp[dk] then mpDups = mpDups + 1 else seenMp[dk] = true end
+            end
+            if mpInv > 0 then issues[#issues + 1] = "mapPins_level_inversions=" .. tostring(mpInv) end
+            if mpDups > 0 then issues[#issues + 1] = "mapPins_exact_dups=" .. tostring(mpDups) end
+            if mpTotal == 0 or mpWithTitle < math.floor(mpTotal * 0.98) then
+                issues[#issues + 1] = "mapPins_korean_title_coverage_low=" .. tostring(mpWithTitle) .. "/" .. tostring(mpTotal)
+            end
+
+            local dupNotes = 0
+            for _, r in ipairs((packs.quest_routes and packs.quest_routes.entries) or {}) do
+                if type(r.note) == "string" and string.find(r.note, " / ", 1, true) then
+                    local seen = {}
+                    for part in string.gmatch(r.note, "([^/]+)") do
+                        local tr = string.match(part, "^%s*(.-)%s*$")
+                        if seen[tr] then dupNotes = dupNotes + 1 break end
+                        seen[tr] = true
+                    end
+                end
+            end
+            if dupNotes > 0 then issues[#issues + 1] = "quest_routes_dup_notes=" .. tostring(dupNotes) end
+
+            return {
+                packCount = packCount,
+                totalRows = totalRows,
+                missingCat = missingCat,
+                placeholders = placeholders,
+                badCoords = badCoords,
+                mpTotal = mpTotal,
+                mpWithTitle = mpWithTitle,
+                issues = issues,
+            }
+            "##,
+        )
+        .set_mode(ChunkMode::Text)
+        .eval()
+        .map_err(|e| anyhow::anyhow!("DB audit script failed: {e}"))?;
+
+    let issues_tbl: Table = report.get("issues").map_err(|e| anyhow::anyhow!("{e}"))?;
+    let mut issues: Vec<String> = Vec::new();
+    for pair in issues_tbl.sequence_values::<String>() {
+        issues.push(pair.map_err(|e| anyhow::anyhow!("{e}"))?);
+    }
+    let pack_count: usize = report.get("packCount").map_err(|e| anyhow::anyhow!("{e}"))?;
+    let total_rows: usize = report.get("totalRows").map_err(|e| anyhow::anyhow!("{e}"))?;
+    let mp_total: usize = report.get("mpTotal").map_err(|e| anyhow::anyhow!("{e}"))?;
+    let mp_with_title: usize = report.get("mpWithTitle").map_err(|e| anyhow::anyhow!("{e}"))?;
+    if !issues.is_empty() {
+        bail!(
+            "fsx data audit FAILED ({} issue(s) across {} packs / {} rows): {}",
+            issues.len(),
+            pack_count,
+            total_rows,
+            issues.join(", ")
+        );
+    }
+    println!(
+        "[OK] fsx data audit passed: {} shard files, {} sub-packs, {} rows verified (0 missing catalog refs, 0 placeholders, 0 bad coords, MapPins titles {}/{})",
+        files_loaded, pack_count, total_rows, mp_with_title, mp_total
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2903,6 +3253,61 @@ mod tests {
             zw.finish()?;
         }
         assert!(compile_gj_lod_packs(&bin_zip, &out_root).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn audit_lod_packs_fails_closed_on_empty_missing_pack_and_missing_shard() -> Result<()> {
+        // 1. Empty ForeverSuite_Data directory -> must FAIL
+        let d1 = tempdir()?;
+        fs::create_dir_all(d1.path().join("ForeverSuite_Data"))?;
+        assert!(audit_lod_packs(d1.path()).is_err(), "empty data dir must fail closed");
+
+        // 2. Missing required packs (only dungeons present) -> must FAIL
+        let d2 = tempdir()?;
+        let dun_dir = d2.path().join("ForeverSuite_Data_Dungeon");
+        fs::create_dir_all(&dun_dir)?;
+        fs::write(
+            dun_dir.join("Pack_dungeons_01.lua"),
+            "ForeverSuite_RegisterPack(\"dungeons\", 2, {}, 1, 1, {{id=\"dm\",title=\"죽음의 폐광\",bossCount=1}})\n",
+        )?;
+        assert!(audit_lod_packs(d2.path()).is_err(), "missing required packs must fail closed");
+
+        // 3. Missing shard 2/2 -> must FAIL even if all required pack names exist
+        let d3 = tempdir()?;
+        let all_dir = d3.path().join("ForeverSuite_Data_All");
+        fs::create_dir_all(&all_dir)?;
+        let reqs = [
+            "dungeons", "dungeon_bosses", "dungeon_quests", "dungeon_loot",
+            "bis", "rewards", "atlas_npcs", "map_quest_starts", "item_catalog", "quest_routes",
+        ];
+        for req in reqs {
+            let body = if req == "map_quest_starts" {
+                "ForeverSuite_RegisterPack(\"map_quest_starts\", 2, {}, 1, 2, {{mapID=1436,questID=9,x=0.5,y=0.3,level=15,minLevel=8,npc=\"농부\",title=\"죽음의 땅\"}})\n".to_string()
+            } else {
+                format!("ForeverSuite_RegisterPack(\"{req}\", 2, {{}}, 1, 1, {{{{itemID=100,title=\"정상 아이템\"}}}})\n")
+            };
+            fs::write(all_dir.join(format!("Pack_{req}_01.lua")), body)?;
+        }
+        let err = audit_lod_packs(d3.path()).unwrap_err().to_string();
+        assert!(err.contains("missing_shard:map_quest_starts#2/2"), "must catch missing shard 2/2, got: {err}");
+
+        // 4. Legacy non-sharded stub for required pack (e.g., ForeverSuite_Data/Pack_bis.lua) -> must FAIL closed
+        let d4 = tempdir()?;
+        let all_dir4 = d4.path().join("ForeverSuite_Data_All");
+        fs::create_dir_all(&all_dir4)?;
+        for req in reqs {
+            let body = if req == "bis" {
+                "_G.ForeverSuiteData = _G.ForeverSuiteData or { packs = {} }; _G.ForeverSuiteData.packs.bis = { entries = {{ itemID = 100, title = \"레거시 폴백\" }} }\n".to_string()
+            } else if req == "map_quest_starts" {
+                "ForeverSuite_RegisterPack(\"map_quest_starts\", 2, {}, 1, 1, {{mapID=1436,questID=9,x=0.5,y=0.3,level=15,minLevel=8,npc=\"농부\",title=\"죽음의 땅\"}})\n".to_string()
+            } else {
+                format!("ForeverSuite_RegisterPack(\"{req}\", 2, {{}}, 1, 1, {{{{itemID=100,title=\"정상 아이템\"}}}})\n")
+            };
+            fs::write(all_dir4.join(format!("Pack_{req}_01.lua")), body)?;
+        }
+        let err4 = audit_lod_packs(d4.path()).unwrap_err().to_string();
+        assert!(err4.contains("legacy_stub_required_pack:bis"), "legacy stub must never satisfy required sharded pack, got: {err4}");
         Ok(())
     }
 }

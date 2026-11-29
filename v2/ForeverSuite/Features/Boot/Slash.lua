@@ -172,10 +172,21 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             else
                 ns.Api.SafeAPI.Print("복원 가능한 v5 백업이 없습니다 (" .. tostring(reason) .. ").")
             end
+        elseif sub == "verify" or sub == "audit" then
+            if ns.Features.DbIntegrityAuditor and type(ns.Features.DbIntegrityAuditor.RunLiveAudit) == "function" then
+                local ok, res = ns.Features.DbIntegrityAuditor:RunLiveAudit()
+                if ok then
+                    ns.Features.DbIntegrityAuditor:PrintReport(res)
+                else
+                    ns.Api.SafeAPI.Print("DB 검증 보류 (" .. tostring(res) .. ") - 비전투 상태에서 다시 시도하세요.")
+                end
+            else
+                ns.Api.SafeAPI.Print("DB 검증 모듈이 로드되지 않았습니다.")
+            end
         else
             local ver = ns.Api.ProfileStore.db and ns.Api.ProfileStore.db.schemaVersion or "?"
             local dev = ns.Api.ProfileStore:GetDeviceKey()
-            ns.Api.SafeAPI.Print("ForeverSuite DB 스키마 v" .. tostring(ver) .. " · 기기키=" .. tostring(dev) .. " · 복원: /fsdb restore v5")
+            ns.Api.SafeAPI.Print("ForeverSuite DB 스키마 v" .. tostring(ver) .. " · 기기키=" .. tostring(dev) .. " · 명령: /fsdb verify | /fsdb restore v5")
         end
     end
     _G.SLASH_FOREVERSUITEDB1 = "/fsdb"
