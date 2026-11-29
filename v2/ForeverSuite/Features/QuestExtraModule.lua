@@ -27,7 +27,11 @@ local MILESTONE_HINTS = {
 local QuestExtraModule = {
     initialized = false,
     prefixRegistered = false,
+    questLogPrimed = false,
+    loginAt = 0,
     notifiedCollections = {},
+    notifiedObjectives = {},
+    primedObjectiveQuests = {},
     notifiedCollectionItems = {},
     notifiedProximity = {},
     partyProgress = {}, -- [sender] = { [questID] = progressStr }
@@ -41,13 +45,49 @@ local QuestExtraModule = {
 }
 ns.Features.QuestExtraModule = QuestExtraModule
 
-function QuestExtraModule:PrimeCompletedQuests()
-    local quests = ns.Api.SafeAPI.CollectQuestLog()
+local function IsQuestEffectivelyComplete(q)
+    if type(q) ~= "table" or q.isFailed == true then return false end
+    if q.isComplete == true then return true end
+    local objs = q.objectives
+    if type(objs) == "table" and #objs > 0 then
+        for i = 1, #objs do
+            if type(objs[i]) ~= "table" or objs[i].finished ~= true then
+                return false
+            end
+        end
+        return true
+    end
+    return false
+end
+
+function QuestExtraModule:PrimeCompletedQuests(questsOverride)
+    if not questsOverride then
+        self.loginAt = ns.Api.GameAdapters.GetMonotonicTime() or 0
+    end
+    local quests = questsOverride or ns.Api.SafeAPI.CollectQuestLog()
+    if type(quests) ~= "table" or #quests == 0 then
+        return false
+    end
+    self.questLogPrimed = true
     for _, q in ipairs(quests) do
-        if q.isComplete and type(q.questID) == "number" and q.questID > 0 then
-            self.notifiedCollections[q.questID] = true
+        if type(q.questID) == "number" and q.questID > 0 then
+            if IsQuestEffectivelyComplete(q) then
+                self.notifiedCollections[q.questID] = true
+            end
+            local objs = q.objectives
+            if type(objs) == "table" and #objs > 0 then
+                local objMap = {}
+                for idx, o in ipairs(objs) do
+                    if type(o) == "table" and o.finished == true then
+                        objMap[idx] = true
+                    end
+                end
+                self.notifiedObjectives[q.questID] = objMap
+                self.primedObjectiveQuests[q.questID] = true
+            end
         end
     end
+    return true
 end
 
 function QuestExtraModule:PlayCompletionChime(forceBypassThrottle)
@@ -75,6 +115,8 @@ function QuestExtraModule:OnQuestTurnedIn(questID)
     end
     if type(questID) == "number" and questID > 0 then
         self.notifiedCollections[questID] = nil
+        self.notifiedObjectives[questID] = nil
+        self.primedObjectiveQuests[questID] = nil
     end
     return self:PlayCompletionChime(false)
 end
@@ -145,19 +187,87 @@ function QuestExtraModule:CheckCollectionAlerts()
     local wantSound = (ns.Api.ProfileStore:Get("quest", "completionSound") ~= false)
     if (not showBanner) and (not wantSound) then return 0 end
     local quests = ns.Api.SafeAPI.CollectQuestLog()
-    local triggered = 0
-    local completedAny = false
-    for _, q in ipairs(quests) do
-        if q.isComplete and (not self.notifiedCollections[q.questID]) then
-            self.notifiedCollections[q.questID] = true
-            triggered = triggered + 1
-            completedAny = true
-            if showBanner then
-                W.Toast("퀘스트 수집 완료!", tostring(q.title) .. " - 보고할 준비가 되었습니다.", "SUCCESS", 4.5)
+    local skipQuestDiff = false
+    -- B1: If login saw an empty quest log, silently prime bulk/early delayed quest log hydration without spamming!
+    if not self.questLogPrimed then
+        if type(quests) == "table" and #quests > 0 then
+            local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
+            local elapsedSinceLogin = now - (self.loginAt or 0)
+            if (#quests >= 2) or (elapsedSinceLogin >= 0 and elapsedSinceLogin < 3.0) then
+                self:PrimeCompletedQuests(quests)
+                skipQuestDiff = true
+            else
+                self.questLogPrimed = true
             end
         end
     end
-    if completedAny and wantSound then
+    local presentIds = {}
+    local triggered = 0
+    local completedQuestTitle = nil
+    local completedObjTitle, completedObjText = nil, nil
+    if not skipQuestDiff then
+    for _, q in ipairs(quests) do
+        if type(q.questID) == "number" and q.questID > 0 then
+            presentIds[q.questID] = true
+            local doneNow = IsQuestEffectivelyComplete(q)
+            local objs = q.objectives
+            local hasObjs = (type(objs) == "table" and #objs > 0)
+            local objMap = self.notifiedObjectives[q.questID]
+            if type(objMap) ~= "table" then
+                objMap = {}
+                self.notifiedObjectives[q.questID] = objMap
+            end
+            if doneNow and (not self.notifiedCollections[q.questID]) then
+                self.notifiedCollections[q.questID] = true
+                if hasObjs then
+                    self.primedObjectiveQuests[q.questID] = true
+                    for idx, o in ipairs(objs) do
+                        if type(o) == "table" and o.finished == true then
+                            objMap[idx] = true
+                        end
+                    end
+                end
+                triggered = triggered + 1
+                completedQuestTitle = tostring(q.title or ("퀘스트 #" .. tostring(q.questID)))
+                if showBanner then
+                    ns.Api.SafeAPI.Print("[퀘스트 완료] " .. completedQuestTitle .. " - 보고할 준비가 되었습니다.")
+                end
+            elseif hasObjs then
+                if not self.primedObjectiveQuests[q.questID] then
+                    -- First time objectives hydrated for this quest: baseline silently (B1 partial-load guard)
+                    self.primedObjectiveQuests[q.questID] = true
+                    for idx, o in ipairs(objs) do
+                        if type(o) == "table" and o.finished == true then
+                            objMap[idx] = true
+                        end
+                    end
+                else
+                    for idx, o in ipairs(objs) do
+                        if type(o) == "table" and o.finished == true and not objMap[idx] then
+                            objMap[idx] = true
+                            triggered = triggered + 1
+                            completedObjTitle = tostring(q.title or "")
+                            completedObjText = (type(o.text) == "string" and o.text ~= "") and o.text or ("목표 " .. tostring(idx))
+                        end
+                    end
+                end
+            end
+        end
+    end
+    -- N4: Prune abandoned/removed quests so re-accepting them triggers completion chimes again
+    if #quests > 0 then
+        for qid in pairs(self.notifiedCollections) do
+            if not presentIds[qid] then self.notifiedCollections[qid] = nil end
+        end
+        for qid in pairs(self.notifiedObjectives) do
+            if not presentIds[qid] then self.notifiedObjectives[qid] = nil end
+        end
+        for qid in pairs(self.primedObjectiveQuests) do
+            if not presentIds[qid] then self.primedObjectiveQuests[qid] = nil end
+        end
+    end
+    end
+    if (completedQuestTitle or completedObjTitle) and wantSound then
         self:PlayCompletionChime(false)
     end
     if not showBanner then return triggered end
@@ -179,6 +289,12 @@ function QuestExtraModule:CheckCollectionAlerts()
                 end
             end
         end
+    end
+    -- N2: Render highest-priority Toast LAST so quest completion banner is never overwritten on the same tick
+    if completedQuestTitle then
+        W.Toast("★ 퀘스트 완료!", completedQuestTitle .. " - 보고할 준비가 되었습니다.", "SUCCESS", 5.0)
+    elseif completedObjTitle then
+        W.Toast("퀘스트 목표 달성!", completedObjTitle .. " · " .. tostring(completedObjText or ""), "INFO", 4.0)
     end
     return triggered
 end

@@ -162,12 +162,106 @@ function NavigationHud:SetTarget(mapID, x, y, label, opts)
     end)
 
     -- For quest tracking, Blizzard's C_SuperTrack.SetSuperTrackedQuestID already places the native yellow quest pin;
-    -- calling SetUserWaypoint would overwrite the SuperTracked quest!
+    -- for native_pin (USER_WAYPOINT_UPDATED), Blizzard's pin already exists so skip re-calling SetWaypoint!
+    -- Always cancel any queued pendingWaypoint first so a stale deferred pin cannot clobber the new target on map close.
     if source == "quest" then
+        if ns.Api.NavPort and type(ns.Api.NavPort.CancelPendingWaypoint) == "function" then
+            ns.Api.NavPort.CancelPendingWaypoint()
+        end
         return true, "QUEST_ACTIVE"
+    end
+    if type(opts) == "table" and opts.skipNativeSet == true then
+        if ns.Api.NavPort and type(ns.Api.NavPort.CancelPendingWaypoint) == "function" then
+            ns.Api.NavPort.CancelPendingWaypoint()
+        end
+        return true, "NATIVE_SYNCED"
+    end
+    if type(opts) == "table" and opts.restoreNativePin == true then
+        local ok, status = ns.Api.NavPort.SetWaypoint(mapID, x, y, { disown = true })
+        return ok, status
     end
     local ok, status = ns.Api.NavPort.SetWaypoint(mapID, x, y)
     return ok, status
+end
+
+-- Syncs Blizzard's native WorldMap pin (e.g. Ctrl+LeftClick -> USER_WAYPOINT_UPDATED) directly to the 3D arrow HUD.
+function NavigationHud:OnUserWaypointUpdated()
+    if not (C_Map and type(C_Map.GetUserWaypoint) == "function") then
+        return false, "UNSUPPORTED"
+    end
+    local U = ns.Api.SafeAPI.UNAVAILABLE
+    local wp = ns.Api.SafeAPI.SafeRead(C_Map.GetUserWaypoint)
+    if wp == U then
+        return false, "UNREADABLE"
+    end
+    local syncEnabled = not (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "worldMapSyncNativePin") == false)
+    if wp == nil then
+        if not syncEnabled then
+            return false, "DISABLED"
+        end
+        if self.target and self.target.source == "native_pin" then
+            self:Clear()
+            return true, "CLEARED"
+        end
+        -- M2: If user explicitly deleted a previously applied manual/owned pin on Blizzard's WorldMap, sync-clear the arrow too
+        if self.target and self.target.source == "manual"
+            and ns.Api.NavPort and ns.Api.NavPort.pendingWaypoint == nil
+            and type(ns.Api.NavPort.ownedWaypoint) == "table"
+            and ns.Api.NavPort.ownedWaypoint.mapID == self.target.mapID
+            and math.abs((ns.Api.NavPort.ownedWaypoint.x or -9) - (self.target.x or -9)) < 1e-4
+            and math.abs((ns.Api.NavPort.ownedWaypoint.y or -9) - (self.target.y or -9)) < 1e-4
+        then
+            ns.Api.NavPort.ownedWaypoint = nil
+            self:Clear()
+            return true, "CLEARED_OWNED"
+        end
+        return false, "NONE"
+    end
+    if type(wp) ~= "table" then
+        return false, "UNREADABLE"
+    end
+    local mapID = wp.uiMapID
+    local pos = wp.position
+    local x = type(pos) == "table" and pos.x or nil
+    local y = type(pos) == "table" and pos.y or nil
+    if (x == nil or y == nil) and type(pos) == "table" and type(pos.GetXY) == "function" then
+        local okXY, gx, gy = pcall(pos.GetXY, pos)
+        if okXY then x, y = gx, gy end
+    end
+    if ns.Api.SafeAPI.IsSecret(mapID) or ns.Api.SafeAPI.IsSecret(x) or ns.Api.SafeAPI.IsSecret(y)
+        or type(mapID) ~= "number" or mapID <= 0
+        or type(x) ~= "number" or type(y) ~= "number"
+        or x < 0 or x > 1 or y < 0 or y > 1
+    then
+        return false, "INVALID"
+    end
+    -- Even when sync is disabled, cancel any stale queued pendingWaypoint that differs from the user's new pin
+    if ns.Api.NavPort and type(ns.Api.NavPort.CancelPendingWaypoint) == "function" then
+        local pend = ns.Api.NavPort.pendingWaypoint
+        if type(pend) == "table" and (pend.mapID ~= mapID or math.abs((pend.x or -9) - x) >= 1e-4 or math.abs((pend.y or -9) - y) >= 1e-4) then
+            ns.Api.NavPort.CancelPendingWaypoint(false)
+        end
+    end
+    if not syncEnabled then
+        return false, "DISABLED"
+    end
+    -- Echo guard: ignore if this matches our active target already
+    if self.target and self.target.mapID == mapID
+        and math.abs((self.target.x or -9) - x) < 1e-4
+        and math.abs((self.target.y or -9) - y) < 1e-4
+    then
+        return true, "UNCHANGED"
+    end
+    local zoneName = ns.Api.GameAdapters.GetMapName(mapID) or ("Map #" .. tostring(mapID))
+    local coordTxt = (ns.Domain.WorldMapModel and ns.Domain.WorldMapModel.FormatCoordPair(x, y))
+        or string.format("%.1f, %.1f", x * 100, y * 100)
+    if ns.Api.NavPort and type(ns.Api.NavPort.CancelPendingWaypoint) == "function" then
+        ns.Api.NavPort.CancelPendingWaypoint(true)
+    end
+    return self:SetTarget(mapID, x, y, zoneName .. " " .. coordTxt, {
+        source = "native_pin",
+        skipNativeSet = true,
+    })
 end
 
 function NavigationHud:TrackQuest(questID, fallbackTitle, opts)
@@ -308,7 +402,16 @@ function NavigationHud:Refresh()
         if self.distBar then self.distBar:Hide() end
         return nil
     end
-    local g = ns.Domain.NavigationModel.ComputeGuidance(pos.x, pos.y, pos.facing, self.target.x, self.target.y)
+    local wYards, hYards = nil, nil
+    if type(ns.Api.GameAdapters.GetMapWorldSize) == "function" then
+        wYards, hYards = ns.Api.GameAdapters.GetMapWorldSize(pos.mapID)
+    end
+    local unitMode = (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "navDistanceUnit")) or "km"
+    local g = ns.Domain.NavigationModel.ComputeGuidance(pos.x, pos.y, pos.facing, self.target.x, self.target.y, {
+        worldWidth = wYards,
+        worldHeight = hYards,
+        unitMode = unitMode,
+    })
     if not g then
         return nil
     end

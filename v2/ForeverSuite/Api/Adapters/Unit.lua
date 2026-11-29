@@ -29,6 +29,51 @@ function GameAdapters.IsPlayerDeadOrGhost()
     return GameAdapters.IsPlayerDeadOrGhostState() == true
 end
 
+function GameAdapters.GetUnitQuestContext(unit)
+    local tok = (type(unit) == "string" and unit ~= "") and unit or "target"
+    if type(_G.UnitExists) == "function" then
+        local ex = SafeAPI.SafeRead(_G.UnitExists, tok)
+        if ex == UNAVAILABLE or not IsTruthy(ex) then
+            return nil
+        end
+    end
+    local isPlayer = false
+    if type(_G.UnitIsPlayer) == "function" then
+        local ip = SafeAPI.SafeRead(_G.UnitIsPlayer, tok)
+        if ip ~= UNAVAILABLE and IsTruthy(ip) then
+            isPlayer = true
+        end
+    end
+    local name = nil
+    if type(_G.UnitName) == "function" then
+        local okN, rawName = pcall(_G.UnitName, tok)
+        if okN and (not SafeAPI.IsSecret(rawName)) and type(rawName) == "string" and rawName ~= "" then
+            name = rawName
+        end
+    end
+    local isRelated = false
+    if C_QuestLog and type(C_QuestLog.UnitIsRelatedToActiveQuest) == "function" then
+        local rel = SafeAPI.SafeRead(C_QuestLog.UnitIsRelatedToActiveQuest, tok)
+        if rel ~= UNAVAILABLE and IsTruthy(rel) then
+            isRelated = true
+        end
+    elseif type(_G.UnitIsRelatedToActiveQuest) == "function" then
+        local rel = SafeAPI.SafeRead(_G.UnitIsRelatedToActiveQuest, tok)
+        if rel ~= UNAVAILABLE and IsTruthy(rel) then
+            isRelated = true
+        end
+    end
+    if not name and not isRelated then
+        return nil
+    end
+    return {
+        unit = tok,
+        name = name or "",
+        isPlayer = isPlayer,
+        isBlizzRelated = isRelated,
+    }
+end
+
 function GameAdapters.GetPlayerClass()
     if type(_G.UnitClass) == "function" then
         local ok, _, cls = pcall(_G.UnitClass, "player")

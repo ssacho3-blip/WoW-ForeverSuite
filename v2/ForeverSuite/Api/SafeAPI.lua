@@ -462,7 +462,11 @@ local function ApplyWaypointNow(wp)
     end
     local ok = pcall(C_Map.SetUserWaypoint, { uiMapID = wp.mapID, position = { x = wp.x, y = wp.y } })
     if ok then
-        NavPort.ownedWaypoint = { mapID = wp.mapID, x = wp.x, y = wp.y }
+        if wp.disown then
+            NavPort.ownedWaypoint = nil
+        else
+            NavPort.ownedWaypoint = { mapID = wp.mapID, x = wp.x, y = wp.y }
+        end
         NavPort.pendingClearWaypoint = false
         if C_SuperTrack and type(C_SuperTrack.SetSuperTrackedUserWaypoint) == "function" then
             pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
@@ -507,11 +511,24 @@ function NavPort.RequestSuperTrack(questID)
     return ApplySuperTrackNow(qid)
 end
 
-function NavPort.SetWaypoint(mapID, x, y)
+function NavPort.CancelPendingWaypoint(disownCurrent)
+    NavPort.pendingWaypoint = nil
+    if disownCurrent then
+        NavPort.ownedWaypoint = nil
+        NavPort.pendingClearWaypoint = false
+    end
+end
+
+function NavPort.SetWaypoint(mapID, x, y, opts)
     if not (C_Map and type(C_Map.SetUserWaypoint) == "function") then
         return false, "UNSUPPORTED"
     end
-    local wp = { mapID = mapID, x = x, y = y }
+    local wp = {
+        mapID = mapID,
+        x = x,
+        y = y,
+        disown = (type(opts) == "table" and opts.disown == true) or false,
+    }
     if SafeAPI.InCombat() or SafeAPI.IsWorldMapShown() then
         NavPort.pendingWaypoint = wp
         return false, "DEFERRED"

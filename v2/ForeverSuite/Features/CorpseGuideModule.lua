@@ -100,6 +100,7 @@ function CorpseGuideModule:Clear()
                 questID = saved.questID,
                 isComplete = saved.isComplete,
                 waypointText = saved.waypointText,
+                restoreNativePin = (saved.source == "native_pin"),
             })
         end
     elseif cur and cur.label == "내 시체 위치" then

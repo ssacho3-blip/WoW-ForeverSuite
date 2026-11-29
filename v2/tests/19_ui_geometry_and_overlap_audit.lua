@@ -475,6 +475,7 @@ if ns.Features.QuestTrackerView and ns.Features.QuestTrackerView.Init then ns.Fe
 if ns.Features.ChatToolsModule and ns.Features.ChatToolsModule.EnsureChannelBar then ns.Features.ChatToolsModule:EnsureChannelBar() end
 if ns.Features.CombatHudPack and ns.Features.CombatHudPack.Init then ns.Features.CombatHudPack:Init() end
 if ns.Features.ProcCooldownHud and ns.Features.ProcCooldownHud.Init then ns.Features.ProcCooldownHud:Init() end
+if ns.Features.TooltipEnhanceModule and ns.Features.TooltipEnhanceModule.EnsureTooltipAnchor then ns.Features.TooltipEnhanceModule:EnsureTooltipAnchor() end
 
 -- Verify all 15 expected HUDs are actually registered before collision matrix!
 local regCount = 0

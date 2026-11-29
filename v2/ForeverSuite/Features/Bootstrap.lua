@@ -198,14 +198,15 @@ function Bootstrap:Init()
             ns.Features.StatusPillHud:ApplyVisibility()
         elseif sec == "ui" and key == "showQuickDock" then
             ns.Features.QuickDockHud:ApplyVisibility()
-        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapQuestLevelFilter" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap") then
+        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapQuestLevelFilter" or key == "worldMapClickNav" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap") then
             ns.Features.WorldMapOverlay:InvalidatePinCache()
+            ns.Features.WorldMapOverlay:SyncHeaderHint()
             ns.Features.WorldMapOverlay:ApplyVisibility()
         elseif sec == "ui" and key == "showMinimapButton" then
             ns.Features.MinimapButton:ApplyVisibility()
         elseif sec == "ui" and (key == "showCursorRing" or key == "cursorStyle" or key == "cursorCombatOnly" or key == "cursorColor" or key == "cursorSize" or key == "cursorAlpha") then
             ns.Features.CursorTrailHud:ApplyVisibility()
-        elseif sec == "ui" and key == "navArrowStyle" then
+        elseif sec == "ui" and (key == "navArrowStyle" or key == "navDistanceUnit") then
             ns.Features.NavigationHud:Refresh()
         elseif sec == "ui" and key == "showScreenClock" then
             ns.Features.CombatHudPack:RefreshClock()

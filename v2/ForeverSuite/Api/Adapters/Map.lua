@@ -164,6 +164,91 @@ function GameAdapters.GetInstanceContext()
     return IsTruthy(inInst), (type(instType) == "string" and instType or "none"), instName
 end
 
+local mapWorldSizeCache = {}
+
+local function IsFinitePositive(n)
+    return type(n) == "number" and n > 0 and n == n and n < math.huge
+end
+
+-- Zero-Fabrication zone world dimensions in yards via Blizzard C_Map.GetMapWorldSize / GetWorldPosFromMapPos.
+-- Returns (widthYards, heightYards) or (nil, nil) when unavailable (never fabricates fake zone sizes).
+function GameAdapters.GetMapWorldSize(mapID)
+    if SafeAPI.IsSecret(mapID) or type(mapID) ~= "number" or mapID <= 0 then
+        return nil, nil
+    end
+    local cached = mapWorldSizeCache[mapID]
+    if cached ~= nil then
+        if cached == false then
+            return nil, nil
+        end
+        return cached[1], cached[2]
+    end
+    local queriedApi = false
+    if C_Map and type(C_Map.GetMapWorldSize) == "function" then
+        queriedApi = true
+        local ok, w, h = pcall(C_Map.GetMapWorldSize, mapID)
+        if ok and (not SafeAPI.IsSecret(w)) and (not SafeAPI.IsSecret(h))
+            and IsFinitePositive(w) and IsFinitePositive(h)
+        then
+            mapWorldSizeCache[mapID] = { w, h }
+            return w, h
+        end
+    end
+    if C_Map and type(C_Map.GetWorldPosFromMapPos) == "function" and type(_G.CreateVector2D) == "function" then
+        queriedApi = true
+        local okV0, v0 = pcall(_G.CreateVector2D, 0, 0)
+        local okV1, v1 = pcall(_G.CreateVector2D, 1, 1)
+        if okV0 and okV1 and v0 and v1 then
+            local ok0, _, p0 = pcall(C_Map.GetWorldPosFromMapPos, mapID, v0)
+            local ok1, _, p1 = pcall(C_Map.GetWorldPosFromMapPos, mapID, v1)
+            if ok0 and ok1 and type(p0) == "table" and type(p1) == "table" then
+                local x0, y0 = p0.x, p0.y
+                local x1, y1 = p1.x, p1.y
+                if (not SafeAPI.IsSecret(x0)) and (not SafeAPI.IsSecret(y0))
+                    and (not SafeAPI.IsSecret(x1)) and (not SafeAPI.IsSecret(y1))
+                    and type(x0) == "number" and type(y0) == "number"
+                    and type(x1) == "number" and type(y1) == "number"
+                then
+                    local w = math.abs(y1 - y0)
+                    local h = math.abs(x1 - x0)
+                    if IsFinitePositive(w) and IsFinitePositive(h) then
+                        mapWorldSizeCache[mapID] = { w, h }
+                        return w, h
+                    end
+                end
+            end
+        end
+    end
+    if queriedApi then
+        mapWorldSizeCache[mapID] = false
+    end
+    return nil, nil
+end
+
+function GameAdapters.ClearMapWorldSizeCache()
+    for k in pairs(mapWorldSizeCache) do
+        mapWorldSizeCache[k] = nil
+    end
+end
+
+-- Returns true if mapID is a Zone/Dungeon/Micro/Orphan map (not Cosmic=0, World=1, or Continent=2).
+-- When C_Map.GetMapInfo is unavailable or has no mapType field, defaults to true so minimal environments still work.
+function GameAdapters.IsZoneLevelMap(mapID)
+    if SafeAPI.IsSecret(mapID) or type(mapID) ~= "number" or mapID <= 0 then
+        return false
+    end
+    if C_Map and type(C_Map.GetMapInfo) == "function" then
+        local info = SafeAPI.SafeRead(C_Map.GetMapInfo, mapID)
+        if info ~= UNAVAILABLE and type(info) == "table"
+            and (not SafeAPI.IsSecret(info.mapType)) and type(info.mapType) == "number"
+        then
+            local zoneType = (_G.Enum and _G.Enum.UIMapType and _G.Enum.UIMapType.Zone) or 3
+            return info.mapType >= zoneType
+        end
+    end
+    return true
+end
+
 function GameAdapters.GetMapName(mapID)
     if type(mapID) ~= "number" or mapID <= 0 then return nil end
     if C_Map and type(C_Map.GetMapInfo) == "function" then

@@ -15,6 +15,7 @@ local TooltipAdapter = {
     cursorAnchorPredicate = nil,
     onItemCallback = nil,
     onSpellCallback = nil,
+    onUnitCallback = nil,
 }
 ns.Blizzard.TooltipAdapter = TooltipAdapter
 
@@ -39,11 +40,28 @@ function TooltipAdapter:InitCursorAnchor(predicateFn)
     if type(_G.hooksecurefunc) == "function" and type(_G.GameTooltip_SetDefaultAnchor) == "function" then
         local ok = pcall(_G.hooksecurefunc, "GameTooltip_SetDefaultAnchor", function(tt, parent)
             if type(TooltipAdapter.cursorAnchorPredicate) ~= "function" then return end
-            if not TooltipAdapter.cursorAnchorPredicate() then return end
+            local res = TooltipAdapter.cursorAnchorPredicate()
+            if not res or res == "default" then return end
             if IsTooltipForbidden(tt) then return end
-            if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then return end
-            if type(tt.SetOwner) == "function" and parent then
-                pcall(tt.SetOwner, tt, parent, "ANCHOR_CURSOR")
+            if type(res) == "table" and res.mode == "anchor" and type(res.frame) == "table" then
+                if type(tt.ClearAllPoints) == "function" and type(tt.SetPoint) == "function" then
+                    pcall(tt.ClearAllPoints, tt)
+                    pcall(tt.SetPoint, tt, "BOTTOMLEFT", res.frame, "BOTTOMLEFT", 0, 0)
+                end
+                return
+            end
+            if res == true or res == "cursor" or (type(res) == "table" and res.mode == "cursor") then
+                if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+                    local fb = type(res) == "table" and res.fallbackFrame or nil
+                    if type(fb) == "table" and type(tt.ClearAllPoints) == "function" and type(tt.SetPoint) == "function" then
+                        pcall(tt.ClearAllPoints, tt)
+                        pcall(tt.SetPoint, tt, "BOTTOMLEFT", fb, "BOTTOMLEFT", 0, 0)
+                    end
+                    return
+                end
+                if type(tt.SetOwner) == "function" and parent then
+                    pcall(tt.SetOwner, tt, parent, "ANCHOR_CURSOR")
+                end
             end
         end)
         self.cursorHooked = ok and true or false
@@ -60,20 +78,25 @@ function TooltipAdapter.TranslateVisibleLines(tt, translateFn)
     local numLines = 0
     if type(tt.NumLines) == "function" then
         local okN, n = pcall(tt.NumLines, tt)
-        if okN and type(n) == "number" and n > 0 then
+        if okN and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(n)) and type(n) == "number" and n > 0 then
             numLines = (n > 16) and 16 or n
         end
     end
     if numLines == 0 then return 0 end
-    local ttName = (type(tt.GetName) == "function") and select(2, pcall(tt.GetName, tt)) or nil
-    if type(ttName) ~= "string" or ttName == "" then return 0 end
+    local okName, ttName = false, nil
+    if type(tt.GetName) == "function" then
+        okName, ttName = pcall(tt.GetName, tt)
+    end
+    if (not okName) or (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(ttName)) or type(ttName) ~= "string" or ttName == "" then
+        return 0
+    end
     local translated = {}
     local seen = {}
     for i = 2, numLines do
         local fs = _G[ttName .. "TextLeft" .. tostring(i)]
         if type(fs) == "table" and type(fs.GetText) == "function" then
             local okT, raw = pcall(fs.GetText, fs)
-            if okT and type(raw) == "string" and raw ~= "" and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(raw)) then
+            if okT and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(raw)) and type(raw) == "string" and raw ~= "" then
                 local ko = translateFn(raw)
                 if type(ko) == "string" and ko ~= "" and ko ~= raw and not seen[ko] then
                     seen[ko] = true
@@ -133,9 +156,74 @@ local function DispatchSpell(tt, rawID)
     end
 end
 
-function TooltipAdapter:Init(onItem, onSpell)
+local function ReadVisibleTooltipLines(tt)
+    local out = {}
+    if IsTooltipForbidden(tt) then return out end
+    local numLines = 0
+    if type(tt.NumLines) == "function" then
+        local okN, n = pcall(tt.NumLines, tt)
+        if okN and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(n)) and type(n) == "number" and n > 0 then
+            numLines = (n > 24) and 24 or n
+        end
+    end
+    if numLines == 0 then return out end
+    local okName, ttName = false, nil
+    if type(tt.GetName) == "function" then
+        okName, ttName = pcall(tt.GetName, tt)
+    end
+    if (not okName) or (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(ttName)) or type(ttName) ~= "string" or ttName == "" then
+        return out
+    end
+    for i = 1, numLines do
+        local fs = _G[ttName .. "TextLeft" .. tostring(i)]
+        if type(fs) == "table" and type(fs.GetText) == "function" then
+            local okT, raw = pcall(fs.GetText, fs)
+            if okT and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(raw)) and type(raw) == "string" and raw ~= "" then
+                out[#out + 1] = raw
+            end
+        end
+    end
+    return out
+end
+
+local function ResolveTooltipUnitToken(tt, data)
+    if type(tt.GetUnit) == "function" then
+        local okU, _, unit = pcall(tt.GetUnit, tt)
+        if okU and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(unit)) and type(unit) == "string" and unit ~= "" then
+            return unit
+        end
+    end
+    if type(data) == "table" and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(data.guid)) and type(data.guid) == "string" and data.guid ~= "" then
+        if type(_G.UnitGUID) == "function" then
+            local okM, mg = pcall(_G.UnitGUID, "mouseover")
+            if okM and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(mg)) and mg == data.guid then
+                return "mouseover"
+            end
+            local okT, tg = pcall(_G.UnitGUID, "target")
+            if okT and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(tg)) and tg == data.guid then
+                return "target"
+            end
+        end
+    end
+    return nil
+end
+
+local function DispatchUnit(tt, data)
+    if not TooltipAdapter.onUnitCallback or IsTooltipForbidden(tt) then
+        return
+    end
+    local unit = ResolveTooltipUnitToken(tt, data)
+    if not unit then
+        return
+    end
+    local lines = ReadVisibleTooltipLines(tt)
+    TooltipAdapter.onUnitCallback(tt, unit, lines)
+end
+
+function TooltipAdapter:Init(onItem, onSpell, onUnit)
     self.onItemCallback = onItem
     self.onSpellCallback = onSpell
+    self.onUnitCallback = onUnit
     if self.hooked then
         return true
     end
@@ -157,6 +245,11 @@ function TooltipAdapter:Init(onItem, onSpell)
                 if type(data) == "table" then
                     DispatchSpell(tt, data.id)
                 end
+            end)
+        end
+        if enumTypes.Unit ~= nil then
+            pcall(tdp.AddTooltipPostCall, enumTypes.Unit, function(tt, data)
+                DispatchUnit(tt, data)
             end)
         end
         if okI and okS then
@@ -184,6 +277,9 @@ function TooltipAdapter:Init(onItem, onSpell)
                     DispatchSpell(tt, spellID)
                 end
             end
+        end)
+        pcall(gt.HookScript, gt, "OnTooltipSetUnit", function(tt)
+            DispatchUnit(tt, nil)
         end)
         if ok1 or ok2 then
             self.hooked = true

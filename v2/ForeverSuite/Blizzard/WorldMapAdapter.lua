@@ -15,8 +15,36 @@ local WorldMapAdapter = {
     onShowCallbacks = {},
     onHideCallbacks = {},
     onCanvasClickCallbacks = {},
+    pinClickMode = false,
+    _downX = nil,
+    _downY = nil,
+    _downMapID = nil,
+    _downNx = nil,
+    _downNy = nil,
 }
 ns.Blizzard.WorldMapAdapter = WorldMapAdapter
+
+function WorldMapAdapter:SetPinClickMode(enabled)
+    self.pinClickMode = enabled and true or false
+end
+
+function WorldMapAdapter:MatchesCanvasClickGesture(mouseBtn)
+    local alt = ns.Api.GameAdapters.IsAltDown()
+    local ctrl = ns.Api.GameAdapters.IsControlDown()
+    local shift = ns.Api.GameAdapters.IsShiftDown()
+    -- One-click [핀찍기] mode: plain LeftButton with no modifiers
+    if self.pinClickMode and mouseBtn == "LeftButton" and (not alt) and (not ctrl) and (not shift) then
+        return true, "pin_mode"
+    end
+    local mode = (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "worldMapClickNav")) or "alt_left"
+    if mode == "off" then
+        return false, "off"
+    elseif mode == "shift_left" then
+        return (mouseBtn == "LeftButton" and shift and (not alt) and (not ctrl)), mode
+    end
+    -- Default "alt_left": Alt+LeftClick (avoids RightClick zoom-out & Blizzard native Ctrl+LeftClick double-pin)
+    return (mouseBtn == "LeftButton" and alt and (not ctrl) and (not shift)), "alt_left"
+end
 
 function WorldMapAdapter:RegisterCallbacks(onShow, onHide)
     if type(onShow) == "function" then
@@ -205,14 +233,50 @@ function WorldMapAdapter:Init()
             local targetFrame = (type(wmf.ScrollContainer) == "table" and type(wmf.ScrollContainer.HookScript) == "function")
                 and wmf.ScrollContainer or wmf
             if type(targetFrame.HookScript) == "function" then
-                -- E6: Use Alt+LeftClick exclusively (avoids RightClick zoom-out AND Blizzard's native Ctrl+LeftClick waypoint double-pin)
+                pcall(targetFrame.HookScript, targetFrame, "OnMouseDown", function(_, mouseBtn)
+                    if mouseBtn == "LeftButton" then
+                        local cx, cy = ns.Api.GameAdapters.GetCursorScreenPosition()
+                        WorldMapAdapter._downX = cx
+                        WorldMapAdapter._downY = cy
+                        -- Snapshot mapID + normalized coords BEFORE Blizzard's OnMouseUp can drill into a sub-zone
+                        WorldMapAdapter._downMapID = WorldMapAdapter:GetViewingMapID()
+                        local dnx, dny = WorldMapAdapter:GetNormalizedCursorPosition()
+                        WorldMapAdapter._downNx = dnx
+                        WorldMapAdapter._downNy = dny
+                    end
+                end)
+                -- E6: Configurable WorldMap click -> /way (Alt+LeftClick default, Shift+LeftClick, or [핀찍기] plain click)
                 local okClick = pcall(targetFrame.HookScript, targetFrame, "OnMouseUp", function(_, mouseBtn)
-                    local isAltLeft = (mouseBtn == "LeftButton") and ns.Api.GameAdapters.IsAltDown() and (not ns.Api.GameAdapters.IsControlDown())
-                    if not isAltLeft then return end
-                    local mapID = WorldMapAdapter:GetViewingMapID()
-                    if not mapID then return end
+                    local downX, downY = WorldMapAdapter._downX, WorldMapAdapter._downY
+                    local downMapID, downNx, downNy = WorldMapAdapter._downMapID, WorldMapAdapter._downNx, WorldMapAdapter._downNy
+                    WorldMapAdapter._downX, WorldMapAdapter._downY = nil, nil
+                    WorldMapAdapter._downMapID, WorldMapAdapter._downNx, WorldMapAdapter._downNy = nil, nil
+
+                    local matched, triggerMode = WorldMapAdapter:MatchesCanvasClickGesture(mouseBtn)
+                    if not matched then return end
+                    -- Guard against drag-pan firing as a pin click in plain-click pin mode
+                    if triggerMode == "pin_mode" and downX and downY then
+                        local ux, uy = ns.Api.GameAdapters.GetCursorScreenPosition()
+                        if ux and uy then
+                            local dx = ux - downX
+                            local dy = uy - downY
+                            if (dx * dx + dy * dy) > 36 then
+                                return
+                            end
+                        end
+                    end
+                    local curMapID = WorldMapAdapter:GetViewingMapID()
+                    local mapID = curMapID
                     local nx, ny = nil, nil
-                    if type(wmf.ScrollContainer) == "table" and type(wmf.ScrollContainer.GetNormalizedCursorPosition) == "function" then
+                    -- If Blizzard's own OnMouseUp switched maps (e.g. continent drill-down), use the OnMouseDown snapshot;
+                    -- if snapshot coords were unavailable, abort rather than applying the new map's coords to the old mapID.
+                    if downMapID and downMapID ~= curMapID then
+                        if not (downNx and downNy) then return end
+                        mapID = downMapID
+                        nx, ny = downNx, downNy
+                    end
+                    if not mapID then return end
+                    if not (nx and ny) and type(wmf.ScrollContainer) == "table" and type(wmf.ScrollContainer.GetNormalizedCursorPosition) == "function" then
                         local okN, rx, ry = pcall(wmf.ScrollContainer.GetNormalizedCursorPosition, wmf.ScrollContainer)
                         if okN and type(rx) == "number" and type(ry) == "number" and rx >= 0 and rx <= 1 and ry >= 0 and ry <= 1 then
                             nx, ny = rx, ry
@@ -227,7 +291,7 @@ function WorldMapAdapter:Init()
                     end
                     if nx and ny then
                         for _, cb in ipairs(WorldMapAdapter.onCanvasClickCallbacks) do
-                            pcall(cb, mapID, nx, ny)
+                            pcall(cb, mapID, nx, ny, triggerMode)
                         end
                     end
                 end)

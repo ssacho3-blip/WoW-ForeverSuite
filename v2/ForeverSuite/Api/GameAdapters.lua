@@ -240,10 +240,14 @@ function GameAdapters.PlayNotificationSound(soundKey, volumePct, channel, isSurv
             and _G.ForeverSuiteMedia.mediaRoot or "Interface\\AddOns\\ForeverSuite_Media_Assets\\"
         local path = mediaRoot .. "Notifications\\" .. soundKey .. "_" .. tostring(step) .. ext
         local ok, played = pcall(_G.PlaySoundFile, path, ch)
-        if ok and played ~= false then return true end
+        -- WoW PlaySoundFile returns (true, handle) on playback success and (nil/false) on failure!
+        -- Previously `played ~= false` treated nil failure as success and swallowed audio silently.
+        if ok and played == true then return true end
     end
     if type(_G.PlaySound) == "function" then
-        return pcall(_G.PlaySound, 8959, ch) and true or false
+        local fallbackId = (soundKey == "dingdong" or soundKey == "quest_complete" or soundKey == "oishii_high" or soundKey == "oishii_deep")
+            and 619 or 8959
+        return pcall(_G.PlaySound, fallbackId, ch) and true or false
     end
     return false
 end

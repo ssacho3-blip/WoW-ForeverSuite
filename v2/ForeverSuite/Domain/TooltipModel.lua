@@ -6,7 +6,14 @@ ns.Domain = ns.Domain or {}
 
 local type = type
 local tostring = tostring
+local ipairs = ipairs
 local math_floor = math.floor
+local string_lower = string.lower
+local string_find = string.find
+local string_gsub = string.gsub
+local string_match = string.match
+local string_sub = string.sub
+local string_byte = string.byte
 
 local TooltipModel = {}
 ns.Domain.TooltipModel = TooltipModel
@@ -143,4 +150,174 @@ function TooltipModel.BuildSpellLines(spellID, showSpellID)
         tone = "MUTED",
     }
     return lines
+end
+
+local MOB_PREFIXES = {
+    "새끼", "어린", "큰", "거대한", "성난", "사나운", "늙은", "야생", "타락한", "미친",
+    "광포한", "굶주린", "병든", "흉포한", "날렵한", "강인한", "우두머리",
+    "young ", "elder ", "great ", "greater ", "lesser ", "rabid ", "starving ", "mangled ", "diseased ", "wild ",
+}
+
+local function CleanUnitText(s)
+    if type(s) ~= "string" then return "" end
+    local c = string_gsub(s, "|c%x%x%x%x%x%x%x%x", "")
+    c = string_gsub(c, "|r", "")
+    c = string_match(c, "^%s*(.-)%s*$") or ""
+    return c
+end
+
+local function CompactKey(s)
+    local c = string_lower(CleanUnitText(s))
+    -- N6: Normalize fullwidth colon to ASCII before stripping counters (never place multibyte UTF-8 inside Lua [...])
+    c = string_gsub(c, "：", ":")
+    c = string_gsub(c, "%s*:?%s*%d+%s*/%s*%d+.*$", "")
+    c = string_gsub(c, "^%s*%d+%s*/%s*%d+%s*:?%s*", "")
+    c = string_gsub(c, "%s*처치$", "")
+    c = string_gsub(c, "%s*slain$", "")
+    c = string_gsub(c, "%s*defeated$", "")
+    c = string_gsub(c, "[%s%p]+", "")
+    return c
+end
+
+local function EndsWith(str, suffix)
+    if type(str) ~= "string" or type(suffix) ~= "string" or #suffix == 0 or #str < #suffix then
+        return false
+    end
+    return string_sub(str, #str - #suffix + 1) == suffix
+end
+
+local function BuildUnitSearchStems(unitName)
+    local stems = {}
+    local seen = {}
+    local function add(st)
+        -- Require >= 6 bytes (~2 Hangul chars or >=6 ASCII chars) to avoid short false matches
+        if type(st) == "string" and #st >= 6 and not seen[st] then
+            seen[st] = true
+            stems[#stems + 1] = st
+        end
+    end
+    local raw = CleanUnitText(unitName)
+    if raw == "" then return stems, nil end
+    local full = CompactKey(raw)
+    add(full)
+    -- Strip leading Korean/English adjective/size prefixes (e.g. "새끼 뿔엄니멧돼지" -> "뿔엄니멧돼지")
+    local lowRaw = string_lower(raw)
+    for _, pre in ipairs(MOB_PREFIXES) do
+        if string_find(lowRaw, pre, 1, true) == 1 then
+            local stripped = string_match(lowRaw, "^" .. pre .. "%s*(.+)$")
+            if stripped then
+                add(CompactKey(stripped))
+            end
+        end
+    end
+    -- B2: Keep last whitespace word separately; only used when Blizzard confirms UnitIsRelatedToActiveQuest==true
+    local lastWord = string_match(lowRaw, "(%S+)$")
+    local blizzLastWord = lastWord and CompactKey(lastWord) or nil
+    if blizzLastWord and #blizzLastWord < 6 then
+        blizzLastWord = nil
+    end
+    return stems, blizzLastWord
+end
+
+local function Utf8Tail(s, maxChars)
+    if type(s) ~= "string" or s == "" or maxChars <= 0 then return nil end
+    local starts = {}
+    local i, len = 1, #s
+    while i <= len do
+        local b = string_byte(s, i)
+        starts[#starts + 1] = i
+        if b >= 240 then i = i + 4
+        elseif b >= 224 then i = i + 3
+        elseif b >= 192 then i = i + 2
+        else i = i + 1 end
+    end
+    if #starts < maxChars then return nil end
+    return string_sub(s, starts[#starts - maxChars + 1])
+end
+
+-- Matches a hovered or targeted mob/NPC against active quest log objectives (kill & item-drop objectives).
+-- Returns array of { questID, title, objectiveText, finished, isComplete, alreadyOnTooltip } (max 4).
+function TooltipModel.MatchUnitQuestObjectives(unitName, activeQuests, opts)
+    local matches = {}
+    if type(activeQuests) ~= "table" or #activeQuests == 0 then
+        return matches
+    end
+    local isBlizzRelated = (type(opts) == "table" and opts.isBlizzRelated == true)
+    local includeCompleted = (type(opts) == "table" and opts.includeCompleted == true)
+    local existingLines = (type(opts) == "table" and type(opts.existingLines) == "table") and opts.existingLines or nil
+
+    local existingCompact = {}
+    if existingLines then
+        for _, ln in ipairs(existingLines) do
+            local ck = CompactKey(ln)
+            if ck ~= "" then
+                existingCompact[ck] = true
+            end
+        end
+    end
+
+    local stems, blizzLastWord = BuildUnitSearchStems(unitName)
+    -- When Blizzard's server explicitly flags UnitIsRelatedToActiveQuest(unit)==true, also extract trailing
+    -- 3-char UTF-8 species suffix (e.g. "멧돼지") so "서부 몰락지대 멧돼지" matches "뿔엄니멧돼지 간"
+    local blizzTailStem = nil
+    if isBlizzRelated and #stems > 0 then
+        local tail3 = Utf8Tail(stems[1], 3)
+        if tail3 and #tail3 >= 6 then
+            blizzTailStem = tail3
+        end
+    end
+
+    local seenKey = {}
+    for _, q in ipairs(activeQuests) do
+        if type(q) == "table" and type(q.questID) == "number" and q.questID > 0 and type(q.title) == "string" then
+            local titleCompact = CompactKey(q.title)
+            for _, o in ipairs(q.objectives or {}) do
+                if type(o) == "table" and type(o.text) == "string" and o.text ~= "" then
+                    local fin = (o.finished == true)
+                    if includeCompleted or not fin then
+                        local objCompact = CompactKey(o.text)
+                        local matched = false
+                        if objCompact ~= "" then
+                            for _, st in ipairs(stems) do
+                                -- B2: Forward match (objective contains full/prefix-stripped mob stem, e.g. "뿔엄니멧돼지간" contains "뿔엄니멧돼지")
+                                -- OR strict suffix reverse match (mob name ends with >=6-byte objective, never short substrings like "알" or "ore")
+                                if string_find(objCompact, st, 1, true)
+                                    or (#objCompact >= 6 and EndsWith(st, objCompact))
+                                then
+                                    matched = true
+                                    break
+                                end
+                            end
+                            -- Fallback ONLY when Blizzard server confirmed this exact mob is related to an active quest
+                            if (not matched) and isBlizzRelated then
+                                if blizzLastWord and (string_find(objCompact, blizzLastWord, 1, true) or string_find(titleCompact, blizzLastWord, 1, true)) then
+                                    matched = true
+                                elseif blizzTailStem and (string_find(objCompact, blizzTailStem, 1, true) or string_find(titleCompact, blizzTailStem, 1, true)) then
+                                    matched = true
+                                end
+                            end
+                        end
+                        if matched then
+                            local dedup = tostring(q.questID) .. ":" .. objCompact
+                            if not seenKey[dedup] then
+                                seenKey[dedup] = true
+                                matches[#matches + 1] = {
+                                    questID = q.questID,
+                                    title = q.title,
+                                    objectiveText = CleanUnitText(o.text),
+                                    finished = fin,
+                                    isComplete = (q.isComplete == true),
+                                    alreadyOnTooltip = existingCompact[objCompact] == true,
+                                }
+                                if #matches >= 4 then
+                                    return matches
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return matches
 end

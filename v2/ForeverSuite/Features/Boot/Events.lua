@@ -75,6 +75,16 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.WorldMapOverlay:InvalidatePinCache()
         end
         ns.Features.NavigationHud:OnQuestLogUpdate()
+        if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
+            ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v6:questWatchUpdate", "QUEST_WATCH_UPDATE", function()
+        ns.Features.QuestTrackerView:RefreshLive()
+        ns.Features.QuestExtraModule:CheckCollectionAlerts()
+        if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
+            ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:superTrack", "SUPER_TRACKING_CHANGED", function()
         ns.Features.QuestTrackerView:RefreshLive()
@@ -84,6 +94,9 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.StatusPillHud:RefreshLive()
         ns.Features.ProfessionPage:RecordBagBankMaterials(false)
         ns.Features.QuestExtraModule:CheckCollectionAlerts()
+        if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
+            ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
+        end
         if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
             ns.Features.FishingCardHud:Refresh()
         end
@@ -153,6 +166,11 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.MerchantModule and type(ns.Features.MerchantModule.OnInteractionHide) == "function" then
             ns.Features.MerchantModule:OnInteractionHide(interactionType)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v6:userWaypoint", "USER_WAYPOINT_UPDATED", function()
+        if ns.Features.NavigationHud and type(ns.Features.NavigationHud.OnUserWaypointUpdated) == "function" then
+            ns.Features.NavigationHud:OnUserWaypointUpdated()
         end
     end)
     ns.Api.EventBus:OnEvent("v2:qDetail", "QUEST_DETAIL", function()
@@ -258,6 +276,9 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:targetChanged", "PLAYER_TARGET_CHANGED", function()
         ns.Features.CombatHudPack:RefreshCombo()
         ns.Features.CombatHudPack:RefreshRange()
+        if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
+            ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:tradeShow", "TRADE_SHOW", function()
         ns.Features.TradeLogModule:OnTradeShow()

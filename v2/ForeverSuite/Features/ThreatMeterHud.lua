@@ -60,20 +60,59 @@ function ThreatMeterHud:Init()
         local row = W.ListRow(card, 20, nil)
         row:SetPoint("TOPLEFT", card, "TOPLEFT", 4, -(24 + (i - 1) * 20))
         row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -4, -(24 + (i - 1) * 20))
+        -- B1: Rows have no click handlers; disable mouse on rows so dragging ANY part of the card works seamlessly
+        if type(row.EnableMouse) == "function" then
+            row:EnableMouse(false)
+        end
         row:Hide()
         self.rows[i] = row
     end
 
     card:Hide()
+    if type(card.HookScript) == "function" then
+        card:HookScript("OnHide", function(selfFrame)
+            if selfFrame._fsDirectDragging then
+                selfFrame._fsDirectDragging = false
+                if type(selfFrame.StopMovingOrSizing) == "function" then
+                    selfFrame:StopMovingOrSizing()
+                end
+                if ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.SaveCurrentPosition) == "function" then
+                    ns.UI.HudLayout:SaveCurrentPosition("threatMeter")
+                end
+            end
+        end)
+    end
     self.card = card
     self.headerLbl = hdr
 
+    -- Migrate untouched legacy v3/v6.5.1 default (BOTTOMRIGHT -12, 80) to new TOP placement automatically
+    local savedLayout = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("threatMeter")
+    if type(savedLayout) == "table"
+        and savedLayout.point == "BOTTOMRIGHT"
+        and savedLayout.x == -12 and savedLayout.y == 80
+        and (savedLayout.scale == nil or savedLayout.scale == 1.0)
+    then
+        ns.Api.ProfileStore:SetLayout("threatMeter", {
+            point = "TOP",
+            relPoint = "TOP",
+            x = -256,
+            y = -20,
+            scale = 1.0,
+        })
+    end
+
     ns.UI.HudLayout:Register("threatMeter", card, {
-        point = "BOTTOMRIGHT",
-        relPoint = "BOTTOMRIGHT",
-        x = -12,
-        y = 80,
+        point = "TOP",
+        relPoint = "TOP",
+        x = -256,
+        y = -20,
     }, "위협 수준 미터")
+    if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
+        ns.UI.HudLayout:EnableDirectDrag("threatMeter", card, {
+            requireShift = false,
+            allowInCombat = true,
+        })
+    end
     return card
 end
 

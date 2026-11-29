@@ -11,8 +11,14 @@ local tostring = tostring
 local type = type
 
 local OVERLAY_WIDTH = 324
-local MAX_POI_ROWS = 6
+local MAX_POI_ROWS = 5
 local MAX_CANVAS_PINS = 36
+
+local CLICK_HINT_LABELS = {
+    alt_left = "Alt+좌클릭",
+    shift_left = "Shift+좌클릭",
+    off = "Ctrl+좌클릭",
+}
 
 local WorldMapOverlay = {
     card = nil,
@@ -21,8 +27,14 @@ local WorldMapOverlay = {
     revealTexPool = {},
     heatTexPool = {},
     petHeatTexPool = {},
+    headerLabel = nil,
     coordLabel = nil,
     zoneLabel = nil,
+    wayInput = nil,
+    wayGoBtn = nil,
+    wayClearBtn = nil,
+    pinModeBtn = nil,
+    pinClickMode = false,
     poiRows = {},
     ticker = nil,
     activeCategory = "all",
@@ -74,31 +86,59 @@ function WorldMapOverlay:EnsureCard()
     local card = W.PopupCard(_G.UIParent, OVERLAY_WIDTH, 240, "ForeverSuiteWorldMapOverlay", T.ELEVATION.L3_OVERLAY)
     W.MakeDraggable(card, "worldMapOverlay", { point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 24, y = 24 })
 
-    local hdr = W.Label(card, "★ 월드맵 좌표 · 안개 · 히트맵 (Alt+좌클릭 /way)", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
-    hdr:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -8)
-    hdr:SetPoint("TOPRIGHT", card, "TOPRIGHT", -34, -8)
+    local hdr = W.Label(card, "★ 월드맵 좌표 · 내비 (Alt+좌클릭 /way)", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
+    hdr:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -6)
+    hdr:SetPoint("TOPRIGHT", card, "TOPRIGHT", -34, -6)
 
     local collapseBtn = W.MiniButton(card, "-", 22, 18, function()
         WorldMapOverlay:SetCollapsed(not WorldMapOverlay.collapsed)
     end, "좌표 바만 남기고 접기 / 펼치기")
-    collapseBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -6)
+    collapseBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -5)
 
     local coord = W.Label(card, "내 위치: -  |  커서: -", "mono", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false })
-    coord:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -28)
-    coord:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -28)
+    coord:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -25)
+    coord:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -25)
 
     local zone = W.Label(card, "지도: -", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = false })
-    zone:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -46)
-    zone:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -46)
+    zone:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -42)
+    zone:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -42)
 
-    -- E6 & E7: Fog-of-War Reveal, Gather Heatmap, and Hunter Pet Heatmap toggles (cursor /way uses real canvas Alt+RightClick / Ctrl+LeftClick)
+    -- GodJohnson-style inline coordinate input bar + 1-click [핀찍기] map navigation toggle
+    local wayInput = W.SearchBox(card, 166, "좌표 (55.2 41.8)", nil)
+    wayInput:SetHeight(20)
+    wayInput:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -58)
+    wayInput:SetScript("OnEnterPressed", function(selfBox)
+        WorldMapOverlay:SubmitWayInput(selfBox:GetText())
+        selfBox:ClearFocus()
+    end)
+
+    local wayGoBtn = W.MiniButton(card, "이동", 40, 20, function()
+        WorldMapOverlay:SubmitWayInput(wayInput:GetText())
+        wayInput:ClearFocus()
+    end, "입력한 좌표로 내비게이션 화살표 시작 (현재 보고 있는 지도 기준)")
+    wayGoBtn:SetPoint("LEFT", wayInput, "RIGHT", 4, 0)
+
+    local wayClearBtn = W.MiniButton(card, "해제", 38, 20, function()
+        if ns.Features.NavigationHud then
+            ns.Features.NavigationHud:Clear()
+        end
+        ns.Api.SafeAPI.Print("내비게이션 목적지를 해제했습니다.")
+    end, "현재 활성 내비게이션 화살표 해제")
+    wayClearBtn:SetPoint("LEFT", wayGoBtn, "RIGHT", 4, 0)
+
+    local pinModeBtn = W.MiniButton(card, "핀찍기", 48, 20, function()
+        WorldMapOverlay:SetPinClickMode(not WorldMapOverlay.pinClickMode)
+    end, "켜면 월드맵 아무 곳이나 일반 좌클릭으로 바로 내비게이션 지정 (Ctrl+좌클릭 기본 핀도 자동 연동)")
+    pinModeBtn:SetPoint("LEFT", wayClearBtn, "RIGHT", 4, 0)
+
+    -- E6 & E7: Fog-of-War Reveal, Gather Heatmap, and Hunter Pet Heatmap toggles
     local revealBtn = W.MiniButton(card, "안개밝힘", 66, 18, function(btn)
         WorldMapOverlay.showFogReveal = not WorldMapOverlay.showFogReveal
         btn:SetActive(WorldMapOverlay.showFogReveal)
         WorldMapOverlay.lastCanvasSig = nil
         WorldMapOverlay:Tick()
     end, "미탐험 지역 안개 밝히기 오버레이 토글 (Zero-Taint)")
-    revealBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -64)
+    revealBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -82)
 
     local heatBtn = W.MiniButton(card, "채집히트맵", 72, 18, function(btn)
         WorldMapOverlay.showGatherHeatmap = not WorldMapOverlay.showGatherHeatmap
@@ -151,8 +191,8 @@ function WorldMapOverlay:EnsureCard()
             WorldMapOverlay:RenderCanvasPins(WorldMapOverlay.lastMapID, m)
         end
     end)
-    filterBar:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -88)
-    filterBar:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -88)
+    filterBar:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -104)
+    filterBar:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -104)
 
     for i = 1, MAX_POI_ROWS do
         local row = W.ListRow(card, 20, function(btn, mouseBtn)
@@ -176,23 +216,97 @@ function WorldMapOverlay:EnsureCard()
                 ns.Api.SafeAPI.Print("화살표 안내 시작 (기본 핀 미지원 지역): " .. title)
             end
         end)
-        row:SetPoint("TOPLEFT", card, "TOPLEFT", 6, -(116 + (i - 1) * 20))
-        row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -(116 + (i - 1) * 20))
+        row:SetPoint("TOPLEFT", card, "TOPLEFT", 6, -(128 + (i - 1) * 20))
+        row:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -(128 + (i - 1) * 20))
         row:Hide()
         self.poiRows[i] = row
     end
 
     card:Hide()
     self.card = card
+    self.headerLabel = hdr
     self.coordLabel = coord
     self.zoneLabel = zone
+    self.wayInput = wayInput
+    self.wayGoBtn = wayGoBtn
+    self.wayClearBtn = wayClearBtn
+    self.pinModeBtn = pinModeBtn
     self.filterBar = filterBar
     self.revealBtn = revealBtn
     self.heatBtn = heatBtn
     self.petHeatBtn = petHeatBtn
     self.questLvBtn = questLvBtn
     self.collapseBtn = collapseBtn
+    self:SyncHeaderHint()
     return card
+end
+
+function WorldMapOverlay:SyncHeaderHint()
+    if not self.headerLabel then return end
+    local clickMode = (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "worldMapClickNav")) or "alt_left"
+    local hint = self.pinClickMode and "지도 좌클릭 대기 중" or (CLICK_HINT_LABELS[clickMode] or "Alt+좌클릭")
+    self.headerLabel:SetText("★ 월드맵 좌표 · 내비 (" .. hint .. ")")
+end
+
+function WorldMapOverlay:SetPinClickMode(enabled)
+    self.pinClickMode = enabled and true or false
+    if ns.Blizzard and ns.Blizzard.WorldMapAdapter and type(ns.Blizzard.WorldMapAdapter.SetPinClickMode) == "function" then
+        ns.Blizzard.WorldMapAdapter:SetPinClickMode(self.pinClickMode)
+    end
+    if self.pinModeBtn then
+        self.pinModeBtn:SetActive(self.pinClickMode)
+    end
+    self:SyncHeaderHint()
+    return self.pinClickMode
+end
+
+function WorldMapOverlay:SubmitWayInput(rawText)
+    local parsed = ns.Domain.NavigationModel and ns.Domain.NavigationModel.ParseWayArgs(tostring(rawText or ""))
+    if not parsed or parsed.cmd == "status" then
+        ns.Api.SafeAPI.Print("좌표 형식 오류: 예) 55.2 41.8 또는 55.2, 41.8 광맥")
+        return false, "INVALID_INPUT"
+    end
+    if parsed.cmd == "clear" then
+        if ns.Features.NavigationHud then
+            ns.Features.NavigationHud:Clear()
+        end
+        ns.Api.SafeAPI.Print("내비게이션 목적지를 해제했습니다.")
+        return true, "CLEARED"
+    end
+    local viewMapID = ns.Blizzard and ns.Blizzard.WorldMapAdapter and ns.Blizzard.WorldMapAdapter:GetViewingMapID() or nil
+    local pos = ns.Api.GameAdapters.GetPlayerPosition()
+    local isZone = ns.Api.GameAdapters.IsZoneLevelMap
+    local targetMapID = nil
+    local fallbackNotice = nil
+    if type(viewMapID) == "number" and viewMapID > 0 and ((type(isZone) ~= "function") or isZone(viewMapID)) then
+        targetMapID = viewMapID
+    elseif pos and type(pos.mapID) == "number" and pos.mapID > 0 and ((type(isZone) ~= "function") or isZone(pos.mapID)) then
+        targetMapID = pos.mapID
+        if type(viewMapID) == "number" and viewMapID > 0 then
+            fallbackNotice = true
+        end
+    end
+    if not targetMapID then
+        ns.Api.SafeAPI.Print("대륙/월드 지도가 아닌 지역 지도를 연 뒤 좌표를 입력해 주세요.")
+        return false, "NON_ZONE_MAP"
+    end
+    local mName = ns.Api.GameAdapters.GetMapName(targetMapID) or ("Map #" .. tostring(targetMapID))
+    local label = parsed.label
+    if label == string.format("%.1f, %.1f", parsed.x * 100, parsed.y * 100) then
+        label = mName .. " " .. label
+    end
+    local ok, status = false, "NO_HUD"
+    if ns.Features.NavigationHud then
+        ok, status = ns.Features.NavigationHud:SetTarget(targetMapID, parsed.x, parsed.y, label)
+    end
+    if status == "ARRIVED" then
+        ns.Api.SafeAPI.Print("이미 목적지 근처입니다: " .. label)
+    elseif fallbackNotice then
+        ns.Api.SafeAPI.Print("좌표 내비게이션 설정 (대륙 지도 대신 현재 지역 '" .. mName .. "' 기준): " .. label)
+    else
+        ns.Api.SafeAPI.Print("좌표 내비게이션 설정: " .. label)
+    end
+    return true, status or (ok and "OK" or "SET")
 end
 
 function WorldMapOverlay:SetCollapsed(flag)
@@ -203,8 +317,18 @@ function WorldMapOverlay:SetCollapsed(flag)
         self.collapseBtn:SetActive(self.collapsed)
     end
     if self.collapsed then
+        if self.pinClickMode then
+            self:SetPinClickMode(false)
+        end
+        if self.wayInput and type(self.wayInput.ClearFocus) == "function" then
+            self.wayInput:ClearFocus()
+        end
         self.card:SetHeight(50)
         if self.zoneLabel then self.zoneLabel:Hide() end
+        if self.wayInput then self.wayInput:Hide() end
+        if self.wayGoBtn then self.wayGoBtn:Hide() end
+        if self.wayClearBtn then self.wayClearBtn:Hide() end
+        if self.pinModeBtn then self.pinModeBtn:Hide() end
         if self.revealBtn then self.revealBtn:Hide() end
         if self.heatBtn then self.heatBtn:Hide() end
         if self.petHeatBtn then self.petHeatBtn:Hide() end
@@ -216,6 +340,10 @@ function WorldMapOverlay:SetCollapsed(flag)
     else
         self.card:SetHeight(240)
         if self.zoneLabel then self.zoneLabel:Show() end
+        if self.wayInput then self.wayInput:Show() end
+        if self.wayGoBtn then self.wayGoBtn:Show() end
+        if self.wayClearBtn then self.wayClearBtn:Show() end
+        if self.pinModeBtn then self.pinModeBtn:Show() end
         if self.revealBtn then self.revealBtn:Show() end
         if self.heatBtn then self.heatBtn:Show() end
         if self.petHeatBtn then self.petHeatBtn:Show() end
@@ -325,8 +453,8 @@ function WorldMapOverlay:HideCanvasPins()
     end
 end
 
--- E6: Quick map gesture (Alt+RightClick / Ctrl+LeftClick on WorldMap canvas) - set /way to clicked map coords
-function WorldMapOverlay:PinCurrentCursorLocation(explicitMapID, explicitNx, explicitNy)
+-- E6: Quick map gesture (configurable Alt/Shift click or 1-click [핀찍기] mode) - set /way to clicked map coords
+function WorldMapOverlay:PinCurrentCursorLocation(explicitMapID, explicitNx, explicitNy, triggerMode)
     local mapID = explicitMapID or ns.Blizzard.WorldMapAdapter:GetViewingMapID()
     local nx, ny = explicitNx, explicitNy
     if not (type(nx) == "number" and type(ny) == "number") then
@@ -336,10 +464,20 @@ function WorldMapOverlay:PinCurrentCursorLocation(explicitMapID, explicitNx, exp
         nx, ny = ns.Domain.WorldMapModel.ComputeCursorCoords(cx, cy, metrics.scale, metrics.left, metrics.bottom, metrics.width, metrics.height)
     end
     if not (mapID and nx and ny) then return false end
+    if type(ns.Api.GameAdapters.IsZoneLevelMap) == "function" and not ns.Api.GameAdapters.IsZoneLevelMap(mapID) then
+        if triggerMode == "pin_mode" then
+            self:SetPinClickMode(false)
+        end
+        ns.Api.SafeAPI.Print("대륙/월드 지도가 아닌 지역 지도에서 클릭해 주세요.")
+        return false, "NON_ZONE_MAP"
+    end
     local mName = ns.Api.GameAdapters.GetMapName(mapID) or ("Map #" .. tostring(mapID))
     local label = mName .. " " .. ns.Domain.WorldMapModel.FormatCoordPair(nx, ny)
     if ns.Features.NavigationHud then
         ns.Features.NavigationHud:SetTarget(mapID, nx, ny, label)
+    end
+    if triggerMode == "pin_mode" then
+        self:SetPinClickMode(false)
     end
     ns.Api.SafeAPI.Print("지도 커서 /way 설정: " .. label)
     return true
@@ -668,6 +806,7 @@ function WorldMapOverlay:OnWorldMapShown()
     if self.questLvBtn and type(self._syncQuestLvButton) == "function" then
         self._syncQuestLvButton(self.questLvBtn, ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate")
     end
+    self:SyncHeaderHint()
     card:Show()
     self.lastMapID = false
     self.lastCanvasSig = nil
@@ -682,6 +821,12 @@ function WorldMapOverlay:OnWorldMapShown()
 end
 
 function WorldMapOverlay:StopAndHide()
+    if self.pinClickMode then
+        self:SetPinClickMode(false)
+    end
+    if self.wayInput and type(self.wayInput.ClearFocus) == "function" then
+        self.wayInput:ClearFocus()
+    end
     if self.ticker then
         ns.Api.GameAdapters.CancelTicker(self.ticker)
         self.ticker = nil
@@ -708,8 +853,8 @@ function WorldMapOverlay:Init()
         function() WorldMapOverlay:OnWorldMapShown() end,
         function() WorldMapOverlay:StopAndHide() end
     )
-    ns.Blizzard.WorldMapAdapter:RegisterCanvasClickCallback(function(mapID, nx, ny)
-        WorldMapOverlay:PinCurrentCursorLocation(mapID, nx, ny)
+    ns.Blizzard.WorldMapAdapter:RegisterCanvasClickCallback(function(mapID, nx, ny, triggerMode)
+        WorldMapOverlay:PinCurrentCursorLocation(mapID, nx, ny, triggerMode)
     end)
     self.initialized = true
     if ns.Api.SafeAPI.IsWorldMapShown() then

@@ -530,6 +530,7 @@ function HudLayout:EnableDirectDrag(id, handleFrame, opts)
     local handle = handleFrame or target
     if not (target and handle) then return false end
     local requireShift = (opts.requireShift ~= false)
+    local allowInCombat = (opts.allowInCombat == true)
     rec.directDrag = true
     if type(target.SetMovable) == "function" then target:SetMovable(true) end
     if type(target.SetClampedToScreen) == "function" then target:SetClampedToScreen(true) end
@@ -538,8 +539,10 @@ function HudLayout:EnableDirectDrag(id, handleFrame, opts)
 
     local function OnStart()
         if HudLayout:IsUnlocked() then return end
-        if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then return end
-        if requireShift and not (ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.IsShiftDown()) then
+        local inCombat = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat()
+        if inCombat and not allowInCombat then return end
+        local needShift = requireShift or inCombat
+        if needShift and not (ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.IsShiftDown()) then
             return
         end
         if type(opts.canDrag) == "function" and not opts.canDrag() then return end

@@ -2,6 +2,19 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.5.2] - 2026-11-29
+
+### Real-Gameplay UX Upgrade: `km` Navigation, Map-Click/Coord Input, Center Tooltip Anchor, Top Threat Meter & Unit Quest Tooltip/Dingdong (`Test 35~37`, 37/37 PASS · Claude `NITS_ONLY`)
+- **실제 지역 크기 기반 `km` 내비게이션 & 지도 클릭/좌표 입력 (`Test 35`, 23 assertions)**:
+  - `Api/Adapters/Map.lua` + `Domain/NavigationModel.lua` + `Features/NavigationHud.lua`: Blizzard `C_Map.GetMapWorldSize` / `C_Map.GetWorldPosFromMapPos` 기반 실제 `km` 거리(`1.25 km` / `0.38 km`, 설정 `ui.navDistanceUnit`: `km` / `m·km 자동` / `좌표 단위`) 및 `12m` 도착 반경 적용.
+  - `Blizzard/WorldMapAdapter.lua` + `Features/WorldMapOverlay.lua` + `Features/Boot/Events.lua` + `Api/SafeAPI.lua` + `Features/CorpseGuideModule.lua`: 블리자드 기본 핀(`Ctrl+좌클릭`, `USER_WAYPOINT_UPDATED`) 양방향 자동 내비 연동(부활 후 원 핀 소유권 비탈취 복원 포함), 설정 가능한 지도 클릭 단축키(`Alt+좌클릭` / `Shift+좌클릭` / 끄기), 월드맵 오버레이 내 **좌표 입력 바(`[좌표]` + `[이동]` + `[해제]` + `[핀찍기]`)** 추가.
+- **대상 툴팁 화면 중앙 자유 배치 & 어그로 미터기 상단 자유 배치 (`Test 36`, 33 assertions · `Test 19` 6종 해상도 충돌 0건)**:
+  - `Blizzard/TooltipAdapter.lua` + `Features/TooltipEnhanceModule.lua`: `ForeverSuiteTooltipAnchor` (`CENTER +80, +24`)를 `HudLayout`에 등록해 `/fs move`로 자유 이동 가능(`ui.tooltipAnchorMode`: `화면 중간(자유배치)` / `커서 옆` / `기본(우하단)`, 전투 중에도 우하단 복귀 방지).
+  - `Features/ThreatMeterHud.lua` + `UI/HudLayout.lua`: 어그로 미터기 기본 위치를 **화면 상단(`TOP -256, -20`)**으로 이동(기존 기본값 자동 마이그레이션), 행 마우스 가로채기 해제(`EnableMouse(false)`), 전투 중 `Shift+드래그` 및 `/fs move` 자유 배치 개방.
+- **몹 클릭·마우스오버 연계 퀘스트 표시 & 퀘스트 목표/완료 "띵동" 수정 (`Test 37`, 37 assertions)**:
+  - `Domain/TooltipModel.lua` + `Api/Adapters/Unit.lua` + `Blizzard/TooltipAdapter.lua` + `Features/TooltipEnhanceModule.lua`: `TooltipDataType.Unit` / `OnTooltipSetUnit` 후킹 및 한글 띄어쓰기·접두어 매칭 + `C_QuestLog.UnitIsRelatedToActiveQuest` 결합으로 몹 마우스오버(`GameTooltip`)와 몹 클릭(`ForeverSuiteTargetQuestPill`, 툴팁 앵커 연동) 모두에 연계 퀘스트 목표(예: `뿔엄니멧돼지 → 뿔엄니멧돼지 간: 3/8`)를 실시간 표시.
+  - `Api/GameAdapters.lua` + `Features/QuestExtraModule.lua`: `PlaySoundFile` `nil` 실패 무음 버그 수정(`played == true` 판정 + 내장 `SoundKit 619` 폴백), `QUEST_WATCH_UPDATE` 연동 및 개별 목표·전체 완료 즉시 `"띵동"` 사운드 + Toast 배너 출력(로그인 지연 스팸·실패 퀘스트 방지).
+
 ## [6.5.1] - 2026-11-29
 
 ### In-Game UX Polish & Popup Close Audit (`Test 33` & `Test 34`, 34/34 PASS · Claude `NITS_ONLY`)
