@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (6/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 6, 16, {
+{classID=4,equipSlot=6,icon=132503,itemID=20179,itemLevel=53,quality=3,slot="허리",title="파멸단 강철 벨트",zone="허리"},
+{classID=4,equipSlot=6,icon=132503,itemID=20180,itemLevel=43,quality=3,slot="허리",title="파멸단 강철 벨트",zone="허리"},
+{classID=4,equipSlot=8,icon=132585,itemID=20181,itemLevel=63,quality=3,slot="발",title="파멸단 강철 경갑",zone="발"},
+{classID=4,equipSlot=8,icon=132585,itemID=20182,itemLevel=33,quality=3,slot="발",title="파멸단 강철 경갑",zone="발"},
+{classID=4,equipSlot=8,icon=132585,itemID=20183,itemLevel=43,quality=3,slot="발",title="파멸단 강철 경갑",zone="발"},
 {classID=4,equipSlot=3,icon=135032,itemID=20184,itemLevel=65,quality=4,slot="어깨",title="파멸단 강철 어깨갑옷",zone="어깨"},
 {classID=4,equipSlot=8,icon=132585,itemID=20185,itemLevel=53,quality=3,slot="발",title="파멸단 강철 경갑",zone="발"},
 {classID=4,equipSlot=8,icon=132562,itemID=20186,itemLevel=63,quality=3,slot="발",title="파멸단 가죽 장화",zone="발"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=7,icon=134584,itemID=22000,itemLevel=66,quality=3,slot="다리",title="무용의 다리갑옷",zone="다리"},
 {classID=4,equipSlot=3,icon=135061,itemID=22001,itemLevel=65,quality=3,slot="어깨",title="무용의 어깨갑옷",zone="어깨"},
 {classID=4,equipSlot=6,icon=132492,itemID=22002,itemLevel=65,quality=3,slot="허리",title="검은장막의 허리띠",zone="허리"},
-{classID=4,equipSlot=8,icon=132542,itemID=22003,itemLevel=60,quality=4,slot="발",title="검은장막의 장화",zone="발"},
-{classID=4,equipSlot=9,icon=132606,itemID=22004,itemLevel=65,quality=3,slot="손목",title="검은장막의 팔보호구",zone="손목"},
-{classID=4,equipSlot=1,icon=133143,itemID=22005,itemLevel=60,quality=4,slot="머리",title="검은장막의 모자",zone="머리"},
-{classID=4,equipSlot=10,icon=132958,itemID=22006,itemLevel=55,quality=4,slot="손",title="검은장막의 장갑",zone="손"},
-{classID=4,equipSlot=7,icon=134582,itemID=22007,itemLevel=66,quality=3,slot="다리",title="검은장막의 바지",zone="다리"},
 })

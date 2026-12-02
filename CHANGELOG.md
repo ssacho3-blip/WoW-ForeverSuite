@@ -2,6 +2,40 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.5.9] - 2026-12-02
+
+### GodJohnson 6.8 Upstream DB Upgrade, +329 Late-Game Class Quests & 10K Korean Item Translations (`Test 40` · `fsx data audit` 41,159 rows PASS)
+- **업스트림 DB `GodJohnson-6.8.zip` 전면 재컴파일 (`compile-gj`: `114` 샤드 · `41,385` 엔트리 = GJ 데이터 `113` 샤드 `41,117`행 + `media_assets` `268` 에셋 / `fsx data audit`: `118` `Pack_*.lua` 파일 · `41,159`행 = GJ `113` 샤드 `41,117`행 + 큐레이션 `Pack_fishing` `42`행)**:
+  - `tools/fsx/src/gj_compiler.rs`: `ClassQuestLateData354.lua` 통합으로 후반부·학카르 신전·포에버 전용 직업 퀘스트 **329건** 추가(`class_quests` `625 → 954`행, `<UNUSED>/<NYI>` 0건 유지), `englishName354` 보존 및 `MapPins` 빈 제목 폴백 경로 연결.
+  - `ForeverSuite_Data_Items`: 확장된 `ItemTranslation445.lua` 컴파일로 한국어 아이템·툴팁 번역 사전 **`116 → 10,103`행**(`+9,987`건) 대폭 확장, `item_catalog` `6,862`행 · `dungeon_loot` `5,357`행 · `quest_routes` `542`행 갱신.
+  - `ForeverSuite_Data_Reward`: `ItemTranslation445.lua` 연동 및 정확한 UTF-8 코드포인트 한글 범위 판별(`U+AC00..U+D7A3`, `U+3131..U+318E`)로 악센트·리거처(`é`/`’`/`ﬀ`) 포함 영문 보상까지 한글화 폴백 + 원문 `altName` 보존.
+  - `ForeverSuite_Media_Assets`: GJ 6.8 기준 미사용 구형 `Dungeon4130` 장식 커버(`.tga`/`.blp`) 정리(`310 → 268` 에셋)로 불필요 용량 절감.
+- **클라이언트 빌드·버전 매니페스트 1:1 동기화**:
+  - `ForeverSuite_Data/manifest.lua`: `builtForBuild` `71037 → 71139`(실클라 `1.60.1.71139`), `upstreamSource` `GodJohnson-6.8`, `version` `6.5.9` 동기화 및 전 15개 애드온 `.toc` `6.5.9` 록스텝 검증.
+  - `tests/40_db_integrity_and_cross_verification.lua`: v6.5.9 DB 업그레이드·매니페스트 회귀 검증 추가.
+
+## [6.5.8] - 2026-11-29
+
+### Dummy Class Quest Purge, 15-TOC Version Lockstep & Memoized Live Item Fallbacks
+- `tools/fsx/src/gj_compiler.rs` + `ForeverSuite_Data_Atlas`: `<UNUSED>`/`<NYI>` 블리자드 더미 직업 퀘스트 13건 제거 및 전 15개 애드온 `.toc` 버전 록스텝 Fail-Closed 감사 추가.
+- `Api/Adapters/Item.lua` + `BiSBrowserPage` / `CodexPage` / `DungeonBrowserPage`: 빈 아이콘·영문 전용 아이템명 대상 메모이즈드 실시간 클라이언트(`C_Item.GetItemInfoInstant` / `C_Item.GetItemInfo`) 폴백 및 `DbIntegrityAuditor` 정밀도 보강.
+
+## [6.5.7] - 2026-11-29
+
+### 5-Vector DB Integrity Overhaul, Korean MapPins Titles & `/fsdb verify` Live Auditor
+- `tools/fsx/src/gj_compiler.rs` + `.github/workflows/ci.yml`: `fsx data audit` CI 게이트 도입, `MapPins` 한국어 제목 추출(`3,671/3,708`), `item_catalog` 전수 참조 병합.
+- `Features/DbIntegrityAuditor.lua` + `tests/40_db_integrity_and_cross_verification.lua`: 인게임 Zero-Taint 교차 검증 명령(`/fsdb verify`) 및 40번 통합 DB 회귀 테스트 신설.
+
+## [6.5.6] - 2026-11-29
+
+### Quest Tracker Readability & Combat Fade Lock
+- `Features/QuestTrackerView.lua`: 고대비 스크림, 실시간 `OUTLINE` 동기화, 전투 중 `0.48` 페이드 통일 및 상단 `pinTop` 고정.
+
+## [6.5.5] - 2026-11-29
+
+### ThreatMeterHud Relocation & Blizzard Overlap Guard Hardening
+- `Features/ThreatMeterHud.lua` + `UI/HudLayout.lua`: `MinimapCluster`/`BuffFrame` 겹침 제거 및 블리자드 보호 영역 가드 보강.
+
 ## [6.5.4] - 2026-11-29
 
 ### Carbon UI/UX Deep Audit P0 & P1 Polish (`Test 39`, 39/39 PASS · Hardened `Test 19` 0 Collisions · Claude `BRIEF_PERFECT`)

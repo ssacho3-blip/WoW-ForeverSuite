@@ -35,7 +35,7 @@ ForeverSuite_RegisterPack("special_guides", 2, { title = "특수 퀘스트 · �
 {altName="Everyday Etiquette",itemID=220348,kind="book",mapID=1447,note="와이번 조련사 북쪽, 폐허에 닿기 전 할다르 야영지 오두막 옆 상자를 확인하세요.",questID=81952,set="l45",title="[도서관 책] 일상 예의",x=0.2040,y=0.6230,zone="아즈샤라"},
 {altName="Venomous Journeys",itemID=220350,kind="book",mapID=1425,note="샤드라알로에서 첫 왼쪽 피라미드 부근 반원형 벽 안쪽을 확인하세요.",questID=81954,set="l45",title="[도서관 책] 지독한 여정",x=0.3580,y=0.7250,zone="동부 내륙지"},
 {altName="Conjurer's Codex",itemID=220353,kind="book",mapID=1419,note="저주받은 땅 북부의 책 위치로 등록되어 있습니다. 자세한 주변 지형은 미확인입니다.",questID=81956,set="l45",title="[도서관 책] 창조술사의 전서",x=0.5530,y=0.3220,zone="저주받은 땅"},
-{altName="Ka-Boom!",itemID=228136,kind="book",mapID=1452,note="눈망루 마을 연금술 재료 상인 뒤쪽 선반을 확인하세요.",questID=84399,set="l60",title="[도서관 책] 콰쾅!",x=0.6040,y=0.3740,zone="여명의 설원"},
+{altName="Ka-Boom!",itemID=228136,kind="book",mapID=1452,note="눈망루 마을 건물 안, 병과 책이 놓인 선반을 확인하세요.",questID=84399,set="l60",title="[도서관 책] 콰쾅!",x=0.6080,y=0.3770,zone="여명의 설원"},
 {altName="The Lessons of Ta'zo",itemID=207972,kind="book",mapID=1454,note="정기의 골짜기 흑마법·마법사 건물 앞 큰 석판을 클릭해 탁본을 얻으세요.",questID=79094,set="starter",title="[도서관 책] 타조의 가르침",x=0.3860,y=0.7840,zone="오그리마"},
 {altName="Legends of the Tidesages",itemID=220346,kind="book",mapID=1446,note="해적 소굴 잃어버린 장비 만의 큰 건물 세 채 중 가운데 건물 책장을 확인하세요.",questID=81949,set="l45",title="[도서관 책] 파도현자의 전설",x=0.7260,y=0.4750,zone="타나리스"},
 {altName="Sanguine Sorcery",itemID=220345,kind="book",mapID=1435,note="아탈학카르 신전 바깥 위층 뒤쪽 움푹한 곳을 확인하세요. 인스턴스 입장이 필요하지 않습니다.",questID=81947,set="l45",title="[도서관 책] 핏빛 마술",x=0.7020,y=0.5190,zone="슬픔의 늪"},

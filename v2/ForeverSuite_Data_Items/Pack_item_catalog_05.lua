@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (5/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 5, 16, {
+{altName="Helm of the Lifegiver",classID=4,equipSlot=1,icon=133120,itemID=18870,itemLevel=0,quality=1,slot="머리",title="구원의 투구",zone="머리"},
+{altName="Manastorm Leggings",classID=4,equipSlot=7,icon=134588,itemID=18872,itemLevel=0,quality=1,slot="다리",title="마나폭풍 다리보호구",zone="다리"},
+{altName="Salamander Scale Pants",classID=4,equipSlot=7,icon=134592,itemID=18875,itemLevel=0,quality=1,slot="다리",title="불도마뱀 비늘 바지",zone="다리"},
+{altName="Sorcerous Dagger",classID=2,equipSlot=21,icon=135643,itemID=18878,itemLevel=0,quality=1,slot="주장비",title="마력의 단검",zone="주장비"},
+{altName="Heavy Dark Iron Ring",classID=4,equipSlot=11,icon=133356,itemID=18879,itemLevel=66,quality=4,slot="손가락",title="무거운 검은무쇠 반지",zone="손가락"},
 {classID=12,equipSlot=0,icon=134179,itemID=18880,itemLevel=1,quality=1,title="다크리버의 머리카락",zone="스칼로맨스 · 죽음의 기사 다크리버"},
 {altName="Barbaric Bracers",classID=4,equipSlot=9,icon=132614,itemID=18948,itemLevel=32,quality=3,slot="손목",title="야만전사의 팔보호구",zone="손목"},
 {classID=12,equipSlot=0,icon=134154,itemID=19002,itemLevel=60,quality=4,title="네파리안의 머리",zone="검은날개 둥지 · 네파리안"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=3,icon=135055,itemID=20176,itemLevel=65,quality=4,slot="어깨",title="파멸단 견장",zone="어깨"},
 {classID=4,equipSlot=6,icon=132503,itemID=20177,itemLevel=63,quality=3,slot="허리",title="파멸단 강철 벨트",zone="허리"},
 {classID=4,equipSlot=6,icon=132503,itemID=20178,itemLevel=33,quality=3,slot="허리",title="파멸단 강철 벨트",zone="허리"},
-{classID=4,equipSlot=6,icon=132503,itemID=20179,itemLevel=53,quality=3,slot="허리",title="파멸단 강철 벨트",zone="허리"},
-{classID=4,equipSlot=6,icon=132503,itemID=20180,itemLevel=43,quality=3,slot="허리",title="파멸단 강철 벨트",zone="허리"},
-{classID=4,equipSlot=8,icon=132585,itemID=20181,itemLevel=63,quality=3,slot="발",title="파멸단 강철 경갑",zone="발"},
-{classID=4,equipSlot=8,icon=132585,itemID=20182,itemLevel=33,quality=3,slot="발",title="파멸단 강철 경갑",zone="발"},
-{classID=4,equipSlot=8,icon=132585,itemID=20183,itemLevel=43,quality=3,slot="발",title="파멸단 강철 경갑",zone="발"},
 })

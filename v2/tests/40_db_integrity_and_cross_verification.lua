@@ -356,4 +356,43 @@ do
     ns.Api.SafeAPI.IsSecret = origIsSec
 end
 
+------------------------------------------------------------------------
+-- 7. v6.5.9 Regressions: GodJohnson 6.8 DB upgrade, ClassQuestLateData354 (+329),
+--    ItemTranslation445 (10,103), and WoW Forever 1.60.1.71139 manifest sync
+------------------------------------------------------------------------
+do
+    local packs = _G.ForeverSuiteData.packs
+    local man = _G.ForeverSuiteData.manifest
+    assert(type(man) == "table", "v6.5.9: ForeverSuiteData.manifest loaded")
+    assertEq(man.builtForBuild, "71139", "v6.5.9: manifest builtForBuild synced to live 1.60.1.71139")
+    assertEq(man.upstreamSource, "GodJohnson-6.8", "v6.5.9: manifest upstreamSource updated to GodJohnson-6.8")
+    assert(#(packs.class_quests and packs.class_quests.entries or {}) >= 950, "v6.5.9: class_quests includes ClassQuestLateData354 (>=950 rows)")
+    assert(#(packs.item_translations and packs.item_translations.entries or {}) >= 10000, "v6.5.9: item_translations includes expanded ItemTranslation445 (>=10,000 rows)")
+    assert(#(packs.dungeon_loot and packs.dungeon_loot.entries or {}) >= 5357, "v6.5.9: dungeon_loot updated from GJ 6.8 (>=5,357 rows)")
+    assert(#(packs.item_catalog and packs.item_catalog.entries or {}) >= 6862, "v6.5.9: item_catalog updated from GJ 6.8 (>=6,862 rows)")
+
+    -- Row-level assertions for ClassQuestLateData354 englishName354 fallback, ItemTranslation445, and rewards schema
+    local lateQuest = nil
+    for _, q in ipairs(packs.class_quests.entries) do
+        if q.questID == 97185 then lateQuest = q break end
+    end
+    assert(type(lateQuest) == "table", "v6.5.9: ClassQuestLateData354 questID=97185 must exist in class_quests")
+    assertEq(lateQuest.title, "정의와 응보", "v6.5.9: questID=97185 Korean title preserved")
+    assertEq(lateQuest.altName, "Justice and Retribution", "v6.5.9: questID=97185 englishName354 fallback preserved in altName")
+
+    local foundTrans = nil
+    for _, tr in ipairs(packs.item_translations.entries) do
+        if tr.kind == "item" and tr.itemID == 246062 then foundTrans = tr break end
+    end
+    assert(type(foundTrans) == "table", "v6.5.9: expanded ItemTranslation445 itemID=246062 must exist")
+    assertEq(foundTrans.ko, "심문관의 안면보호대", "v6.5.9: itemID=246062 Korean translation matches GJ 6.8")
+
+    local rewNonEmpty = 0
+    for _, rw in ipairs(packs.rewards.entries) do
+        assert(type(rw.title) == "string" and rw.title ~= "", "v6.5.9: every rewards row must have non-empty title")
+        rewNonEmpty = rewNonEmpty + 1
+    end
+    assert(rewNonEmpty >= 1540, "v6.5.9: all >=1540 rewards rows verified non-empty")
+end
+
 print("OK: 40_db_integrity_and_cross_verification")

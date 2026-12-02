@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (13/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 13, 16, {
+{altName="Pattern: Pearly Circlet",classID=9,equipSlot=0,icon=134939,itemID=253958,itemLevel=25,quality=3,title="도안: 진줏빛 머리장식",zone="merchant · Neutral"},
+{altName="Pattern: Shining Circlet",classID=9,equipSlot=0,icon=134939,itemID=253960,itemLevel=25,quality=3,title="도안: 빛나는 머리장식",zone="merchant · Neutral"},
+{altName="Pristine Gown",classID=4,equipSlot=5,icon=0,itemID=253961,itemLevel=27,quality=3,slot="가슴",title="온전한 화장복",zone="가슴"},
+{altName="Pattern: Pristine Gown",classID=9,equipSlot=0,icon=134939,itemID=253962,itemLevel=27,quality=3,title="도안: 온전한 화장복",zone="merchant · Neutral"},
+{altName="Silky Gown",classID=4,equipSlot=5,icon=0,itemID=253963,itemLevel=27,quality=3,slot="가슴",title="비단결 화장복",zone="가슴"},
 {altName="Pattern: Silky Gown",classID=9,equipSlot=0,icon=134939,itemID=253964,itemLevel=27,quality=3,title="도안: 비단결 화장복",zone="merchant · Neutral"},
 {altName="Flame Gown",classID=4,equipSlot=5,icon=0,itemID=253965,itemLevel=27,quality=3,slot="가슴",title="불꽃 화장복",zone="가슴"},
 {altName="Pattern: Flame Gown",classID=9,equipSlot=0,icon=134939,itemID=253966,itemLevel=27,quality=3,title="도안: 불꽃 화장복",zone="merchant · Neutral"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Premier Mooncloth Mantle",classID=4,equipSlot=3,icon=135032,itemID=272678,itemLevel=60,quality=3,slot="어깨",title="최고급 달빛매듭 어깨덧옷",zone="어깨"},
 {altName="Premier Magus Mantle",classID=4,equipSlot=3,icon=135033,itemID=272680,itemLevel=60,quality=3,slot="어깨",title="최고급 학자 어깨덧옷",zone="어깨"},
 {altName="Premier High Warlord's Battle Mace",classID=2,equipSlot=21,icon=133039,itemID=272681,itemLevel=65,quality=4,slot="주장비",title="최고급 대장군의 전투철퇴",zone="주장비"},
-{altName="Premier High Warlord's Destroyer",classID=2,equipSlot=17,icon=133484,itemID=272682,itemLevel=65,quality=4,slot="양손",title="최고급 대장군의 파괴자",zone="양손"},
-{altName="Premier High Warlord's Spellblade",classID=2,equipSlot=21,icon=135662,itemID=272683,itemLevel=65,quality=4,slot="주장비",title="최고급 대장군의 마법검",zone="주장비"},
-{altName="Premier High Warlord's Quickblade",classID=2,equipSlot=13,icon=135275,itemID=272684,itemLevel=65,quality=4,slot="한손",title="최고급 대장군의 쾌검",zone="한손"},
-{altName="Premier High Warlord's Tome of Destruction",classID=4,equipSlot=23,icon=133747,itemID=272685,itemLevel=65,quality=4,slot="보조장비",title="최고급 대장군의 파괴의 고서",zone="보조장비"},
-{altName="Premier High Warlord's Tome of Mending",classID=4,equipSlot=23,icon=133746,itemID=272686,itemLevel=65,quality=4,slot="보조장비",title="최고급 대장군의 치유의 고서",zone="보조장비"},
 })

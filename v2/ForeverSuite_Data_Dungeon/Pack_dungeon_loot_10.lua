@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (10/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 10, 12, {
+{equipSlot=3,itemID=233722,itemLevel=78,itemType="가죽",quality=4,reqLevel=60,slot="어깨",title="태초의 견갑",zone="어깨"},
+{equipSlot=1,itemID=233723,itemLevel=81,itemType="가죽",quality=4,reqLevel=60,slot="머리",title="태초의 가면",zone="머리"},
+{equipSlot=17,itemID=235893,itemLevel=83,quality=4,reqLevel=60,slot="보조장비",title="어둠결속 고서",zone="보조장비"},
+{equipSlot=18,itemID=235894,itemLevel=83,itemType="마법봉",quality=4,reqLevel=60,slot="원거리 장비",title="파멸의 예언자의 최후",zone="원거리 장비"},
+{equipSlot=5,itemID=236005,itemLevel=92,itemType="판금",quality=4,reqLevel=60,slot="가슴",title="무쌍의 가슴보호갑",zone="가슴"},
 {equipSlot=7,itemID=236006,itemLevel=88,itemType="판금",quality=4,reqLevel=60,slot="다리",title="무쌍의 다리갑옷",zone="다리"},
 {equipSlot=1,itemID=236007,itemLevel=88,itemType="판금",quality=4,reqLevel=60,slot="머리",title="무쌍의 보호모",zone="머리"},
 {equipSlot=3,itemID=236008,itemLevel=86,itemType="판금",quality=4,reqLevel=60,slot="어깨",title="무쌍의 어깨갑옷",zone="어깨"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=6,itemID=246059,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="허리",title="심문관의 장식끈",zone="허리"},
 {equipSlot=5,itemID=246060,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="가슴",title="심문관의 흉갑",zone="가슴"},
 {equipSlot=3,itemID=246061,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="어깨",title="심문관의 견장",zone="어깨"},
-{equipSlot=1,itemID=246062,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="머리",title="심문관의 안면보호대",zone="머리"},
-{boss="바록스 블릭후프",dungeon="검은아귀 요새",equipSlot=0,itemID=249692,itemLevel=1,quality=1,reqLevel=0,title="바록스 블릭후프의 머리카락",zone="검은아귀 요새 · 바록스 블릭후프"},
-{boss="꺾이지 않는 해골주둥이",dungeon="검은아귀 요새",equipSlot=0,itemID=249696,itemLevel=1,quality=1,reqLevel=0,title="굽히지 않는 자의 엄니",zone="검은아귀 요새 · 꺾이지 않는 해골주둥이"},
-{boss="마른아귀",dungeon="검은아귀 요새",equipSlot=0,itemID=249697,itemLevel=1,quality=1,reqLevel=0,title="위대한 곰의 발톱",zone="검은아귀 요새 · 마른아귀"},
-{equipSlot=3,itemID=250586,itemLevel=52,itemType="판금",quality=2,reqLevel=47,slot="어깨",title="축복받은 판금 견갑",zone="어깨"},
 })

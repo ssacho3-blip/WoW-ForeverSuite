@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (7/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 7, 12, {
+{equipSlot=5,itemID=211504,itemLevel=30,itemType="사슬",quality=3,reqLevel=25,slot="가슴",title="황혼 복수자의 사슬",zone="가슴"},
+{equipSlot=1,itemID=211505,itemLevel=30,itemType="사슬",quality=3,reqLevel=25,slot="머리",title="황혼의 복수자 투구",zone="머리"},
+{equipSlot=8,itemID=211506,itemLevel=30,itemType="사슬",quality=3,reqLevel=25,slot="발",title="황혼 복수자의 장화",zone="발"},
+{equipSlot=1,itemID=211507,itemLevel=30,itemType="가죽",quality=3,reqLevel=25,slot="머리",title="황혼 정령술사의 수도두건",zone="머리"},
+{equipSlot=8,itemID=211508,itemLevel=30,itemType="가죽",quality=3,reqLevel=25,slot="발",title="황혼 정령술사의 발보호구",zone="발"},
 {equipSlot=5,itemID=211509,itemLevel=30,itemType="가죽",quality=3,reqLevel=25,slot="가슴",title="황혼 정령술사의 로브",zone="가슴"},
 {equipSlot=1,itemID=211510,itemLevel=30,itemType="가죽",quality=3,reqLevel=25,slot="머리",title="황혼 학살자의 수도두건",zone="머리"},
 {equipSlot=8,itemID=211511,itemLevel=30,itemType="가죽",quality=3,reqLevel=25,slot="발",title="황혼 학살자의 발보호구",zone="발"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=8,itemID=226703,itemLevel=59,itemType="가죽",quality=3,reqLevel=54,slot="발",title="어둠추적자 장화",zone="발"},
 {equipSlot=9,itemID=226704,itemLevel=57,itemType="가죽",quality=3,reqLevel=52,slot="손목",title="어둠추적자 팔보호구",zone="손목"},
 {equipSlot=7,itemID=226705,itemLevel=61,itemType="가죽",quality=3,reqLevel=56,slot="다리",title="어둠추적자 바지",zone="다리"},
-{equipSlot=3,itemID=226706,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="어깨",title="어둠추적자 어깨갑옷",zone="어깨"},
-{equipSlot=1,itemID=226707,itemLevel=62,itemType="가죽",quality=3,reqLevel=57,slot="머리",title="어둠추적자 모자",zone="머리"},
-{equipSlot=1,itemID=226708,itemLevel=62,itemType="가죽",quality=3,reqLevel=57,slot="머리",title="자연의정수 두건",zone="머리"},
-{equipSlot=7,itemID=226709,itemLevel=61,itemType="가죽",quality=3,reqLevel=56,slot="다리",title="자연의정수 킬트",zone="다리"},
-{equipSlot=3,itemID=226710,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="어깨",title="자연의정수 어깨갑옷",zone="어깨"},
 })

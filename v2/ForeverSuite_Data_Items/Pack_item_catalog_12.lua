@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (12/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 12, 16, {
+{classID=4,equipSlot=5,icon=132637,itemID=240083,itemLevel=98,quality=4,slot="가슴",title="길잡이의 방어구",zone="가슴"},
+{classID=4,equipSlot=9,icon=132601,itemID=240084,itemLevel=98,quality=4,slot="손목",title="길잡이의 손목보호구",zone="손목"},
+{classID=4,equipSlot=6,icon=132511,itemID=240085,itemLevel=98,quality=4,slot="허리",title="길잡이의 요대",zone="허리"},
+{classID=4,equipSlot=3,icon=135045,itemID=240086,itemLevel=98,quality=4,slot="어깨",title="길잡이의 어깨덮개",zone="어깨"},
+{classID=4,equipSlot=7,icon=134667,itemID=240087,itemLevel=98,quality=4,slot="다리",title="길잡이의 다리보호대",zone="다리"},
 {classID=4,equipSlot=1,icon=133117,itemID=240088,itemLevel=98,quality=4,slot="머리",title="길잡이의 머리장식",zone="머리"},
 {classID=4,equipSlot=10,icon=132959,itemID=240089,itemLevel=98,quality=4,slot="손",title="길잡이의 손보호대",zone="손"},
 {classID=4,equipSlot=8,icon=132548,itemID=240090,itemLevel=98,quality=4,slot="발",title="길잡이의 장화",zone="발"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Pattern: Silky Circlet",classID=9,equipSlot=0,icon=134939,itemID=253952,itemLevel=25,quality=3,title="도안: 비단결 머리장식",zone="merchant · Neutral"},
 {altName="Pattern: Flame Circlet",classID=9,equipSlot=0,icon=134939,itemID=253954,itemLevel=25,quality=3,title="도안: 불꽃 머리장식",zone="merchant · Neutral"},
 {altName="Pattern: Shadow Circlet",classID=9,equipSlot=0,icon=134939,itemID=253956,itemLevel=25,quality=3,title="도안: 그림자 머리장식",zone="merchant · Neutral"},
-{altName="Pattern: Pearly Circlet",classID=9,equipSlot=0,icon=134939,itemID=253958,itemLevel=25,quality=3,title="도안: 진줏빛 머리장식",zone="merchant · Neutral"},
-{altName="Pattern: Shining Circlet",classID=9,equipSlot=0,icon=134939,itemID=253960,itemLevel=25,quality=3,title="도안: 빛나는 머리장식",zone="merchant · Neutral"},
-{altName="Pristine Gown",classID=4,equipSlot=5,icon=0,itemID=253961,itemLevel=27,quality=3,slot="가슴",title="온전한 화장복",zone="가슴"},
-{altName="Pattern: Pristine Gown",classID=9,equipSlot=0,icon=134939,itemID=253962,itemLevel=27,quality=3,title="도안: 온전한 화장복",zone="merchant · Neutral"},
-{altName="Silky Gown",classID=4,equipSlot=5,icon=0,itemID=253963,itemLevel=27,quality=3,slot="가슴",title="비단결 화장복",zone="가슴"},
 })

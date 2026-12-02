@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (8/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 8, 12, {
+{equipSlot=3,itemID=226706,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="어깨",title="어둠추적자 어깨갑옷",zone="어깨"},
+{equipSlot=1,itemID=226707,itemLevel=62,itemType="가죽",quality=3,reqLevel=57,slot="머리",title="어둠추적자 모자",zone="머리"},
+{equipSlot=1,itemID=226708,itemLevel=62,itemType="가죽",quality=3,reqLevel=57,slot="머리",title="자연의정수 두건",zone="머리"},
+{equipSlot=7,itemID=226709,itemLevel=61,itemType="가죽",quality=3,reqLevel=56,slot="다리",title="자연의정수 킬트",zone="다리"},
+{equipSlot=3,itemID=226710,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="어깨",title="자연의정수 어깨갑옷",zone="어깨"},
 {equipSlot=10,itemID=226711,itemLevel=59,itemType="가죽",quality=3,reqLevel=54,slot="손",title="자연의정수 장갑",zone="손"},
 {equipSlot=6,itemID=226712,itemLevel=58,itemType="가죽",quality=3,reqLevel=53,slot="허리",title="자연의정수 허리띠",zone="허리"},
 {equipSlot=8,itemID=226713,itemLevel=59,itemType="가죽",quality=3,reqLevel=54,slot="발",title="자연의정수 장화",zone="발"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=9,itemID=231115,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="손목",title="소용돌이 손목싸개",zone="손목"},
 {equipSlot=8,itemID=231155,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="발",title="초월의 장화",zone="발"},
 {equipSlot=10,itemID=231156,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="손",title="초월의 장갑",zone="손"},
-{equipSlot=1,itemID=231157,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="머리",title="초월의 머리띠",zone="머리"},
-{equipSlot=7,itemID=231158,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="다리",title="초월의 다리보호구",zone="다리"},
-{equipSlot=5,itemID=231159,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="가슴",title="초월의 로브",zone="가슴"},
-{equipSlot=3,itemID=231160,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="어깨",title="초월의 어깨갑옷",zone="어깨"},
-{equipSlot=6,itemID=231161,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="허리",title="초월의 허리띠",zone="허리"},
 })

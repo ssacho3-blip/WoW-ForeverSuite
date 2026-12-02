@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (5/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 5, 12, {
+{altName="Pitchfork of Madness",boss="레나타키",dungeon="줄구룹",equipSlot=16,itemID=19963,itemLevel=0,quality=1,reqLevel=0,slot="양손 장비",title="광기의 쇠스랑",zone="줄구룹 · 레나타키"},
+{altName="Renataki's Soul Conduit",boss="레나타키",dungeon="줄구룹",equipSlot=16,itemID=19964,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="레나타키의 영혼의 쐐기",zone="줄구룹 · 레나타키"},
+{altName="Wushoolay's Poker",boss="우슐레이",dungeon="줄구룹",equipSlot=16,itemID=19965,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="우슐레이의 비수",zone="줄구룹 · 우슐레이"},
+{altName="Thoughtblighter",boss="하자라",dungeon="줄구룹",equipSlot=18,itemID=19967,itemLevel=0,quality=1,reqLevel=0,slot="원거리 장비",title="신념의 파멸봉",zone="줄구룹 · 하자라"},
+{altName="Fiery Retributer",boss="하자라",dungeon="줄구룹",equipSlot=16,itemID=19968,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="불타는 복수자",zone="줄구룹 · 하자라"},
 {altName="Hoodoo Hunting Bow",boss="우슐레이",dungeon="줄구룹",equipSlot=18,itemID=19993,itemLevel=0,quality=1,reqLevel=0,slot="원거리 장비",title="흑마술 사냥활",zone="줄구룹 · 우슐레이"},
 {altName="Flowing Ritual Robes",boss="대여사제 말리",dungeon="줄구룹",equipSlot=5,itemID=20032,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="샘솟는 로브",zone="줄구룹 · 대여사제 말리"},
 {equipSlot=5,itemID=20033,itemLevel=65,itemType="천",quality=4,reqLevel=0,slot="가슴",title="잔달라 악령술사의 로브",zone="가슴"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=9,itemID=22088,itemLevel=65,itemType="판금",quality=3,reqLevel=0,slot="손목",title="성령의 팔보호구",zone="손목"},
 {equipSlot=5,itemID=22089,itemLevel=60,itemType="판금",quality=4,reqLevel=0,slot="가슴",title="성령의 흉갑",zone="가슴"},
 {equipSlot=10,itemID=22090,itemLevel=55,itemType="판금",quality=4,reqLevel=0,slot="손",title="성령의 건틀릿",zone="손"},
-{equipSlot=1,itemID=22091,itemLevel=60,itemType="판금",quality=4,reqLevel=0,slot="머리",title="성령의 투구",zone="머리"},
-{equipSlot=7,itemID=22092,itemLevel=66,itemType="판금",quality=3,reqLevel=0,slot="다리",title="성령의 다리갑옷",zone="다리"},
-{equipSlot=3,itemID=22093,itemLevel=65,itemType="판금",quality=3,reqLevel=0,slot="어깨",title="성령의 어깨갑옷",zone="어깨"},
-{equipSlot=9,itemID=22095,itemLevel=65,itemType="사슬",quality=3,reqLevel=0,slot="손목",title="우레의 손목띠",zone="손목"},
-{equipSlot=8,itemID=22096,itemLevel=60,itemType="사슬",quality=4,reqLevel=0,slot="발",title="우레의 장화",zone="발"},
 })

@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (14/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 14, 16, {
+{altName="Premier High Warlord's Destroyer",classID=2,equipSlot=17,icon=133484,itemID=272682,itemLevel=65,quality=4,slot="양손",title="최고급 대장군의 파괴자",zone="양손"},
+{altName="Premier High Warlord's Spellblade",classID=2,equipSlot=21,icon=135662,itemID=272683,itemLevel=65,quality=4,slot="주장비",title="최고급 대장군의 마법검",zone="주장비"},
+{altName="Premier High Warlord's Quickblade",classID=2,equipSlot=13,icon=135275,itemID=272684,itemLevel=65,quality=4,slot="한손",title="최고급 대장군의 쾌검",zone="한손"},
+{altName="Premier High Warlord's Tome of Destruction",classID=4,equipSlot=23,icon=133747,itemID=272685,itemLevel=65,quality=4,slot="보조장비",title="최고급 대장군의 파괴의 고서",zone="보조장비"},
+{altName="Premier High Warlord's Tome of Mending",classID=4,equipSlot=23,icon=133746,itemID=272686,itemLevel=65,quality=4,slot="보조장비",title="최고급 대장군의 치유의 고서",zone="보조장비"},
 {altName="Premier Grand Marshal's Longsword",classID=2,equipSlot=13,icon=135291,itemID=272693,itemLevel=65,quality=4,slot="한손",title="최고급 최고사령관의 장검",zone="한손"},
 {classID=4,equipSlot=19,icon=134472,itemID=272694,itemLevel=20,quality=1,slot="휘장",title="정찰병의 휘장",zone="휘장"},
 {classID=4,equipSlot=19,icon=134474,itemID=272695,itemLevel=40,quality=1,slot="휘장",title="기사의 제복",zone="휘장"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Boar Signet",classID=4,equipSlot=11,icon=133368,itemID=274078,itemLevel=32,quality=3,slot="손가락",title="멧돼지 인장",zone="손가락"},
 {altName="Quilboar Blaster",classID=2,equipSlot=26,icon=135614,itemID=274084,itemLevel=36,quality=3,slot="원거리",title="가시멧돼지 작렬총",zone="원거리"},
 {altName="Thornweaver Drape",classID=4,equipSlot=16,icon=133763,itemID=274149,itemLevel=30,quality=3,slot="등",title="가시직조 외투",zone="등"},
-{altName="Roogug's Severed Head",classID=4,equipSlot=12,icon=134172,itemID=274152,itemLevel=30,quality=3,slot="장신구",title="루구그의 절단된 머리카락",zone="장신구"},
-{altName="Geomancer Headdress",classID=4,equipSlot=1,icon=133116,itemID=274155,itemLevel=30,quality=3,slot="머리",title="흙점쟁이 머리장식",zone="머리"},
-{altName="Death Prophet Spine",classID=2,equipSlot=17,icon=135154,itemID=274158,itemLevel=31,quality=3,slot="양손",title="죽음의 예언자 가시",zone="양손"},
-{altName="Thorncursed Grips",classID=4,equipSlot=10,icon=132939,itemID=274159,itemLevel=33,quality=3,slot="손",title="가시저주의 손장갑",zone="손"},
-{altName="Quilrager Throwing Axe",classID=2,equipSlot=25,icon=135421,itemID=274160,itemLevel=36,quality=3,slot="투척",title="가시분노 투척용 도끼",zone="투척"},
 })

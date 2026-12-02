@@ -1,7 +1,7 @@
 {
   "generator": "fsx 0.1.0",
-  "source_zip": "GodJohnson-5.344.zip",
-  "source_zip_sha256": "166000f5c1c6001f4c822190bcbd4fecc8f641d6c2c9417225f6526afbfd6f15",
+  "source_zip": "GodJohnson-6.8.zip",
+  "source_zip_sha256": "b056958612ee7d0891412456236017de623899d6abab64a85194f2c8161722bc",
   "packs": [
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -189,11 +189,11 @@
         "GodJohnsonBiSData/BiSData.lua",
         "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
-      "input_count": 5352,
-      "output_count": 5352,
+      "input_count": 5357,
+      "output_count": 5357,
       "skipped_count": 0,
       "shards": 12,
-      "output_sha256": "2fb7a3f48dde1c1cecf621dde6e5c01e27a49de6eb48482bddbc6ead093c2e7a"
+      "output_sha256": "d4000a96694734b34160ddc4c1ecf9c8d779ffbb59034f1e82fe66d1f0b5c68e"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -241,7 +241,7 @@
       "output_count": 1008,
       "skipped_count": 0,
       "shards": 3,
-      "output_sha256": "b335f2d897a343cad1a5327a8ba015af5a24b9b67c2869383aa344d1de0feada"
+      "output_sha256": "f4442cc12a124bd2c9fd779566b3b0d5ad1a4694d3eb82da099d38d77aef7e3b"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -477,7 +477,8 @@
       "title": "포에버 보상·상인 전체",
       "source_files": [
         "GodJohnsonRewardData/Data416.lua",
-        "GodJohnsonRewardData/MerchantGuideData4111.lua"
+        "GodJohnsonRewardData/MerchantGuideData4111.lua",
+        "GodJohnsonGoldBorder/ItemTranslation445.lua"
       ],
       "input_count": 1540,
       "output_count": 1540,
@@ -521,6 +522,7 @@
         "GodJohnsonGoldBorder/MapTransportData.lua",
         "GodJohnsonGoldBorder/LibraryBooksData450.lua",
         "GodJohnsonGoldBorder/ClassQuestData.lua",
+        "GodJohnsonGoldBorder/ClassQuestLateData354.lua",
         "GodJohnsonGoldBorder/ClassQuestRewardData433.lua",
         "GodJohnsonGoldBorder/ClassQuestWalkthroughData434.lua",
         "GodJohnsonGoldBorder/ClassQuestMartialGuide434.lua",
@@ -546,6 +548,7 @@
         "GodJohnsonGoldBorder/MapTransportData.lua",
         "GodJohnsonGoldBorder/LibraryBooksData450.lua",
         "GodJohnsonGoldBorder/ClassQuestData.lua",
+        "GodJohnsonGoldBorder/ClassQuestLateData354.lua",
         "GodJohnsonGoldBorder/ClassQuestRewardData433.lua",
         "GodJohnsonGoldBorder/ClassQuestWalkthroughData434.lua",
         "GodJohnsonGoldBorder/ClassQuestMartialGuide434.lua",
@@ -555,11 +558,11 @@
         "GodJohnsonGoldBorder/TrainingData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua"
       ],
-      "input_count": 638,
-      "output_count": 625,
+      "input_count": 967,
+      "output_count": 954,
       "skipped_count": 13,
-      "shards": 2,
-      "output_sha256": "fb00a5daca91a7b9943abc9f46af1ba70246e4ec3d3af057047fe19d819627ce"
+      "shards": 3,
+      "output_sha256": "8ce5ac70e40e835bd1b104fff24943153bf0fb206fa8f763c7889f7369b57f98"
     },
     {
       "addon_name": "ForeverSuite_Data_Atlas",
@@ -571,6 +574,7 @@
         "GodJohnsonGoldBorder/MapTransportData.lua",
         "GodJohnsonGoldBorder/LibraryBooksData450.lua",
         "GodJohnsonGoldBorder/ClassQuestData.lua",
+        "GodJohnsonGoldBorder/ClassQuestLateData354.lua",
         "GodJohnsonGoldBorder/ClassQuestRewardData433.lua",
         "GodJohnsonGoldBorder/ClassQuestWalkthroughData434.lua",
         "GodJohnsonGoldBorder/ClassQuestMartialGuide434.lua",
@@ -584,7 +588,7 @@
       "output_count": 44,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "3f47df24d8cbda9b8ff58b66c0d44864590aa1a523ad673b22964095c8292216"
+      "output_sha256": "cf80765f294a91c8b334e1d9dfaf3d0822e9370893e86926b5d989a0f9370c91"
     },
     {
       "addon_name": "ForeverSuite_Data_Atlas",
@@ -596,6 +600,7 @@
         "GodJohnsonGoldBorder/MapTransportData.lua",
         "GodJohnsonGoldBorder/LibraryBooksData450.lua",
         "GodJohnsonGoldBorder/ClassQuestData.lua",
+        "GodJohnsonGoldBorder/ClassQuestLateData354.lua",
         "GodJohnsonGoldBorder/ClassQuestRewardData433.lua",
         "GodJohnsonGoldBorder/ClassQuestWalkthroughData434.lua",
         "GodJohnsonGoldBorder/ClassQuestMartialGuide434.lua",
@@ -621,6 +626,7 @@
         "GodJohnsonGoldBorder/MapTransportData.lua",
         "GodJohnsonGoldBorder/LibraryBooksData450.lua",
         "GodJohnsonGoldBorder/ClassQuestData.lua",
+        "GodJohnsonGoldBorder/ClassQuestLateData354.lua",
         "GodJohnsonGoldBorder/ClassQuestRewardData433.lua",
         "GodJohnsonGoldBorder/ClassQuestWalkthroughData434.lua",
         "GodJohnsonGoldBorder/ClassQuestMartialGuide434.lua",
@@ -641,7 +647,9 @@
       "pack_id": "map_quest_starts",
       "title": "월드맵 미수락 퀘스트 시작 핀",
       "source_files": [
-        "GodJohnsonGoldBorder/MapQuestStartData.lua"
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
+        "GodJohnsonGoldBorder/ClassQuestData.lua",
+        "GodJohnsonGoldBorder/ClassQuestLateData354.lua"
       ],
       "input_count": 3709,
       "output_count": 3708,
@@ -659,11 +667,11 @@
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/TooltipTranslation438.lua"
       ],
-      "input_count": 6879,
-      "output_count": 6857,
+      "input_count": 6884,
+      "output_count": 6862,
       "skipped_count": 22,
       "shards": 16,
-      "output_sha256": "b921fd6577de7c747a1ea3c00a1dda7ef178f6b1faa2795badffa39578438e38"
+      "output_sha256": "9339657efba2be23c420c24923ac97592fa35aa84afebf0c9bce70e8ef85ae4c"
     },
     {
       "addon_name": "ForeverSuite_Data_Items",
@@ -675,11 +683,11 @@
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/TooltipTranslation438.lua"
       ],
-      "input_count": 116,
-      "output_count": 116,
+      "input_count": 10103,
+      "output_count": 10103,
       "skipped_count": 0,
-      "shards": 1,
-      "output_sha256": "2d751850ff982c82d582692407cd5c00a47e0071af3703098c3c907ce3146946"
+      "shards": 23,
+      "output_sha256": "4ad633ecb71cfb53b17201df92c9a56ab860ea8cc0ec07204bc4cdeb323ff9e0"
     },
     {
       "addon_name": "ForeverSuite_Data_QuestExtra",
@@ -692,11 +700,11 @@
         "GodJohnsonGoldBorder/QuickTipsData428.lua",
         "GodJohnsonGoldBorder/GrowthGuideData5042.lua"
       ],
-      "input_count": 541,
-      "output_count": 541,
+      "input_count": 542,
+      "output_count": 542,
       "skipped_count": 0,
       "shards": 2,
-      "output_sha256": "5b5fc06b079dffc88aa4421add8c3b6b273f611ad69b5eadf1a40b20be7f053d"
+      "output_sha256": "1f199e1f206e917d05a881f1bda63f2078f1cb384fb048ed6432feb7adedd44a"
     },
     {
       "addon_name": "ForeverSuite_Data_QuestExtra",
@@ -805,11 +813,11 @@
         "Media/Notifications",
         "Media/Fonts"
       ],
-      "input_count": 310,
-      "output_count": 310,
+      "input_count": 268,
+      "output_count": 268,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "42ae93bf2d165b12b7d02296633fe1084d7dfb5b6f36b653abf5b0fb5630c7f3"
+      "output_sha256": "d84f64ae3cdeb17b957be596b852a18ebdd1599bf9e8ce73f0c080a1151369cc"
     }
   ]
 }

@@ -1558,6 +1558,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             let mut src = Vec::new();
             exec_zip_lua(&lua, &mut archive, "GodJohnsonRewardData/Data416.lua", true, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonRewardData/MerchantGuideData4111.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ItemTranslation445.lua", false, &mut src)?;
 
             let (inp, skip, rows) = collect_entries_from_lua(
                 &lua,
@@ -1566,11 +1567,32 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local rows, inp, skip = {}, 0, 0
                 local data = C.RewardCatalogData416 or {}
                 local items = data.items or {}
+                local trans = (type(C.ItemTranslations445) == "table" and type(C.ItemTranslations445.names) == "table") and C.ItemTranslations445.names or {}
+                local function HasHangul(s)
+                    if type(s) ~= "string" then return false end
+                    local i, len = 1, #s
+                    while i <= len - 2 do
+                        local b1, b2, b3 = string.byte(s, i, i + 2)
+                        if b1 >= 224 and b1 <= 239 and b2 >= 128 and b2 <= 191 and b3 >= 128 and b3 <= 191 then
+                            local cp = (b1 - 224) * 4096 + (b2 - 128) * 64 + (b3 - 128)
+                            if (cp >= 0xAC00 and cp <= 0xD7A3) or (cp >= 0x3131 and cp <= 0x318E) then
+                                return true
+                            end
+                            i = i + 3
+                        else
+                            i = i + 1
+                        end
+                    end
+                    return false
+                end
                 for _, off in ipairs(data.offers or {}) do
                     inp = inp + 1
                     local iid = type(off.itemID) == "number" and off.itemID or 0
                     local it = items[iid] or {}
-                    local name = (type(it.name) == "string" and it.name ~= "") and it.name or nil
+                    local rawName = (type(it.name) == "string" and it.name ~= "") and it.name or nil
+                    local koTrans = (iid > 0 and type(trans[iid]) == "string" and trans[iid] ~= "") and trans[iid] or nil
+                    local hasHangul = HasHangul(rawName)
+                    local name = ((not hasHangul) and koTrans) and koTrans or (rawName or koTrans)
                     if name then
                         local v = (type(off.vendors) == "table" and off.vendors[1]) or nil
                         local mapID = v and type(v.mapID) == "number" and v.mapID or 0
@@ -1579,10 +1601,11 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             vx, vy = v.x, v.y
                             if vx > 1 or vy > 1 then vx, vy = vx / 100.0, vy / 100.0 end
                         end
+                        local alt = (type(it.altName) == "string" and it.altName ~= "") and it.altName or (((not hasHangul) and koTrans and rawName) or "")
                         local row = {
                             itemID = iid,
                             title = name,
-                            altName = type(it.altName) == "string" and it.altName or "",
+                            altName = alt,
                             quality = type(it.quality) == "number" and it.quality or 1,
                             itemLevel = type(it.itemLevel) == "number" and it.itemLevel or 0,
                             mode = tostring(off.mode or "reward"),
@@ -1776,6 +1799,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/MapTransportData.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/LibraryBooksData450.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestData.lua", true, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestLateData354.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestRewardData433.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestWalkthroughData434.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestMartialGuide434.lua", false, &mut src)?;
@@ -1922,7 +1946,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         local row = {
                             questID = id,
                             title = q.name,
-                            altName = type(q.en) == "string" and q.en or "",
+                            altName = (type(q.en) == "string" and q.en ~= "") and q.en or (type(q.englishName354) == "string" and q.englishName354 or ""),
                             level = type(q.level) == "number" and q.level or 0,
                             minLevel = type(q.minLevel) == "number" and q.minLevel or 0,
                             classMask = type(q.classMask) == "number" and q.classMask or 0,
@@ -2093,6 +2117,8 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             let lua = create_sandboxed_lua()?;
             let mut src = Vec::new();
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/MapQuestStartData.lua", true, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestData.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestLateData354.lua", false, &mut src)?;
             lua.load("if type(GJCompanion.LoadMapQuestPins) == 'function' then GJCompanion.LoadMapQuestPins() end")
                 .set_mode(ChunkMode::Text)
                 .exec()
@@ -2105,6 +2131,17 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local rows, inp, skip = {}, 0, 0
                 local seenPin = {}
                 local getTitle = (type(C.MapQuestLocalTitle) == "function") and C.MapQuestLocalTitle or nil
+                local classQuests = type(C.ClassQuests) == "table" and C.ClassQuests or {}
+                local function FallbackQuestTitle(qid)
+                    local cq = classQuests[qid]
+                    if type(cq) == "table" and type(cq.name) == "string" and cq.name ~= "" then
+                        local up = string.upper(cq.name)
+                        if not string.find(up, "<UNUSED>", 1, true) and not string.find(up, "<NYI>", 1, true) then
+                            return cq.name
+                        end
+                    end
+                    return nil
+                end
                 local mids = {}
                 for mid in pairs(C.MapQuestStartZones or {}) do
                     if type(mid) == "number" then mids[#mids+1] = mid end
@@ -2145,6 +2182,9 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 else
                                     seenPin[dedupKey] = true
                                     local qTitle = getTitle and getTitle(qid) or nil
+                                    if type(qTitle) ~= "string" or qTitle == "" then
+                                        qTitle = FallbackQuestTitle(qid)
+                                    end
                                     local row = {
                                         mapID = mid,
                                         questID = qid,
@@ -3415,6 +3455,67 @@ mod tests {
         fs::write(all_dir6.join("ForeverSuite_Data_All.toc"), "## Interface: 16001\n## Version: 4.0.0\n")?;
         let err6_mismatch = audit_lod_packs(d6.path()).unwrap_err().to_string();
         assert!(err6_mismatch.contains("toc_version_mismatch:ForeverSuite_Data_All=4.0.0(expected=6.5.8)"), "mismatched sibling toc must fail closed, got: {err6_mismatch}");
+        Ok(())
+    }
+
+    #[test]
+    fn v659_reward_hangul_check_late_quests_and_mappins_fallback() -> Result<()> {
+        use std::io::Write;
+        use tempfile::tempdir;
+        let dir = tempdir()?;
+        let zip_path = dir.path().join("GodJohnson-synthetic.zip");
+        let v2_root = dir.path().join("v2");
+        fs::create_dir_all(v2_root.join("ForeverSuite"))?;
+        fs::write(v2_root.join("ForeverSuite/ForeverSuite.toc"), "## Interface: 16001\n## Version: 6.5.9\n")?;
+        {
+            let file = fs::File::create(&zip_path)?;
+            let mut z = zip::ZipWriter::new(file);
+            let opts = zip::write::SimpleFileOptions::default();
+            let entries: &[(&str, &str)] = &[
+                ("GodJohnsonGoldBorder/DungeonData.lua", "GJCompanion.DungeonInfo = {}\nfor i=1,30 do GJCompanion.DungeonInfo[i]={instance=i,name='던전'..i,bosses={{name='보스'..i,loot={{id=100+i,name='드랍'..i}}}},quests={{id=200+i,name='던전퀘'..i}}} end\nGJCompanion.Dungeons = GJCompanion.DungeonInfo\n"),
+                ("GodJohnsonGoldBorder/DungeonGuideData.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonPublicReference.lua", "GJCompanion.PublicDungeonItems = { [101] = { name = '드랍1', quality = 3 } }\n"),
+                ("GodJohnsonGoldBorder/DungeonLevel60Data4130.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLootDetails4201.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/Dungeon196Data.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLootRelease196.lua", "local C=GJCompanion\nfunction C.DungeonReleaseItem196(id) return nil end\n"),
+                ("GodJohnsonGoldBorder/DungeonBrowser.lua", "-- stub\nlocal function DB() end\n"),
+                ("GodJohnsonGoldBorder/DungeonLootCoverage218.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonSources221.lua", "-- stub\n"),
+                ("GodJohnsonBiSData/BiSData.lua", "GJCompanion.BiSData = { items = { [3001] = { name = '전설의 검', slot = '주장비' } } }\n"),
+                ("GodJohnsonProfessionData/ProfessionData472.lua", "GJCompanion.ProfessionData472 = { professions = { { id = 171, name = '연금술', recipes = { { id = 1, name = '치유 물약', skill = 1 } }, npcs = { { name = '연금 교관', mapID = 1453, x = 50, y = 50 } } } } }\n"),
+                ("GodJohnsonRewardData/Data416.lua", "GJCompanion.RewardCatalogData416 = { items = { [5001] = { name = \"Atiesh\u{2019}s Cr\u{00e8}me\", quality = 4 }, [5002] = { name = '이미 한글 보상', quality = 3 }, [5003] = { name = \"First O\u{FB00}icer \u{A000}\", quality = 3 } }, offers = { { itemID = 5001, mode = 'reward', team = 'Neutral' }, { itemID = 5002, mode = 'reward', team = 'Neutral' }, { itemID = 5003, mode = 'reward', team = 'Neutral' } } }\n"),
+                ("GodJohnsonGoldBorder/ItemTranslation445.lua", "GJCompanion.ItemTranslations445 = { names = { [5001] = '아티쉬의 크림', [5002] = '덮어쓰면 안됨', [5003] = '일등 항해사' } }\n"),
+                ("GodJohnsonHunterPetData/Data4114.lua", "GJCompanion.HunterPetData4114 = { families = {{ id = 1, name = '늑대' }}, beasts = {{ npcID = 10, name = '회색 늑대', familyID = 1, minLevel = 10, maxLevel = 12 }}, abilities = {} }\n"),
+                ("GodJohnsonGoldBorder/MapServiceNPCData.lua", "GJCompanion.MapServiceNPCs = { [1453] = {{ id = 1, name = '경비병', service = '안내', x = 50, y = 50 }} }\n"),
+                ("GodJohnsonGoldBorder/ClassQuestData.lua", "GJCompanion.ClassQuests = { [100] = { id = 100, name = '기본 직업 퀘스트', en = 'Base Quest', level = 20, minLevel = 15, classMask = 1, side = 3 } }\n"),
+                ("GodJohnsonGoldBorder/ClassQuestLateData354.lua", "GJCompanion.ClassQuests[97185] = { id = 97185, name = '정의와 응보', englishName354 = 'Justice and Retribution', level = 60, minLevel = 60, classMask = 2, side = 2 }\nGJCompanion.ClassQuests[97999] = { id = 97999, name = '<NYI> Dummy Quest', englishName354 = 'Dummy', level = 60, minLevel = 60, classMask = 2, side = 2 }\n"),
+                ("GodJohnsonGoldBorder/TrainingData.lua", "GJCompanion.TrainingData = { WARRIOR = {{ id = 78, name = '영웅의 일격', level = 1 }} }\n"),
+                ("GodJohnsonGoldBorder/MapQuestStartData.lua", "GJCompanion.MapQuestStartZones = { [1420] = '97185|2209|4466|60|Horde||||0||||60|다니타 모르\\n97999|2500|4500|60|Horde||||0||||60|더미 NPC' }\nfunction GJCompanion.MapQuestLocalTitle(qid) return nil end\n"),
+            ];
+            for (name, body) in entries {
+                z.start_file(*name, opts)?;
+                z.write_all(body.as_bytes())?;
+            }
+            z.finish()?;
+        }
+
+        compile_gj_lod_packs(&zip_path, &v2_root)?;
+
+        let reward_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Reward/Pack_rewards_01.lua"))?;
+        assert!(reward_lua.contains("title=\"아티쉬의 크림\""), "non-ASCII accented English reward must localize via ItemTranslation445, got: {reward_lua}");
+        assert!(reward_lua.contains("altName=\"Atiesh\u{2019}s Cr\u{00e8}me\""), "original accented English reward title must be preserved in altName, got: {reward_lua}");
+        assert!(reward_lua.contains("title=\"이미 한글 보상\""), "existing Korean reward title must not be overwritten, got: {reward_lua}");
+        assert!(reward_lua.contains("title=\"일등 항해사\"") && reward_lua.contains("altName=\"First O\u{FB00}icer \u{A000}\""), "non-Hangul BMP/ligature characters (U+FB00, U+A000) must still localize and preserve altName, got: {reward_lua}");
+
+        let cq_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Atlas/Pack_class_quests_01.lua"))?;
+        assert!(cq_lua.contains("questID=97185") && cq_lua.contains("title=\"정의와 응보\"") && cq_lua.contains("altName=\"Justice and Retribution\""), "ClassQuestLateData354 must populate title and englishName354 altName, got: {cq_lua}");
+        assert!(!cq_lua.contains("97999"), "<NYI> dummy quest from ClassQuestLateData354 must be filtered out");
+
+        let mp_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_MapPins/Pack_map_quest_starts_01.lua"))?;
+        assert!(mp_lua.contains("questID=97185") && mp_lua.contains("title=\"정의와 응보\""), "MapPins must fall back to ClassQuests Korean title when MapQuestLocalTitle is nil, got: {mp_lua}");
+        assert!(!mp_lua.contains("<NYI>"), "MapPins fallback must reject <NYI> dummy titles, got: {mp_lua}");
         Ok(())
     }
 }

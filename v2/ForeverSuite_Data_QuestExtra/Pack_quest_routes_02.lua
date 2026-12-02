@@ -1,5 +1,6 @@
 -- Auto-generated LoadOnDemand shard (2/2) by fsx data compile-gj
 ForeverSuite_RegisterPack("quest_routes", 2, { title = "퀘스트 대화 루트·상호작용 대상", category = "quest", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 2, 2, {
+{action="talk",count=1,itemID=0,kind="interact",note="대화",questID=92595,title="일라야의 말 듣기"},
 {action="talk",count=1,itemID=0,kind="interact",note="대화",questID=92596,title="라시릴 선랜스의 말 듣기"},
 {action="talk",count=1,itemID=0,kind="interact",note="대화",questID=92640,title="발레니아 스톰피스트와 대화"},
 {action="talk",count=1,itemID=0,kind="interact",note="대화",questID=92679,title="알바리온 윈드필드의 이야기 듣기"},

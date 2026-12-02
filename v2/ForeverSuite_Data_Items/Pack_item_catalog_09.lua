@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (9/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 9, 16, {
+{classID=4,equipSlot=8,icon=132587,itemID=226620,itemLevel=66,quality=4,slot="발",title="지각변동의 보행화",zone="발"},
+{classID=4,equipSlot=10,icon=132945,itemID=226621,itemLevel=66,quality=4,slot="손",title="지각변동의 손보호구",zone="손"},
+{classID=4,equipSlot=1,icon=133077,itemID=226622,itemLevel=66,quality=4,slot="머리",title="지각변동의 면갑",zone="머리"},
+{classID=4,equipSlot=7,icon=134583,itemID=226623,itemLevel=66,quality=4,slot="다리",title="지각변동의 다리보호구",zone="다리"},
+{classID=4,equipSlot=3,icon=135060,itemID=226624,itemLevel=66,quality=4,slot="어깨",title="지각변동의 어깨덧옷",zone="어깨"},
 {classID=4,equipSlot=6,icon=132503,itemID=226625,itemLevel=66,quality=4,slot="허리",title="지각변동의 장식끈",zone="허리"},
 {classID=4,equipSlot=9,icon=132615,itemID=226626,itemLevel=66,quality=4,slot="손목",title="지각변동의 손목띠",zone="손목"},
 {classID=4,equipSlot=20,icon=132633,itemID=226627,itemLevel=66,quality=4,slot="가슴",title="지각변동의 미늘사슬",zone="가슴"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=7,icon=134584,itemID=231034,itemLevel=76,quality=4,slot="다리",title="격노의 다리갑옷",zone="다리"},
 {classID=4,equipSlot=1,icon=133173,itemID=231035,itemLevel=76,quality=4,slot="머리",title="격노의 투구",zone="머리"},
 {classID=4,equipSlot=10,icon=132944,itemID=231036,itemLevel=76,quality=4,slot="손",title="격노의 건틀릿",zone="손"},
-{classID=4,equipSlot=8,icon=132585,itemID=231037,itemLevel=76,quality=4,slot="발",title="격노의 경갑",zone="발"},
-{classID=4,equipSlot=5,icon=132751,itemID=231038,itemLevel=76,quality=4,slot="가슴",title="격노의 흉갑",zone="가슴"},
-{classID=4,equipSlot=3,icon=135054,itemID=231039,itemLevel=76,quality=4,slot="어깨",title="붉은송곳니 어깨갑옷",zone="어깨"},
-{classID=4,equipSlot=5,icon=132648,itemID=231040,itemLevel=76,quality=4,slot="가슴",title="붉은송곳니 가슴방어구",zone="가슴"},
-{classID=4,equipSlot=8,icon=132542,itemID=231041,itemLevel=76,quality=4,slot="발",title="붉은송곳니 장화",zone="발"},
 })

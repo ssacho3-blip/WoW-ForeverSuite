@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (4/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 4, 12, {
+{altName="Chestplate of Tranquility",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=5,itemID=18373,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="평온의 흉갑",zone="혈투의 전장 · 왕자 토르텔드린"},
+{altName="Flamescarred Shoulders",boss="마술사 칼렌드리스",dungeon="혈투의 전장",equipSlot=3,itemID=18374,itemLevel=0,quality=1,reqLevel=0,slot="어깨",title="화염에 그을린 어깨보호대",zone="혈투의 전장 · 마술사 칼렌드리스"},
+{altName="Bracers of the Eclipse",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=9,itemID=18375,itemLevel=0,quality=1,reqLevel=0,slot="손목",title="쇠퇴의 팔보호구",zone="혈투의 전장 · 왕자 토르텔드린"},
+{altName="Timeworn Mace",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=16,itemID=18376,itemLevel=0,quality=1,reqLevel=0,slot="한손 장비",title="오래된 철퇴",zone="혈투의 전장 · 왕자 토르텔드린"},
+{altName="Quickdraw Gloves",boss="이몰타르",dungeon="혈투의 전장",equipSlot=10,itemID=18377,itemLevel=0,quality=1,reqLevel=0,slot="손",title="민첩의 장갑",zone="혈투의 전장 · 이몰타르"},
 {altName="Silvermoon Leggings",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=7,itemID=18378,itemLevel=0,quality=1,reqLevel=0,slot="다리",title="실버문 다리보호구",zone="혈투의 전장 · 왕자 토르텔드린"},
 {altName="Odious Greaves",boss="이몰타르",dungeon="혈투의 전장",equipSlot=8,itemID=18379,itemLevel=0,quality=1,reqLevel=0,slot="발",title="혐오의 경갑",zone="혈투의 전장 · 이몰타르"},
 {altName="Eldritch Reinforced Legplates",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=7,itemID=18380,itemLevel=0,quality=1,reqLevel=0,slot="다리",title="으스스한 강화 다리보호구",zone="혈투의 전장 · 왕자 토르텔드린"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=13,itemID=19959,itemLevel=65,quality=4,reqLevel=60,slot="장신구",title="하자라의 마법의 부적",zone="장신구"},
 {altName="Gri'lek's Grinder",boss="그리렉",dungeon="줄구룹",equipSlot=16,itemID=19961,itemLevel=0,quality=1,reqLevel=0,slot="한손 장비",title="그리렉의 분쇄기",zone="줄구룹 · 그리렉"},
 {altName="Gri'lek's Carver",boss="그리렉",dungeon="줄구룹",equipSlot=16,itemID=19962,itemLevel=0,quality=1,reqLevel=0,slot="양손 장비",title="그리렉의 쌍날도끼",zone="줄구룹 · 그리렉"},
-{altName="Pitchfork of Madness",boss="레나타키",dungeon="줄구룹",equipSlot=16,itemID=19963,itemLevel=0,quality=1,reqLevel=0,slot="양손 장비",title="광기의 쇠스랑",zone="줄구룹 · 레나타키"},
-{altName="Renataki's Soul Conduit",boss="레나타키",dungeon="줄구룹",equipSlot=16,itemID=19964,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="레나타키의 영혼의 쐐기",zone="줄구룹 · 레나타키"},
-{altName="Wushoolay's Poker",boss="우슐레이",dungeon="줄구룹",equipSlot=16,itemID=19965,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="우슐레이의 비수",zone="줄구룹 · 우슐레이"},
-{altName="Thoughtblighter",boss="하자라",dungeon="줄구룹",equipSlot=18,itemID=19967,itemLevel=0,quality=1,reqLevel=0,slot="원거리 장비",title="신념의 파멸봉",zone="줄구룹 · 하자라"},
-{altName="Fiery Retributer",boss="하자라",dungeon="줄구룹",equipSlot=16,itemID=19968,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="불타는 복수자",zone="줄구룹 · 하자라"},
 })

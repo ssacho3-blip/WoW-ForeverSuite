@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (15/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 15, 16, {
+{altName="Roogug's Severed Head",classID=4,equipSlot=12,icon=134172,itemID=274152,itemLevel=30,quality=3,slot="장신구",title="루구그의 절단된 머리카락",zone="장신구"},
+{altName="Geomancer Headdress",classID=4,equipSlot=1,icon=133116,itemID=274155,itemLevel=30,quality=3,slot="머리",title="흙점쟁이 머리장식",zone="머리"},
+{altName="Death Prophet Spine",classID=2,equipSlot=17,icon=135154,itemID=274158,itemLevel=31,quality=3,slot="양손",title="죽음의 예언자 가시",zone="양손"},
+{altName="Thorncursed Grips",classID=4,equipSlot=10,icon=132939,itemID=274159,itemLevel=33,quality=3,slot="손",title="가시저주의 손장갑",zone="손"},
+{altName="Quilrager Throwing Axe",classID=2,equipSlot=25,icon=135421,itemID=274160,itemLevel=36,quality=3,slot="투척",title="가시분노 투척용 도끼",zone="투척"},
 {altName="Quillord Mail Leggings",classID=4,equipSlot=7,icon=134590,itemID=274161,itemLevel=34,quality=3,slot="다리",title="가시군주 쇠사슬 다리보호구",zone="다리"},
 {altName="Premier Scalemail Walkers",classID=4,equipSlot=8,icon=132541,itemID=274176,itemLevel=60,quality=3,slot="발",title="최고급 비늘사슬 보행화",zone="발"},
 {altName="Premier Flatmail Grips",classID=4,equipSlot=10,icon=132945,itemID=274177,itemLevel=60,quality=3,slot="손",title="최고급 평사슬 손장갑",zone="손"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=3,icon=0,itemID=280909,itemLevel=65,quality=4,slot="어깨",title="영광의 견갑",zone="어깨"},
 {classID=4,equipSlot=1,icon=0,itemID=280910,itemLevel=65,quality=4,slot="머리",title="영광의 대투구",zone="머리"},
 {classID=4,equipSlot=20,icon=0,itemID=280912,itemLevel=65,quality=4,slot="가슴",title="신념의 로브",zone="가슴"},
-{classID=4,equipSlot=10,icon=0,itemID=280913,itemLevel=65,quality=4,slot="손",title="신념의 손보호대",zone="손"},
-{classID=4,equipSlot=8,icon=0,itemID=280914,itemLevel=65,quality=4,slot="발",title="신념의 장화",zone="발"},
-{classID=4,equipSlot=7,icon=0,itemID=280915,itemLevel=65,quality=4,slot="다리",title="신념의 다리보호구",zone="다리"},
-{classID=4,equipSlot=3,icon=0,itemID=280917,itemLevel=65,quality=4,slot="어깨",title="신념의 견갑",zone="어깨"},
-{classID=4,equipSlot=1,icon=0,itemID=280918,itemLevel=65,quality=4,slot="머리",title="신념의 광배",zone="머리"},
 })

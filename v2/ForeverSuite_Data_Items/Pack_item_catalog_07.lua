@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (7/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 7, 16, {
+{classID=4,equipSlot=8,icon=132542,itemID=22003,itemLevel=60,quality=4,slot="발",title="검은장막의 장화",zone="발"},
+{classID=4,equipSlot=9,icon=132606,itemID=22004,itemLevel=65,quality=3,slot="손목",title="검은장막의 팔보호구",zone="손목"},
+{classID=4,equipSlot=1,icon=133143,itemID=22005,itemLevel=60,quality=4,slot="머리",title="검은장막의 모자",zone="머리"},
+{classID=4,equipSlot=10,icon=132958,itemID=22006,itemLevel=55,quality=4,slot="손",title="검은장막의 장갑",zone="손"},
+{classID=4,equipSlot=7,icon=134582,itemID=22007,itemLevel=66,quality=3,slot="다리",title="검은장막의 바지",zone="다리"},
 {classID=4,equipSlot=3,icon=135038,itemID=22008,itemLevel=65,quality=3,slot="어깨",title="검은장막의 어깨갑옷",zone="어깨"},
 {classID=4,equipSlot=5,icon=132722,itemID=22009,itemLevel=60,quality=4,slot="가슴",title="검은장막의 튜닉",zone="가슴"},
 {classID=4,equipSlot=6,icon=132517,itemID=22010,itemLevel=65,quality=3,slot="허리",title="야수왕의 허리띠",zone="허리"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=3,icon=135032,itemID=23252,itemLevel=71,quality=3,slot="어깨",title="부사령관의 사슬 어깨보호구",zone="어깨"},
 {classID=4,equipSlot=1,icon=133076,itemID=23255,itemLevel=71,quality=3,slot="머리",title="부사령관의 공포매듭 머리보호구",zone="머리"},
 {classID=4,equipSlot=3,icon=135032,itemID=23256,itemLevel=71,quality=3,slot="어깨",title="부사령관의 공포매듭 어깨보호대",zone="어깨"},
-{classID=4,equipSlot=1,icon=133077,itemID=23259,itemLevel=71,quality=3,slot="머리",title="부사령관의 쇠사슬 머리보호구",zone="머리"},
-{classID=4,equipSlot=3,icon=135035,itemID=23260,itemLevel=71,quality=3,slot="어깨",title="부사령관의 쇠사슬 어깨갑옷",zone="어깨"},
-{classID=4,equipSlot=1,icon=133119,itemID=23261,itemLevel=71,quality=3,slot="머리",title="부사령관의 명주 머리보호구",zone="머리"},
-{classID=4,equipSlot=3,icon=135032,itemID=23262,itemLevel=71,quality=3,slot="어깨",title="부사령관의 명주 어깨보호대",zone="어깨"},
-{classID=4,equipSlot=1,icon=133074,itemID=23263,itemLevel=71,quality=3,slot="머리",title="부사령관의 비단 머리보호구",zone="머리"},
 })

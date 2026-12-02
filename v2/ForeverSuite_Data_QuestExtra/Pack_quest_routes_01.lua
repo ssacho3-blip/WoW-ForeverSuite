@@ -240,6 +240,7 @@ ForeverSuite_RegisterPack("quest_routes", 2, { title = "퀘스트 대화 루트�
 {action="interact",count=1,itemID=0,kind="interact",note="불붙이기",questID=2995,title="깊은골짜기 기록문 파괴"},
 {action="interact",count=1,itemID=0,kind="interact",note="불붙이기",questID=2995,title="깊은골짜기 쪽지 파괴"},
 {action="interact",count=1,itemID=0,kind="interact",note="불붙이기",questID=2995,title="깊은골짜기 보고서 파괴"},
+{action="use",count=10,itemID=9594,kind="interact",note="처치 후 단지 사용",questID=3123,title="올빼미야수 뮤세크"},
 {action="talk",count=1,itemID=0,kind="interact",note="대화",questID=3141,title="로라무스의 이야기"},
 {action="loot",count=30,itemID=8443,kind="interact",note="채집·열기",questID=3161,title="가즈리디안 장신구"},
 {action="loot",count=1,itemID=5061,kind="interact",note="채집·열기",questID=3281,title="도둑맞은 은화"},
@@ -449,5 +450,4 @@ ForeverSuite_RegisterPack("quest_routes", 2, { title = "퀘스트 대화 루트�
 {action="interact",count=6,itemID=0,kind="interact",note="흔적 조사",questID=91772,title="코볼트 발자취 따라가기"},
 {action="talk",count=1,itemID=0,kind="interact",note="대화",questID=92514,title="일라야 앰버윈드와 대화"},
 {action="loot",count=10,itemID=252760,kind="interact",note="채집·열기",questID=92551,title="도난당한 셴다르 보급품"},
-{action="talk",count=1,itemID=0,kind="interact",note="대화",questID=92595,title="일라야의 말 듣기"},
 })

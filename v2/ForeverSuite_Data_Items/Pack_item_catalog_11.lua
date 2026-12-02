@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (11/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 11, 16, {
+{classID=4,equipSlot=11,icon=133425,itemID=233443,itemLevel=74,quality=4,slot="손가락",title="굴하지 않는 힘의 인장",zone="손가락"},
+{classID=4,equipSlot=5,icon=132747,itemID=233651,itemLevel=88,quality=4,slot="가슴",title="정복자의 흉갑",zone="가슴"},
+{classID=4,equipSlot=8,icon=132586,itemID=233652,itemLevel=78,quality=4,slot="발",title="정복자의 발덮개",zone="발"},
+{classID=4,equipSlot=1,icon=133174,itemID=233653,itemLevel=81,quality=4,slot="머리",title="정복자의 투구",zone="머리"},
+{classID=4,equipSlot=7,icon=134679,itemID=233654,itemLevel=81,quality=4,slot="다리",title="정복자의 허벅지 보호구",zone="다리"},
 {classID=4,equipSlot=3,icon=135066,itemID=233658,itemLevel=78,quality=4,slot="어깨",title="정복자의 견갑",zone="어깨"},
 {classID=4,equipSlot=5,icon=132723,itemID=233659,itemLevel=88,quality=4,slot="가슴",title="죽음의 선고자 가슴보호대",zone="가슴"},
 {classID=4,equipSlot=8,icon=132542,itemID=233660,itemLevel=78,quality=4,slot="발",title="죽음의 선고자 발보호대",zone="발"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=1,icon=133117,itemID=240080,itemLevel=98,quality=4,slot="머리",title="길잡이의 머리쓰개",zone="머리"},
 {classID=4,equipSlot=10,icon=132959,itemID=240081,itemLevel=98,quality=4,slot="손",title="길잡이의 건틀릿",zone="손"},
 {classID=4,equipSlot=8,icon=132548,itemID=240082,itemLevel=98,quality=4,slot="발",title="길잡이의 발덮개",zone="발"},
-{classID=4,equipSlot=5,icon=132637,itemID=240083,itemLevel=98,quality=4,slot="가슴",title="길잡이의 방어구",zone="가슴"},
-{classID=4,equipSlot=9,icon=132601,itemID=240084,itemLevel=98,quality=4,slot="손목",title="길잡이의 손목보호구",zone="손목"},
-{classID=4,equipSlot=6,icon=132511,itemID=240085,itemLevel=98,quality=4,slot="허리",title="길잡이의 요대",zone="허리"},
-{classID=4,equipSlot=3,icon=135045,itemID=240086,itemLevel=98,quality=4,slot="어깨",title="길잡이의 어깨덮개",zone="어깨"},
-{classID=4,equipSlot=7,icon=134667,itemID=240087,itemLevel=98,quality=4,slot="다리",title="길잡이의 다리보호대",zone="다리"},
 })

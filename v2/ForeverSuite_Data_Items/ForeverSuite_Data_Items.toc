@@ -2,7 +2,7 @@
 ## Title: |cffd4af37Forever|rSuite · Full Item Catalog & Translation DB (LoD)
 ## Notes: ForeverSuite LoadOnDemand 전체 아이템 레퍼런스 카탈로그(1.56MB) 및 영한 툴팁 번역 사전
 ## Author: Youngseo Cho (Derived from local personal archive)
-## Version: 6.5.8
+## Version: 6.5.9
 ## LoadOnDemand: 1
 ## Dependencies: ForeverSuite
 
@@ -23,3 +23,25 @@ Pack_item_catalog_14.lua
 Pack_item_catalog_15.lua
 Pack_item_catalog_16.lua
 Pack_item_translations_01.lua
+Pack_item_translations_02.lua
+Pack_item_translations_03.lua
+Pack_item_translations_04.lua
+Pack_item_translations_05.lua
+Pack_item_translations_06.lua
+Pack_item_translations_07.lua
+Pack_item_translations_08.lua
+Pack_item_translations_09.lua
+Pack_item_translations_10.lua
+Pack_item_translations_11.lua
+Pack_item_translations_12.lua
+Pack_item_translations_13.lua
+Pack_item_translations_14.lua
+Pack_item_translations_15.lua
+Pack_item_translations_16.lua
+Pack_item_translations_17.lua
+Pack_item_translations_18.lua
+Pack_item_translations_19.lua
+Pack_item_translations_20.lua
+Pack_item_translations_21.lua
+Pack_item_translations_22.lua
+Pack_item_translations_23.lua

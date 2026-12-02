@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (10/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 10, 16, {
+{classID=4,equipSlot=8,icon=132585,itemID=231037,itemLevel=76,quality=4,slot="발",title="격노의 경갑",zone="발"},
+{classID=4,equipSlot=5,icon=132751,itemID=231038,itemLevel=76,quality=4,slot="가슴",title="격노의 흉갑",zone="가슴"},
+{classID=4,equipSlot=3,icon=135054,itemID=231039,itemLevel=76,quality=4,slot="어깨",title="붉은송곳니 어깨갑옷",zone="어깨"},
+{classID=4,equipSlot=5,icon=132648,itemID=231040,itemLevel=76,quality=4,slot="가슴",title="붉은송곳니 가슴방어구",zone="가슴"},
+{classID=4,equipSlot=8,icon=132542,itemID=231041,itemLevel=76,quality=4,slot="발",title="붉은송곳니 장화",zone="발"},
 {classID=4,equipSlot=10,icon=132955,itemID=231042,itemLevel=76,quality=4,slot="손",title="붉은송곳니 장갑",zone="손"},
 {classID=4,equipSlot=1,icon=133143,itemID=231043,itemLevel=76,quality=4,slot="머리",title="붉은송곳니 두건",zone="머리"},
 {classID=4,equipSlot=7,icon=134586,itemID=231044,itemLevel=76,quality=4,slot="다리",title="붉은송곳니 바지",zone="다리"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=11,icon=133425,itemID=233440,itemLevel=74,quality=4,slot="손가락",title="절대자의 반지",zone="손가락"},
 {classID=4,equipSlot=16,icon=133772,itemID=233441,itemLevel=76,quality=4,slot="등",title="굴하지 않는 힘의 망토",zone="등"},
 {classID=2,equipSlot=13,icon=132406,itemID=233442,itemLevel=79,quality=4,slot="한손",title="굴하지 않는 힘의 도끼",zone="한손"},
-{classID=4,equipSlot=11,icon=133425,itemID=233443,itemLevel=74,quality=4,slot="손가락",title="굴하지 않는 힘의 인장",zone="손가락"},
-{classID=4,equipSlot=5,icon=132747,itemID=233651,itemLevel=88,quality=4,slot="가슴",title="정복자의 흉갑",zone="가슴"},
-{classID=4,equipSlot=8,icon=132586,itemID=233652,itemLevel=78,quality=4,slot="발",title="정복자의 발덮개",zone="발"},
-{classID=4,equipSlot=1,icon=133174,itemID=233653,itemLevel=81,quality=4,slot="머리",title="정복자의 투구",zone="머리"},
-{classID=4,equipSlot=7,icon=134679,itemID=233654,itemLevel=81,quality=4,slot="다리",title="정복자의 허벅지 보호구",zone="다리"},
 })

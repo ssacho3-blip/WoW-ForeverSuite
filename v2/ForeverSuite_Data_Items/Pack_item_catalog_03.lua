@@ -1,5 +1,7 @@
 -- Auto-generated LoadOnDemand shard (3/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 3, 16, {
+{altName="Relentless Scythe",classID=2,equipSlot=17,icon=135316,itemID=13163,itemLevel=0,quality=1,slot="양손",title="무자비의 낫",zone="양손"},
+{altName="Heart of the Scale",classID=4,equipSlot=12,icon=134084,itemID=13164,itemLevel=61,quality=3,slot="장신구",title="비늘 심장",zone="장신구"},
 {altName="Slamshot Shoulders",classID=4,equipSlot=3,icon=135054,itemID=13166,itemLevel=0,quality=1,slot="어깨",title="돌진의 어깨보호대",zone="어깨"},
 {altName="Fist of Omokk",classID=2,equipSlot=17,icon=133041,itemID=13167,itemLevel=0,quality=1,slot="양손",title="오모크의 망치",zone="양손"},
 {altName="Plate of the Shaman King",classID=4,equipSlot=5,icon=132748,itemID=13168,itemLevel=0,quality=1,slot="가슴",title="주술사왕의 갑옷",zone="가슴"},
@@ -73,6 +75,7 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Soulstealer Mantle",classID=4,equipSlot=3,icon=135033,itemID=13374,itemLevel=0,quality=1,slot="어깨",title="영혼강탈자 어깨보호대",zone="어깨"},
 {altName="Crest of Retribution",classID=4,equipSlot=14,icon=134965,itemID=13375,itemLevel=0,quality=1,slot="방패",title="응보의 문장방패",zone="방패"},
 {altName="Royal Tribunal Cloak",classID=4,equipSlot=16,icon=133766,itemID=13376,itemLevel=0,quality=1,slot="등",title="왕실법관 망토",zone="등"},
+{classID=6,equipSlot=24,icon=132384,itemID=13377,itemLevel=0,quality=1,slot="탄환",title="모형 포탄",zone="탄환"},
 {altName="Songbird Blouse",classID=4,equipSlot=5,icon=132679,itemID=13378,itemLevel=0,quality=1,slot="가슴",title="꾀꼬리 블라우스",zone="가슴"},
 {altName="Piccolo of the Flaming Fire",classID=4,equipSlot=0,icon=133942,itemID=13379,itemLevel=0,quality=1,title="춤추는 불꽃 피리",zone="스트라솔름 · 하스싱어 포레스턴"},
 {altName="Willey's Portable Howitzer",classID=2,equipSlot=26,icon=135616,itemID=13380,itemLevel=0,quality=1,slot="원거리",title="윌리의 휴대용 곡사포",zone="원거리"},
@@ -111,7 +114,9 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Recipe: Major Mana Potion",classID=9,equipSlot=0,icon=134942,itemID=13501,itemLevel=59,quality=2,title="조제법: 일급 마나 물약",zone="스칼로맨스 · 암흑스승 간들링"},
 {altName="Handcrafted Mastersmith Girdle",classID=4,equipSlot=6,icon=132512,itemID=13502,itemLevel=0,quality=1,slot="허리",title="장인의 수제 벨트",zone="허리"},
 {altName="Runeblade of Baron Rivendare",classID=2,equipSlot=17,icon=135315,itemID=13505,itemLevel=0,quality=1,slot="양손",title="남작 리븐데어의 룬검",zone="양손"},
+{classID=0,equipSlot=0,icon=133884,itemID=13508,itemLevel=0,quality=1,title="아라크니다의 눈",zone="스트라솔름 · 네룹엔칸"},
 {altName="Clutch of Foresight",classID=0,equipSlot=0,icon=134416,itemID=13509,itemLevel=60,quality=2,title="예언의 손아귀",zone="스트라솔름 · 냉혈한 말레키"},
+{classID=0,equipSlot=0,icon=136183,itemID=13514,itemLevel=0,quality=1,title="밴시의 통곡",zone="스트라솔름 · 남작부인 아나스타리"},
 {altName="Ramstein's Lightning Bolts",classID=4,equipSlot=12,icon=134068,itemID=13515,itemLevel=0,quality=1,slot="장신구",title="람스타인의 번개 나사",zone="장신구"},
 {altName="Recipe: Flask of the Titans",classID=9,equipSlot=0,icon=134942,itemID=13519,itemLevel=60,quality=2,title="조제법: 티탄의 영약",zone="검은바위 첨탑 · 사령관 드라키사스"},
 {altName="Recipe: Flask of Distilled Wisdom",classID=9,equipSlot=0,icon=134942,itemID=13520,itemLevel=60,quality=2,title="조제법: 순수한 지혜의 영약",zone="스트라솔름 · 발나자르"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Stormrage Boots",classID=4,equipSlot=8,icon=132542,itemID=16898,itemLevel=0,quality=1,slot="발",title="성난폭풍 장화",zone="발"},
 {altName="Stormrage Handguards",classID=4,equipSlot=10,icon=132959,itemID=16899,itemLevel=0,quality=1,slot="손",title="성난폭풍 장갑",zone="손"},
 {altName="Stormrage Cover",classID=4,equipSlot=1,icon=133077,itemID=16900,itemLevel=0,quality=1,slot="머리",title="성난폭풍 투구",zone="머리"},
-{altName="Stormrage Legguards",classID=4,equipSlot=7,icon=134586,itemID=16901,itemLevel=0,quality=1,slot="다리",title="성난폭풍 다리보호대",zone="다리"},
-{altName="Stormrage Pauldrons",classID=4,equipSlot=3,icon=135038,itemID=16902,itemLevel=0,quality=1,slot="어깨",title="성난폭풍 어깨갑옷",zone="어깨"},
-{altName="Stormrage Belt",classID=4,equipSlot=6,icon=132495,itemID=16903,itemLevel=0,quality=1,slot="허리",title="성난폭풍 허리띠",zone="허리"},
-{altName="Stormrage Bracers",classID=4,equipSlot=9,icon=132602,itemID=16904,itemLevel=0,quality=1,slot="손목",title="성난폭풍 팔보호구",zone="손목"},
-{altName="Bloodfang Chestpiece",classID=4,equipSlot=5,icon=132648,itemID=16905,itemLevel=0,quality=1,slot="가슴",title="붉은송곳니 가슴방어구",zone="가슴"},
 })

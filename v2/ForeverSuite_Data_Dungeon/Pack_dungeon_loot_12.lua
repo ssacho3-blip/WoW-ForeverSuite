@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (12/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 12, 12, {
+{equipSlot=1,itemID=273394,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="머리",title="최고급 야전사령관의 달빛가죽 투구",zone="머리"},
+{equipSlot=5,itemID=273395,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="가슴",title="최고급 야전사령관의 달빛가죽 흉갑",zone="가슴"},
+{equipSlot=8,itemID=273396,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="발",title="최고급 기사단장의 달빛가죽 장화",zone="발"},
+{equipSlot=10,itemID=273399,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="손",title="최고급 부사령관의 꿈결가죽 건틀릿",zone="손"},
+{equipSlot=3,itemID=273400,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="어깨",title="최고급 작전사령관의 꿈결가죽 어깨덮개",zone="어깨"},
 {equipSlot=7,itemID=273401,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="다리",title="최고급 작전사령관의 꿈결가죽 다리보호대",zone="다리"},
 {equipSlot=1,itemID=273402,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="머리",title="최고급 야전사령관의 꿈결가죽 투구",zone="머리"},
 {equipSlot=5,itemID=273403,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="가슴",title="최고급 야전사령관의 꿈결가죽 흉갑",zone="가슴"},

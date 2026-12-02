@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (9/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 9, 12, {
+{equipSlot=1,itemID=231157,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="머리",title="초월의 머리띠",zone="머리"},
+{equipSlot=7,itemID=231158,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="다리",title="초월의 다리보호구",zone="다리"},
+{equipSlot=5,itemID=231159,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="가슴",title="초월의 로브",zone="가슴"},
+{equipSlot=3,itemID=231160,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="어깨",title="초월의 어깨갑옷",zone="어깨"},
+{equipSlot=6,itemID=231161,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="허리",title="초월의 허리띠",zone="허리"},
 {equipSlot=9,itemID=231162,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="손목",title="초월의 손목띠",zone="손목"},
 {equipSlot=8,itemID=231165,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="발",title="초월의 발보호대",zone="발"},
 {equipSlot=10,itemID=231166,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="손",title="초월의 장갑",zone="손"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=7,itemID=233719,itemLevel=81,itemType="가죽",quality=4,reqLevel=60,slot="다리",title="태초의 짧은바지",zone="다리"},
 {equipSlot=5,itemID=233720,itemLevel=88,itemType="가죽",quality=4,reqLevel=60,slot="가슴",title="태초의 가슴보호대",zone="가슴"},
 {equipSlot=8,itemID=233721,itemLevel=78,itemType="가죽",quality=4,reqLevel=60,slot="발",title="태초의 경갑",zone="발"},
-{equipSlot=3,itemID=233722,itemLevel=78,itemType="가죽",quality=4,reqLevel=60,slot="어깨",title="태초의 견갑",zone="어깨"},
-{equipSlot=1,itemID=233723,itemLevel=81,itemType="가죽",quality=4,reqLevel=60,slot="머리",title="태초의 가면",zone="머리"},
-{equipSlot=17,itemID=235893,itemLevel=83,quality=4,reqLevel=60,slot="보조장비",title="어둠결속 고서",zone="보조장비"},
-{equipSlot=18,itemID=235894,itemLevel=83,itemType="마법봉",quality=4,reqLevel=60,slot="원거리 장비",title="파멸의 예언자의 최후",zone="원거리 장비"},
-{equipSlot=5,itemID=236005,itemLevel=92,itemType="판금",quality=4,reqLevel=60,slot="가슴",title="무쌍의 가슴보호갑",zone="가슴"},
 })

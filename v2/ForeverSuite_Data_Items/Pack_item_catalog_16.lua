@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (16/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 16, 16, {
+{classID=4,equipSlot=10,icon=0,itemID=280913,itemLevel=65,quality=4,slot="손",title="신념의 손보호대",zone="손"},
+{classID=4,equipSlot=8,icon=0,itemID=280914,itemLevel=65,quality=4,slot="발",title="신념의 장화",zone="발"},
+{classID=4,equipSlot=7,icon=0,itemID=280915,itemLevel=65,quality=4,slot="다리",title="신념의 다리보호구",zone="다리"},
+{classID=4,equipSlot=3,icon=0,itemID=280917,itemLevel=65,quality=4,slot="어깨",title="신념의 견갑",zone="어깨"},
+{classID=4,equipSlot=1,icon=0,itemID=280918,itemLevel=65,quality=4,slot="머리",title="신념의 광배",zone="머리"},
 {classID=4,equipSlot=20,icon=0,itemID=280919,itemLevel=65,quality=4,slot="가슴",title="신념의 의복",zone="가슴"},
 {classID=4,equipSlot=10,icon=0,itemID=280920,itemLevel=65,quality=4,slot="손",title="신념의 장갑",zone="손"},
 {classID=4,equipSlot=8,icon=0,itemID=280921,itemLevel=65,quality=4,slot="발",title="신념의 발보호구",zone="발"},

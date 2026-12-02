@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (4/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 4, 16, {
+{altName="Stormrage Legguards",classID=4,equipSlot=7,icon=134586,itemID=16901,itemLevel=0,quality=1,slot="다리",title="성난폭풍 다리보호대",zone="다리"},
+{altName="Stormrage Pauldrons",classID=4,equipSlot=3,icon=135038,itemID=16902,itemLevel=0,quality=1,slot="어깨",title="성난폭풍 어깨갑옷",zone="어깨"},
+{altName="Stormrage Belt",classID=4,equipSlot=6,icon=132495,itemID=16903,itemLevel=0,quality=1,slot="허리",title="성난폭풍 허리띠",zone="허리"},
+{altName="Stormrage Bracers",classID=4,equipSlot=9,icon=132602,itemID=16904,itemLevel=0,quality=1,slot="손목",title="성난폭풍 팔보호구",zone="손목"},
+{altName="Bloodfang Chestpiece",classID=4,equipSlot=5,icon=132648,itemID=16905,itemLevel=0,quality=1,slot="가슴",title="붉은송곳니 가슴방어구",zone="가슴"},
 {altName="Bloodfang Boots",classID=4,equipSlot=8,icon=132542,itemID=16906,itemLevel=0,quality=1,slot="발",title="붉은송곳니 장화",zone="발"},
 {altName="Bloodfang Gloves",classID=4,equipSlot=10,icon=132955,itemID=16907,itemLevel=0,quality=1,slot="손",title="붉은송곳니 장갑",zone="손"},
 {altName="Bloodfang Hood",classID=4,equipSlot=1,icon=133143,itemID=16908,itemLevel=0,quality=1,slot="머리",title="붉은송곳니 두건",zone="머리"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=0,equipSlot=0,icon=134861,itemID=18841,itemLevel=51,quality=1,title="전투 마나 물약",zone="honor · Neutral"},
 {altName="Staff of Dominance",classID=2,equipSlot=17,icon=135150,itemID=18842,itemLevel=0,quality=1,slot="양손",title="지배의 지팡이",zone="양손"},
 {altName="Flamewaker Legplates",classID=4,equipSlot=7,icon=134584,itemID=18861,itemLevel=0,quality=1,slot="다리",title="불꽃꼬리 다리보호구",zone="다리"},
-{altName="Helm of the Lifegiver",classID=4,equipSlot=1,icon=133120,itemID=18870,itemLevel=0,quality=1,slot="머리",title="구원의 투구",zone="머리"},
-{altName="Manastorm Leggings",classID=4,equipSlot=7,icon=134588,itemID=18872,itemLevel=0,quality=1,slot="다리",title="마나폭풍 다리보호구",zone="다리"},
-{altName="Salamander Scale Pants",classID=4,equipSlot=7,icon=134592,itemID=18875,itemLevel=0,quality=1,slot="다리",title="불도마뱀 비늘 바지",zone="다리"},
-{altName="Sorcerous Dagger",classID=2,equipSlot=21,icon=135643,itemID=18878,itemLevel=0,quality=1,slot="주장비",title="마력의 단검",zone="주장비"},
-{altName="Heavy Dark Iron Ring",classID=4,equipSlot=11,icon=133356,itemID=18879,itemLevel=66,quality=4,slot="손가락",title="무거운 검은무쇠 반지",zone="손가락"},
 })

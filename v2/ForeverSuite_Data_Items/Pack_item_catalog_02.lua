@@ -220,6 +220,7 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Fleetfoot Greaves",classID=4,equipSlot=8,icon=132535,itemID=11627,itemLevel=0,quality=1,slot="발",title="날쌘걸음 경갑",zone="발"},
 {altName="Houndmaster's Bow",classID=2,equipSlot=15,icon=135492,itemID=11628,itemLevel=53,quality=3,slot="원거리",title="사냥개조련사의 활",zone="원거리"},
 {altName="Houndmaster's Rifle",classID=2,equipSlot=26,icon=135616,itemID=11629,itemLevel=0,quality=1,slot="원거리",title="사냥개조련사의 라이플",zone="원거리"},
+{classID=6,equipSlot=24,icon=132384,itemID=11630,itemLevel=0,quality=1,slot="탄환",title="암석 탄환",zone="탄환"},
 {altName="Stoneshell Guard",classID=4,equipSlot=14,icon=134948,itemID=11631,itemLevel=0,quality=1,slot="방패",title="돌비늘 파수방패",zone="방패"},
 {altName="Earthslag Shoulders",classID=4,equipSlot=3,icon=135057,itemID=11632,itemLevel=0,quality=1,slot="어깨",title="화산암재 어깨보호구",zone="어깨"},
 {altName="Spiderfang Carapace",classID=4,equipSlot=5,icon=132737,itemID=11633,itemLevel=0,quality=1,slot="가슴",title="거미송곳니 등껍질",zone="가슴"},
@@ -385,6 +386,7 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Backusarian Gauntlets",classID=4,equipSlot=10,icon=132960,itemID=12637,itemLevel=0,quality=1,slot="손",title="바커스 건틀릿",zone="손"},
 {altName="Blackcrow",classID=2,equipSlot=26,icon=135533,itemID=12651,itemLevel=0,quality=1,slot="원거리",title="검은까마귀",zone="원거리"},
 {altName="Riphook",classID=2,equipSlot=15,icon=135496,itemID=12653,itemLevel=0,quality=1,slot="원거리",title="갈퀴올가미",zone="원거리"},
+{classID=6,equipSlot=24,icon=132169,itemID=12654,itemLevel=0,quality=1,slot="탄환",title="파멸의 화살",zone="탄환"},
 {altName="Plans: Demon Forged Breastplate",classID=9,equipSlot=0,icon=134939,itemID=12696,itemLevel=57,quality=3,title="도면: 악마의 룬 흉갑",zone="검은바위 첨탑 · 고랄루크 앤빌크랙"},
 {classID=9,equipSlot=0,icon=134939,itemID=12698,itemLevel=58,quality=3,title="도면: 새벽지기의 어깨보호구",zone="reputation · Neutral"},
 {altName="Finkle's Skinner",classID=2,equipSlot=21,icon=135343,itemID=12709,itemLevel=0,quality=1,slot="주장비",title="핍의 가죽칼",zone="주장비"},
@@ -448,6 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Chillpike",classID=2,equipSlot=17,icon=135128,itemID=13148,itemLevel=0,quality=1,slot="양손",title="혹한의 창",zone="양손"},
 {altName="Trindlehaven Staff",classID=2,equipSlot=17,icon=135166,itemID=13161,itemLevel=0,quality=1,slot="양손",title="고리하늘 지팡이",zone="양손"},
 {altName="Reiver Claws",classID=4,equipSlot=10,icon=132963,itemID=13162,itemLevel=0,quality=1,slot="손",title="약탈의 발톱",zone="손"},
-{altName="Relentless Scythe",classID=2,equipSlot=17,icon=135316,itemID=13163,itemLevel=0,quality=1,slot="양손",title="무자비의 낫",zone="양손"},
-{altName="Heart of the Scale",classID=4,equipSlot=12,icon=134084,itemID=13164,itemLevel=61,quality=3,slot="장신구",title="비늘 심장",zone="장신구"},
 })

@@ -12,7 +12,7 @@ ForeverSuite_RegisterPack("dungeon_steps", 2, { title = "던전 단계별 진행
 {faction="Alliance",giver="그레이슨 섀도브레이커 경",mapID=1453,minLevel=60,npcID=928,questID=7646,questLevel=60,requiresCsv="7644",source="스톰윈드 · 그레이슨 섀도브레이커 경",supersededBy=7647,title="예언의 탐지기",x=0.4843,y=0.5022},
 {dungeon="스칼로맨스",faction="Alliance",giver="그레이슨 섀도브레이커 경",mapID=1453,minLevel=60,npcID=928,questID=7647,questLevel=60,requiresCsv="7646",source="스톰윈드 · 그레이슨 섀도브레이커 경",supersededBy=0,title="심판과 구원의 손길",x=0.4843,y=0.5022},
 {dungeon="혈투의 전장",faction="Both",giver="대장 크롬크러쉬",minLevel=56,npcID=14325,questID=7703,questLevel=60,source="혈투의 전장 안 · 대장 크롬크러쉬",supersededBy=0,title="고르독 일 마무리"},
-{dungeon="검은바위 첨탑 / 검은날개 둥지",faction="Both",giver="블랙핸드의 명령서",minLevel=55,npcID=0,questID=7761,questLevel=60,source="획득처 · 방패부대 병참장교 (가시덤불 골짜기). 가방에서 블랙핸드의 명령서 사용.",supersededBy=0,title="블랙핸드의 명령서"},
+{dungeon="검은바위 첨탑 / 검은날개 둥지",faction="Both",giver="블랙핸드의 명령서",minLevel=55,npcID=0,questID=7761,questLevel=60,source="검은바위 산의 검은바위 첨탑 입구 밖 방패부대 병참장교에게서 [블랙핸드의 명령서]를 구하세요.",supersededBy=0,title="블랙핸드의 명령서"},
 {dungeon="검은바위 나락 / 화산 심장부",faction="Both",giver="로소스 리프트웨이커",mapID=1427,minLevel=55,npcID=14387,questID=7848,questLevel=60,source="화산 심장부 입구 밖, 검은바위 산 아래 용암 옆 순간이동 지점 · 로소스 리프트웨이커",supersededBy=0,title="심장부와의 조화",x=0.3213,y=0.9470},
 {dungeon="혈투의 전장",faction="Horde",giver="셴드랄라 고대인",minLevel=56,npcID=14358,questID=7877,questLevel=60,requiresCsv="7461",source="혈투의 전장 안 · 셴드랄라 고대인",supersededBy=0,title="셴드랄라의 보물"},
 {faction="Both",giver="파괴자 진로크",mapID=1434,minLevel=60,npcID=14902,questID=8041,questLevel=60,source="가시덤불 골짜기 · 파괴자 진로크",supersededBy=8042,title="무감바의 힘",x=0.1531,y=0.1443},

@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (8/16) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 8, 16, {
+{classID=4,equipSlot=1,icon=133077,itemID=23259,itemLevel=71,quality=3,slot="머리",title="부사령관의 쇠사슬 머리보호구",zone="머리"},
+{classID=4,equipSlot=3,icon=135035,itemID=23260,itemLevel=71,quality=3,slot="어깨",title="부사령관의 쇠사슬 어깨갑옷",zone="어깨"},
+{classID=4,equipSlot=1,icon=133119,itemID=23261,itemLevel=71,quality=3,slot="머리",title="부사령관의 명주 머리보호구",zone="머리"},
+{classID=4,equipSlot=3,icon=135032,itemID=23262,itemLevel=71,quality=3,slot="어깨",title="부사령관의 명주 어깨보호대",zone="어깨"},
+{classID=4,equipSlot=1,icon=133074,itemID=23263,itemLevel=71,quality=3,slot="머리",title="부사령관의 비단 머리보호구",zone="머리"},
 {classID=4,equipSlot=3,icon=135033,itemID=23264,itemLevel=71,quality=3,slot="어깨",title="부사령관의 비단 어깨보호대",zone="어깨"},
 {classID=4,equipSlot=5,icon=132738,itemID=23272,itemLevel=68,quality=3,slot="가슴",title="기사대장의 강철 흉갑",zone="가슴"},
 {classID=4,equipSlot=7,icon=134586,itemID=23273,itemLevel=68,quality=3,slot="다리",title="기사대장의 강철 다리보호구",zone="다리"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=20,icon=132633,itemID=226617,itemLevel=66,quality=4,slot="가슴",title="지각변동의 예복",zone="가슴"},
 {classID=4,equipSlot=9,icon=132615,itemID=226618,itemLevel=66,quality=4,slot="손목",title="지각변동의 팔보호구",zone="손목"},
 {classID=4,equipSlot=20,icon=132633,itemID=226619,itemLevel=66,quality=4,slot="가슴",title="지각변동의 고리사슬",zone="가슴"},
-{classID=4,equipSlot=8,icon=132587,itemID=226620,itemLevel=66,quality=4,slot="발",title="지각변동의 보행화",zone="발"},
-{classID=4,equipSlot=10,icon=132945,itemID=226621,itemLevel=66,quality=4,slot="손",title="지각변동의 손보호구",zone="손"},
-{classID=4,equipSlot=1,icon=133077,itemID=226622,itemLevel=66,quality=4,slot="머리",title="지각변동의 면갑",zone="머리"},
-{classID=4,equipSlot=7,icon=134583,itemID=226623,itemLevel=66,quality=4,slot="다리",title="지각변동의 다리보호구",zone="다리"},
-{classID=4,equipSlot=3,icon=135060,itemID=226624,itemLevel=66,quality=4,slot="어깨",title="지각변동의 어깨덧옷",zone="어깨"},
 })

@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (11/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 11, 12, {
+{equipSlot=1,itemID=246062,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="머리",title="심문관의 안면보호대",zone="머리"},
+{boss="바록스 블릭후프",dungeon="검은아귀 요새",equipSlot=0,itemID=249692,itemLevel=1,quality=1,reqLevel=0,title="바록스 블릭후프의 머리카락",zone="검은아귀 요새 · 바록스 블릭후프"},
+{boss="꺾이지 않는 해골주둥이",dungeon="검은아귀 요새",equipSlot=0,itemID=249696,itemLevel=1,quality=1,reqLevel=0,title="굽히지 않는 자의 엄니",zone="검은아귀 요새 · 꺾이지 않는 해골주둥이"},
+{boss="마른아귀",dungeon="검은아귀 요새",equipSlot=0,itemID=249697,itemLevel=1,quality=1,reqLevel=0,title="위대한 곰의 발톱",zone="검은아귀 요새 · 마른아귀"},
+{equipSlot=3,itemID=250586,itemLevel=52,itemType="판금",quality=2,reqLevel=47,slot="어깨",title="축복받은 판금 견갑",zone="어깨"},
 {equipSlot=8,itemID=250587,itemLevel=52,itemType="판금",quality=2,reqLevel=47,slot="발",title="축복받은 판금 장화",zone="발"},
 {equipSlot=10,itemID=250588,itemLevel=54,itemType="판금",quality=2,reqLevel=49,slot="손",title="축복받은 판금 건틀릿",zone="손"},
 {equipSlot=10,itemID=250589,itemLevel=57,itemType="판금",quality=2,reqLevel=52,slot="손",title="황제의 판금 건틀릿",zone="손"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=10,itemID=273391,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="손",title="최고급 부사령관의 달빛가죽 건틀릿",zone="손"},
 {equipSlot=3,itemID=273392,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="어깨",title="최고급 작전사령관의 달빛가죽 어깨덮개",zone="어깨"},
 {equipSlot=7,itemID=273393,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="다리",title="최고급 작전사령관의 달빛가죽 다리보호대",zone="다리"},
-{equipSlot=1,itemID=273394,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="머리",title="최고급 야전사령관의 달빛가죽 투구",zone="머리"},
-{equipSlot=5,itemID=273395,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="가슴",title="최고급 야전사령관의 달빛가죽 흉갑",zone="가슴"},
-{equipSlot=8,itemID=273396,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="발",title="최고급 기사단장의 달빛가죽 장화",zone="발"},
-{equipSlot=10,itemID=273399,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="손",title="최고급 부사령관의 꿈결가죽 건틀릿",zone="손"},
-{equipSlot=3,itemID=273400,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="어깨",title="최고급 작전사령관의 꿈결가죽 어깨덮개",zone="어깨"},
 })

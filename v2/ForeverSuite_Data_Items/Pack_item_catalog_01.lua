@@ -349,7 +349,7 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Ironspine's Ribcage",classID=4,equipSlot=5,icon=132750,itemID=7688,itemLevel=35,quality=3,slot="가슴",title="무쇠해골의 뼈갑옷",zone="가슴"},
 {altName="Morbid Dawn",classID=2,equipSlot=17,icon=135302,itemID=7689,itemLevel=35,quality=3,slot="양손",title="재앙의 시초",zone="양손"},
 {altName="Ebon Vise",classID=4,equipSlot=10,icon=132966,itemID=7690,itemLevel=35,quality=3,slot="손",title="칠흑의 장갑",zone="손"},
-{altName="Embalmed Shroud",classID=4,equipSlot=1,icon=133130,itemID=7691,itemLevel=35,quality=3,slot="머리",title="미이라 쓰개",zone="머리"},
+{altName="Embalmed Shroud",classID=4,equipSlot=1,icon=133130,itemID=7691,itemLevel=35,quality=3,slot="머리",title="미이라 수의",zone="머리"},
 {altName="Necrotic Wand",classID=2,equipSlot=26,icon=135466,itemID=7708,itemLevel=35,quality=3,slot="원거리",title="죽음의 마법봉",zone="원거리"},
 {altName="Blighted Leggings",classID=4,equipSlot=7,icon=134587,itemID=7709,itemLevel=35,quality=3,slot="다리",title="황폐의 다리보호구",zone="다리"},
 {altName="Loksey's Training Stick",classID=2,equipSlot=17,icon=135155,itemID=7710,itemLevel=36,quality=3,slot="양손",title="록시의 조련봉",zone="양손"},

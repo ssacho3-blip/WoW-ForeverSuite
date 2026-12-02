@@ -1,5 +1,10 @@
 -- Auto-generated LoadOnDemand shard (3/12) by fsx data compile-gj
 ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 3, 12, {
+{altName="Deathbone Chestplate",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=5,itemID=14624,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="죽음의 뼈흉갑",zone="스칼로맨스 · 조교 말리시아"},
+{altName="Necropile Robe",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=5,itemID=14626,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="시체더미 로브",zone="스칼로맨스 · 조교 말리시아"},
+{altName="Necropile Cuffs",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=9,itemID=14629,itemLevel=0,quality=1,reqLevel=0,slot="손목",title="시체더미 소매장식",zone="스칼로맨스 · 조교 말리시아"},
+{altName="Necropile Boots",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=8,itemID=14631,itemLevel=0,quality=1,reqLevel=0,slot="발",title="시체더미 장화",zone="스칼로맨스 · 조교 말리시아"},
+{altName="Necropile Leggings",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=7,itemID=14632,itemLevel=0,quality=1,reqLevel=0,slot="다리",title="시체더미 다리보호구",zone="스칼로맨스 · 조교 말리시아"},
 {altName="Necropile Mantle",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=3,itemID=14633,itemLevel=0,quality=1,reqLevel=0,slot="어깨",title="시체더미 어깨보호대",zone="스칼로맨스 · 조교 말리시아"},
 {altName="Cadaverous Belt",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=6,itemID=14636,itemLevel=0,quality=1,reqLevel=0,slot="허리",title="시체 허리띠",zone="스칼로맨스 · 조교 말리시아"},
 {altName="Cadaverous Armor",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=5,itemID=14637,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="시체 갑옷",zone="스칼로맨스 · 조교 말리시아"},
@@ -445,9 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {altName="Vigilance Charm",boss="이몰타르",dungeon="혈투의 전장",equipSlot=13,itemID=18370,itemLevel=0,quality=1,reqLevel=0,slot="장신구",title="경계의 부적",zone="혈투의 전장 · 이몰타르"},
 {altName="Mindtap Talisman",boss="마술사 칼렌드리스",dungeon="혈투의 전장",equipSlot=13,itemID=18371,itemLevel=0,quality=1,reqLevel=0,slot="장신구",title="자각의 부적",zone="혈투의 전장 · 마술사 칼렌드리스"},
 {altName="Blade of the New Moon",boss="이몰타르",dungeon="혈투의 전장",equipSlot=16,itemID=18372,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="초승달 단도",zone="혈투의 전장 · 이몰타르"},
-{altName="Chestplate of Tranquility",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=5,itemID=18373,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="평온의 흉갑",zone="혈투의 전장 · 왕자 토르텔드린"},
-{altName="Flamescarred Shoulders",boss="마술사 칼렌드리스",dungeon="혈투의 전장",equipSlot=3,itemID=18374,itemLevel=0,quality=1,reqLevel=0,slot="어깨",title="화염에 그을린 어깨보호대",zone="혈투의 전장 · 마술사 칼렌드리스"},
-{altName="Bracers of the Eclipse",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=9,itemID=18375,itemLevel=0,quality=1,reqLevel=0,slot="손목",title="쇠퇴의 팔보호구",zone="혈투의 전장 · 왕자 토르텔드린"},
-{altName="Timeworn Mace",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=16,itemID=18376,itemLevel=0,quality=1,reqLevel=0,slot="한손 장비",title="오래된 철퇴",zone="혈투의 전장 · 왕자 토르텔드린"},
-{altName="Quickdraw Gloves",boss="이몰타르",dungeon="혈투의 전장",equipSlot=10,itemID=18377,itemLevel=0,quality=1,reqLevel=0,slot="손",title="민첩의 장갑",zone="혈투의 전장 · 이몰타르"},
 })
