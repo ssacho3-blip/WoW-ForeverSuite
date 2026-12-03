@@ -80,7 +80,10 @@ jobs:
           test -s "dist/ForeverSuite-v${VER}.zip.sha256"
           test -s "dist/ForeverSuite-DataPack-v${VER}.zip"
           test -s "dist/ForeverSuite-DataPack-v${VER}.zip.sha256"
-          (cd dist && sha256sum -c "ForeverSuite-v${VER}.zip.sha256" && sha256sum -c "ForeverSuite-DataPack-v${VER}.zip.sha256")
+          python3 scripts/build_windows_zip.py --repo-root . --out dist --tag "$TAG"
+          test -s "dist/ForeverSuite-Windows-v${VER}.zip"
+          test -s "dist/ForeverSuite-Windows-v${VER}.zip.sha256"
+          (cd dist && sha256sum -c "ForeverSuite-v${VER}.zip.sha256" && sha256sum -c "ForeverSuite-DataPack-v${VER}.zip.sha256" && sha256sum -c "ForeverSuite-Windows-v${VER}.zip.sha256")
 
       - name: Publish or update GitHub Release atomically (Draft -> Upload -> Verify Assets -> Publish)
         env:
@@ -94,17 +97,21 @@ jobs:
           SHA_NAME="ForeverSuite-v${VER}.zip.sha256"
           DP_ZIP_NAME="ForeverSuite-DataPack-v${VER}.zip"
           DP_SHA_NAME="ForeverSuite-DataPack-v${VER}.zip.sha256"
+          WIN_ZIP_NAME="ForeverSuite-Windows-v${VER}.zip"
+          WIN_SHA_NAME="ForeverSuite-Windows-v${VER}.zip.sha256"
           ZIP_PATH="dist/${ZIP_NAME}"
           SHA_PATH="dist/${SHA_NAME}"
           DP_ZIP_PATH="dist/${DP_ZIP_NAME}"
           DP_SHA_PATH="dist/${DP_SHA_NAME}"
+          WIN_ZIP_PATH="dist/${WIN_ZIP_NAME}"
+          WIN_SHA_PATH="dist/${WIN_SHA_NAME}"
           TARGET_SHA=$(git rev-parse HEAD)
           if gh release view "$TAG" --repo "$REPO_SLUG" >/dev/null 2>&1; then
             # Move existing release to draft while replacing paired assets so partial failure never exposes mismatched ZIP/SHA
             gh release edit "$TAG" --repo "$REPO_SLUG" --draft=true
-            gh release upload "$TAG" "$ZIP_PATH" "$SHA_PATH" "$DP_ZIP_PATH" "$DP_SHA_PATH" --repo "$REPO_SLUG" --clobber
+            gh release upload "$TAG" "$ZIP_PATH" "$SHA_PATH" "$DP_ZIP_PATH" "$DP_SHA_PATH" "$WIN_ZIP_PATH" "$WIN_SHA_PATH" --repo "$REPO_SLUG" --clobber
           else
-            gh release create "$TAG" "$ZIP_PATH" "$SHA_PATH" "$DP_ZIP_PATH" "$DP_SHA_PATH" \
+            gh release create "$TAG" "$ZIP_PATH" "$SHA_PATH" "$DP_ZIP_PATH" "$DP_SHA_PATH" "$WIN_ZIP_PATH" "$WIN_SHA_PATH" \
               --repo "$REPO_SLUG" \
               --target "$TARGET_SHA" \
               --verify-tag \
@@ -112,8 +119,8 @@ jobs:
               --generate-notes \
               --draft
           fi
-          # Verify all 4 paired assets exist with non-zero size before publishing live
-          for ASSET in "$ZIP_NAME" "$SHA_NAME" "$DP_ZIP_NAME" "$DP_SHA_NAME"; do
+          # Verify all 6 paired assets exist with non-zero size before publishing live
+          for ASSET in "$ZIP_NAME" "$SHA_NAME" "$DP_ZIP_NAME" "$DP_SHA_NAME" "$WIN_ZIP_NAME" "$WIN_SHA_NAME"; do
             ASSET_SIZE=$(gh release view "$TAG" --repo "$REPO_SLUG" --json assets --jq ".assets[] | select(.name == \"${ASSET}\") | .size")
             test -n "$ASSET_SIZE"
             [ "$ASSET_SIZE" -gt 0 ]

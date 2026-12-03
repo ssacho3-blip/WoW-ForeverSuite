@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Build a self-contained Windows All-in-One portable installer ZIP for ForeverSuite.
+
+Includes all 15 v2/ForeverSuite* addon folders plus 1-click Windows installer/rollback
+wrappers (Install_ForeverSuite_Windows.bat, Rollback_ForeverSuite_Windows.bat,
+scripts/install_windows.ps1, README_WINDOWS.txt) and writes a paired .sha256 file.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+EXPECTED_ADDONS = [
+    "ForeverSuite",
+    "ForeverSuite_Data",
+    "ForeverSuite_Data_Atlas",
+    "ForeverSuite_Data_BiS",
+    "ForeverSuite_Data_Dungeon",
+    "ForeverSuite_Data_Items",
+    "ForeverSuite_Data_MapExtra",
+    "ForeverSuite_Data_MapPins",
+    "ForeverSuite_Data_Pet",
+    "ForeverSuite_Data_Profession",
+    "ForeverSuite_Data_QuestExtra",
+    "ForeverSuite_Data_Reward",
+    "ForeverSuite_Fonts_Global",
+    "ForeverSuite_Media",
+    "ForeverSuite_Media_Assets",
+]
+
+FORBIDDEN_SEGMENTS = {
+    "private",
+    "foreversuite_dev",
+    ".git",
+    ".ds_store",
+    "thumbs.db",
+    "__pycache__",
+}
+
+
+def read_toc_version(toc_path: Path) -> str:
+    text = toc_path.read_text(encoding="utf-8-sig")
+    for line in text.splitlines():
+        m = re.match(r"^\s*##\s*Version:\s*(.+?)\s*$", line)
+        if m:
+            return m.group(1).strip()
+    raise ValueError(f"Missing ## Version header in {toc_path}")
+
+
+def is_forbidden(rel_posix: str) -> bool:
+    for seg in rel_posix.lower().split("/"):
+        if seg in FORBIDDEN_SEGMENTS:
+            return True
+    return False
+
+
+def build_readme(version: str) -> bytes:
+    lines = [
+        f"ForeverSuite v{version} — Windows 원클릭 설치 패키지 (WoW Forever _forever_)",
+        "=" * 72,
+        "",
+        "[설치 방법 — 10초 완료]",
+        "1. 이 ZIP 파일의 압축을 아무 폴더에나 해제합니다 (ZIP 내부에서 직접 실행하지 마세요).",
+        "2. 'Install_ForeverSuite_Windows.bat' 파일을 더블클릭합니다.",
+        "   (Windows SmartScreen 경고가 뜨면 '추가 정보' -> '실행' 클릭)",
+        "3. WoW '_forever_' 설치 경로를 자동 감지하고 WTF 백업 + 15개 애드온 폴더를 자동 설치합니다.",
+        "4. 설치 완료 후 WoW 게임에서 '/reload' (또는 재실행) 후 '/fs' 로 확인합니다.",
+        "",
+        "[이전 버전으로 되돌리기]",
+        "- 'Rollback_ForeverSuite_Windows.bat' 파일을 더블클릭하면 직전 백업으로 즉시 복원됩니다.",
+        "",
+        "[참고]",
+        "- 타사 애드온(Baganator, WeakAuras 등)은 절대 건드리지 않습니다.",
+        "- 백업 경로: %USERPROFILE%\\.foreversuite\\backups\\",
+        "- WTF 폴더는 macOS와 Windows 간 그래픽/해상도 차이 때문에 별도 동기화하지 마세요.",
+        "",
+    ]
+    return ("\r\n".join(lines)).encode("utf-8-sig")
+
+
+def normalize_crlf_utf8_bom(data: bytes) -> bytes:
+    text = data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    return text.replace("\n", "\r\n").encode("utf-8-sig")
+
+
+def normalize_crlf_ascii(data: bytes) -> bytes:
+    text = data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    return text.replace("\n", "\r\n").encode("ascii")
+
+
+def build_windows_zip(repo_root: Path, out_dir: Path, tag: str | None = None) -> tuple[Path, Path, str]:
+    v2_root = repo_root / "v2"
+    core_toc = v2_root / "ForeverSuite" / "ForeverSuite.toc"
+    version = read_toc_version(core_toc)
+    if tag:
+        expected_ver = tag.lstrip("v")
+        if expected_ver != version:
+            raise ValueError(f"Tag version {expected_ver} != ForeverSuite.toc version {version}")
+
+    for addon in EXPECTED_ADDONS:
+        toc = v2_root / addon / f"{addon}.toc"
+        if not toc.is_file():
+            raise FileNotFoundError(f"Missing required addon TOC: {toc}")
+        ver = read_toc_version(toc)
+        if ver != version:
+            raise ValueError(f"TOC version mismatch in {addon}: {ver} != {version}")
+
+    install_bat = repo_root / "Install_ForeverSuite_Windows.bat"
+    rollback_bat = repo_root / "Rollback_ForeverSuite_Windows.bat"
+    install_ps1 = repo_root / "scripts" / "install_windows.ps1"
+    for req in (install_bat, rollback_bat, install_ps1):
+        if not req.is_file():
+            raise FileNotFoundError(f"Missing Windows installer file: {req}")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zip_name = f"ForeverSuite-Windows-v{version}.zip"
+    zip_path = out_dir / zip_name
+    sha_path = out_dir / f"{zip_name}.sha256"
+    top_prefix = f"ForeverSuite-Windows-v{version}"
+
+    entries: dict[str, bytes] = {}
+    entries[f"{top_prefix}/Install_ForeverSuite_Windows.bat"] = normalize_crlf_ascii(install_bat.read_bytes())
+    entries[f"{top_prefix}/Rollback_ForeverSuite_Windows.bat"] = normalize_crlf_ascii(rollback_bat.read_bytes())
+    entries[f"{top_prefix}/scripts/install_windows.ps1"] = normalize_crlf_utf8_bom(install_ps1.read_bytes())
+    entries[f"{top_prefix}/README_WINDOWS.txt"] = build_readme(version)
+
+    for addon in EXPECTED_ADDONS:
+        addon_dir = v2_root / addon
+        for root, dirs, files in os.walk(addon_dir, followlinks=False):
+            root_path = Path(root)
+            dirs[:] = sorted(d for d in dirs if not is_forbidden(d))
+            for fname in sorted(files):
+                fpath = root_path / fname
+                if fpath.is_symlink():
+                    raise ValueError(f"Symlink rejected during Windows packaging: {fpath}")
+                rel_posix = fpath.relative_to(addon_dir).as_posix()
+                if is_forbidden(rel_posix):
+                    continue
+                entries[f"{top_prefix}/v2/{addon}/{rel_posix}"] = fpath.read_bytes()
+
+    tmp_zip = out_dir / f".{zip_name}.tmp"
+    with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for arcname in sorted(entries.keys()):
+            zi = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(zi, entries[arcname])
+    os.replace(tmp_zip, zip_path)
+
+    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    sha_path.write_text(f"{digest}  {zip_name}\n", encoding="utf-8")
+    return zip_path, sha_path, digest
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build ForeverSuite Windows portable installer ZIP")
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--tag", type=str, default=None)
+    args = parser.parse_args()
+
+    repo_root = args.repo_root.resolve()
+    out_dir = (args.out or (repo_root / "dist")).resolve()
+    zip_path, sha_path, digest = build_windows_zip(repo_root, out_dir, tag=args.tag)
+    size_mb = zip_path.stat().st_size / (1024 * 1024)
+    print(f"[OK] Windows ZIP built: {zip_path} ({size_mb:.2f} MB)")
+    print(f"[OK] SHA-256: {digest} ({sha_path})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

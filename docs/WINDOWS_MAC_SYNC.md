@@ -1,45 +1,58 @@
-# Windows 원클릭 `.exe` 설치 및 macOS 듀얼 OS 운영 가이드 (`WoW Forever`)
+# Windows PC 원클릭 설치 및 macOS 듀얼 OS 동기화 가이드 (`ForeverSuite v6.9.3+`)
 
-본 프로젝트(`ForeverSuite v0.5.4` + `ForeverSuite_GJBridge v0.5.4` + `GodJohnson v5.312` 21개 폴더)는 순수 WoW Lua 5.1 + TOC 표준(`LF` 줄바꿈, 포워드 슬래시 `/` 경로, UTF-8 무 BOM, `## Interface: 16001, 120105`)으로 작성되어 **macOS 클라이언트와 Windows 클라이언트 양쪽에서 100% 동일하게 동작**합니다.
-
----
-
-## 1. 운영체제별 설치 요약 (총 23개 애드온 폴더)
-
-| 운영체제 | 기본 애드온 설치 경로 (`_forever_`) | 원클릭 설치 도구 |
-|---|---|---|
-| **macOS** (MacBook Pro) | `/Applications/World of Warcraft/_forever_/Interface/AddOns/` | `./scripts/deploy_mac.sh` |
-| **Windows** (게이밍 PC) | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` | **`dist\ForeverSuite_Installer.exe` (더블클릭 원클릭 설치)** |
-
-설치 완료 시 `Interface/AddOns` 폴더에는 아래 **총 23개 폴더**가 원자적으로 설치됩니다:
-- `GodJohnson*` 원본 **21개 폴더** (`GodJohnsonGoldBorder` 등 코어 7종 + `GodJohnsonFontChoice_*` 7비트 레지스터 폰트 폴더 14종, 원본 100% 무수정)
-- `ForeverSuite` (개인용 코어 스위트)
-- `ForeverSuite_GJBridge` (갓존슨 런타임 개인화 & 중복 기능 단일 소유자 중재 브리지)
+`ForeverSuite`는 순수 WoW Lua 5.1 + 표준 TOC(`UTF-8` 무 BOM, `## Interface: 16001, 120105`, 15개 독립 애드온 폴더)로 구성되어 **Windows 10/11 PC와 macOS(MacBook Pro / Mac Studio)에서 100% 동일하게 동작**합니다.
 
 ---
 
-## 2. Windows PC에서 원클릭 `.exe`로 설치하는 방법 (권장)
+## 1. 운영체제별 설치 요약 (총 15개 애드온 폴더)
 
-1. 비공개 GitHub 리포지토리(`https://github.com/ssacho3-blip/WoW-ForeverSuite`)에서 `dist/ForeverSuite_Installer.exe` 파일만 다운로드하거나 클론합니다.
-2. **`ForeverSuite_Installer.exe`를 더블클릭**합니다.
+| 운영체제 | 기본 WoW `_forever_` 애드온 경로 | 원클릭 설치 도구 |
+| :--- | :--- | :--- |
+| **Windows 10/11 PC** | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` | **`Install_ForeverSuite_Windows.bat` (더블클릭 · 추가 설치 불필요)** |
+| **macOS** (MacBook Pro / Mac Studio) | `/Applications/World of Warcraft/_forever_/Interface/AddOns/` | `./tools/fsx/target/release/fsx install --source v2 --addons-dir ...` |
+
+설치 시 `Interface\AddOns\`에 아래 **15개 폴더**가 원자적으로 설치됩니다(타사 애드온 `Baganator`, `WeakAuras` 등은 건드리지 않음):
+- 코어 & 미디어(5종): `ForeverSuite`, `ForeverSuite_Data`, `ForeverSuite_Media`, `ForeverSuite_Media_Assets`, `ForeverSuite_Fonts_Global`
+- LoadOnDemand 확장 도감 팩(10종): `ForeverSuite_Data_Atlas`, `ForeverSuite_Data_BiS`, `ForeverSuite_Data_Dungeon`, `ForeverSuite_Data_Items`, `ForeverSuite_Data_MapExtra`, `ForeverSuite_Data_MapPins`, `ForeverSuite_Data_Pet`, `ForeverSuite_Data_Profession`, `ForeverSuite_Data_QuestExtra`, `ForeverSuite_Data_Reward`
+
+---
+
+## 2. Windows PC 설치 방법 (2가지 중 선택)
+
+### 방법 A: 올인원 포터블 ZIP 사용 (Git/Python/Rust 일체 불필요 · 가장 간단)
+1. macOS에서 빌드하거나 GitHub Releases에서 받은 **`ForeverSuite-Windows-v6.9.3.zip`** 을 Windows PC로 옮겨 아무 폴더에나 **압축 해제**합니다.
+   - *(macOS에서 즉시 생성: `python3 scripts/build_windows_zip.py` → `dist/ForeverSuite-Windows-v6.9.3.zip`)*
+2. 압축 해제한 폴더 안의 **`Install_ForeverSuite_Windows.bat`** 을 **더블클릭**합니다.
+   - Windows SmartScreen 경고가 표시되면 **`추가 정보` → `실행`** 을 누릅니다.
 3. 설치기가 자동으로 수행하는 작업:
-   - Windows 레지스트리 및 `C:\`, `D:\`, `E:\` 기본 경로를 탐색해 `World of Warcraft\_forever_\Interface\AddOns` 폴더를 자동 감지합니다 (커스텀 경로인 경우 폴더 선택 창이 자동으로 열립니다).
-   - CurseForge 공식 CDN에서 `pinned_upstream.json`에 고정된 최신 `GodJohnson` ZIP(`v5.312`)을 다운로드하고 **SHA-256 해시를 검증**합니다 (이미 설치되어 있고 해시가 일치하면 재다운로드를 건너뜁니다).
-   - `.exe` 내부에 내장된 `ForeverSuite` 및 `ForeverSuite_GJBridge` 최신 버전을 추출해 총 **23개 폴더를 원자적(Atomic Swap)으로 설치**하고, Windows 작업 스케줄러(`ForeverSuite_AutoUpdate`) 자동 동기화 작업을 등록합니다.
-   - 완료 안내 메시지 창이 뜨면 확인을 누르고 게임에 접속합니다(게임 실행 중이면 채팅창에 `/reload` 입력).
+   - Windows 레지스트리 및 `C:`~`H:` 드라이브를 자동 탐색해 `World of Warcraft\_forever_\Interface\AddOns` 경로를 감지합니다(커스텀 경로이면 Windows 폴더 선택 창이 열립니다).
+   - 설치 전 `WTF` 폴더 ZIP 백업 및 기존 `ForeverSuite*` 폴더 백업을 `%USERPROFILE%\.foreversuite\backups\`(최근 2개 회전)에 저장합니다.
+   - 15개 폴더와 `.toc` 버전을 사전 검증한 뒤 원자적으로 교체하고, 오류 시 이전 버전으로 자동 복원합니다.
+4. WoW 실행 중이면 채팅창에 **`/reload`** 입력 후 `/fs` 로 확인합니다.
 
----
+### 방법 B: Git 클론 후 1클릭 설치 및 업데이트 (자동 최신 유지 권장)
+Windows PowerShell에서 최초 1회 클론 후, 이후에는 배치 파일만 실행하면 됩니다.
 
-## 3. macOS에서 즉시 설치 / 업데이트하는 방법
+```powershell
+# 최초 1회
+git clone https://github.com/ssacho3-blip/WoW-ForeverSuite.git C:\workspace\ForeverSuite
+cd C:\workspace\ForeverSuite
+.\scripts\install_windows.ps1
 
-```bash
-./scripts/deploy_mac.sh
+# 이후 업데이트 (Git pull + 자동 설치)
+.\scripts\install_windows.ps1 -Pull
 ```
-- 로컬에 캐시된 `GodJohnson v5.312` 21개 폴더의 `.toc` SHA-256 및 전체 파일 트리 `folder_sha256` 무결성을 먼저 검증한 뒤, `/Applications/World of Warcraft/_forever_/Interface/AddOns`에 23개 폴더 전체를 원자적으로 배포합니다.
+
+### 롤백 및 고급 옵션
+- **1클릭 롤백**: `Rollback_ForeverSuite_Windows.bat` 더블클릭 (또는 `.\scripts\install_windows.ps1 -Rollback`)
+- **수동 경로 지정**: `.\scripts\install_windows.ps1 -WowDir "D:\Games\World of Warcraft\_forever_"`
+- **WTF 백업 생략**: `.\scripts\install_windows.ps1 -NoWtfBackup`
 
 ---
 
-## 4. 주의사항 (`WTF` 폴더 동기화 금지 원칙)
+## 3. Windows ↔ macOS 듀얼 OS 운영 주의사항 (`WTF` 동기화 금지)
 
-- **동기화 대상**: `ForeverSuite/` 및 `ForeverSuite_GJBridge/` **애드온 코드만** Git 또는 `.exe` 설치기로 동기화합니다 (`GodJohnson*` 대용량 바이너리 273MB는 Git 리포지토리에 커밋하지 않고 `pinned_upstream.json`의 해시 매니페스트로 버전 관리합니다).
-- **`WTF/` 폴더 자동 클라우드 동기화 주의**: Windows와 macOS의 화면 해상도, 그래픽 API(Metal vs DirectX 12), 사운드 출력 장치 CVar가 서로 다르므로 `WTF/` 폴더는 기기별로 독립 유지하십시오.
+- **`WTF/` 폴더는 절대 클라우드(OneDrive/iCloud)로 동기화하지 마세요**: macOS(Metal, Retina)와 Windows(DirectX 12)는 화면 해상도·UI 스케일·오디오 출력 장치 CVar가 달라 설정이 깨질 수 있습니다.
+- **ForeverSuite 설정만 동기화하는 정식 방법**:
+  1. 기존 기기 인게임에서 **`/fs`** → 상단 **`프로필 공유`** (또는 `/fs setup export`)로 `FS6|FS2:...` 문자열 복사
+  2. Windows PC 인게임에서 **`/fs`** → **`프로필 공유 → 가져오기`** 에 붙여넣기 (기기별 HUD 좌표는 자동 격리되고 기능·테마·슬라이더 설정만 안전하게 동기화됩니다)
