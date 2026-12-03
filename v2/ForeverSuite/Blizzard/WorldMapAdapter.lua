@@ -369,13 +369,18 @@ function WorldMapAdapter:RenderNativeReveal(mapID, tiles, exploredSet)
         end
     end
 
-    local expCount = 0
+    local expIds = {}
     if type(exploredSet) == "table" then
-        for _ in pairs(exploredSet) do expCount = expCount + 1 end
+        for fid, v in pairs(exploredSet) do
+            if v then expIds[#expIds + 1] = tostring(fid) end
+        end
+        table.sort(expIds)
     end
+    local dataEpoch = (ns.Api.DataHub and type(ns.Api.DataHub.GetEpoch) == "function" and ns.Api.DataHub:GetEpoch()) or 0
+    local revealSig = tostring(#tiles) .. ":" .. tostring(dataEpoch) .. ":" .. table.concat(expIds, ",")
 
     if self._revealFrame and self._revealMapID == mapID and self._revealLayerIdx == layerIdx
-        and self._revealMask == mask and self._revealExpCount == expCount
+        and self._revealMask == mask and self._revealSig == revealSig
     then
         if type(self._revealFrame.Show) == "function" then
             pcall(self._revealFrame.Show, self._revealFrame)
@@ -458,7 +463,7 @@ function WorldMapAdapter:RenderNativeReveal(mapID, tiles, exploredSet)
     self._revealMapID = mapID
     self._revealLayerIdx = layerIdx
     self._revealMask = mask
-    self._revealExpCount = expCount
+    self._revealSig = revealSig
     self._revealCount = n
     if n > 0 then
         pcall(rf.Show, rf)

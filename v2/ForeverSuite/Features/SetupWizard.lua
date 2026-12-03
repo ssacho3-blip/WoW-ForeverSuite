@@ -106,7 +106,7 @@ local function EnsureWizardUI()
         W.MakeDraggable(win, "setupWizard", { point = "CENTER", relPoint = "CENTER", x = 0, y = 40 })
     end
 
-    local ver = (ns.Api and ns.Api.SafeAPI and type(ns.Api.SafeAPI.GetAddonVersion) == "function" and ns.Api.SafeAPI.GetAddonVersion()) or "6.7.0"
+    local ver = (ns.Api and ns.Api.SafeAPI and type(ns.Api.SafeAPI.GetAddonVersion) == "function" and ns.Api.SafeAPI.GetAddonVersion()) or "6.7.1"
     local title = W.Label(win, "★ ForeverSuite v" .. tostring(ver) .. " 초기 연출 마법사", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     title:SetPoint("TOPLEFT", win, "TOPLEFT", 16, -14)
 

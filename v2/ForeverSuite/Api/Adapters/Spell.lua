@@ -286,7 +286,9 @@ function GameAdapters.UpgradeActionSlotSpellSafe(slot, expectedCurrentSpellID, t
     if expectedCurrentSpellID == targetSpellID then
         return false, "ALREADY_CURRENT"
     end
-    if not (C_Spell and type(C_Spell.PickupSpell) == "function" and type(_G.PlaceAction) == "function" and type(_G.GetActionInfo) == "function") then
+    if not (C_Spell and type(C_Spell.PickupSpell) == "function" and type(_G.PlaceAction) == "function"
+        and type(_G.GetActionInfo) == "function" and type(_G.GetCursorInfo) == "function")
+    then
         return false, "API_UNAVAILABLE"
     end
     -- Revalidate live action bar slot still holds expectedCurrentSpellID (prevents stale overwrite!)
@@ -313,12 +315,31 @@ function GameAdapters.UpgradeActionSlotSpellSafe(slot, expectedCurrentSpellID, t
         return false, "PICKUP_FAILED"
     end
     if type(_G.GetCursorInfo) == "function" then
-        local okP, pType, _, _, pSpellID = pcall(_G.GetCursorInfo)
-        if (not okP) or pType ~= "spell" then
+        local okP, pType, pSlotIdx, _, pSpellID = pcall(_G.GetCursorInfo)
+        if (not okP) or SafeAPI.IsSecret(pType) or pType ~= "spell" then
             GameAdapters.ClearCursorSafe()
             return false, "PICKUP_UNCONFIRMED"
         end
-        if (not SafeAPI.IsSecret(pSpellID)) and type(pSpellID) == "number" and pSpellID > 0 and pSpellID ~= targetSpellID then
+        if SafeAPI.IsSecret(pSpellID) or SafeAPI.IsSecret(pSlotIdx) then
+            GameAdapters.ClearCursorSafe()
+            return false, "PICKUP_UNCONFIRMED"
+        end
+        local resolvedCursorSpellID = (type(pSpellID) == "number" and pSpellID > 0) and pSpellID or nil
+        if (not resolvedCursorSpellID) and type(pSlotIdx) == "number" and pSlotIdx > 0
+            and C_SpellBook and type(C_SpellBook.GetSpellBookItemInfo) == "function"
+        then
+            local playerBank = (_G.Enum and _G.Enum.SpellBookSpellBank and _G.Enum.SpellBookSpellBank.Player) or 0
+            local sbInfo = SafeAPI.SafeRead(C_SpellBook.GetSpellBookItemInfo, pSlotIdx, playerBank)
+            if sbInfo ~= UNAVAILABLE and type(sbInfo) == "table" then
+                local sid = tonumber(sbInfo.spellID) or tonumber(sbInfo.actionID)
+                if sid and sid > 0 then resolvedCursorSpellID = sid end
+            end
+        end
+        if not resolvedCursorSpellID then
+            GameAdapters.ClearCursorSafe()
+            return false, "PICKUP_UNCONFIRMED"
+        end
+        if resolvedCursorSpellID ~= targetSpellID then
             GameAdapters.ClearCursorSafe()
             return false, "PICKUP_MISMATCH"
         end

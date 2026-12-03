@@ -598,7 +598,7 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
     {
         section = "ui",
         key = "worldMapPreset",
-        type = "choice",
+        type = "enum",
         default = "quest",
         label = "월드맵 핀 표시 프리셋",
         desc = "퀘스트 집중(기본) · 던전/교통 · 마을 NPC · 핀 숨김 중 1클릭 전환",

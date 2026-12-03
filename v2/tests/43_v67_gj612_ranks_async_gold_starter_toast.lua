@@ -20,7 +20,10 @@ __FS_LOAD_DATA_ADDON("ForeverSuite_Data_Atlas")
 __FS_LOAD_DATA_ADDON("ForeverSuite_Data_Dungeon")
 __FS_LOAD_DATA_ADDON("ForeverSuite_Data_QuestExtra")
 
-assertEq(_G.ForeverSuiteData.version, "6.7.0", "Manifest version synced to 6.7.0")
+assertEq(_G.ForeverSuiteData.version, "6.7.1", "Manifest version synced to 6.7.1")
+-- Regression (Opus Major #1): worldMapPreset schema uses 'enum' so SettingsPage renders it
+local presetSchema = ns.Api.ProfileStore.schemaByKey["ui.worldMapPreset"]
+assert(presetSchema ~= nil and presetSchema.type == "enum", "ui.worldMapPreset schema must use type='enum' for SettingsPage rendering")
 assertEq(_G.ForeverSuiteData.manifest.upstreamSource, "GodJohnson-6.12", "Manifest upstreamSource synced to GodJohnson-6.12")
 assert(_G.ForeverSuiteData.manifest.packs.training_prices ~= nil, "training_prices registered in manifest")
 assert(_G.ForeverSuiteData.manifest.packs.dungeon_quest_rewards ~= nil, "dungeon_quest_rewards registered in manifest")
@@ -57,6 +60,7 @@ assertEq(SRM.SummarizeTrainingCosts({}, "DRUID", 10, {}), nil, "Empty training r
 assertEq(SRM.ClassifyUpgradeBatchStatus(0, 0, 0, 0), "NOOP", "0 outdated -> NOOP")
 assertEq(SRM.ClassifyUpgradeBatchStatus(2, 0, 0, 2), "SUCCESS", "All upgraded -> SUCCESS")
 assertEq(SRM.ClassifyUpgradeBatchStatus(0, 2, 0, 2), "PENDING", "All pending -> PENDING")
+assertEq(SRM.ClassifyUpgradeBatchStatus(1, 1, 0, 2), "PENDING", "Mixed upgraded + pending with 0 failed -> PENDING (not premature SUCCESS)")
 assertEq(SRM.ClassifyUpgradeBatchStatus(1, 0, 1, 2), "PARTIAL", "Mixed -> PARTIAL")
 assertEq(SRM.ClassifyUpgradeBatchStatus(0, 0, 2, 2), "FAILED", "All failed -> FAILED")
 
@@ -106,12 +110,32 @@ _G.C_Spell = {
 }
 ns.Api.GameAdapters.RunAfter = function(_, fn) deferredCb = fn end
 
--- 3A. Pickup mismatch (4th return arg wrong spellID) -> Fail-Closed PICKUP_MISMATCH
+-- 3A. Pickup mismatch (4th return arg wrong spellID) & secret cursor values -> Fail-Closed
 _G.C_Spell.PickupSpell = function() cursorSpell = 9999 end
 _G.PlaceAction = function() error("PlaceAction must NOT run on pickup mismatch") end
 local okMis, rMis = ns.Api.GameAdapters.UpgradeActionSlotSpellSafe(5, 1001, 2002)
 assertEq(okMis, false, "Wrong 4th-return cursor spellID blocks PlaceAction")
 assertEq(rMis, "PICKUP_MISMATCH", "Returns PICKUP_MISMATCH fail-closed reason")
+
+local savedIsSec = _G.issecretvalue
+local secVal = {}
+_G.issecretvalue = function(v) return v == secVal end
+_G.C_Spell.PickupSpell = function() cursorSpell = secVal end
+local okSec, rSec = ns.Api.GameAdapters.UpgradeActionSlotSpellSafe(5, 1001, 2002)
+assertEq(okSec, false, "Secret cursor spellID blocks PlaceAction fail-closed")
+assertEq(rSec, "PICKUP_UNCONFIRMED", "Secret cursor spellID returns PICKUP_UNCONFIRMED")
+_G.issecretvalue = savedIsSec
+
+local savedCurFn = _G.GetCursorInfo
+_G.C_Spell.PickupSpell = function() cursorSpell = 2002 end
+_G.GetCursorInfo = function()
+    if cursorSpell then return "spell", nil, "spell", nil end
+    return nil
+end
+local okNilId, rNilId = ns.Api.GameAdapters.UpgradeActionSlotSpellSafe(5, 1001, 2002)
+assertEq(okNilId, false, "Missing cursor spellID blocks PlaceAction fail-closed")
+assertEq(rNilId, "PICKUP_UNCONFIRMED", "Missing cursor spellID returns PICKUP_UNCONFIRMED")
+_G.GetCursorInfo = savedCurFn
 
 -- 3B. Server async latency (PlaceAction succeeds, slot still 1001 until ACTIONBAR_SLOT_CHANGED)
 _G.C_Spell.PickupSpell = function(sid) cursorSpell = sid end
@@ -137,13 +161,25 @@ assertEq(staleCb(), "STALE_TOKEN", "Old timer callback ignored cleanly via gener
 assertEq(SRA.slotStates[5], "PENDING", "Newer pending slot unaffected by stale timer")
 assertEq(activeCb(), "VERIFY_TIMEOUT", "Current timer transitions unchanged slot to VERIFY_TIMEOUT")
 
--- 3D. Combat entry immediately aborts pending queue & clears cursor
+-- 3D. Subsequent sync upgrade clears old pending timer; combat abort does NOT wipe player cursor
 mockSlotSpell = 1001
+SRA:UpgradeSlot({ slot = 5, name = "화염구", currentRank = 1, maxRank = 2, currentSpellID = 1001, maxSpellID = 2002 })
+local oldTimerBeforeSync = deferredCb
+_G.PlaceAction = function() mockSlotSpell = 2002 end
+local okSync, rSync = SRA:UpgradeSlot({ slot = 5, name = "화염구", currentRank = 1, maxRank = 2, currentSpellID = 1001, maxSpellID = 2002 })
+assertEq(okSync, true, "Subsequent sync upgrade succeeds")
+assertEq(rSync, "UPGRADED", "Subsequent sync upgrade returns UPGRADED")
+assertEq(SRA.pendingSlots[5], nil, "Sync upgrade clears prior pendingSlots entry")
+assertEq(oldTimerBeforeSync(), nil, "Old timer after sync upgrade is a clean no-op")
+assertEq(SRA.slotStates[5], "VERIFIED", "Old timer must NEVER overwrite VERIFIED with VERIFY_TIMEOUT")
+
+mockSlotSpell = 1001
+_G.PlaceAction = function() end
 SRA:UpgradeSlot({ slot = 5, name = "화염구", currentRank = 1, maxRank = 2, currentSpellID = 1001, maxSpellID = 2002 })
 local preClear = clearCalls
 __FS_FIRE_EVENT("PLAYER_REGEN_DISABLED")
 assertEq(SRA.slotStates[5], "COMBAT_ABORTED", "PLAYER_REGEN_DISABLED aborts pending upgrades")
-assert(clearCalls > preClear, "Combat abort invokes ClearCursorSafe")
+assertEq(clearCalls, preClear, "Async pending abort on combat entry must NOT wipe player's unrelated cursor")
 
 _G.GetActionInfo = savedGetAction
 _G.GetCursorInfo = savedGetCursor

@@ -225,6 +225,6 @@ function SpellRankModel.ClassifyUpgradeBatchStatus(upgraded, pending, failed, to
     if t <= 0 then return "NOOP" end
     if f > 0 and (u + p) == 0 then return "FAILED" end
     if f > 0 and (u + p) > 0 then return "PARTIAL" end
-    if p > 0 and u == 0 then return "PENDING" end
+    if p > 0 then return "PENDING" end
     return "SUCCESS"
 end

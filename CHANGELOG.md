@@ -2,6 +2,13 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.7.1] - 2026-12-03
+
+### Frontier Audit Hardening (`Claude Opus 5.5` + `Codex GPT-6.2 Sol` 1 Blocker + 9 Major Fixes)
+- **설정·월드맵 정합성**: `Schemas.lua` `ui.worldMapPreset` 타입을 `choice` → `enum`으로 수정해 설정 화면 정상 렌더링 복원; `WorldMapModel.AllowsPinKindForPreset`을 프리셋-카테고리 교집합으로 엄격화하고 `SetPreset` 시 `activeCategory="all"` 자동 초기화; `WorldMapAdapter:RenderNativeReveal` 캐시 키를 정렬된 탐험 ID 집합 + 데이터 epoch로 확장.
+- **`/fs ranks` 비동기·보안 하드닝**: `Api/Adapters/Spell.lua` `GetCursorInfo()` 반환 `pType`/`pSpellID` 모두 `IsSecret` Fail-Closed 선검사; `SpellRankModel.ClassifyUpgradeBatchStatus`에서 즉시+대기 혼합 배치를 `PENDING`으로 정확 분류; `SpellRankAuditModule`에서 슬롯 재시도·동기 성공 시 구 타이머 즉시 무효화, `OnCombatStart`의 무관한 유저 커서 오삭제 제거, 창 미생성 시 불필요한 `ComputeTrainingCostSummary` 지연.
+- **Rust 컴파일러·퀘스트 토스트 하드닝**: `gj_compiler.rs` 3필드 `{sid,lv,cost},` 행 파싱 및 `TrainingPrices218.lua` 0행 Fail-Closed 오류 처리, `dungeon_quest_rewards` 보상 출처 ID(`rewSourceId`)와 태그 조회 일치, `Events.lua` `PLAYER_ENTERING_WORLD` 선행 가방 프라이밍 추가.
+
 ## [6.7.0] - 2026-12-03
 
 ### GodJohnson 6.12 Upstream DB (`training_prices` 1,401 · `dungeon_quest_rewards` 222), `/fs ranks` Async Verification & Expected Gold, and Quest-Starter Loot Toast (`Test 43` · `fsx data audit` 45,744 rows PASS)

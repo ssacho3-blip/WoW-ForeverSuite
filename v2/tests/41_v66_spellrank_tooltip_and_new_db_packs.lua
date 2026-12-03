@@ -126,7 +126,10 @@ do
         if s then return s[1], s[2] end
         return nil
     end
-    _G.GetCursorInfo = function() return cursorType, cursorID end
+    _G.GetCursorInfo = function()
+        if cursorType == "spell" then return cursorType, 1, "spell", cursorID end
+        return cursorType, cursorID
+    end
     _G.PlaceAction = function(slot)
         if cursorType == "spell" and cursorID then
             barState[slot] = { "spell", cursorID }

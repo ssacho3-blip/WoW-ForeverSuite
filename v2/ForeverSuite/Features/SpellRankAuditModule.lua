@@ -132,6 +132,12 @@ function SpellRankAuditModule:CheckPendingTimeout(slot, expectedToken)
     return "VERIFY_TIMEOUT"
 end
 
+function SpellRankAuditModule:ClearPendingSlot(slot)
+    if type(slot) == "number" then
+        self.pendingSlots[slot] = nil
+    end
+end
+
 function SpellRankAuditModule:OnCombatStart()
     self.abortedByCombat = true
     local hadPending = false
@@ -140,9 +146,8 @@ function SpellRankAuditModule:OnCombatStart()
         self.slotStates[slot] = "COMBAT_ABORTED"
         hadPending = true
     end
-    if hadPending and ns.Api.GameAdapters and type(ns.Api.GameAdapters.ClearCursorSafe) == "function" then
-        ns.Api.GameAdapters.ClearCursorSafe()
-    end
+    -- Do NOT call ClearCursor() here: PlaceAction already cleared our cursor immediately after placing,
+    -- so clearing here would wrongly cancel an item/spell the player picked up afterwards.
     return hadPending
 end
 
@@ -172,6 +177,8 @@ end
 function SpellRankAuditModule:UpgradeSlot(entry)
     if type(entry) ~= "table" then return false, "INVALID_ARGS" end
     self.abortedByCombat = false
+    -- Invalidate any stale pending timer for this slot before starting a fresh attempt
+    self:ClearPendingSlot(entry.slot)
     local ok, reason = ns.Api.GameAdapters.UpgradeActionSlotSpellSafe(entry.slot, entry.currentSpellID, entry.maxSpellID)
     if ok and reason == "PENDING_VERIFY" then
         self:RegisterPendingVerify(entry)
@@ -179,12 +186,14 @@ function SpellRankAuditModule:UpgradeSlot(entry)
             tostring(entry.name) .. " 교체 요청 전송 (서버 반영 확인 대기 중...)"
         )
     elseif ok then
+        self:ClearPendingSlot(entry.slot)
         self.slotStates[entry.slot] = "VERIFIED"
         ns.Api.SafeAPI.Print(
             tostring(entry.name) .. " (" .. tostring(entry.currentRank) .. "→" .. tostring(entry.maxRank) .. "등급) 교체 완료!"
         )
         self:Refresh()
     else
+        self:ClearPendingSlot(entry.slot)
         self.slotStates[entry.slot] = "FAILED"
         ns.Api.SafeAPI.Print("주문 등급 교체 실패 (" .. tostring(reason) .. ") - 비전투 상태·빈 커서에서 다시 시도하세요.")
     end
@@ -203,14 +212,13 @@ function SpellRankAuditModule:UpgradeAll()
     local combatStopped = false
     for _, entry in ipairs(outdated) do
         if combatStopped or self.abortedByCombat or ns.Api.SafeAPI.InCombat() then
-            if not combatStopped then
-                combatStopped = true
-                ns.Api.GameAdapters.ClearCursorSafe()
-            end
+            combatStopped = true
+            self:ClearPendingSlot(entry.slot)
             failed = failed + 1
             self.slotStates[entry.slot] = "COMBAT_ABORTED"
             results[#results + 1] = { slot = entry.slot, name = entry.name, ok = false, reason = "IN_COMBAT" }
         else
+            self:ClearPendingSlot(entry.slot)
             local ok, reason = ns.Api.GameAdapters.UpgradeActionSlotSpellSafe(entry.slot, entry.currentSpellID, entry.maxSpellID)
             results[#results + 1] = { slot = entry.slot, name = entry.name, ok = ok, reason = reason }
             if ok and reason == "PENDING_VERIFY" then
@@ -310,12 +318,12 @@ end
 
 function SpellRankAuditModule:Refresh()
     local outdated, ignored, known = self:Scan()
+    if not self.win then return outdated, ignored end
     local trainSum = self:ComputeTrainingCostSummary(known)
     local trainNote = ""
     if type(trainSum) == "table" and trainSum.unlearnedCount > 0 and type(trainSum.totalFormatted) == "string" then
         trainNote = " · 미습득 예상 " .. tostring(trainSum.unlearnedCount) .. "건 (약 " .. trainSum.totalFormatted .. ")"
     end
-    if not self.win then return outdated, ignored end
     if #outdated == 0 then
         self.statusLbl:SetText("모든 단축바 주문이 최신 등급입니다! (제외: " .. tostring(ignored) .. "건)" .. trainNote)
     else

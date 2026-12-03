@@ -45,6 +45,9 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.TrackingSwitcher:CheckMissingTrackingAlert(false)
         ns.Features.TrackingSwitcher:SyncAutoCycle()
         ns.Features.NavigationHud:SyncSuperTrackedQuest(false)
+        if ns.Features.QuestExtraModule and type(ns.Features.QuestExtraModule.CheckQuestStarterDrops) == "function" then
+            ns.Features.QuestExtraModule:CheckQuestStarterDrops()
+        end
         SetDialogueFlag(false)
         SyncDirectorState(nil, true)
         RefreshHomeIfVisible()

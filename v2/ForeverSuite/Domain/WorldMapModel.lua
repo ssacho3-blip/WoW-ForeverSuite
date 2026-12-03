@@ -448,10 +448,14 @@ function WorldMapModel.AllowsPinKindForPreset(kind, preset, activeCategory)
     if kind == "quest_turnin" or kind == "quest_active" or kind == "quest" then
         return def.showQuests == true
     end
+    -- Intersect explicit category filter strictly within preset's allowed POI categories
+    if not (def.poiCategories[kind] == true) then
+        return false
+    end
     if type(activeCategory) == "string" and activeCategory ~= "" and activeCategory ~= "all" then
         return kind == activeCategory
     end
-    return def.poiCategories[kind] == true
+    return true
 end
 
 -- Questie-style visual hierarchy + contextual focus fade + zoom scale

@@ -34,7 +34,10 @@ assertEq(WMM.AllowsPinKindForPreset("quest", "quest", "all"), true, "quest prese
 assertEq(WMM.AllowsPinKindForPreset("dungeon", "quest", "all"), true, "quest preset shows dungeon entrances")
 assertEq(WMM.AllowsPinKindForPreset("trainer", "quest", "all"), false, "quest preset hides noisy trainers by default")
 assertEq(WMM.AllowsPinKindForPreset("service", "quest", "all"), false, "quest preset hides noisy services by default")
-assertEq(WMM.AllowsPinKindForPreset("trainer", "quest", "trainer"), true, "explicit category filter overrides preset")
+assertEq(WMM.AllowsPinKindForPreset("trainer", "quest", "trainer"), false, "category filter intersects strictly within preset (trainer stays hidden in quest preset)")
+assertEq(WMM.AllowsPinKindForPreset("dungeon", "quest", "dungeon"), true, "dungeon category works within quest preset")
+assertEq(WMM.AllowsPinKindForPreset("trainer", "travel", "trainer"), false, "trainer stays hidden in travel preset even if activeCategory was trainer")
+assertEq(WMM.AllowsPinKindForPreset("trainer", "npc", "trainer"), true, "trainer allowed within npc preset")
 assertEq(WMM.AllowsPinKindForPreset("quest", "travel", "all"), false, "travel preset hides quests")
 assertEq(WMM.AllowsPinKindForPreset("transport", "travel", "all"), true, "travel preset shows transports")
 assertEq(WMM.AllowsPinKindForPreset("service", "npc", "all"), true, "npc preset shows services")
@@ -117,11 +120,22 @@ assertEq(WMA._revealFrame:GetFrameLevel(), 1001, "Native reveal sits strictly at
 assertEq(WMA._revealFrame:GetAlpha(), 1, "Native reveal inherits parent canvas alpha (1.0, never double-multiplied)")
 assertEq(WMA._revealTiles[1]:GetAlpha(), 1, "Unexplored map tiles render at full 100% alpha (zero fog)")
 
--- Regression: PillBar SetValue syncs presetBar highlight on SetPreset
+-- Regression: PillBar SetValue syncs presetBar highlight and resets activeCategory to 'all'
+WMO.activeCategory = "trainer"
 WMO:SetPreset("travel")
 assertEq(WMO.presetBar._value, "travel", "SetPreset syncs presetBar active value via SetValue()")
+assertEq(WMO.activeCategory, "all", "SetPreset resets activeCategory to 'all'")
 WMO:SetPreset("quest")
 assertEq(WMO.presetBar._value, "quest", "SetPreset restores quest preset highlight")
+
+-- Regression: Native reveal cache key distinguishes different explored sets of identical count ({A} vs {B})
+local okR1 = WMA:RenderNativeReveal(1411, duroTiles, { [8073637] = true })
+local sig1 = WMA._revealSig
+local okR2 = WMA:RenderNativeReveal(1411, duroTiles, { [8074089] = true })
+local sig2 = WMA._revealSig
+assertEq(okR1, true, "First exploredSet renders cleanly")
+assertEq(okR2, true, "Second exploredSet of same size renders cleanly")
+assert(sig1 ~= sig2, "Native reveal cache signature distinguishes {8073637} from {8074089}")
 
 -- Regression: MapPin hover state does not corrupt _baseAlpha when Configure runs while hovered
 local hoverPin = WMO:EnsureCanvasPin(1)

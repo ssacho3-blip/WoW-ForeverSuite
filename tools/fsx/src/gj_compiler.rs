@@ -90,11 +90,13 @@ fn extract_training_prices_rows(src: &str) -> (usize, usize, Vec<String>) {
             continue;
         }
         inp += 1;
-        let inner = line.trim_start_matches('{');
-        let mut parts = inner.split(',');
-        let sid_ok = parts.next().and_then(|s| s.trim().parse::<u32>().ok());
-        let lv_ok = parts.next().and_then(|s| s.trim().parse::<u32>().ok());
-        let cost_ok = parts.next().and_then(|s| s.trim().parse::<u64>().ok());
+        let body = line.trim_start_matches('{');
+        let body = body.trim_end_matches(',').trim_end();
+        let body = body.strip_suffix('}').unwrap_or(body);
+        let mut parts = body.split(',');
+        let sid_ok = parts.next().and_then(|s| s.trim().trim_end_matches('}').parse::<u32>().ok());
+        let lv_ok = parts.next().and_then(|s| s.trim().trim_end_matches('}').parse::<u32>().ok());
+        let cost_ok = parts.next().and_then(|s| s.trim().trim_end_matches('}').parse::<u64>().ok());
         match (sid_ok, lv_ok, cost_ok) {
             (Some(sid), Some(lv), Some(cost)) if sid > 0 && (1..=60).contains(&lv) && cost > 0 => {
                 dedup.entry((cls, sid)).or_insert((lv, cost));
@@ -1312,12 +1314,15 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 for _, qid in ipairs(qids) do
                     inp = inp + 1
                     local endId = (type(ends[qid]) == "number" and ends[qid] > 0) and ends[qid] or qid
-                    local endName = tostring(names[endId] or names[qid] or "")
+                    local endName = tostring((type(names[endId]) == "string" and names[endId]) or "")
+                    local rewSourceId = qid
                     local rewList = rewards[qid]
                     if (type(rewList) ~= "table" or #rewList == 0) and endId ~= qid then
+                        rewSourceId = endId
                         rewList = rewards[endId]
                     end
-                    local kMap = (type(kinds[qid]) == "table" and next(kinds[qid]) ~= nil) and kinds[qid] or (kinds[endId] or {})
+                    local rawKinds = kinds[rewSourceId]
+                    local kMap = (type(rawKinds) == "table") and rawKinds or {}
                     local idParts, labelParts = {}, {}
                     local choiceCnt, guarCnt = 0, 0
                     if type(rewList) == "table" then
@@ -2496,7 +2501,11 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
 
             let (tp_in, tp_skip, tp_rows) = if let Some(tp_txt) = read_zip_lua(&mut archive, "GodJohnsonGoldBorder/TrainingPrices218.lua")? {
                 src.push("GodJohnsonGoldBorder/TrainingPrices218.lua".into());
-                extract_training_prices_rows(&tp_txt)
+                let (i, sk, r) = extract_training_prices_rows(&tp_txt);
+                if r.is_empty() {
+                    bail!("TrainingPrices218.lua present in ZIP but yielded 0 valid rows (in={i}, skip={sk})");
+                }
+                (i, sk, r)
             } else {
                 (0, 0, Vec::new())
             };
@@ -4161,7 +4170,7 @@ local rows={
   {1126,1,10,false,false,false,false},
  },
  MAGE={
-  {133,1,10,false,false,false,false},
+  {133,1,10},
  },
 }
 "#;
@@ -4171,6 +4180,6 @@ local rows={
         assert_eq!(rows.len(), 3);
         assert!(rows[0].contains("class=\"DRUID\"") && rows[0].contains("spellID=1126") && rows[0].contains("costCopper=10"));
         assert!(rows[1].contains("class=\"DRUID\"") && rows[1].contains("spellID=8921") && rows[1].contains("costCopper=100"));
-        assert!(rows[2].contains("class=\"MAGE\"") && rows[2].contains("spellID=133"));
+        assert!(rows[2].contains("class=\"MAGE\"") && rows[2].contains("spellID=133") && rows[2].contains("costCopper=10"));
     }
 }

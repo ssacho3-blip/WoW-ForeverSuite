@@ -95,13 +95,18 @@ end
 function WorldMapOverlay:SetPreset(presetId)
     local norm = ns.Domain.WorldMapModel.NormalizeMapPreset(presetId)
     self.activePreset = norm
+    self.activeCategory = "all"
     if ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite() then
         ns.Api.ProfileStore:Set("ui", "worldMapPreset", norm)
     end
     if self.presetBar and type(self.presetBar.SetValue) == "function" then
         self.presetBar:SetValue(norm)
     end
+    if self.filterBar and type(self.filterBar.SetValue) == "function" then
+        self.filterBar:SetValue("all")
+    end
     self:InvalidatePinCache()
+    self:RefreshPOIs(self.lastMapID)
     local m = ns.Blizzard.WorldMapAdapter:GetCanvasMetrics()
     if self.lastMapID and m then
         self:RenderCanvasPins(self.lastMapID, m)
