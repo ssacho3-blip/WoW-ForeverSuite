@@ -20,7 +20,7 @@ __FS_LOAD_DATA_ADDON("ForeverSuite_Data_Atlas")
 __FS_LOAD_DATA_ADDON("ForeverSuite_Data_Dungeon")
 __FS_LOAD_DATA_ADDON("ForeverSuite_Data_QuestExtra")
 
-assertEq(_G.ForeverSuiteData.version, "6.7.1", "Manifest version synced to 6.7.1")
+assertEq(_G.ForeverSuiteData.version, "6.9.2", "Manifest version synced to 6.9.2")
 -- Regression (Opus Major #1): worldMapPreset schema uses 'enum' so SettingsPage renders it
 local presetSchema = ns.Api.ProfileStore.schemaByKey["ui.worldMapPreset"]
 assert(presetSchema ~= nil and presetSchema.type == "enum", "ui.worldMapPreset schema must use type='enum' for SettingsPage rendering")

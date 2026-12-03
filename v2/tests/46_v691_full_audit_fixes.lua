@@ -162,7 +162,7 @@ do
     local sentText = nil
     if _G.C_ChatInfo then _G.C_ChatInfo.SendChatMessage = function(msg) sentText = msg end end
     _G.SendChatMessage = function(msg) sentText = msg end
-    local okSend = ns.Api.GameAdapters.SendChatSafe("hello|cff00ff00\nworld", "SAY")
+    local okSend = ns.Api.GameAdapters.SendChatSafe("hello|cff00ff00\nworld", "PARTY")
     assertEq(okSend, true, "C-P2-5: SendChatSafe succeeds on sanitized text")
     assert(sentText and not string.find(sentText, "|", 1, true) and not string.find(sentText, "\n", 1, true),
         "C-P2-5: SendChatSafe strips | and control chars")
@@ -384,7 +384,7 @@ do
 
     local origMeta = _G.C_AddOns and _G.C_AddOns.GetAddOnMetadata
     if _G.C_AddOns then _G.C_AddOns.GetAddOnMetadata = function() return nil end end
-    assertEq(ns.Api.SafeAPI.GetAddonVersion(), "6.9.1", "F-P2-7: ForeverSuite fallback version bumped to 6.9.1")
+    assertEq(ns.Api.SafeAPI.GetAddonVersion(), "6.9.2", "F-P2-7: ForeverSuite fallback version bumped to 6.9.2")
     if _G.C_AddOns then _G.C_AddOns.GetAddOnMetadata = origMeta end
 
     -- SettingsPage: minimal preset disables extra HUD toggles & RenderList preserves activePreset

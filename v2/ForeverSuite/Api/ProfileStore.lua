@@ -16,6 +16,50 @@ local ProfileStore = {
 }
 ns.Api.ProfileStore = ProfileStore
 
+local function ValidateSettingAgainstSchema(sc, val)
+    if type(sc) ~= "table" then
+        return true
+    end
+    local t = sc.type
+    if t == "boolean" then
+        return type(val) == "boolean"
+    elseif t == "number" then
+        if type(val) ~= "number" or val ~= val or math.abs(val) == math.huge then
+            return false
+        end
+        if type(sc.min) == "number" and val < sc.min then
+            return false
+        end
+        if type(sc.max) == "number" and val > sc.max then
+            return false
+        end
+        return true
+    elseif t == "enum" then
+        if type(sc.options) == "table" and #sc.options > 0 then
+            for i = 1, #sc.options do
+                local opt = sc.options[i]
+                if type(opt) == "table" and opt.value == val then
+                    return true
+                end
+            end
+            return false
+        end
+        return type(val) == "string" or type(val) == "number"
+    end
+    return true
+end
+
+function ProfileStore:ValidateValue(section, key, val)
+    if type(section) ~= "string" or type(key) ~= "string" then
+        return false
+    end
+    local sc = self.schemaByKey[section .. "." .. key]
+    if not sc then
+        return true
+    end
+    return ValidateSettingAgainstSchema(sc, val)
+end
+
 function ProfileStore:RegisterSchema(schemaList)
     for i = 1, #(schemaList or {}) do
         local sc = schemaList[i]
@@ -53,12 +97,15 @@ function ProfileStore:Init()
         self.db.v2.profiles.chars = self.db.v2.profiles.chars or {}
         self.db.v2.profiles.chars[charKey] = self.db.v2.profiles.chars[charKey] or {}
         for sec, tbl in pairs(self.charDB.syncedSharedSettings) do
-            if type(tbl) == "table" then
-                self.db.v2.settings[sec] = self.db.v2.settings[sec] or {}
-                self.db.v2.profiles.chars[charKey][sec] = self.db.v2.profiles.chars[charKey][sec] or {}
+            if type(sec) == "string" and type(tbl) == "table" then
                 for k, v in pairs(tbl) do
-                    self.db.v2.settings[sec][k] = v
-                    self.db.v2.profiles.chars[charKey][sec][k] = v
+                    local sc = (type(k) == "string") and self.schemaByKey[sec .. "." .. k] or nil
+                    if sc and ValidateSettingAgainstSchema(sc, v) then
+                        self.db.v2.settings[sec] = self.db.v2.settings[sec] or {}
+                        self.db.v2.profiles.chars[charKey][sec] = self.db.v2.profiles.chars[charKey][sec] or {}
+                        self.db.v2.settings[sec][k] = v
+                        self.db.v2.profiles.chars[charKey][sec][k] = v
+                    end
                 end
             end
         end
@@ -132,6 +179,9 @@ function ProfileStore:Set(section, key, val)
     local sc = (type(section) == "string" and type(key) == "string") and self.schemaByKey[section .. "." .. key] or nil
     if sc and sc.combatSafe == false and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
         return false, "IN_COMBAT"
+    end
+    if sc and not ValidateSettingAgainstSchema(sc, val) then
+        return false, "INVALID_VALUE"
     end
     self.db.v2.settings[section] = self.db.v2.settings[section] or {}
     self.db.v2.settings[section][key] = val

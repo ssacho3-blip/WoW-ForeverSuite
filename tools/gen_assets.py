@@ -9,9 +9,10 @@ import json
 import math
 import os
 import random
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
-OUT_DIR = "/Users/choyoungseo/workspace/ForeverSuite/v2/ForeverSuite_Media_Assets/UI"
+OUT_DIR = str(Path(__file__).resolve().parents[1] / "v2" / "ForeverSuite_Media_Assets" / "UI")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 
@@ -42,7 +43,7 @@ def save_tga(img: Image.Image, filename: str, meta: dict, manifest: dict):
         "width": rgba.width,
         "height": rgba.height,
         "bytes": len(data),
-        "md5": hashlib.md5(data).hexdigest(),
+        "sha256": hashlib.sha256(data).hexdigest(),
         **meta,
     }
 

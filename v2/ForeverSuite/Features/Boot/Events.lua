@@ -84,6 +84,9 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
     ns.Api.EventBus:OnEvent("v2:groupRoster", "GROUP_ROSTER_UPDATE", function()
         ns.Features.AutoGreetingModule:OnGroupRosterUpdate()
+        if ns.Features.QuestExtraModule and type(ns.Features.QuestExtraModule.PrunePartyProgress) == "function" then
+            ns.Features.QuestExtraModule:PrunePartyProgress()
+        end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnGroupRosterUpdate()
         end

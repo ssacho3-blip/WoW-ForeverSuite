@@ -109,12 +109,17 @@ function UtilitiesPage:ArchiveCurrentGdkpRun(label)
     return true, rec
 end
 
-function UtilitiesPage:OnIncomingChatBid(cleanMsg, cleanSender)
+function UtilitiesPage:OnIncomingChatBid(cleanMsg, cleanSender, eventName, guid)
     if ns.Api.SafeAPI.IsSecret(cleanMsg) or ns.Api.SafeAPI.IsSecret(cleanSender) then
         return false, "SECRET"
     end
     if not (self.activeAuction and self.activeAuction.status == "OPEN") then
         return false
+    end
+    if eventName == "CHAT_MSG_WHISPER" then
+        if not ns.Api.GameAdapters.IsSenderInGroupSafe(cleanSender, guid) then
+            return false, "OUTSIDER_WHISPER"
+        end
     end
     local copper = ns.Domain.GdkpModel.ParseChatBidCopper(cleanMsg)
     if not copper then

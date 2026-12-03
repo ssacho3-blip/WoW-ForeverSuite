@@ -25,17 +25,40 @@ local PUBLIC_THROTTLE_EVENTS = {
     CHAT_MSG_SAY = true,
 }
 
+local MAX_NOT_SPAM = 200
+
 local ChatFilterModel = {
     MAX_QUARANTINE = MAX_QUARANTINE,
     MAX_DEDUP_WINDOW = MAX_DEDUP_WINDOW,
+    MAX_NOT_SPAM = MAX_NOT_SPAM,
 }
 ns.Domain.ChatFilterModel = ChatFilterModel
+
+local function AddNotSpamBounded(state, sender)
+    if type(state) ~= "table" or type(sender) ~= "string" or sender == "" then
+        return false
+    end
+    if type(state.notSpam) ~= "table" then state.notSpam = {} end
+    if type(state.notSpamOrder) ~= "table" then state.notSpamOrder = {} end
+    if not state.notSpam[sender] then
+        state.notSpam[sender] = true
+        state.notSpamOrder[#state.notSpamOrder + 1] = sender
+        while #state.notSpamOrder > MAX_NOT_SPAM do
+            local evicted = table_remove(state.notSpamOrder, 1)
+            if evicted ~= nil then
+                state.notSpam[evicted] = nil
+            end
+        end
+    end
+    return true
+end
 
 function ChatFilterModel.NewState()
     return {
         quarantine = {},
         nextId = 1,
         notSpam = {},
+        notSpamOrder = {},
         recentLines = {},
         recentGuids = {},
         memo = {},
@@ -206,7 +229,7 @@ function ChatFilterModel.RestoreQuarantined(state, id)
         if rec and rec.id == id then
             table_remove(state.quarantine, i)
             if type(rec.sender) == "string" and rec.sender ~= "" then
-                state.notSpam[rec.sender] = true
+                AddNotSpamBounded(state, rec.sender)
             end
             return rec
         end
@@ -215,11 +238,7 @@ function ChatFilterModel.RestoreQuarantined(state, id)
 end
 
 function ChatFilterModel.MarkKnownSender(state, sender)
-    if type(state) ~= "table" or type(sender) ~= "string" or sender == "" then
-        return false
-    end
-    state.notSpam[sender] = true
-    return true
+    return AddNotSpamBounded(state, sender)
 end
 
 function ChatFilterModel.QuarantineCount(state)

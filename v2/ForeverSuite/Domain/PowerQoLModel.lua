@@ -180,13 +180,21 @@ function PowerQoLModel.SerializeProfile(settingsBySection)
     return "FS2:" .. table_concat(pairsOut, ";")
 end
 
+local MAX_PROFILE_BYTES = 16384
+local MAX_PROFILE_TOKENS = 256
+
 function PowerQoLModel.DeserializeProfile(raw)
     if type(raw) ~= "string" then return nil, "INVALID_TYPE" end
-    local body = string_match(raw, "^%s*FS2:(.-)%s*$")
+    if #raw > MAX_PROFILE_BYTES then return nil, "TOO_LARGE" end
+    local normalized = string.gsub(raw, "^%s*FS6|", "")
+    local body = string_match(normalized, "^%s*FS2:(.-)%s*$")
     if not body then return nil, "INVALID_HEADER" end
     local out = {}
     local count = 0
     for token in string_gmatch(body, "[^;]+") do
+        if count >= MAX_PROFILE_TOKENS then
+            return nil, "TOO_MANY_TOKENS"
+        end
         local sec, key, typ, valStr = string_match(token, "^([%a%d_]+)%.([%a%d_]+)=([bns]):(.*)$")
         if not sec then
             return nil, "MALFORMED_TOKEN"
@@ -196,7 +204,7 @@ function PowerQoLModel.DeserializeProfile(raw)
             if valStr == "1" then val = true elseif valStr == "0" then val = false else return nil, "BAD_BOOL" end
         elseif typ == "n" then
             val = tonumber(valStr)
-            if not val then return nil, "BAD_NUM" end
+            if not val or val ~= val or math.abs(val) == math.huge then return nil, "BAD_NUM" end
         else
             val = valStr
         end

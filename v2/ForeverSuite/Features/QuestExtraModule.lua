@@ -457,11 +457,37 @@ function QuestExtraModule:OnAddonMessage(prefix, msg, dist, sender)
     return true, rec
 end
 
+function QuestExtraModule:PrunePartyProgress()
+    local nameSet, inGroup = ns.Api.GameAdapters.GetGroupMemberNameSetSafe()
+    if inGroup == false then
+        self.partyProgress = {}
+        return 0
+    end
+    if type(nameSet) ~= "table" then
+        return 0
+    end
+    local pruned = 0
+    for sender in pairs(self.partyProgress) do
+        local low = type(sender) == "string" and string.lower(sender) or ""
+        local base = string.match(low, "^([^%-]+)") or low
+        if not nameSet[low] and not nameSet[base] then
+            self.partyProgress[sender] = nil
+            pruned = pruned + 1
+        end
+    end
+    return pruned
+end
+
 function QuestExtraModule:GetPartySummaryForQuest(questID)
     local out = {}
+    local CTM = ns.Domain and ns.Domain.ChatToolsModel
     for sender, map in pairs(self.partyProgress) do
         if map[questID] then
-            out[#out + 1] = sender .. "(" .. tostring(map[questID]) .. ")"
+            local cleanSender = (CTM and type(CTM.SanitizeText) == "function")
+                and CTM.SanitizeText(sender)
+                or string.gsub(tostring(sender), "|", "||")
+            cleanSender = string.gsub(cleanSender, "[%c]", "")
+            out[#out + 1] = cleanSender .. "(" .. tostring(map[questID]) .. ")"
         end
     end
     return table.concat(out, ", ")

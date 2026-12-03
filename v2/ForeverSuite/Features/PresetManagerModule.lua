@@ -23,6 +23,31 @@ local PresetManagerModule = {
 }
 ns.Features.PresetManagerModule = PresetManagerModule
 
+local BLOCKED_CVARS_EXACT = {
+    scripterrors = true,
+    taintlog = true,
+    portal = true,
+    realmlist = true,
+    profanityfilter = true,
+}
+
+local function IsBlockedPresetCVar(cvarName)
+    if type(cvarName) ~= "string" or cvarName == "" then
+        return true
+    end
+    if string.find(cvarName, "[%s%c|]") then
+        return true
+    end
+    local low = string.lower(cvarName)
+    if BLOCKED_CVARS_EXACT[low] then
+        return true
+    end
+    if string.find(low, "^gx") or string.find(low, "^account") or string.find(low, "^sound_") or string.find(low, "^hw") then
+        return true
+    end
+    return false
+end
+
 function PresetManagerModule:ApplyRecommendedGameCVars()
     if ns.Api.SafeAPI.InCombat() then return false, "IN_COMBAT" end
     -- A7: Load real compiled GodJohnson GameSettingsPresetData5139 (189 safe CVars, excluding enemy nameplates & audio/hw)
@@ -33,13 +58,24 @@ function PresetManagerModule:ApplyRecommendedGameCVars()
     local applied, skipped = 0, 0
     for _, cv in ipairs(list) do
         if type(cv) == "table" and type(cv.name) == "string" and type(cv.value) == "string" then
-            -- Verify CVar exists on this client build when GetCVar is available; report honest applied/skipped counts
-            local existing, gStatus = ns.Api.GameAdapters.GetCVarSafe(cv.name)
-            local canApply = (existing ~= nil) or (gStatus == "UNSUPPORTED")
-            if canApply and ns.Api.GameAdapters.SetCVarSafe(cv.name, cv.value) then
-                applied = applied + 1
-            else
+            if IsBlockedPresetCVar(cv.name) then
                 skipped = skipped + 1
+            else
+                -- Verify CVar exists on this client build when GetCVar is available; journal original value for rollback
+                local existing, gStatus = ns.Api.GameAdapters.GetCVarSafe(cv.name)
+                local canApply = (existing ~= nil) or (gStatus == "UNSUPPORTED")
+                if canApply then
+                    if existing ~= nil and ns.Api.ProfileStore and type(ns.Api.ProfileStore.RecordCvarJournal) == "function" then
+                        ns.Api.ProfileStore:RecordCvarJournal(cv.name, existing)
+                    end
+                    if ns.Api.GameAdapters.SetCVarSafe(cv.name, cv.value) then
+                        applied = applied + 1
+                    else
+                        skipped = skipped + 1
+                    end
+                else
+                    skipped = skipped + 1
+                end
             end
         end
     end
@@ -73,6 +109,9 @@ function PresetManagerModule:RestoreActionBarLoadout(slotName)
     if type(rec) ~= "table" or type(rec.slots) ~= "table" then
         ns.Api.SafeAPI.Print("저장된 행동 단축바 프리셋을 찾을 수 없습니다: " .. name)
         return false, "NOT_FOUND"
+    end
+    if name ~= "_preRestore" and ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite() then
+        self:SaveActionBarLoadout("_preRestore")
     end
     local ok, cnt = ns.Api.GameAdapters.RestoreActionBarSafe(rec.slots)
     if ok then

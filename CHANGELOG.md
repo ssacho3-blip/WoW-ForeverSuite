@@ -199,7 +199,7 @@ All notable changes to **ForeverSuite** are documented in this file.
   - Stored valid `schoolPoints` coordinates from `GodJohnsonProfessionData` in `FishingTargetModel`, added `FindNearestSchoolPoint()` and `Map:SetWaypointAt()`, and wired left-clicking a school fish row in `ForeverSuiteFishingTargetHUD` to set a native 3D SuperTrack waypoint at the closest school coordinate.
   - Added `/fs protect` integration (`보호` badge in sky-blue, highest priority) to the `Baganator` `fsgj_badge` corner widget while moving widget helpers to `State.lua` to preserve the `< 700`-line Lua budget.
 - **Documentation Parity (`README.md`, `docs/ARCHITECTURE.md`, `docs/WINDOWS_MAC_SYNC.md`)**:
-  - Updated all architecture, sync, and command references from `v0.3.2` / `v5.236` / legacy path to `v0.5.4` / `v5.312` / `1.60.1.71037` / `/Users/choyoungseo/workspace/ForeverSuite`.
+  - Updated all architecture, sync, and command references from `v0.3.2` / `v5.236` / legacy path to `v0.5.4` / `v5.312` / `1.60.1.71037` / `<repo-root>`.
 
 ## [0.5.3] - 2026-11-22
 

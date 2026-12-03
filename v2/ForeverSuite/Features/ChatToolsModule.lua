@@ -353,11 +353,38 @@ function ChatToolsModule:EmitWhisperToast(sender, body, count)
     return true
 end
 
+local MAX_COMBAT_PENDING_SENDERS = 20
+
 function ChatToolsModule:FlushCombatWhisperToasts()
-    local flushed = 0
+    local senders = {}
+    local totalMsgs = self.combatPendingOverflowMsgs or 0
+    local overflowSenders = self.combatPendingOverflowSenders or 0
     for sender, rec in pairs(self.combatPendingWhispers) do
-        self:EmitWhisperToast(sender, rec.lastBody, rec.count)
+        senders[#senders + 1] = { sender = sender, rec = rec }
+        totalMsgs = totalMsgs + (rec and rec.count or 1)
         self.combatPendingWhispers[sender] = nil
+    end
+    self.combatPendingOverflowSenders = 0
+    self.combatPendingOverflowMsgs = 0
+    local totalSenders = #senders + overflowSenders
+    if totalSenders == 0 then
+        return 0
+    end
+    if totalSenders > 3 then
+        if self.yielded.whisperToast ~= true then
+            W.Toast(
+                "전투 중 귓속말 요약",
+                "전투 중 " .. tostring(totalSenders) .. "명으로부터 총 " .. tostring(totalMsgs) .. "건의 귓속말을 받았습니다.",
+                "INFO"
+            )
+            self.whisperToastsShown = (self.whisperToastsShown or 0) + 1
+        end
+        return totalSenders
+    end
+    local flushed = 0
+    for i = 1, #senders do
+        local item = senders[i]
+        self:EmitWhisperToast(item.sender, item.rec.lastBody, item.rec.count)
         flushed = flushed + 1
     end
     return flushed
@@ -545,10 +572,22 @@ function ChatToolsModule:OnChatEvent(eventName, msg, sender, ...)
             local suppressCombat = ns.Api.ProfileStore:Get("social", "chatCombatSuppressToast") ~= false
             if inCombat and suppressCombat then
                 local existing = self.combatPendingWhispers[safeSenderStr]
-                self.combatPendingWhispers[safeSenderStr] = {
-                    lastBody = msg,
-                    count = (existing and existing.count or 0) + 1,
-                }
+                if existing then
+                    existing.lastBody = msg
+                    existing.count = (existing.count or 0) + 1
+                else
+                    local pendingCount = 0
+                    for _ in pairs(self.combatPendingWhispers) do pendingCount = pendingCount + 1 end
+                    if pendingCount < MAX_COMBAT_PENDING_SENDERS then
+                        self.combatPendingWhispers[safeSenderStr] = {
+                            lastBody = msg,
+                            count = 1,
+                        }
+                    else
+                        self.combatPendingOverflowSenders = (self.combatPendingOverflowSenders or 0) + 1
+                        self.combatPendingOverflowMsgs = (self.combatPendingOverflowMsgs or 0) + 1
+                    end
+                end
             else
                 self:EmitWhisperToast(safeSenderStr, msg, 1)
             end
@@ -569,7 +608,7 @@ function ChatToolsModule:OnChatEvent(eventName, msg, sender, ...)
         ns.Features.PartyFinderPage:IngestChatMessage(CTM.SanitizeText(msg), CTM.SanitizeText(safeSenderStr), chan)
     end
     if ns.Features.UtilitiesPage and (eventName == "CHAT_MSG_RAID" or eventName == "CHAT_MSG_RAID_LEADER" or eventName == "CHAT_MSG_PARTY" or eventName == "CHAT_MSG_PARTY_LEADER" or eventName == "CHAT_MSG_WHISPER") then
-        ns.Features.UtilitiesPage:OnIncomingChatBid(msg, safeSenderStr)
+        ns.Features.UtilitiesPage:OnIncomingChatBid(msg, safeSenderStr, eventName, guid)
     end
 
     if matched then
@@ -679,6 +718,9 @@ function ChatToolsModule:Init()
     -- Register Zero-Taint |Haddon:fsurl:|h hyperlink callback
     if (not self.hyperlinkRegistered) and (not self.yielded.urlLink) then
         self.hyperlinkRegistered = ns.Api.GameAdapters.RegisterAddonHyperlinkSafe("fsurl", function(url)
+            if not CTM.IsSafeHttpUrl(url) then
+                return
+            end
             if ns.Features.ChatCopyModal then
                 ns.Features.ChatCopyModal:ShowUrl(url)
             end

@@ -45,7 +45,14 @@ function GdkpModel.AddSale(sales, itemName, buyer, copperPrice)
     return true, "ADDED"
 end
 
+local function NormalizeBuyerKey(name)
+    if type(name) ~= "string" then return "" end
+    local low = string.lower(name)
+    return string.match(low, "^([^%-]+)") or low
+end
+
 -- H2: Auto-match completed trade gold against unpaid GDKP sales for a buyer
+-- FS-SEC-18: Normalize realm suffix & prioritize exact-amount lot before FIFO settlement.
 function GdkpModel.MatchBuyerTradePayment(sales, partnerName, receivedCopper)
     if type(sales) ~= "table" or type(partnerName) ~= "string" or partnerName == "" then return 0, 0 end
     if type(receivedCopper) ~= "number" or receivedCopper <= 0 then return 0, 0 end
@@ -53,8 +60,27 @@ function GdkpModel.MatchBuyerTradePayment(sales, partnerName, receivedCopper)
     local settledCount = 0
     local settledCopper = 0
     local pLow = string.lower(partnerName)
+    local pBase = NormalizeBuyerKey(partnerName)
+    local function matchesBuyer(buyer)
+        if type(buyer) ~= "string" or buyer == "" then return false end
+        local bLow = string.lower(buyer)
+        return bLow == pLow or NormalizeBuyerKey(buyer) == pBase
+    end
+    -- Pass 1: Exact-amount lot priority
     for _, s in ipairs(sales) do
-        if type(s) == "table" and not s.paid and type(s.buyer) == "string" and string.lower(s.buyer) == pLow
+        if type(s) == "table" and not s.paid and matchesBuyer(s.buyer)
+            and type(s.copper) == "number" and s.copper > 0 and s.copper == remaining
+        then
+            s.paid = true
+            remaining = 0
+            settledCount = settledCount + 1
+            settledCopper = settledCopper + s.copper
+            return settledCount, settledCopper
+        end
+    end
+    -- Pass 2: FIFO settlement for partial/multi-lot payments
+    for _, s in ipairs(sales) do
+        if type(s) == "table" and not s.paid and matchesBuyer(s.buyer)
             and type(s.copper) == "number" and s.copper > 0 and s.copper <= remaining
         then
             s.paid = true
@@ -156,7 +182,9 @@ function GdkpModel.StartAuction(itemName, startGold, minIncGold, durationSec, no
         highBidder = nil,
         bidCount = 0,
         startedAt = t0,
+        duration = dur,
         endsAt = t0 + dur,
+        maxEndsAt = t0 + dur + 60,
         status = "OPEN",
     }, "OPEN"
 end
@@ -206,9 +234,16 @@ function GdkpModel.SubmitBid(auction, bidderName, bidCopper, now)
     auction.highBidCopper = bidCopper
     auction.highBidder = bidderName
     auction.bidCount = (auction.bidCount or 0) + 1
-    -- Anti-snipe: extend 5s if bid lands in last 5s
+    -- Anti-snipe: extend 5s if bid lands in last 5s, capped at +60s beyond original end (FS-SEC-06)
     if type(now) == "number" and (auction.endsAt - now) < 5 then
-        auction.endsAt = now + 5
+        local cap = auction.maxEndsAt or ((auction.startedAt or 0) + (auction.duration or 30) + 60)
+        local candidate = now + 5
+        if candidate > cap then
+            candidate = cap
+        end
+        if candidate > auction.endsAt then
+            auction.endsAt = candidate
+        end
     end
     return true, "ACCEPTED"
 end

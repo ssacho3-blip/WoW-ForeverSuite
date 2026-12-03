@@ -19,6 +19,9 @@ local MailboxModule = {
     watchTicker = nil,
     showSeq = 0,
     isOpen = false,
+    _inCollectLoop = false,
+    _collectingLock = false,
+    _collectLockAt = 0,
 }
 ns.Features.MailboxModule = MailboxModule
 
@@ -222,6 +225,30 @@ function MailboxModule:Refresh(isInitialShow)
     return summary, "OK"
 end
 
+local function VerifyMailSlotStillSafe(entry)
+    if type(_G.GetInboxHeaderInfo) ~= "function" then
+        return true
+    end
+    local okH, _, _, sender, subject, money, cod, _, hasItem = pcall(_G.GetInboxHeaderInfo, entry.index)
+    if not okH then
+        return false
+    end
+    if ns.Api.SafeAPI.IsSecret(cod) or type(cod) ~= "number" or cod ~= 0 then
+        return false
+    end
+    local liveSender = (not ns.Api.SafeAPI.IsSecret(sender) and type(sender) == "string") and sender or ""
+    local liveSubject = (not ns.Api.SafeAPI.IsSecret(subject) and type(subject) == "string") and subject or ""
+    if entry.sender ~= nil and liveSender ~= entry.sender then
+        return false
+    end
+    if entry.subject ~= nil and liveSubject ~= entry.subject then
+        return false
+    end
+    local liveMoney = (not ns.Api.SafeAPI.IsSecret(money) and type(money) == "number") and money or 0
+    local liveItems = (not ns.Api.SafeAPI.IsSecret(hasItem) and type(hasItem) == "number") and hasItem or 0
+    return (liveMoney > 0 or liveItems > 0)
+end
+
 function MailboxModule:CollectAllSafe()
     if self:ShouldYieldToPostal() then
         ns.Api.SafeAPI.Print("Postal 애드온이 활성화되어 있어 우편 일괄 수령을 Postal에 양보합니다.")
@@ -234,51 +261,77 @@ function MailboxModule:CollectAllSafe()
     if not self.isOpen then
         return false, "NOT_OPEN"
     end
+    local now = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function"
+        and ns.Api.GameAdapters.GetMonotonicTime()) or 0
+    if self._inCollectLoop or (self._collectingLock and (now - (self._collectLockAt or 0)) < 0.5) then
+        return false, "COLLECT_LOCKED"
+    end
     local summary = ns.Domain.MailboxModel.SummarizeInbox(self:ScanInbox())
     if summary.lootableCount == 0 then
         ns.Api.SafeAPI.Print("수령 가능한 일반 우편이 없습니다 (COD 우편은 안전을 위해 제외됨).")
         return false, "EMPTY"
     end
+    self._inCollectLoop = true
+    self._collectingLock = true
+    self._collectLockAt = now
     local takenMoney = 0
     local takenMails = 0
-    -- Iterate in reverse order so inbox index shifts do not skip entries
-    for idx = #summary.lootableIndices, 1, -1 do
-        local entry = summary.lootableIndices[idx]
-        local tookAny = false
-        if entry.money > 0 and type(_G.TakeInboxMoney) == "function" then
-            local okM = pcall(_G.TakeInboxMoney, entry.index)
-            if okM then
-                takenMoney = takenMoney + entry.money
-                tookAny = true
+    local skippedChanged = 0
+    -- Iterate in reverse order so inbox index shifts do not skip entries; re-verify each slot before looting (FS-SEC-12)
+    local okLoop = pcall(function()
+        for idx = #summary.lootableIndices, 1, -1 do
+            local entry = summary.lootableIndices[idx]
+            if VerifyMailSlotStillSafe(entry) then
+                local tookAny = false
+                if entry.money > 0 and type(_G.TakeInboxMoney) == "function" then
+                    local okM = pcall(_G.TakeInboxMoney, entry.index)
+                    if okM then
+                        takenMoney = takenMoney + entry.money
+                        tookAny = true
+                    end
+                end
+                if entry.hasItem > 0 and type(_G.AutoLootMailItem) == "function" then
+                    local okI = pcall(_G.AutoLootMailItem, entry.index)
+                    if okI then tookAny = true end
+                elseif entry.hasItem > 0 and type(_G.TakeInboxItem) == "function" then
+                    for att = 1, entry.hasItem do
+                        local okA = pcall(_G.TakeInboxItem, entry.index, att)
+                        if okA then tookAny = true end
+                    end
+                end
+                if tookAny then
+                    takenMails = takenMails + 1
+                end
+            else
+                skippedChanged = skippedChanged + 1
             end
         end
-        if entry.hasItem > 0 and type(_G.AutoLootMailItem) == "function" then
-            local okI = pcall(_G.AutoLootMailItem, entry.index)
-            if okI then tookAny = true end
-        elseif entry.hasItem > 0 and type(_G.TakeInboxItem) == "function" then
-            for att = 1, entry.hasItem do
-                local okA = pcall(_G.TakeInboxItem, entry.index, att)
-                if okA then tookAny = true end
-            end
-        end
-        if tookAny then
-            takenMails = takenMails + 1
-        end
+    end)
+    self._inCollectLoop = false
+    if not okLoop then
+        self._collectingLock = false
+        return false, "COLLECT_ERROR"
     end
     local moneyTxt = (takenMoney > 0 and ns.Domain.LedgerModel)
         and (" · 골드 " .. ns.Domain.LedgerModel.FormatCopper(takenMoney)) or ""
     local codTxt = (summary.codCount > 0) and (" · COD " .. tostring(summary.codCount) .. "건 안전 제외") or ""
     ns.Api.SafeAPI.Print("[우편 안전 수령] " .. tostring(takenMails) .. "건 처리" .. moneyTxt .. codTxt)
     self:Refresh()
-    return true, { takenMails = takenMails, takenMoney = takenMoney, skippedCod = summary.codCount }
+    return true, { takenMails = takenMails, takenMoney = takenMoney, skippedCod = summary.codCount, skippedChanged = skippedChanged }
 end
 
 function MailboxModule:OnMailShow()
     self.isOpen = true
+    self._inCollectLoop = false
+    self._collectingLock = false
     return self:Refresh(true)
 end
 
 function MailboxModule:OnMailInboxUpdate()
+    if self._inCollectLoop then
+        return nil
+    end
+    self._collectingLock = false
     if self.isOpen then
         return self:Refresh()
     end
@@ -286,6 +339,8 @@ end
 
 function MailboxModule:OnMailClosed()
     self.isOpen = false
+    self._inCollectLoop = false
+    self._collectingLock = false
     StopWatchTicker()
     if self.bar then
         self.bar:Hide()

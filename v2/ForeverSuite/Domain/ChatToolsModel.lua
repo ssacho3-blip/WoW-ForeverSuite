@@ -50,14 +50,44 @@ function ChatToolsModel.SanitizeText(raw)
     return (string_gsub(raw, "|", "||"))
 end
 
+function ChatToolsModel.IsSafeHttpUrl(url)
+    if type(url) ~= "string" or url == "" or #url > MAX_URL_LEN then
+        return false
+    end
+    if string_find(url, "[%c%s|\\@]") then
+        return false
+    end
+    local lower = string_lower(url)
+    local host, rest = string_match(lower, "^https?://([%w%-_%.]+%.%a%a+)(.*)$")
+    if not host then
+        return false
+    end
+    if rest ~= "" and not string_find(rest, "^[:/%?#]") then
+        return false
+    end
+    if string_find(rest, "^:") and not string_find(rest, "^:%d+([/%?#].*)?$") then
+        return false
+    end
+    return true
+end
+
 local function LooksLikeUrlToken(tok)
     if type(tok) ~= "string" or #tok < 4 or #tok > MAX_URL_LEN then
         return false, nil
     end
-    if string_find(tok, "^%a[%w%+%-%.]*://%w") then
-        return true, tok
+    if string_find(tok, "[%c%s|\\@]") then
+        return false, nil
     end
     local lower = string_lower(tok)
+    if string_find(lower, "^https?://") then
+        if ChatToolsModel.IsSafeHttpUrl(tok) then
+            return true, tok
+        end
+        return false, nil
+    end
+    if string_find(lower, "^%a[%w%+%-%.]*://") then
+        return false, nil
+    end
     if string_find(lower, "^www%.[%w%-_]+%.%a%a+") then
         return true, "https://" .. tok
     end
@@ -263,7 +293,7 @@ function ChatToolsModel.NormalizeForCopy(raw)
     if type(raw) ~= "string" or raw == "" then
         return ""
     end
-    local s = raw
+    local s = string_gsub(raw, "[\001-\008\011\012\014-\031]", "")
     -- Temporarily shield escaped double pipes so control-code patterns do not swallow literal pipes
     local PIPE_SENTINEL = "\001FSPIPE\002"
     s = string_gsub(s, "||", PIPE_SENTINEL)
@@ -274,6 +304,7 @@ function ChatToolsModel.NormalizeForCopy(raw)
     s = string_gsub(s, "|T[^|]*|t", "")
     s = string_gsub(s, "|A[^|]*|a", "")
     s = string_gsub(s, "|K[^|]*|k", "[보호된 이름]")
+    s = string_gsub(s, "|cn[^:]+:", "")
     s = string_gsub(s, "|c%x%x%x%x%x%x%x%x", "")
     s = string_gsub(s, "|r", "")
     s = string_gsub(s, "|H[^|]*|h", "")

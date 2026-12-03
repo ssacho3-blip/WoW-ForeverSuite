@@ -385,6 +385,7 @@ function W.CopyPasteModal()
     function modal:OpenExport(titleText, subtitleText, text)
         self._mode = "export"
         self._onSubmit = nil
+        if type(self._box.SetMaxLetters) == "function" then self._box:SetMaxLetters(0) end
         self._title:SetText("★ " .. tostring(titleText or "복사"))
         self._sub:SetText(tostring(subtitleText or "아래 텍스트를 선택한 뒤 Ctrl+C (Cmd+C) 로 복사하세요."))
         self._box:SetText(tostring(text or ""))
@@ -399,8 +400,9 @@ function W.CopyPasteModal()
     function modal:OpenImport(titleText, subtitleText, onImport, initialText)
         self._mode = "import"
         self._onSubmit = onImport
+        if type(self._box.SetMaxLetters) == "function" then self._box:SetMaxLetters(16384) end
         self._title:SetText("★ " .. tostring(titleText or "프로필 가져오기"))
-        self._sub:SetText(tostring(subtitleText or "FS2: 로 시작하는 프로필 문자열을 붙여넣고 [가져오기 적용]을 누르세요."))
+        self._sub:SetText(tostring(subtitleText or "FS2: 또는 FS6|FS2: 프로필 문자열을 붙여넣고 [가져오기 적용]을 누르세요."))
         self._box:SetText(tostring(initialText or ""))
         self._status:SetText("")
         self._actionBtn:Show()

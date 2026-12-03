@@ -69,7 +69,10 @@ local function EstimateEntryBytes(entry)
     if type(entry) ~= "table" then
         return 0
     end
-    return 32 + #(entry.sender or "") + #(entry.text or "") + #(entry.status or "")
+    local sLen = type(entry.sender) == "string" and #entry.sender or 0
+    local tLen = type(entry.text) == "string" and #entry.text or 0
+    local stLen = type(entry.status) == "string" and #entry.status or 0
+    return 32 + sLen + tLen + stLen
 end
 
 -- Single-pass amortized compaction (avoids O(N^2) table.remove(t, 1) on every append).
@@ -567,6 +570,20 @@ function ChatArchiveModel.ExportSnapshot(arc, now)
     }
 end
 
+local function SanitizeImportedEntries(rawList)
+    local out = {}
+    if type(rawList) ~= "table" then
+        return out
+    end
+    for i = 1, #rawList do
+        local e = rawList[i]
+        if type(e) == "table" and type(e.text) == "string" and type(e.sender) == "string" then
+            out[#out + 1] = e
+        end
+    end
+    return out
+end
+
 function ChatArchiveModel.ImportSnapshot(snap, now)
     local arc = ChatArchiveModel.NewArchive()
     if type(snap) ~= "table" then
@@ -579,14 +596,14 @@ function ChatArchiveModel.ImportSnapshot(snap, now)
             if type(k) == "string" and type(snap.channels[k]) == "table" and not inOrder[k] then
                 inOrder[k] = true
                 arc.channelOrder[#arc.channelOrder + 1] = k
-                arc.channels[k] = snap.channels[k]
+                arc.channels[k] = SanitizeImportedEntries(snap.channels[k])
             end
         end
         for k, v in pairs(snap.channels) do
             if type(k) == "string" and type(v) == "table" and not inOrder[k] then
                 inOrder[k] = true
                 arc.channelOrder[#arc.channelOrder + 1] = k
-                arc.channels[k] = v
+                arc.channels[k] = SanitizeImportedEntries(v)
             end
         end
     end
@@ -597,14 +614,25 @@ function ChatArchiveModel.ImportSnapshot(snap, now)
             if type(k) == "string" and type(snap.threads[k]) == "table" and not inOrder[k] then
                 inOrder[k] = true
                 arc.threadOrder[#arc.threadOrder + 1] = k
-                arc.threads[k] = snap.threads[k]
+                local th = snap.threads[k]
+                arc.threads[k] = {
+                    displayName = type(th.displayName) == "string" and th.displayName or k,
+                    unread = type(th.unread) == "number" and th.unread or 0,
+                    lastAt = type(th.lastAt) == "number" and th.lastAt or 0,
+                    messages = SanitizeImportedEntries(th.messages),
+                }
             end
         end
         for k, v in pairs(snap.threads) do
             if type(k) == "string" and type(v) == "table" and not inOrder[k] then
                 inOrder[k] = true
                 arc.threadOrder[#arc.threadOrder + 1] = k
-                arc.threads[k] = v
+                arc.threads[k] = {
+                    displayName = type(v.displayName) == "string" and v.displayName or k,
+                    unread = type(v.unread) == "number" and v.unread or 0,
+                    lastAt = type(v.lastAt) == "number" and v.lastAt or 0,
+                    messages = SanitizeImportedEntries(v.messages),
+                }
             end
         end
     end

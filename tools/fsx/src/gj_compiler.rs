@@ -1,15 +1,81 @@
 use anyhow::{bail, Context, Result};
-use mlua::{ChunkMode, Lua, LuaOptions, StdLib, Table, Value};
+use mlua::{ChunkMode, HookTriggers, Lua, LuaOptions, StdLib, Table, Value, VmState};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use zip::ZipArchive;
 
 const SHARD_SIZE: usize = 450;
 const MAX_ZIP_ENTRY_BYTES: u64 = 24 * 1024 * 1024;
+const MAX_ARCHIVE_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
+const SANDBOX_MAX_INSTRUCTIONS: u64 = 500_000_000;
+const SANDBOX_MAX_WALL_SECS: u64 = 30;
+
+fn is_safe_lua_ident(s: &str) -> bool {
+    if s.is_empty() {
+        return false;
+    }
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return false;
+    }
+    if !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return false;
+    }
+    !matches!(
+        s,
+        "and"
+            | "break"
+            | "do"
+            | "else"
+            | "elseif"
+            | "end"
+            | "false"
+            | "for"
+            | "function"
+            | "if"
+            | "in"
+            | "local"
+            | "nil"
+            | "not"
+            | "or"
+            | "repeat"
+            | "return"
+            | "then"
+            | "true"
+            | "until"
+            | "while"
+    )
+}
+
+fn is_safe_rel_zip_path(rel: &str) -> bool {
+    if rel.is_empty() || rel.starts_with('/') || rel.contains('\\') || rel.contains(':') || rel.contains('\0') {
+        return false;
+    }
+    let p = Path::new(rel);
+    let mut has_component = false;
+    for comp in p.components() {
+        match comp {
+            Component::Normal(seg) => {
+                if seg.is_empty() {
+                    return false;
+                }
+                has_component = true;
+            }
+            _ => return false,
+        }
+    }
+    has_component
+}
 
 #[derive(Debug, Serialize)]
 struct GjPackProvenance {
@@ -126,7 +192,7 @@ fn read_zip_lua<R: Read + std::io::Seek>(
     archive: &mut ZipArchive<R>,
     exact_path: &str,
 ) -> Result<Option<String>> {
-    if exact_path.contains("..") || exact_path.starts_with('/') {
+    if !is_safe_rel_zip_path(exact_path) {
         bail!("Unsafe zip path rejected: {exact_path}");
     }
     let mut found_idx = None;
@@ -135,6 +201,9 @@ fn read_zip_lua<R: Read + std::io::Seek>(
             .by_index(i)
             .with_context(|| format!("Failed inspecting ZIP entry #{i}"))?;
         if e.name() == exact_path {
+            if e.is_symlink() {
+                bail!("Symlink rejected in ZIP entry: {exact_path}");
+            }
             if e.size() > MAX_ZIP_ENTRY_BYTES {
                 bail!(
                     "ZIP entry exceeds safety cap ({} > {} bytes): {}",
@@ -168,6 +237,10 @@ fn read_zip_lua<R: Read + std::io::Seek>(
 }
 
 fn create_sandboxed_lua() -> Result<Lua> {
+    create_sandboxed_lua_with_limit(SANDBOX_MAX_INSTRUCTIONS)
+}
+
+fn create_sandboxed_lua_with_limit(insn_limit: u64) -> Result<Lua> {
     let lua = Lua::new_with(
         StdLib::TABLE | StdLib::STRING | StdLib::MATH,
         LuaOptions::default(),
@@ -176,8 +249,39 @@ fn create_sandboxed_lua() -> Result<Lua> {
     lua.set_memory_limit(256 * 1024 * 1024)
         .map_err(|e| anyhow::anyhow!("Failed to enforce sandbox memory limit: {e}"))?;
 
+    let insn_counter = Arc::new(AtomicU64::new(0));
+    let counter_clone = Arc::clone(&insn_counter);
+    let started_at = Instant::now();
+    let max_wall = Duration::from_secs(SANDBOX_MAX_WALL_SECS);
+    lua.set_hook(
+        HookTriggers::new().every_nth_instruction(100_000),
+        move |_lua, _debug| {
+            let next = counter_clone.fetch_add(100_000, Ordering::Relaxed) + 100_000;
+            if next > insn_limit {
+                return Err(mlua::Error::RuntimeError(
+                    "Lua sandbox instruction limit exceeded".to_string(),
+                ));
+            }
+            if started_at.elapsed() > max_wall {
+                return Err(mlua::Error::RuntimeError(
+                    "Lua sandbox wall-clock timeout exceeded".to_string(),
+                ));
+            }
+            Ok(VmState::Continue)
+        },
+    );
+
     let g = lua.globals();
-    for banned in ["dofile", "loadfile", "load", "loadstring", "require", "collectgarbage"] {
+    for banned in [
+        "dofile",
+        "loadfile",
+        "load",
+        "loadstring",
+        "require",
+        "collectgarbage",
+        "coroutine",
+        "debug",
+    ] {
         g.set(banned, Value::Nil)
             .map_err(|e| anyhow::anyhow!("Failed stripping global '{banned}': {e}"))?;
     }
@@ -291,6 +395,9 @@ fn serialize_lua_entry(tbl: &Table) -> Result<String> {
             Value::String(s) => s.to_str().map_err(|e| anyhow::anyhow!("{e}"))?.to_string(),
             _ => continue,
         };
+        if !is_safe_lua_ident(&key) {
+            bail!("Unsafe Lua table key rejected during serialization: {key}");
+        }
         let rendered = match v {
             Value::String(s) => {
                 let st = s.to_str().map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -3053,18 +3160,17 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             // Extract real inline escort names/notes from EscortQuests249.lua comments so ZERO synthetic placeholder copy is generated
             {
                 let mut escort_comment_lua = String::from("GJCompanion.EscortComments = {\n");
-                if let Ok(mut f) = archive.by_name("GodJohnsonGoldBorder/EscortQuests249.lua") {
-                    let mut raw = String::new();
-                    let _ = f.read_to_string(&mut raw);
+                if let Some(raw) = read_zip_lua(&mut archive, "GodJohnsonGoldBorder/EscortQuests249.lua")? {
                     for line in raw.lines() {
                         let trimmed = line.trim();
                         if let Some(rest) = trimmed.strip_prefix('[') {
                             if let Some((id_str, after_id)) = rest.split_once(']') {
                                 if let Ok(qid) = id_str.trim().parse::<u32>() {
                                     if let Some((_, comment)) = after_id.split_once("--") {
-                                        let clean = comment.trim().replace('\\', "\\\\").replace('"', "\\\"");
-                                        if !clean.is_empty() {
-                                            escort_comment_lua.push_str(&format!("  [{qid}] = \"{clean}\",\n"));
+                                        let trimmed_comment = comment.trim();
+                                        if !trimmed_comment.is_empty() {
+                                            let escaped = lua_escape(trimmed_comment);
+                                            escort_comment_lua.push_str(&format!("  [{qid}] = {escaped},\n"));
                                         }
                                     }
                                 }
@@ -3453,16 +3559,20 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             let mut arrow_files: Vec<String> = Vec::new();
             let prefix = "GodJohnsonGoldBorder/Media/";
 
+            let mut cumulative_media_bytes: u64 = 0;
             for i in 0..archive.len() {
-                let mut entry = archive.by_index(i)?;
-                if entry.is_dir() {
+                let entry = archive.by_index(i)?;
+                if entry.is_dir() || entry.is_symlink() {
+                    continue;
+                }
+                if entry.enclosed_name().is_none() {
                     continue;
                 }
                 let name = entry.name().to_string();
                 let Some(rel) = name.strip_prefix(prefix) else {
                     continue;
                 };
-                if rel.contains("..") || rel.starts_with('/') {
+                if !is_safe_rel_zip_path(rel) {
                     continue;
                 }
                 let low = rel.to_lowercase();
@@ -3507,8 +3617,16 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 if let Some(parent) = dst.parent() {
                     fs::create_dir_all(parent)?;
                 }
-                let mut buf = Vec::with_capacity(entry.size() as usize);
-                entry.read_to_end(&mut buf)?;
+                let mut buf = Vec::with_capacity(entry.size().min(1024 * 1024) as usize);
+                let mut limited = entry.take(MAX_ZIP_ENTRY_BYTES + 1);
+                limited.read_to_end(&mut buf)?;
+                if buf.len() as u64 > MAX_ZIP_ENTRY_BYTES {
+                    bail!("Media ZIP entry decompressed past safety cap: {rel}");
+                }
+                cumulative_media_bytes = cumulative_media_bytes.saturating_add(buf.len() as u64);
+                if cumulative_media_bytes > MAX_ARCHIVE_TOTAL_BYTES {
+                    bail!("Cumulative media ZIP extraction exceeded safety cap ({MAX_ARCHIVE_TOTAL_BYTES} bytes)");
+                }
                 fs::write(&dst, &buf)?;
                 copied_count += 1;
             }
@@ -3635,19 +3753,24 @@ AssetsManifest.lua\n"
             }
         }
         for (pid, shards) in &seen_packs {
+            if !is_safe_lua_ident(pid) {
+                bail!("Unsafe pack_id rejected in manifest.lua generation: {pid}");
+            }
             pack_lines.push_str(&format!("        {pid} = {{ shards = {shards}, ttlDays = 365 }},\n"));
         }
+        let escaped_core_ver = lua_escape(&core_ver);
+        let escaped_up_stem = lua_escape(&up_stem);
         let lua_manifest = format!(
             "-- Module: ForeverSuite_Data/manifest.lua\n\
 -- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).\n\
 --                 Auto-synced by fsx data compile-gj.\n\
 _G.ForeverSuiteData = _G.ForeverSuiteData or {{ epoch = 0, packs = {{}} }}\n\
-_G.ForeverSuiteData.version = \"{core_ver}\"\n\n\
+_G.ForeverSuiteData.version = {escaped_core_ver}\n\n\
 _G.ForeverSuiteData.manifest = {{\n\
     schema = 6,\n\
     builtForInterface = 16001,\n\
     builtForBuild = \"71139\",\n\
-    upstreamSource = \"{up_stem}\",\n\
+    upstreamSource = {escaped_up_stem},\n\
     generatedEpoch = {now_epoch},\n\
     ttlDays = 365,\n\
     packs = {{\n\
@@ -4181,5 +4304,55 @@ local rows={
         assert!(rows[0].contains("class=\"DRUID\"") && rows[0].contains("spellID=1126") && rows[0].contains("costCopper=10"));
         assert!(rows[1].contains("class=\"DRUID\"") && rows[1].contains("spellID=8921") && rows[1].contains("costCopper=100"));
         assert!(rows[2].contains("class=\"MAGE\"") && rows[2].contains("spellID=133") && rows[2].contains("costCopper=10"));
+    }
+
+    #[test]
+    fn v692_sec02_rejects_malicious_lua_table_keys_and_validates_idents() -> Result<()> {
+        assert!(is_safe_lua_ident("valid_Key123"));
+        assert!(!is_safe_lua_ident(""));
+        assert!(!is_safe_lua_ident("123bad"));
+        assert!(!is_safe_lua_ident("if"));
+        assert!(!is_safe_lua_ident("a=1,b"));
+        assert!(!is_safe_lua_ident("x]=1};print(1)--"));
+
+        let lua = create_sandboxed_lua()?;
+        let ok_tbl = lua.create_table().map_err(|e| anyhow::anyhow!("{e}"))?;
+        ok_tbl.set("id", 42).map_err(|e| anyhow::anyhow!("{e}"))?;
+        ok_tbl.set("title", "안전한 \"제목\"\n줄바꿈").map_err(|e| anyhow::anyhow!("{e}"))?;
+        let rendered = serialize_lua_entry(&ok_tbl)?;
+        assert!(rendered.contains("id=42"));
+        assert!(rendered.contains("title=\"안전한 \\\"제목\\\"\\n줄바꿈\""));
+
+        let bad_tbl = lua.create_table().map_err(|e| anyhow::anyhow!("{e}"))?;
+        bad_tbl
+            .set("x]=1};os.execute('pwn')--", "boom")
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        assert!(
+            serialize_lua_entry(&bad_tbl).is_err(),
+            "FS-SEC-02: serialize_lua_entry must reject non-identifier table keys"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn v692_sec03_sec13_enforces_sandbox_cpu_hook_and_safe_zip_paths() -> Result<()> {
+        assert!(is_safe_rel_zip_path("Maps/Elwynn.tga"));
+        assert!(!is_safe_rel_zip_path("../evil.tga"));
+        assert!(!is_safe_rel_zip_path("/etc/passwd"));
+        assert!(!is_safe_rel_zip_path("Maps\\..\\evil.tga"));
+        assert!(!is_safe_rel_zip_path("C:evil.tga"));
+
+        let lua = create_sandboxed_lua_with_limit(200_000)?;
+        let res = lua
+            .load("local i = 0; while true do i = i + 1 end")
+            .set_mode(ChunkMode::Text)
+            .exec();
+        assert!(res.is_err(), "FS-SEC-13: infinite loop must be aborted by instruction hook");
+        let err_msg = format!("{}", res.unwrap_err());
+        assert!(
+            err_msg.contains("instruction limit exceeded"),
+            "expected instruction limit error, got: {err_msg}"
+        );
+        Ok(())
     }
 }

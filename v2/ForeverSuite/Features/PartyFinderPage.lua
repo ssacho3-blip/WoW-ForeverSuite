@@ -450,15 +450,23 @@ function PartyFinderPage:Build(parent)
     dBody:SetPoint("BOTTOMRIGHT", detailCard, "BOTTOMRIGHT", -246, 6)
     self.detailBodyLbl = dBody
 
+    local function SanitizeWhisperParts(rawSender, rawMsg)
+        local s = string.gsub(tostring(rawSender or ""), "[|%c%s/]", "")
+        local m = string.gsub(tostring(rawMsg or ""), "[|%c]", "")
+        m = string.gsub(m, "^%s*/+", "")
+        return s, m
+    end
+
     local quickBtn = W.Button(detailCard, "즉시 지원", 86, 26, function()
         local item = PartyFinderPage:ResolveLiveSelection()
         if not item then return end
-        local msg = BuildApplyMessage(item)
-        local sent = ns.Api.GameAdapters.SendChatSafe(msg, "WHISPER", item.sender)
+        local safeSender, safeMsg = SanitizeWhisperParts(item.sender, BuildApplyMessage(item))
+        if safeSender == "" then return end
+        local sent = ns.Api.GameAdapters.SendChatSafe(safeMsg, "WHISPER", safeSender)
         if sent then
-            ns.Api.SafeAPI.Print("지원 귓속말 발송 → " .. tostring(item.sender))
+            ns.Api.SafeAPI.Print("지원 귓속말 발송 → " .. safeSender)
         else
-            ns.Api.SafeAPI.Print("전투/잠금 상태: /w " .. tostring(item.sender) .. " " .. msg)
+            ns.Api.SafeAPI.Print("전투/잠금 상태: /w " .. safeSender .. " " .. safeMsg)
         end
     end)
     quickBtn:SetPoint("RIGHT", detailCard, "RIGHT", -10, 0)
@@ -468,13 +476,14 @@ function PartyFinderPage:Build(parent)
     local draftBtn = W.Button(detailCard, "귓말 입력창 열기", 132, 26, function()
         local item = PartyFinderPage:ResolveLiveSelection()
         if not item then return end
-        local msg = BuildApplyMessage(item)
-        local ok = ns.Api.GameAdapters.OpenWhisperDraftSafe(item.sender, msg)
+        local safeSender, safeMsg = SanitizeWhisperParts(item.sender, BuildApplyMessage(item))
+        if safeSender == "" then return end
+        local ok = ns.Api.GameAdapters.OpenWhisperDraftSafe(safeSender, safeMsg)
         if not ok then
             W.CopyPasteModal():OpenExport(
                 "귓속말 명령어 복사",
                 "채팅창에 붙여넣어 전송하세요.",
-                "/w " .. tostring(item.sender) .. " " .. msg
+                "/w " .. safeSender .. " " .. safeMsg
             )
         end
     end, true)

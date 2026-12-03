@@ -198,6 +198,63 @@ function GameAdapters.IsInGroupSafe()
     return GameAdapters.IsInGroupState() == true
 end
 
+function GameAdapters.GetGroupMemberNameSetSafe()
+    local inGroup = GameAdapters.IsInGroupState()
+    if inGroup == nil then
+        return nil, nil
+    end
+    if not inGroup then
+        return {}, false
+    end
+    local units, ok = GameAdapters.GetRosterUnitTokens()
+    if not ok or type(units) ~= "table" then
+        return nil, true
+    end
+    local set = {}
+    for i = 1, #units do
+        local u = units[i]
+        if type(_G.UnitName) == "function" then
+            local okN, name, realm = pcall(_G.UnitName, u)
+            if okN and (not SafeAPI.IsSecret(name)) and type(name) == "string" and name ~= "" then
+                local lowName = string.lower(name)
+                set[lowName] = true
+                local base = string_match(lowName, "^([^%-]+)")
+                if base and base ~= "" then
+                    set[base] = true
+                end
+                if (not SafeAPI.IsSecret(realm)) and type(realm) == "string" and realm ~= "" then
+                    set[lowName .. "-" .. string.lower(realm)] = true
+                end
+            end
+        end
+    end
+    return set, true
+end
+
+function GameAdapters.IsSenderInGroupSafe(senderName, guid)
+    if SafeAPI.IsSecret(senderName) or type(senderName) ~= "string" or senderName == "" then
+        return false
+    end
+    if C_PartyInfo and type(C_PartyInfo.IsGUIDInGroup) == "function"
+        and (not SafeAPI.IsSecret(guid)) and type(guid) == "string" and guid ~= ""
+    then
+        local okG, inG = pcall(C_PartyInfo.IsGUIDInGroup, guid)
+        if okG and (not SafeAPI.IsSecret(inG)) and type(inG) == "boolean" then
+            return inG
+        end
+    end
+    local set, inGroup = GameAdapters.GetGroupMemberNameSetSafe()
+    if not inGroup or type(set) ~= "table" then
+        return false
+    end
+    local low = string.lower(senderName)
+    if set[low] then
+        return true
+    end
+    local base = string_match(low, "^([^%-]+)")
+    return (base ~= nil and set[base] == true) or false
+end
+
 -- Returns (name, status): status is "OK" | "SECRET" | "UNKNOWN" (rejects UNKNOWNOBJECT / unresolved names, F3)
 function GameAdapters.GetUnitNameSafe(unit)
     if type(_G.UnitName) ~= "function" then return nil, "UNKNOWN" end
@@ -235,6 +292,31 @@ function GameAdapters.IsChatMessagingLocked()
     return false
 end
 
+local ALLOWED_CHAT_CHANNELS = {
+    PARTY = true,
+    RAID = true,
+    RAID_WARNING = true,
+    INSTANCE_CHAT = true,
+    GUILD = true,
+    OFFICER = true,
+    WHISPER = true,
+}
+
+local function TruncateUtf8Bytes(s, maxBytes)
+    if #s <= maxBytes then
+        return s
+    end
+    local cut = maxBytes
+    while cut > 0 do
+        local b = string.byte(s, cut + 1)
+        if not b or b < 128 or b >= 192 then
+            break
+        end
+        cut = cut - 1
+    end
+    return string.sub(s, 1, cut)
+end
+
 function GameAdapters.SendChatSafe(msg, channel, target)
     if SafeAPI.InCombat() or GameAdapters.IsChatMessagingLocked() then
         return false, "LOCKED"
@@ -243,13 +325,35 @@ function GameAdapters.SendChatSafe(msg, channel, target)
         return false, "INVALID_MSG"
     end
     local clean = string.gsub(msg, "[|%c]", "")
-    local ch = (type(channel) == "string" and channel ~= "") and channel or "PARTY"
+    if clean == "" then
+        return false, "INVALID_MSG"
+    end
+    if #clean > 255 then
+        clean = TruncateUtf8Bytes(clean, 255)
+    end
+    local ch = (type(channel) == "string" and channel ~= "") and string.upper(channel) or "PARTY"
+    if not ALLOWED_CHAT_CHANNELS[ch] then
+        return false, "DISALLOWED_CHANNEL"
+    end
+    local safeTarget = target
+    if ch == "WHISPER" then
+        if SafeAPI.IsSecret(target) or type(target) ~= "string" or target == "" then
+            return false, "INVALID_TARGET"
+        end
+        if string.find(target, "[|%c%s/]") then
+            return false, "INVALID_TARGET"
+        end
+    elseif safeTarget ~= nil then
+        if SafeAPI.IsSecret(safeTarget) or type(safeTarget) ~= "string" or string.find(safeTarget, "[|%c%s/]") then
+            return false, "INVALID_TARGET"
+        end
+    end
     if C_ChatInfo and type(C_ChatInfo.SendChatMessage) == "function" then
-        local ok = pcall(C_ChatInfo.SendChatMessage, clean, ch, nil, target)
+        local ok = pcall(C_ChatInfo.SendChatMessage, clean, ch, nil, safeTarget)
         return ok and true or false, ok and "SENT" or "FAILED"
     end
     if type(_G.SendChatMessage) == "function" then
-        local ok = pcall(_G.SendChatMessage, clean, ch, nil, target)
+        local ok = pcall(_G.SendChatMessage, clean, ch, nil, safeTarget)
         return ok and true or false, ok and "SENT" or "FAILED"
     end
     return false, "UNSUPPORTED"
@@ -259,7 +363,15 @@ function GameAdapters.DoEmoteSafe(token, target)
     if SafeAPI.InCombat() or GameAdapters.IsChatMessagingLocked() then
         return false, "LOCKED"
     end
-    if type(_G.DoEmote) ~= "function" or type(token) ~= "string" or token == "" then
+    if SafeAPI.IsSecret(token) or type(token) ~= "string" or token == "" or not string_match(token, "^[A-Z0-9_]+$") then
+        return false, "INVALID_TOKEN"
+    end
+    if target ~= nil then
+        if SafeAPI.IsSecret(target) or type(target) ~= "string" or target == "" or string.find(target, "[|%c%s/]") then
+            return false, "INVALID_TARGET"
+        end
+    end
+    if type(_G.DoEmote) ~= "function" then
         return false, "UNSUPPORTED"
     end
     local ok = pcall(_G.DoEmote, token, target)
@@ -277,7 +389,11 @@ function GameAdapters.OpenWhisperDraftSafe(sender, prefillText)
         return false, "SECRET_TEXT"
     end
     local cleanSender = string.gsub(sender, "[|%c]", "")
+    if cleanSender == "" or string.find(cleanSender, "[%s/]") then
+        return false, "INVALID_SENDER"
+    end
     local msg = (type(prefillText) == "string" and prefillText ~= "") and string.gsub(prefillText, "[|%c]", "") or ""
+    msg = string.gsub(msg, "^%s*/+", "")
     local draft = "/w " .. cleanSender .. " " .. msg
     if type(_G.ChatFrame_OpenChat) ~= "function" or type(_G.ChatEdit_GetActiveWindow) ~= "function" then
         return false, "UNSUPPORTED"
@@ -317,12 +433,18 @@ function GameAdapters.GetChannelIndexByNameSafe(channelName)
 end
 
 function GameAdapters.JoinChannelSafe(channelName)
-    if SafeAPI.InCombat() or type(channelName) ~= "string" or channelName == "" then return false end
+    if SafeAPI.InCombat() or SafeAPI.IsSecret(channelName) or type(channelName) ~= "string" or channelName == "" then
+        return false, "INVALID_CHANNEL"
+    end
+    local clean = string.gsub(channelName, "[|%c%s]", "")
+    if clean == "" or #clean > 64 then
+        return false, "INVALID_CHANNEL"
+    end
     if type(_G.JoinPermanentChannel) == "function" then
-        return pcall(_G.JoinPermanentChannel, channelName) and true or false
+        return pcall(_G.JoinPermanentChannel, clean) and true or false
     end
     if type(_G.JoinChannelByName) == "function" then
-        return pcall(_G.JoinChannelByName, channelName) and true or false
+        return pcall(_G.JoinChannelByName, clean) and true or false
     end
     return false
 end

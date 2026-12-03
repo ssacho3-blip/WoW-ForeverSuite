@@ -364,10 +364,18 @@ function CommandHub:EnsureWindow()
         return self.window
     end
     local win = W.Window("ForeverSuiteV2CommandHub", HUB_WIDTH, HUB_HEIGHT, "★ ForeverSuite")
+    local VALID_ANCHOR_POINTS = {
+        TOPLEFT = true, TOP = true, TOPRIGHT = true,
+        LEFT = true, CENTER = true, RIGHT = true,
+        BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
+    }
     local savedPos = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("commandHub")
-    if type(savedPos) == "table" and type(savedPos.point) == "string" then
+    if type(savedPos) == "table" and type(savedPos.point) == "string" and VALID_ANCHOR_POINTS[savedPos.point] then
+        local rel = (type(savedPos.relPoint) == "string" and VALID_ANCHOR_POINTS[savedPos.relPoint]) and savedPos.relPoint or savedPos.point
+        local sx = (type(savedPos.x) == "number" and savedPos.x == savedPos.x and math.abs(savedPos.x) ~= math.huge) and savedPos.x or 0
+        local sy = (type(savedPos.y) == "number" and savedPos.y == savedPos.y and math.abs(savedPos.y) ~= math.huge) and savedPos.y or 0
         win:ClearAllPoints()
-        win:SetPoint(savedPos.point, _G.UIParent, savedPos.relPoint or savedPos.point, savedPos.x or 0, savedPos.y or 0)
+        win:SetPoint(savedPos.point, _G.UIParent, rel, sx, sy)
     else
         win:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 12)
     end

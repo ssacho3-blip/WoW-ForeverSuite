@@ -4,10 +4,90 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+const MAX_SAVED_VARS_BYTES: u64 = 16 * 1024 * 1024;
+
+#[cfg(unix)]
+fn set_private_dir_perms(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn set_private_dir_perms(_path: &Path) -> Result<()> {
+    Ok(())
+}
+
+#[cfg(unix)]
+fn set_private_file_perms(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn set_private_file_perms(_path: &Path) -> Result<()> {
+    Ok(())
+}
+
+#[cfg(unix)]
+fn create_private_file(path: &Path) -> Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let f = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    Ok(f)
+}
+
+#[cfg(not(unix))]
+fn create_private_file(path: &Path) -> Result<File> {
+    Ok(File::create(path)?)
+}
+
+fn read_bounded_utf8(path: &Path, max_bytes: u64) -> Result<String> {
+    let f = File::open(path).with_context(|| format!("Failed to open {}", path.display()))?;
+    let mut buf = Vec::new();
+    let mut limited = f.take(max_bytes + 1);
+    limited
+        .read_to_end(&mut buf)
+        .with_context(|| format!("Failed to read {}", path.display()))?;
+    if buf.len() as u64 > max_bytes {
+        bail!(
+            "SavedVariables file exceeds safety cap (> {} bytes): {}",
+            max_bytes,
+            path.display()
+        );
+    }
+    String::from_utf8(buf).with_context(|| format!("Non-UTF-8 SavedVariables file: {}", path.display()))
+}
+
+fn is_single_normal_segment(name: &str) -> bool {
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains(':') || name.contains('\0') {
+        return false;
+    }
+    let mut comps = Path::new(name).components();
+    matches!(comps.next(), Some(Component::Normal(_))) && comps.next().is_none()
+}
+
+fn is_allowed_deployed_folder(name: &str) -> bool {
+    is_single_normal_segment(name)
+        && (V2_ADDON_FOLDERS.contains(&name) || OPTIONAL_LOD_DATA_FOLDERS.contains(&name))
+}
+
+fn is_allowed_rollback_folder(name: &str) -> bool {
+    is_single_normal_segment(name)
+        && (V2_ADDON_FOLDERS.contains(&name)
+            || OPTIONAL_LOD_DATA_FOLDERS.contains(&name)
+            || is_legacy_addon_folder(name))
+}
 
 static INSTALL_SEQ: AtomicU64 = AtomicU64::new(1);
 use walkdir::WalkDir;
@@ -123,24 +203,43 @@ fn migrate_saved_variables(wtf_dir: &Path) -> Result<usize> {
         if parent.file_name().and_then(|s| s.to_str()) != Some("SavedVariables") {
             continue;
         }
-        let v2_src = fs::read_to_string(entry.path())
-            .with_context(|| format!("Failed to read {}", entry.path().display()))?;
+        let v2_src = read_bounded_utf8(entry.path(), MAX_SAVED_VARS_BYTES)?;
         if v2_src.trim().is_empty() {
             continue;
         }
+        full_moon::parse(&v2_src).map_err(|e| {
+            anyhow::anyhow!(
+                "Refusing to migrate syntactically invalid Lua SavedVariables {}: {e:?}",
+                entry.path().display()
+            )
+        })?;
         let target = parent.join("ForeverSuite.lua");
         let tmp_target = parent.join(".ForeverSuite.lua.fsx.tmp");
         let merged = if target.is_file() {
-            let existing = fs::read_to_string(&target)
-                .with_context(|| format!("Failed to read {}", target.display()))?;
+            let existing = read_bounded_utf8(&target, MAX_SAVED_VARS_BYTES)?;
             if existing.contains("ForeverSuiteV2DB") || existing.contains("ForeverSuiteV2CharDB") {
                 continue;
             }
-            format!(
+            let combined = format!(
                 "{}\n\n-- Migrated from ForeverSuiteV2.lua by fsx\n{}\n",
                 existing.trim_end(),
                 v2_src.trim()
-            )
+            );
+            if combined.len() as u64 > MAX_SAVED_VARS_BYTES {
+                bail!(
+                    "Merged SavedVariables exceeds safety cap ({} > {} bytes): {}",
+                    combined.len(),
+                    MAX_SAVED_VARS_BYTES,
+                    target.display()
+                );
+            }
+            full_moon::parse(&combined).map_err(|e| {
+                anyhow::anyhow!(
+                    "Merged SavedVariables failed Lua syntax validation for {}: {e:?}",
+                    target.display()
+                )
+            })?;
+            combined
         } else {
             v2_src
         };
@@ -213,9 +312,11 @@ fn backup_wtf_dir(wtf_dir: &Path, backup_parent: &Path, ts: u64) -> Result<PathB
         );
     }
     fs::create_dir_all(backup_parent)?;
+    set_private_dir_perms(backup_parent)?;
     let zip_path = backup_parent.join(format!("WTF_backup_{ts}.zip"));
     let tmp_zip = backup_parent.join(format!(".WTF_backup_{ts}.tmp.zip"));
-    let file = File::create(&tmp_zip)?;
+    let file = create_private_file(&tmp_zip)?;
+    set_private_file_perms(&tmp_zip)?;
     let mut zw = ZipWriter::new(file);
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
@@ -238,6 +339,7 @@ fn backup_wtf_dir(wtf_dir: &Path, backup_parent: &Path, ts: u64) -> Result<PathB
     }
     zw.finish()?;
     fs::rename(&tmp_zip, &zip_path)?;
+    set_private_file_perms(&zip_path)?;
     Ok(zip_path)
 }
 
@@ -365,7 +467,9 @@ fn write_backup_manifest(backup_dir: &Path, manifest: &BackupManifest) -> Result
     let tmp = backup_dir.join(".manifest.json.tmp");
     let dst = backup_dir.join("manifest.json");
     fs::write(&tmp, serde_json::to_vec_pretty(manifest)?)?;
+    set_private_file_perms(&tmp)?;
     fs::rename(&tmp, &dst)?;
+    set_private_file_perms(&dst)?;
     Ok(())
 }
 
@@ -408,6 +512,13 @@ pub fn run_rollback(addons_dir: &Path, backup_dir: Option<&Path>) -> Result<()> 
 
     let mut folders = Vec::new();
     for name in &manifest.backed_up_folders {
+        if !is_allowed_rollback_folder(name) {
+            bail!(
+                "Refusing rollback: unauthorized or unsafe folder name '{}' in manifest {}",
+                name,
+                latest.display()
+            );
+        }
         let p = latest.join(name);
         if !p.is_dir() {
             bail!(
@@ -426,6 +537,15 @@ pub fn run_rollback(addons_dir: &Path, backup_dir: Option<&Path>) -> Result<()> 
             }
         }
         folders.push((name.clone(), p, sha));
+    }
+    for name in &manifest.deployed_folders {
+        if !is_allowed_deployed_folder(name) {
+            bail!(
+                "Refusing rollback: unauthorized deployed_folders entry '{}' in manifest {}",
+                name,
+                latest.display()
+            );
+        }
     }
     let newly_added: Vec<String> = manifest
         .deployed_folders
@@ -465,6 +585,7 @@ pub fn run_rollback(addons_dir: &Path, backup_dir: Option<&Path>) -> Result<()> 
     // and roll back atomically if any folder swap fails mid-way.
     let pre_rollback_backup = backup_root.join(format!("pre_rollback_{ts}_{pid}"));
     fs::create_dir_all(&pre_rollback_backup)?;
+    set_private_dir_perms(&pre_rollback_backup)?;
 
     let mut swapped: Vec<(String, bool)> = Vec::new();
     let mut unrecovered_current: Option<String> = None;
@@ -692,6 +813,7 @@ fn run_install_inner(
         .as_secs();
     let backup_root = resolve_backup_root(backup_dir)?;
     fs::create_dir_all(&backup_root)?;
+    set_private_dir_perms(&backup_root)?;
 
     if let Some(wtf) = wtf_dir {
         let wtf_backup_root = backup_root.join("wtf_backups");
@@ -1107,6 +1229,75 @@ mod tests {
         run_install_with_options(&src, &addons, Some(&wtf), false, true, Some(&backups), 2, false, false)?;
         let merged_again = fs::read_to_string(acct_sv.join("ForeverSuite.lua"))?;
         assert_eq!(merged_again.matches("ForeverSuiteV2DB").count(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn v692_sec14_rollback_blocks_traversal_and_third_party_and_sv_syntax() -> Result<()> {
+        let dir = tempdir()?;
+        let addons = dir.path().join("AddOns");
+        let backups = dir.path().join("ext_backups");
+        let wtf = dir.path().join("WTF");
+        fs::create_dir_all(&addons)?;
+        fs::create_dir_all(&backups)?;
+        fs::create_dir_all(addons.join("ElvUI"))?;
+        fs::write(addons.join("ElvUI/init.lua"), "-- keep\n")?;
+
+        // 1. Tampered manifest with path traversal in backed_up_folders must fail closed
+        let canon_addons = fs::canonicalize(&addons)?.to_string_lossy().to_string();
+        let gen1 = backups.join("prev_backup_9999999999_1");
+        fs::create_dir_all(&gen1)?;
+        write_backup_manifest(
+            &gen1,
+            &BackupManifest {
+                status: "COMPLETE".to_string(),
+                addons_dir: canon_addons.clone(),
+                deployed_folders: vec!["ForeverSuite".to_string()],
+                backed_up_folders: vec!["../escape".to_string()],
+                folder_hashes: BTreeMap::new(),
+            },
+        )?;
+        let err_trav = run_rollback(&addons, Some(&backups));
+        assert!(err_trav.is_err(), "FS-SEC-14: traversal folder in manifest must be rejected");
+        fs::remove_dir_all(&gen1)?;
+
+        // 2. Tampered manifest targeting third-party addon in deployed_folders must fail closed
+        let gen2 = backups.join("prev_backup_9999999999_2");
+        fs::create_dir_all(&gen2)?;
+        write_backup_manifest(
+            &gen2,
+            &BackupManifest {
+                status: "COMPLETE".to_string(),
+                addons_dir: canon_addons,
+                deployed_folders: vec!["ElvUI".to_string()],
+                backed_up_folders: vec![],
+                folder_hashes: BTreeMap::new(),
+            },
+        )?;
+        let err_third = run_rollback(&addons, Some(&backups));
+        assert!(err_third.is_err(), "FS-SEC-14: third-party addon in deployed_folders must be rejected");
+        assert!(addons.join("ElvUI/init.lua").is_file(), "ElvUI must remain untouched");
+
+        // 3. Invalid Lua syntax in ForeverSuiteV2.lua must fail closed during SavedVariables migration
+        let sv_dir = wtf.join("Account/TEST/SavedVariables");
+        fs::create_dir_all(&sv_dir)?;
+        fs::write(sv_dir.join("ForeverSuiteV2.lua"), "ForeverSuiteV2DB = { broken syntax !!!")?;
+        assert!(
+            migrate_saved_variables(&wtf).is_err(),
+            "FS-SEC-14: syntactically invalid ForeverSuiteV2.lua must fail closed"
+        );
+
+        // 4. Backup directory & WTF zip permissions on Unix must be restricted (0700 / 0600)
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let wtf_bk_dir = backups.join("wtf_perm_check");
+            let zip_path = backup_wtf_dir(&wtf, &wtf_bk_dir, 12345)?;
+            let dir_mode = fs::metadata(&wtf_bk_dir)?.permissions().mode() & 0o777;
+            let file_mode = fs::metadata(&zip_path)?.permissions().mode() & 0o777;
+            assert_eq!(dir_mode, 0o700, "FS-SEC-14: backup dir must be 0700");
+            assert_eq!(file_mode, 0o600, "FS-SEC-14: WTF backup zip must be 0600");
+        }
         Ok(())
     }
 }

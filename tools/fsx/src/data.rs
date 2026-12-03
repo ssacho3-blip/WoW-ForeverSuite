@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use mlua::Lua;
+use mlua::{ChunkMode, Lua, LuaOptions, StdLib};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
@@ -7,6 +7,9 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 use zip::ZipArchive;
+
+const MAX_EXTRACT_ENTRY_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_EXTRACT_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PackSource {
@@ -402,8 +405,17 @@ pub fn extract_gj_to_toml(zip_path: &Path, out_dir: &Path) -> Result<()> {
 
     let mut data_modules = Vec::new();
     let mut valid_count = 0usize;
+    let mut cumulative_bytes: u64 = 0;
+    let sandbox_lua = Lua::new_with(StdLib::NONE, LuaOptions::default())
+        .map_err(|e| anyhow::anyhow!("Failed to create sandboxed Lua parser VM: {e}"))?;
+    sandbox_lua
+        .set_memory_limit(64 * 1024 * 1024)
+        .map_err(|e| anyhow::anyhow!("Failed to set sandbox parser memory limit: {e}"))?;
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i)?;
+        let entry = archive.by_index(i)?;
+        if entry.is_dir() || entry.is_symlink() || entry.enclosed_name().is_none() {
+            continue;
+        }
         let name = entry.name().to_string();
         if name.ends_with(".lua")
             && (name.starts_with("GodJohnsonBiSData/")
@@ -411,14 +423,31 @@ pub fn extract_gj_to_toml(zip_path: &Path, out_dir: &Path) -> Result<()> {
                 || name.starts_with("GodJohnsonRewardData/")
                 || name.starts_with("GodJohnsonAtlasData/"))
         {
+            if entry.size() > MAX_EXTRACT_ENTRY_BYTES {
+                bail!("ZIP entry '{name}' exceeds safety cap ({MAX_EXTRACT_ENTRY_BYTES} bytes)");
+            }
             let mut raw = Vec::new();
-            entry
+            let mut limited = entry.take(MAX_EXTRACT_ENTRY_BYTES + 1);
+            limited
                 .read_to_end(&mut raw)
                 .with_context(|| format!("Failed to read ZIP entry '{name}'"))?;
+            if raw.len() as u64 > MAX_EXTRACT_ENTRY_BYTES {
+                bail!("ZIP entry '{name}' decompressed past safety cap ({MAX_EXTRACT_ENTRY_BYTES} bytes)");
+            }
+            cumulative_bytes = cumulative_bytes.saturating_add(raw.len() as u64);
+            if cumulative_bytes > MAX_EXTRACT_TOTAL_BYTES {
+                bail!("Cumulative ZIP extraction exceeded safety cap ({MAX_EXTRACT_TOTAL_BYTES} bytes)");
+            }
+            if raw.starts_with(&[0x1b]) {
+                bail!("Binary Lua bytecode rejected in ZIP entry '{name}'");
+            }
             let text = String::from_utf8(raw)
                 .with_context(|| format!("ZIP entry '{name}' is not valid UTF-8"))?;
-            let lua = Lua::new();
-            let parse_ok = lua.load(&text).into_function().is_ok();
+            let parse_ok = sandbox_lua
+                .load(&text)
+                .set_mode(ChunkMode::Text)
+                .into_function()
+                .is_ok();
             if parse_ok {
                 valid_count += 1;
             }
@@ -505,6 +534,44 @@ minSkill = 75
             "[pack]\nid = \"fishing\"\ntitle = \"dup\"\ncategory = \"x\"\nlicense = \"MIT\"\nsource = \"x\"\n",
         )?;
         assert!(compile_toml_to_lod(&src, &out).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn v692_sec03_extract_gj_rejects_lua_bytecode() -> Result<()> {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        use zip::ZipWriter;
+
+        let dir = tempdir()?;
+        let bad_zip = dir.path().join("bytecode.zip");
+        let out_dir = dir.path().join("out");
+        {
+            let f = File::create(&bad_zip)?;
+            let mut z = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            z.start_file("GodJohnsonBiSData/evil.lua", opts)?;
+            z.write_all(&[0x1b, b'L', b'u', b'a', 0x51, 0x00])?;
+            z.finish()?;
+        }
+        let err = extract_gj_to_toml(&bad_zip, &out_dir);
+        assert!(err.is_err(), "FS-SEC-03: extract_gj_to_toml must reject Lua bytecode");
+        assert!(
+            format!("{}", err.unwrap_err()).contains("bytecode"),
+            "expected bytecode rejection message"
+        );
+
+        let good_zip = dir.path().join("clean.zip");
+        {
+            let f = File::create(&good_zip)?;
+            let mut z = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default();
+            z.start_file("GodJohnsonBiSData/clean.lua", opts)?;
+            z.write_all(b"local t = { id = 1 }\n")?;
+            z.finish()?;
+        }
+        extract_gj_to_toml(&good_zip, &out_dir)?;
+        assert!(out_dir.join("gj_catalog.toml").is_file());
         Ok(())
     }
 }

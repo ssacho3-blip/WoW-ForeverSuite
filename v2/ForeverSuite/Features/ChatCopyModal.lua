@@ -121,7 +121,11 @@ end
 
 function ChatCopyModal:ShowUrl(url)
     if type(url) ~= "string" or url == "" then
-        return false
+        return false, "INVALID_URL"
+    end
+    local CTM = ns.Domain and ns.Domain.ChatToolsModel
+    if CTM and type(CTM.IsSafeHttpUrl) == "function" and not CTM.IsSafeHttpUrl(url) then
+        return false, "INVALID_URL"
     end
     return self:ShowText("URL 링크 복사 (Ctrl+C)", url)
 end

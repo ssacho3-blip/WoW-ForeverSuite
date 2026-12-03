@@ -227,6 +227,9 @@ function GameAdapters.PlayNotificationSound(soundKey, volumePct, channel, isSurv
     if type(soundKey) ~= "string" or soundKey == "" or soundKey == "none" then
         return false
     end
+    if not string.match(soundKey, "^[a-z0-9_]+$") then
+        return false
+    end
     local builtInId = GameAdapters.SOUNDKIT_CATALOG[soundKey]
     if type(builtInId) == "number" and type(_G.PlaySound) == "function" then
         return pcall(_G.PlaySound, builtInId, ch) and true or false
@@ -306,26 +309,40 @@ function GameAdapters.RestoreActionBarSafe(snap)
     end
     local restored = 0
     for slot, rec in pairs(snap) do
-        if type(slot) == "number" and slot >= 1 and slot <= 120 and type(rec) == "table" then
+        if SafeAPI.InCombat() then
+            if type(_G.ClearCursor) == "function" then pcall(_G.ClearCursor) end
+            return false, "IN_COMBAT"
+        end
+        if type(slot) == "number" and slot >= 1 and slot <= 120 and slot == math.floor(slot) and type(rec) == "table" then
+            local validId = false
+            if rec.kind == "spell" or rec.kind == "item" then
+                validId = type(rec.id) == "number" and rec.id > 0 and rec.id == math.floor(rec.id)
+            elseif rec.kind == "macro" then
+                validId = (type(rec.id) == "number" and rec.id > 0 and rec.id == math.floor(rec.id))
+                    or (type(rec.id) == "string" and rec.id ~= "" and not string.find(rec.id, "[|%c]"))
+            end
             local picked = false
-            if rec.kind == "spell" then
-                if C_Spell and type(C_Spell.PickupSpell) == "function" then
-                    picked = pcall(C_Spell.PickupSpell, rec.id)
-                elseif type(_G.PickupSpell) == "function" then
-                    picked = pcall(_G.PickupSpell, rec.id)
+            if validId then
+                if rec.kind == "spell" then
+                    if C_Spell and type(C_Spell.PickupSpell) == "function" then
+                        picked = pcall(C_Spell.PickupSpell, rec.id)
+                    elseif type(_G.PickupSpell) == "function" then
+                        picked = pcall(_G.PickupSpell, rec.id)
+                    end
+                elseif rec.kind == "item" then
+                    if C_Item and type(C_Item.PickupItem) == "function" then
+                        picked = pcall(C_Item.PickupItem, rec.id)
+                    elseif type(_G.PickupItem) == "function" then
+                        picked = pcall(_G.PickupItem, rec.id)
+                    end
+                elseif rec.kind == "macro" and type(_G.PickupMacro) == "function" then
+                    picked = pcall(_G.PickupMacro, rec.id)
                 end
-            elseif rec.kind == "item" then
-                if C_Item and type(C_Item.PickupItem) == "function" then
-                    picked = pcall(C_Item.PickupItem, rec.id)
-                elseif type(_G.PickupItem) == "function" then
-                    picked = pcall(_G.PickupItem, rec.id)
-                end
-            elseif rec.kind == "macro" and type(_G.PickupMacro) == "function" then
-                picked = pcall(_G.PickupMacro, rec.id)
             end
             if picked and hasCursorInfo then
                 local okCur, curType = pcall(_G.GetCursorInfo)
                 if (not okCur) or SafeAPI.IsSecret(curType) or curType == nil then
+                    if type(_G.ClearCursor) == "function" then pcall(_G.ClearCursor) end
                     picked = false
                 end
             end
@@ -368,6 +385,7 @@ end
 function GameAdapters.ImportEditModeStringSafe(layoutStr, layoutName)
     if SafeAPI.InCombat() then return false, "IN_COMBAT" end
     if type(layoutStr) ~= "string" or layoutStr == "" then return false, "EMPTY" end
+    if #layoutStr > 16384 then return false, "TOO_LARGE" end
     if not (C_EditMode and type(C_EditMode.ConvertStringToLayoutInfo) == "function"
         and type(C_EditMode.GetLayouts) == "function" and type(C_EditMode.SaveLayouts) == "function")
     then
@@ -375,7 +393,17 @@ function GameAdapters.ImportEditModeStringSafe(layoutStr, layoutName)
     end
     local info = SafeAPI.SafeRead(C_EditMode.ConvertStringToLayoutInfo, layoutStr)
     if info == UNAVAILABLE or type(info) ~= "table" then return false, "INVALID_STRING" end
-    info.layoutName = (type(layoutName) == "string" and layoutName ~= "") and layoutName or "ForeverSuite"
+    local cleanName = (type(layoutName) == "string") and string.gsub(layoutName, "[|%c]", "") or ""
+    if #cleanName > 32 then
+        local cut = 32
+        while cut > 0 do
+            local b = string.byte(cleanName, cut + 1)
+            if not b or b < 128 or b >= 192 then break end
+            cut = cut - 1
+        end
+        cleanName = string.sub(cleanName, 1, cut)
+    end
+    info.layoutName = (cleanName ~= "") and cleanName or "ForeverSuite"
     local layouts = SafeAPI.SafeRead(C_EditMode.GetLayouts)
     if layouts == UNAVAILABLE or type(layouts) ~= "table" then return false, "NO_LAYOUTS" end
     layouts.layouts = layouts.layouts or {}

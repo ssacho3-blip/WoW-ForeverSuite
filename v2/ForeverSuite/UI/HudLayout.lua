@@ -108,16 +108,35 @@ local function ResolveAnchorRect(frame, anchor, useFallbackOnly)
     return { left = left, right = right, bottom = bottom, top = top }
 end
 
+local VALID_ANCHOR_POINTS = {
+    TOPLEFT = true, TOP = true, TOPRIGHT = true,
+    LEFT = true, CENTER = true, RIGHT = true,
+    BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
+}
+
+local function SanitizeAnchorPoint(pt, fallback)
+    if type(pt) == "string" and VALID_ANCHOR_POINTS[pt] then
+        return pt
+    end
+    return (type(fallback) == "string" and VALID_ANCHOR_POINTS[fallback]) and fallback or "CENTER"
+end
+
 function HudLayout:GetEffectiveAnchor(id)
     local rec = self.registry[id]
     if not rec then return nil end
     local saved = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout(id)
-    local src = (type(saved) == "table" and type(saved.point) == "string") and saved or rec.defaultAnchor
+    local src = (type(saved) == "table" and type(saved.point) == "string" and VALID_ANCHOR_POINTS[saved.point])
+        and saved or rec.defaultAnchor
+    local defPt = SanitizeAnchorPoint(rec.defaultAnchor and rec.defaultAnchor.point, "CENTER")
+    local pt = SanitizeAnchorPoint(src and src.point, defPt)
+    local relPt = SanitizeAnchorPoint(src and src.relPoint, pt)
+    local rawX = (type(src.x) == "number" and src.x == src.x and math.abs(src.x) ~= math.huge) and src.x or 0
+    local rawY = (type(src.y) == "number" and src.y == src.y and math.abs(src.y) ~= math.huge) and src.y or 0
     return {
-        point = src.point or "CENTER",
-        relPoint = src.relPoint or src.point or "CENTER",
-        x = Snap(src.x),
-        y = Snap(src.y),
+        point = pt,
+        relPoint = relPt,
+        x = Snap(rawX),
+        y = Snap(rawY),
         scale = ClampScale(src.scale or 1.0),
     }
 end

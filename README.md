@@ -43,22 +43,22 @@
 ## 3. 빌드 · 검증 · 설치 · 실클라 QA (`tools/fsx`)
 
 ```bash
-# 1. Rust 단위 테스트 (22/22)
-cd /Users/choyoungseo/workspace/ForeverSuite/tools/fsx && cargo test
+# 1. Rust 단위 테스트
+cd tools/fsx && cargo test
 
 # 2. 3개 코어 애드온 AST 정적 게이트 (7-Layer, D1, A0, @secret 데이터플로)
-cargo run --quiet -- check /Users/choyoungseo/workspace/ForeverSuite/v2/ForeverSuite
-cargo run --quiet -- check /Users/choyoungseo/workspace/ForeverSuite/v2/ForeverSuite_Data
-cargo run --quiet -- check /Users/choyoungseo/workspace/ForeverSuite/v2/ForeverSuite_Media
+cargo run --quiet -- check ../../v2/ForeverSuite
+cargo run --quiet -- check ../../v2/ForeverSuite_Data
+cargo run --quiet -- check ../../v2/ForeverSuite_Media
 
-# 3. 임베디드 Lua 5.1 VM 통합 테스트 (32/32)
-cd /Users/choyoungseo/workspace/ForeverSuite && tools/fsx/target/debug/fsx test /Users/choyoungseo/workspace/ForeverSuite/v2
+# 3. 임베디드 Lua 5.1 VM 통합 테스트
+cd ../.. && tools/fsx/target/debug/fsx test v2
 
 # 4. 2-파일 릴리스 ZIP 패키징 (Core ≤18 MB · DataPack ≤30 MB · SHA-256 검증)
-tools/fsx/target/debug/fsx package --source /Users/choyoungseo/workspace/ForeverSuite/v2 --out /Users/choyoungseo/workspace/ForeverSuite/dist --tag v6.5.0 --max-mb 18 --datapack-max-mb 30
+tools/fsx/target/debug/fsx package --source v2 --out dist --tag v6.9.2 --max-mb 18 --datapack-max-mb 30
 
 # 5. WoW Forever 클라이언트 원자적 설치 (외부 백업 ~/.foreversuite/backups, --keep 2) & 롤백
-tools/fsx/target/debug/fsx install --source /Users/choyoungseo/workspace/ForeverSuite/v2 --addons-dir "/Applications/World of Warcraft/_forever_/Interface/AddOns" --wtf-dir "/Applications/World of Warcraft/_forever_/WTF"
+tools/fsx/target/debug/fsx install --source v2 --addons-dir "/Applications/World of Warcraft/_forever_/Interface/AddOns" --wtf-dir "/Applications/World of Warcraft/_forever_/WTF"
 tools/fsx/target/debug/fsx rollback --addons-dir "/Applications/World of Warcraft/_forever_/Interface/AddOns"
 
 # 6. 실클라이언트 Phase 4 QA (인게임 `/console taintLog 2` 실행 후 Q1~Q5 테스트 뒤 Fail-Closed 감사)
