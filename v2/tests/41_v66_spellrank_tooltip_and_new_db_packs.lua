@@ -179,7 +179,7 @@ do
     barState[3] = { "spell", 10181 }
     local upCnt, upStatus, upDetails = mod:UpgradeAll()
     assertEq(upCnt, 1, "UpgradeAll upgrades 1 verified slot")
-    assertEq(upStatus, "OK", "UpgradeAll status OK")
+    assertEq(upStatus, "SUCCESS", "UpgradeAll status SUCCESS")
     assertEq(#upDetails, 1, "UpgradeAll returns per-slot detail")
     assertEq(upDetails[1].ok, true, "Per-slot result ok=true")
     assertEq(barState[3][2], 25304, "Action slot 3 verified at max spellID 25304")
@@ -337,9 +337,9 @@ end
 do
     local packs = _G.ForeverSuiteData.packs
     local man = _G.ForeverSuiteData.manifest
-    assertEq(_G.ForeverSuiteData.version, "6.6.0", "v6.6.0: ForeverSuiteData.version auto-synced")
-    assertEq(man.builtForBuild, "71139", "v6.6.0: manifest builtForBuild synced to 71139")
-    assertEq(man.upstreamSource, "GodJohnson-6.8", "v6.6.0: manifest upstreamSource synced")
+    assert(type(_G.ForeverSuiteData.version) == "string" and string.find(_G.ForeverSuiteData.version, "^6%.%d+%.%d+$") ~= nil, "v6.6.0+: ForeverSuiteData.version auto-synced")
+    assertEq(man.builtForBuild, "71139", "v6.6.0+: manifest builtForBuild synced to 71139")
+    assert(type(man.upstreamSource) == "string" and string.find(man.upstreamSource, "^GodJohnson%-6%.") ~= nil, "v6.6.0+: manifest upstreamSource synced")
     assert(#(packs.dungeon_entrances and packs.dungeon_entrances.entries or {}) >= 35, "v6.6.0: dungeon_entrances >= 35")
     assert(#(packs.prof_specializations and packs.prof_specializations.entries or {}) >= 10, "v6.6.0: prof_specializations >= 10")
     assert(#(packs.class_set_upgrades and packs.class_set_upgrades.entries or {}) >= 100, "v6.6.0: class_set_upgrades >= 100")

@@ -147,3 +147,84 @@ function SpellRankModel.FormatSlotLabel(slot)
     local btn = ((slot - 1) % 12) + 1
     return "바 " .. tostring(bar) .. " · " .. tostring(btn) .. "번"
 end
+
+-- Format positive copper amount into concise Korean currency ("3골 45실", "80실", "50동").
+-- Returns nil on missing/zero/negative input (Zero Fabricated Status: never invents "0골").
+function SpellRankModel.FormatCopper(copper)
+    if type(copper) ~= "number" or copper ~= copper or copper <= 0 then
+        return nil
+    end
+    local c = math_floor(copper + 0.5)
+    local g = math_floor(c / 10000)
+    local s = math_floor((c % 10000) / 100)
+    local b = c % 100
+    if g > 0 then
+        return (s > 0) and (tostring(g) .. "골 " .. tostring(s) .. "실") or (tostring(g) .. "골")
+    elseif s > 0 then
+        return (b > 0) and (tostring(s) .. "실 " .. tostring(b) .. "동") or (tostring(s) .. "실")
+    end
+    return tostring(b) .. "동"
+end
+
+-- Summarize unlearned trainer spell costs for (playerClass, playerLevel) from training_prices pack.
+-- Returns nil if trainingRows is unavailable/empty or playerClass/playerLevel invalid (Zero Fabricated Status).
+function SpellRankModel.SummarizeTrainingCosts(trainingRows, playerClass, playerLevel, knownSpellSet)
+    if type(trainingRows) ~= "table" or #trainingRows == 0 then
+        return nil
+    end
+    if type(playerClass) ~= "string" or playerClass == "" then
+        return nil
+    end
+    if type(playerLevel) ~= "number" or playerLevel ~= playerLevel or playerLevel < 1 then
+        return nil
+    end
+    local cls = string.upper(playerClass)
+    local lv = math_floor(playerLevel)
+    local known = type(knownSpellSet) == "table" and knownSpellSet or {}
+
+    local matchedClass = 0
+    local unlearnedNow, copperNow = 0, 0
+    local upcomingCount, copperUpcoming = 0, 0
+    for _, row in ipairs(trainingRows) do
+        if type(row) == "table" and row.class == cls
+            and IsValidSpellID(row.spellID)
+            and type(row.level) == "number" and row.level >= 1
+            and type(row.costCopper) == "number" and row.costCopper > 0
+        then
+            matchedClass = matchedClass + 1
+            if not known[row.spellID] then
+                if row.level <= lv then
+                    unlearnedNow = unlearnedNow + 1
+                    copperNow = copperNow + math_floor(row.costCopper)
+                elseif row.level <= (lv + 2) then
+                    upcomingCount = upcomingCount + 1
+                    copperUpcoming = copperUpcoming + math_floor(row.costCopper)
+                end
+            end
+        end
+    end
+    if matchedClass == 0 then
+        return nil
+    end
+    return {
+        unlearnedCount = unlearnedNow,
+        totalCopper = copperNow,
+        totalFormatted = SpellRankModel.FormatCopper(copperNow),
+        upcomingCount = upcomingCount,
+        upcomingCopper = copperUpcoming,
+        upcomingFormatted = SpellRankModel.FormatCopper(copperUpcoming),
+    }
+end
+
+-- Explicit batch upgrade status classifier (NOOP | SUCCESS | PENDING | PARTIAL | FAILED).
+function SpellRankModel.ClassifyUpgradeBatchStatus(upgraded, pending, failed, total)
+    local t = tonumber(total) or 0
+    local u = tonumber(upgraded) or 0
+    local p = tonumber(pending) or 0
+    local f = tonumber(failed) or 0
+    if t <= 0 then return "NOOP" end
+    if f > 0 and (u + p) == 0 then return "FAILED" end
+    if f > 0 and (u + p) > 0 then return "PARTIAL" end
+    if p > 0 and u == 0 then return "PENDING" end
+    return "SUCCESS"
+end

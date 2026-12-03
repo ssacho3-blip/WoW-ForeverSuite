@@ -33,6 +33,9 @@ local QuestExtraModule = {
     notifiedObjectives = {},
     primedObjectiveQuests = {},
     notifiedCollectionItems = {},
+    starterBagsPrimed = false,
+    prevStarterBagCounts = {},
+    notifiedStarterItems = {},
     notifiedProximity = {},
     partyProgress = {}, -- [sender] = { [questID] = progressStr }
     proximityTicker = nil,
@@ -297,6 +300,77 @@ function QuestExtraModule:CheckCollectionAlerts()
         W.Toast("퀘스트 목표 달성!", completedObjTitle .. " · " .. tostring(completedObjText or ""), "INFO", 4.0)
     end
     return triggered
+end
+
+-- v6.7.0: Quest-Starter Item Loot Toast + Sound Alert (login-primed, faction-filtered, session-deduped)
+function QuestExtraModule:CheckQuestStarterDrops()
+    if ns.Api.ProfileStore and ns.Api.ProfileStore:Get("quest", "starterLootAlert") == false then
+        return 0, "DISABLED"
+    end
+    local packs = self:EnsureExtraData()
+    local rows = packs.quest_starters and packs.quest_starters.entries
+    if type(rows) ~= "table" or #rows == 0 then
+        return 0, "NO_DATA"
+    end
+    local bagCounts = ns.Api.GameAdapters.ScanBagsAndBankCounts(false)
+    if type(bagCounts) ~= "table" then
+        return 0, "NO_BAGS"
+    end
+    local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
+    local inLoginGrace = (type(self.loginAt) == "number" and self.loginAt > 0 and (now - self.loginAt) < 2.0)
+    if (not self.starterBagsPrimed) or inLoginGrace then
+        self.starterBagsPrimed = true
+        self.prevStarterBagCounts = {}
+        for _, r in ipairs(rows) do
+            if type(r.itemID) == "number" and r.itemID > 0 then
+                local c = bagCounts[r.itemID] or 0
+                if c > 0 then
+                    self.prevStarterBagCounts[r.itemID] = c
+                end
+            end
+        end
+        return 0, "PRIMED"
+    end
+
+    local pFac = ns.Api.GameAdapters.GetPlayerFaction()
+    local triggered = 0
+    for _, r in ipairs(rows) do
+        local iid = r.itemID
+        if type(iid) == "number" and iid > 0 then
+            local cur = bagCounts[iid] or 0
+            local prev = self.prevStarterBagCounts[iid] or 0
+            self.prevStarterBagCounts[iid] = (cur > 0) and cur or nil
+            if cur > prev and not self.notifiedStarterItems[iid] then
+                local isNeutral = (r.faction == nil or r.faction == "" or r.faction == "Both")
+                local facOk = isNeutral or (type(pFac) == "string" and pFac ~= "" and r.faction == pFac)
+                local anyOpenQuest = true
+                if type(r.questsCsv) == "string" and r.questsCsv ~= "" then
+                    anyOpenQuest = false
+                    for tok in string.gmatch(r.questsCsv, "%d+") do
+                        local qid = tonumber(tok)
+                        if qid and qid > 0 then
+                            local done = ns.Api.GameAdapters.IsQuestCompleted(qid)
+                            local inLog = ns.Api.SafeAPI.IsQuestInLog(qid)
+                            if done ~= true and inLog ~= true then
+                                anyOpenQuest = true
+                                break
+                            end
+                        end
+                    end
+                end
+                if facOk and anyOpenQuest then
+                    self.notifiedStarterItems[iid] = true
+                    triggered = triggered + 1
+                    local itemName = (type(ns.Api.GameAdapters.GetItemNameSafe) == "function" and ns.Api.GameAdapters.GetItemNameSafe(iid))
+                        or ("아이템 #" .. tostring(iid))
+                    W.Toast("★ 퀘스트 시작 아이템 획득!", itemName .. " - 가방에서 우클릭해 퀘스트를 시작하세요.", "SUCCESS", 5.5)
+                    ns.Api.SafeAPI.Print("[퀘스트 시작 아이템] " .. itemName .. " 획득! 가방에서 우클릭하여 퀘스트를 수락하세요.")
+                    self:PlayCompletionChime(false)
+                end
+            end
+        end
+    end
+    return triggered, "OK"
 end
 
 -- D6: Lookup quest starter item or turn-in dialogue route by itemID / questID

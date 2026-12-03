@@ -513,6 +513,20 @@ function DungeonBrowserPage:RenderRight()
             effFac = (det == "Horde" or det == "Alliance") and det or "All"
         end
         local allQ = packs.dungeon_quests and packs.dungeon_quests.entries or {}
+        local dqrEntries = packs.dungeon_quest_rewards and packs.dungeon_quest_rewards.entries or {}
+        local curEpoch = (ns.Api.DataHub and type(ns.Api.DataHub.GetEpoch) == "function" and ns.Api.DataHub:GetEpoch()) or 0
+        if self._dqrCacheEpoch ~= curEpoch or self._dqrCacheCount ~= #dqrEntries or type(self._dqrByQuestID) ~= "table" then
+            local idxMap = {}
+            for _, dr in ipairs(dqrEntries) do
+                if type(dr) == "table" and type(dr.questID) == "number" and dr.questID > 0 then
+                    idxMap[dr.questID] = dr
+                end
+            end
+            self._dqrByQuestID = idxMap
+            self._dqrCacheEpoch = curEpoch
+            self._dqrCacheCount = #dqrEntries
+        end
+        local dqrByQuestID = self._dqrByQuestID
         local statusMap = { completed = {}, inLog = {} }
         for _, q in ipairs(allQ) do
             if q.dungeonKey == d.id or q.dungeonName == d.title then
@@ -536,27 +550,45 @@ function DungeonBrowserPage:RenderRight()
                 or (qr.state == qf)
             if pass then
                 local q = qr.quest
+                local dqr = (type(q.questID) == "number") and dqrByQuestID[q.questID] or nil
                 local tag, col, glyph
                 if qr.state == "COMPLETED" then tag, col, glyph = "[완료] ", T.SEMANTIC.SUCCESS, "V"
                 elseif qr.state == "IN_LOG" then tag, col, glyph = "[진행] ", T.TEXT.GOLD, "?"
                 elseif qr.state == "PREREQ_NEEDED" then tag, col, glyph = "[선행필요] ", T.SEMANTIC.DANGER, "×"
                 else tag, col, glyph = "[미수락] ", T.TEXT.PRIMARY, "!" end
                 local fBadge = (q.faction == "Horde") and "[호드]" or ((q.faction == "Alliance") and "[얼라]" or "[공용]")
+                local rewBit = ""
+                if type(dqr) == "table" then
+                    if type(dqr.rewardSummary) == "string" and dqr.rewardSummary ~= "" then
+                        rewBit = " · 보상: " .. dqr.rewardSummary
+                    elseif type(dqr.endQuestName) == "string" and dqr.endQuestName ~= "" and dqr.endQuestID ~= q.questID then
+                        rewBit = " · 최종: " .. dqr.endQuestName
+                    end
+                end
                 rowsToShow[#rowsToShow + 1] = {
                     title = tag .. tostring(q.title) .. (q.inside and " (내부)" or ""),
-                    subtitle = fBadge .. ((q.npc and q.npc ~= "") and (" · NPC: " .. tostring(q.npc)) or ""),
+                    subtitle = fBadge .. ((q.npc and q.npc ~= "") and (" · NPC: " .. tostring(q.npc)) or "") .. rewBit,
                     right = (q.level and q.level > 0 and ("Lv." .. tostring(q.level)) or "") .. (q.mapID and " · /way" or ""),
                     color = col,
                     glyph = glyph,
                     borderCol = col,
                     onClick = function()
+                        local chainNote = ""
+                        if type(dqr) == "table" then
+                            if type(dqr.endQuestName) == "string" and dqr.endQuestName ~= "" and dqr.endQuestID ~= q.questID then
+                                chainNote = " [최종: " .. dqr.endQuestName .. "]"
+                            end
+                            if type(dqr.rewardSummary) == "string" and dqr.rewardSummary ~= "" then
+                                chainNote = chainNote .. " 보상: " .. dqr.rewardSummary
+                            end
+                        end
                         if type(q.mapID) == "number" and type(q.x) == "number" and type(q.y) == "number" then
                             if ns.Features.NavigationHud then
                                 ns.Features.NavigationHud:SetTarget(q.mapID, q.x, q.y, q.title)
                             end
-                            ns.Api.SafeAPI.Print("던전 퀘스트 안내: " .. tostring(q.title) .. " - " .. tostring(q.npc or ""))
+                            ns.Api.SafeAPI.Print("던전 퀘스트 안내: " .. tostring(q.title) .. " - " .. tostring(q.npc or "") .. chainNote)
                         else
-                            ns.Api.SafeAPI.Print(tostring(q.title) .. " (" .. tostring(q.npc or "") .. "): " .. tostring(q.objective or ""))
+                            ns.Api.SafeAPI.Print(tostring(q.title) .. " (" .. tostring(q.npc or "") .. "): " .. tostring(q.objective or "") .. chainNote)
                         end
                     end,
                 }

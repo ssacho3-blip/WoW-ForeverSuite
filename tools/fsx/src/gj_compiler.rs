@@ -57,6 +57,69 @@ fn lua_escape(s: &str) -> String {
     out
 }
 
+fn extract_training_prices_rows(src: &str) -> (usize, usize, Vec<String>) {
+    const CLASSES: [&str; 9] = [
+        "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR",
+    ];
+    let mut cur_class: Option<&'static str> = None;
+    let mut inp = 0usize;
+    let mut skip = 0usize;
+    let mut dedup: std::collections::BTreeMap<(&'static str, u32), (u32, u64)> = std::collections::BTreeMap::new();
+
+    for raw_line in src.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with("--") {
+            continue;
+        }
+        if let Some(eq_pos) = line.find('=') {
+            let lhs = line[..eq_pos].trim();
+            let rhs = line[eq_pos + 1..].trim();
+            if rhs.starts_with('{') {
+                if let Some(&cls) = CLASSES.iter().find(|&&c| c == lhs) {
+                    cur_class = Some(cls);
+                    continue;
+                }
+            }
+        }
+        let Some(cls) = cur_class else { continue };
+        if line == "}," || line == "}" {
+            cur_class = None;
+            continue;
+        }
+        if !line.starts_with('{') {
+            continue;
+        }
+        inp += 1;
+        let inner = line.trim_start_matches('{');
+        let mut parts = inner.split(',');
+        let sid_ok = parts.next().and_then(|s| s.trim().parse::<u32>().ok());
+        let lv_ok = parts.next().and_then(|s| s.trim().parse::<u32>().ok());
+        let cost_ok = parts.next().and_then(|s| s.trim().parse::<u64>().ok());
+        match (sid_ok, lv_ok, cost_ok) {
+            (Some(sid), Some(lv), Some(cost)) if sid > 0 && (1..=60).contains(&lv) && cost > 0 => {
+                dedup.entry((cls, sid)).or_insert((lv, cost));
+            }
+            _ => {
+                skip += 1;
+            }
+        }
+    }
+
+    let mut ordered: Vec<(&'static str, u32, u32, u64)> = dedup
+        .into_iter()
+        .map(|((cls, sid), (lv, cost))| (cls, lv, sid, cost))
+        .collect();
+    ordered.sort_by_key(|&(cls, lv, sid, _)| (cls, lv, sid));
+
+    let rows = ordered
+        .into_iter()
+        .map(|(cls, lv, sid, cost)| {
+            format!("{{class=\"{cls}\",costCopper={cost},level={lv},spellID={sid}}}")
+        })
+        .collect();
+    (inp, skip, rows)
+}
+
 fn read_zip_lua<R: Read + std::io::Seek>(
     archive: &mut ZipArchive<R>,
     exact_path: &str,
@@ -1225,6 +1288,74 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonQuestDetails219.lua", false, &mut src)?;
+            let (dqr_in, dqr_skip, dqr_rows) = collect_entries_from_lua(
+                &lua,
+                r##"
+                local C = GJCompanion
+                local cat = type(C.DungeonQuestCatalog348) == "table" and C.DungeonQuestCatalog348 or nil
+                if not cat then return { input = 0, skipped = 0, rows = {} } end
+                local ends = type(cat.ends) == "table" and cat.ends or {}
+                local rewards = type(cat.rewards) == "table" and cat.rewards or {}
+                local names = type(cat.names) == "table" and cat.names or {}
+                local items = type(cat.items) == "table" and cat.items or {}
+                local kinds = type(cat.kinds) == "table" and cat.kinds or {}
+                local qidSet, qids = {}, {}
+                for qid in pairs(ends) do
+                    if type(qid) == "number" and qid > 0 and not qidSet[qid] then qidSet[qid] = true; qids[#qids+1] = qid end
+                end
+                for qid in pairs(rewards) do
+                    if type(qid) == "number" and qid > 0 and not qidSet[qid] then qidSet[qid] = true; qids[#qids+1] = qid end
+                end
+                table.sort(qids)
+                local rows, inp, skip = {}, 0, 0
+                for _, qid in ipairs(qids) do
+                    inp = inp + 1
+                    local endId = (type(ends[qid]) == "number" and ends[qid] > 0) and ends[qid] or qid
+                    local endName = tostring(names[endId] or names[qid] or "")
+                    local rewList = rewards[qid]
+                    if (type(rewList) ~= "table" or #rewList == 0) and endId ~= qid then
+                        rewList = rewards[endId]
+                    end
+                    local kMap = (type(kinds[qid]) == "table" and next(kinds[qid]) ~= nil) and kinds[qid] or (kinds[endId] or {})
+                    local idParts, labelParts = {}, {}
+                    local choiceCnt, guarCnt = 0, 0
+                    if type(rewList) == "table" then
+                        for _, iid in ipairs(rewList) do
+                            if type(iid) == "number" and iid > 0 then
+                                idParts[#idParts+1] = tostring(iid)
+                                local kTag = tostring(kMap[iid] or "")
+                                if kTag == "선택" then choiceCnt = choiceCnt + 1
+                                elseif kTag == "지급" then guarCnt = guarCnt + 1 end
+                                local iName = tostring(items[iid] or ("#" .. tostring(iid)))
+                                if #labelParts < 4 then
+                                    labelParts[#labelParts+1] = (kTag ~= "" and ("[" .. kTag .. "] ") or "") .. iName
+                                end
+                            end
+                        end
+                    end
+                    if #idParts > 0 or (endId ~= qid and endName ~= "") then
+                        local sumTxt = table.concat(labelParts, " · ")
+                        if #idParts > 4 then
+                            sumTxt = sumTxt .. " 외 " .. tostring(#idParts - 4) .. "종"
+                        end
+                        rows[#rows+1] = {
+                            questID = qid,
+                            endQuestID = endId,
+                            endQuestName = endName,
+                            rewardItemsCsv = table.concat(idParts, ","),
+                            rewardSummary = sumTxt,
+                            choiceCount = choiceCnt,
+                            guaranteedCount = guarCnt,
+                        }
+                    else
+                        skip = skip + 1
+                    end
+                end
+                return { input = inp, skipped = skip, rows = rows }
+                "##,
+            )?;
+
             referenced_item_rows.extend(l_rows.iter().cloned());
             let mut d_packs = vec![
                 ("dungeons".into(), "던전 가이드 전체".into(), "dungeon".into(), src.clone(), d_in, d_skip, d_rows),
@@ -1242,7 +1373,10 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 d_packs.push(("dungeon_map_meta".into(), "던전 내부 지도·보스 핀·루트 메타".into(), "dungeon".into(), src.clone(), mm_in, mm_skip, mm_rows));
             }
             if !ent_rows.is_empty() {
-                d_packs.push(("dungeon_entrances".into(), "던전 다중 입구·구역 분리 가이드".into(), "dungeon".into(), src, ent_in, ent_skip, ent_rows));
+                d_packs.push(("dungeon_entrances".into(), "던전 다중 입구·구역 분리 가이드".into(), "dungeon".into(), src.clone(), ent_in, ent_skip, ent_rows));
+            }
+            if !dqr_rows.is_empty() {
+                d_packs.push(("dungeon_quest_rewards".into(), "던전 퀘스트 연쇄 최종 반납·선택/지급 보상 카탈로그".into(), "dungeon".into(), src, dqr_in, dqr_skip, dqr_rows));
             }
 
             let (st, prov) = stage_lod_addon(
@@ -2360,6 +2494,13 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            let (tp_in, tp_skip, tp_rows) = if let Some(tp_txt) = read_zip_lua(&mut archive, "GodJohnsonGoldBorder/TrainingPrices218.lua")? {
+                src.push("GodJohnsonGoldBorder/TrainingPrices218.lua".into());
+                extract_training_prices_rows(&tp_txt)
+            } else {
+                (0, 0, Vec::new())
+            };
+
             let mut atlas_packs = vec![
                 ("atlas_npcs".into(), "서비스 NPC · 직업 상급자 · 교통편 전체".into(), "atlas".into(), src.clone(), n_in, n_skip, n_rows),
                 ("class_quests".into(), "직업 퀘스트 및 단계별 공략서 전체".into(), "quest".into(), src.clone(), q_in, q_skip, q_rows),
@@ -2370,7 +2511,10 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 atlas_packs.push(("game_presets".into(), "갓존슨 권장 게임 CVar 프리셋 전체".into(), "preset".into(), src.clone(), gp_in, gp_skip, gp_rows));
             }
             if !t05_rows.is_empty() {
-                atlas_packs.push(("class_set_upgrades".into(), "만렙 직업 세트(T0.5) 업그레이드 가이드".into(), "quest".into(), src, t05_in, t05_skip, t05_rows));
+                atlas_packs.push(("class_set_upgrades".into(), "만렙 직업 세트(T0.5) 업그레이드 가이드".into(), "quest".into(), src.clone(), t05_in, t05_skip, t05_rows));
+            }
+            if !tp_rows.is_empty() {
+                atlas_packs.push(("training_prices".into(), "직업 상급자 스킬 습득 비용 테이블".into(), "character".into(), src, tp_in, tp_skip, tp_rows));
             }
 
             let (st, prov) = stage_lod_addon(
@@ -4002,5 +4146,31 @@ mod tests {
         assert!(mp_lua.contains("questID=97185") && mp_lua.contains("title=\"정의와 응보\""), "MapPins must fall back to ClassQuests Korean title when MapQuestLocalTitle is nil, got: {mp_lua}");
         assert!(!mp_lua.contains("<NYI>"), "MapPins fallback must reject <NYI> dummy titles, got: {mp_lua}");
         Ok(())
+    }
+
+    #[test]
+    fn extract_training_prices_parses_literals_without_lua_execution() {
+        let sample = r#"
+local C=GJCompanion
+if ver~='1.60.1' or tostring(build)~='70938' then return end
+local rows={
+ DRUID={
+  {1126,1,10,false,false,false,false},
+  {8921,4,100,false,false,false,false},
+  {99999,4,0,false,false,false,false},
+  {1126,1,10,false,false,false,false},
+ },
+ MAGE={
+  {133,1,10,false,false,false,false},
+ },
+}
+"#;
+        let (inp, skip, rows) = extract_training_prices_rows(sample);
+        assert_eq!(inp, 5);
+        assert_eq!(skip, 1);
+        assert_eq!(rows.len(), 3);
+        assert!(rows[0].contains("class=\"DRUID\"") && rows[0].contains("spellID=1126") && rows[0].contains("costCopper=10"));
+        assert!(rows[1].contains("class=\"DRUID\"") && rows[1].contains("spellID=8921") && rows[1].contains("costCopper=100"));
+        assert!(rows[2].contains("class=\"MAGE\"") && rows[2].contains("spellID=133"));
     }
 }

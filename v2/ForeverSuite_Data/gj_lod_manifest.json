@@ -1,7 +1,7 @@
 {
   "generator": "fsx 0.1.0",
-  "source_zip": "GodJohnson-6.8.zip",
-  "source_zip_sha256": "b056958612ee7d0891412456236017de623899d6abab64a85194f2c8161722bc",
+  "source_zip": "GodJohnson-6.12.zip",
+  "source_zip_sha256": "866bfc0542027a2f7d42bd79b1b720ccb6d5caf0e6cbccf5f65539033a41b648",
   "packs": [
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -396,6 +396,55 @@
       "output_sha256": "aab84fe16125f993e8e8993110fe1a775968a9cb6b8cdb836ac7793c1dce59d4"
     },
     {
+      "addon_name": "ForeverSuite_Data_Dungeon",
+      "pack_id": "dungeon_quest_rewards",
+      "title": "던전 퀘스트 연쇄 최종 반납·선택/지급 보상 카탈로그",
+      "source_files": [
+        "GodJohnsonGoldBorder/DungeonData.lua",
+        "GodJohnsonGoldBorder/DungeonExtra.lua",
+        "GodJohnsonGoldBorder/DungeonAlliance.lua",
+        "GodJohnsonGoldBorder/DungeonPlayEvidence.lua",
+        "GodJohnsonGoldBorder/DungeonGuideData.lua",
+        "GodJohnsonGoldBorder/DungeonGnomeregan.lua",
+        "GodJohnsonGoldBorder/DungeonWetlands.lua",
+        "GodJohnsonGoldBorder/DungeonReferenceUpdate.lua",
+        "GodJohnsonGoldBorder/DungeonBlueleaf.lua",
+        "GodJohnsonGoldBorder/DungeonMaps.lua",
+        "GodJohnsonGoldBorder/DungeonBossPins.lua",
+        "GodJohnsonGoldBorder/DungeonLevel60Maps4130.lua",
+        "GodJohnsonGoldBorder/DungeonPublicReference.lua",
+        "GodJohnsonGoldBorder/DungeonReferenceRefresh438.lua",
+        "GodJohnsonGoldBorder/DungeonDalaran468.lua",
+        "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
+        "GodJohnsonGoldBorder/DungeonBrowser.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
+        "GodJohnsonGoldBorder/Dungeon196Data.lua",
+        "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
+        "GodJohnsonGoldBorder/DungeonLootRelease196.lua",
+        "GodJohnsonGoldBorder/DungeonLootCoverage218.lua",
+        "GodJohnsonGoldBorder/DungeonSources221.lua",
+        "GodJohnsonGoldBorder/MapTransportData.lua",
+        "GodJohnsonGoldBorder/DungeonInterior219.lua",
+        "GodJohnsonGoldBorder/DungeonBossRouteData223.lua",
+        "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
+        "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
+        "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
+        "GodJohnsonGoldBorder/ItemTranslation445.lua",
+        "GodJohnsonBiSData/ItemCatalogData315.lua",
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua"
+      ],
+      "input_count": 222,
+      "output_count": 222,
+      "skipped_count": 0,
+      "shards": 1,
+      "output_sha256": "9ef2e6a3018d11ca953104a22893608888d0b7bd852af00ad3427eda98819e14"
+    },
+    {
       "addon_name": "ForeverSuite_Data_BiS",
       "pack_id": "bis",
       "title": "BiS 장비 및 획득처 전체",
@@ -613,7 +662,8 @@
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
-        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua"
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
+        "GodJohnsonGoldBorder/TrainingPrices218.lua"
       ],
       "input_count": 642,
       "output_count": 599,
@@ -640,7 +690,8 @@
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
-        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua"
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
+        "GodJohnsonGoldBorder/TrainingPrices218.lua"
       ],
       "input_count": 967,
       "output_count": 954,
@@ -667,7 +718,8 @@
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
-        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua"
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
+        "GodJohnsonGoldBorder/TrainingPrices218.lua"
       ],
       "input_count": 44,
       "output_count": 44,
@@ -694,7 +746,8 @@
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
-        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua"
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
+        "GodJohnsonGoldBorder/TrainingPrices218.lua"
       ],
       "input_count": 1443,
       "output_count": 1443,
@@ -721,7 +774,8 @@
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
-        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua"
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
+        "GodJohnsonGoldBorder/TrainingPrices218.lua"
       ],
       "input_count": 238,
       "output_count": 189,
@@ -748,13 +802,42 @@
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
-        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua"
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
+        "GodJohnsonGoldBorder/TrainingPrices218.lua"
       ],
       "input_count": 114,
       "output_count": 114,
       "skipped_count": 0,
       "shards": 1,
       "output_sha256": "c7c18738d847c6174ce02ec6d111f7f9649e8fca694363ca955cdd27c1fee84d"
+    },
+    {
+      "addon_name": "ForeverSuite_Data_Atlas",
+      "pack_id": "training_prices",
+      "title": "직업 상급자 스킬 습득 비용 테이블",
+      "source_files": [
+        "GodJohnsonGoldBorder/MapServiceNPCData.lua",
+        "GodJohnsonGoldBorder/ClassTrainerLocations.lua",
+        "GodJohnsonGoldBorder/MapTransportData.lua",
+        "GodJohnsonGoldBorder/LibraryBooksData450.lua",
+        "GodJohnsonGoldBorder/ClassQuestData.lua",
+        "GodJohnsonGoldBorder/ClassQuestLateData354.lua",
+        "GodJohnsonGoldBorder/ClassQuestRewardData433.lua",
+        "GodJohnsonGoldBorder/ClassQuestWalkthroughData434.lua",
+        "GodJohnsonGoldBorder/ClassQuestMartialGuide434.lua",
+        "GodJohnsonGoldBorder/ClassQuestHunterPriestGuide434.lua",
+        "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua",
+        "GodJohnsonGoldBorder/QuestChainData270.lua",
+        "GodJohnsonGoldBorder/TrainingData.lua",
+        "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
+        "GodJohnsonGoldBorder/TrainingPrices218.lua"
+      ],
+      "input_count": 1401,
+      "output_count": 1401,
+      "skipped_count": 0,
+      "shards": 4,
+      "output_sha256": "0b9878c43d3f6d0a5c438d1a8918faa50d153ce7024ad054c7dd6867add41945"
     },
     {
       "addon_name": "ForeverSuite_Data_MapPins",

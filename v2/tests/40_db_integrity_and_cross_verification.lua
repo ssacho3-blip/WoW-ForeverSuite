@@ -365,7 +365,7 @@ do
     local man = _G.ForeverSuiteData.manifest
     assert(type(man) == "table", "v6.5.9: ForeverSuiteData.manifest loaded")
     assertEq(man.builtForBuild, "71139", "v6.5.9: manifest builtForBuild synced to live 1.60.1.71139")
-    assertEq(man.upstreamSource, "GodJohnson-6.8", "v6.5.9: manifest upstreamSource updated to GodJohnson-6.8")
+    assert(type(man.upstreamSource) == "string" and string.find(man.upstreamSource, "^GodJohnson%-6%.") ~= nil, "v6.5.9+: manifest upstreamSource tracks GodJohnson 6.x (got=" .. tostring(man.upstreamSource) .. ")")
     assert(#(packs.class_quests and packs.class_quests.entries or {}) >= 950, "v6.5.9: class_quests includes ClassQuestLateData354 (>=950 rows)")
     assert(#(packs.item_translations and packs.item_translations.entries or {}) >= 10000, "v6.5.9: item_translations includes expanded ItemTranslation445 (>=10,000 rows)")
     assert(#(packs.dungeon_loot and packs.dungeon_loot.entries or {}) >= 5357, "v6.5.9: dungeon_loot updated from GJ 6.8 (>=5,357 rows)")

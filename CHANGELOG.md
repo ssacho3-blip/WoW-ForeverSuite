@@ -2,6 +2,18 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.7.0] - 2026-12-03
+
+### GodJohnson 6.12 Upstream DB (`training_prices` 1,401 · `dungeon_quest_rewards` 222), `/fs ranks` Async Verification & Expected Gold, and Quest-Starter Loot Toast (`Test 43` · `fsx data audit` 45,744 rows PASS)
+- **업스트림 `GodJohnson-6.12.zip` 컴파일 & 2대 신규 LoD 팩 추가 (`compile-gj`: 41 서브팩 · 130 샤드 · 45,970 엔트리 / `fsx data audit`: 134 파일 · 45,744행 0이슈)**:
+  - `tools/fsx/src/gj_compiler.rs`: `TrainingPrices218.lua`를 Lua 실행 없이 순수 Rust 리터럴 파서(`extract_training_prices_rows`)로 안전 추출해 `ForeverSuite_Data_Atlas`에 `training_prices`(1,401행) 추가; `DungeonQuestDetails219.lua`에서 연쇄 최종 반납 퀘스트 및 `[선택]`/`[지급]` 보상 카탈로그 `dungeon_quest_rewards`(222행)를 `ForeverSuite_Data_Dungeon`에 추가.
+  - 전 15개 애드온 `.toc` · `manifest.lua` · `Media.lua` `6.7.0` 록스텝 동기화.
+- **`/fs ranks` 비동기 `ACTIONBAR_SLOT_CHANGED` 검증 상태머신 & 상급자 예상 골드 계산**:
+  - `Api/Adapters/Spell.lua` + `Domain/SpellRankModel.lua` + `Features/SpellRankAuditModule.lua` + `Features/Boot/Events.lua`: `GetCursorInfo()` 4번째 반환값 `spellID` 런타임 검증(`PICKUP_MISMATCH` Fail-Closed), 서버 비동기 지연 시 `PENDING_VERIFY` → `ACTIONBAR_SLOT_CHANGED` 확인(`VERIFIED`) / 세대 토큰(ABA 방지) 1.0초 타임아웃(`VERIFY_TIMEOUT`) / 전투 진입(`PLAYER_REGEN_DISABLED`) 즉시 중단(`COMBAT_ABORTED` + `ClearCursorSafe()`), 배치 상태 명시 구분(`NOOP`/`SUCCESS`/`PENDING`/`PARTIAL`/`FAILED`), 및 `training_prices` 기반 미습득 상급자 스킬 예상 골드 표시(누락 시 가짜 `0g` 금지).
+- **퀘스트 시작 아이템 획득 토스트 · 알림음 & 던전 퀘스트 `[선택]`/`[지급]` 보상 연동**:
+  - `Features/QuestExtraModule.lua` + `Features/Boot/Schemas.lua` + `Features/Boot/Events.lua`: `quest.starterLootAlert`(기본 ON) — 로그인 2초 프라이밍(스팸 방지), 진영·완료/수락 중 필터, 세션 dedupe 적용.
+  - `Features/DungeonBrowserPage.lua`: 던전 퀘스트 탭에 O(1) 캐시된 `dungeon_quest_rewards`(`[선택]`/`[지급]` 보상 요약 및 최종 연쇄 퀘스트) 연동 및 `tests/43_v67_gj612_ranks_async_gold_starter_toast.lua` 회귀 테스트 신설.
+
 ## [6.6.0] - 2026-12-03
 
 ### Clean World Map v2 & Full Fog-of-War Reveal, `/fs ranks`, Tooltip P1 Perf Fix & 6 New GJ 6.8 DB Packs (`Test 41~42` · `fsx data audit` 44,121 rows PASS)

@@ -135,6 +135,15 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
     },
     {
         section = "quest",
+        key = "starterLootAlert",
+        type = "boolean",
+        default = true,
+        label = "퀘스트 시작 아이템 획득 토스트 · 알림음",
+        desc = "가방에 새 퀘스트 시작 아이템이 들어오면 세션 1회 토스트와 효과음으로 안내",
+        combatSafe = true,
+    },
+    {
+        section = "quest",
         key = "completionSound",
         type = "boolean",
         default = true,

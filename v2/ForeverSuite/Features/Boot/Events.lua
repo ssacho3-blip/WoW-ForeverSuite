@@ -97,6 +97,9 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.StatusPillHud:RefreshLive()
         ns.Features.ProfessionPage:RecordBagBankMaterials(false)
         ns.Features.QuestExtraModule:CheckCollectionAlerts()
+        if type(ns.Features.QuestExtraModule.CheckQuestStarterDrops) == "function" then
+            ns.Features.QuestExtraModule:CheckQuestStarterDrops()
+        end
         if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
             ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
         end
@@ -395,7 +398,15 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.EncounterTimerHud:OnCombatStart()
         ns.Features.QuestExtraModule:SyncProximityTicker(true)
         ns.Features.TrackingSwitcher:StopAutoCycle()
+        if ns.Features.SpellRankAuditModule and type(ns.Features.SpellRankAuditModule.OnCombatStart) == "function" then
+            ns.Features.SpellRankAuditModule:OnCombatStart()
+        end
         SyncDirectorState(true, true)
+    end)
+    ns.Api.EventBus:OnEvent("v67:actionBarSlotChanged", "ACTIONBAR_SLOT_CHANGED", function(_, slot)
+        if ns.Features.SpellRankAuditModule and type(ns.Features.SpellRankAuditModule.OnActionBarSlotChanged) == "function" then
+            ns.Features.SpellRankAuditModule:OnActionBarSlotChanged(slot)
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:combatEnd", "PLAYER_REGEN_ENABLED", function()
         ns.Secure.CombatQueue:Flush()

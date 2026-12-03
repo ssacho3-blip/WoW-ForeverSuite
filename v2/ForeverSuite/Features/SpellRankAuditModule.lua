@@ -18,6 +18,11 @@ local SpellRankAuditModule = {
     rows = {},
     lastOutdated = {},
     lastIgnored = 0,
+    lastTrainingSummary = nil,
+    pendingSlots = {},
+    slotStates = {},
+    _pendingSeq = 0,
+    abortedByCombat = false,
 }
 ns.Features.SpellRankAuditModule = SpellRankAuditModule
 
@@ -60,18 +65,127 @@ function SpellRankAuditModule:Scan()
     local outdated, ignored = ns.Domain.SpellRankModel.AuditActionSlots(slots, maxMap, GetIgnoredMap())
     self.lastOutdated = outdated
     self.lastIgnored = ignored
-    return outdated, ignored
+    return outdated, ignored, known
+end
+
+function SpellRankAuditModule:RegisterPendingVerify(entry)
+    if type(entry) ~= "table" or type(entry.slot) ~= "number" then return nil end
+    local slot = entry.slot
+    self._pendingSeq = (self._pendingSeq or 0) + 1
+    local token = self._pendingSeq
+    self.pendingSlots[slot] = {
+        slot = slot,
+        token = token,
+        name = entry.name,
+        currentRank = entry.currentRank,
+        maxRank = entry.maxRank,
+        targetSpellID = entry.maxSpellID,
+        status = "PENDING",
+    }
+    self.slotStates[slot] = "PENDING"
+    if ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
+        ns.Api.GameAdapters.RunAfter(1.0, function()
+            return SpellRankAuditModule:CheckPendingTimeout(slot, token)
+        end)
+    end
+    return token
+end
+
+function SpellRankAuditModule:OnActionBarSlotChanged(slot)
+    if ns.Api.SafeAPI.IsSecret(slot) or type(slot) ~= "number" then return false end
+    local pend = self.pendingSlots[slot]
+    if not pend then return false end
+    local liveID = ns.Api.GameAdapters.GetActionSlotSpellID(slot)
+    if liveID == pend.targetSpellID then
+        self.pendingSlots[slot] = nil
+        self.slotStates[slot] = "VERIFIED"
+        ns.Api.SafeAPI.Print(
+            tostring(pend.name) .. " (" .. tostring(pend.currentRank) .. "→" .. tostring(pend.maxRank) .. "등급) 서버 반영 확인 완료!"
+        )
+        if self.win and self.win:IsShown() then
+            self:Refresh()
+        end
+        return true, "VERIFIED"
+    end
+    return false, "PENDING"
+end
+
+function SpellRankAuditModule:CheckPendingTimeout(slot, expectedToken)
+    local pend = self.pendingSlots[slot]
+    if not pend then return nil end
+    if expectedToken ~= nil and pend.token ~= expectedToken then
+        return "STALE_TOKEN"
+    end
+    local liveID = ns.Api.GameAdapters.GetActionSlotSpellID(slot)
+    if liveID == pend.targetSpellID then
+        self.pendingSlots[slot] = nil
+        self.slotStates[slot] = "VERIFIED"
+        if self.win and self.win:IsShown() then self:Refresh() end
+        return "VERIFIED"
+    end
+    self.pendingSlots[slot] = nil
+    self.slotStates[slot] = "VERIFY_TIMEOUT"
+    ns.Api.SafeAPI.Print(
+        tostring(pend.name) .. " 서버 반영 확인 시간 초과 - /fs ranks에서 상태를 다시 확인해 주세요."
+    )
+    if self.win and self.win:IsShown() then self:Refresh() end
+    return "VERIFY_TIMEOUT"
+end
+
+function SpellRankAuditModule:OnCombatStart()
+    self.abortedByCombat = true
+    local hadPending = false
+    for slot in pairs(self.pendingSlots) do
+        self.pendingSlots[slot] = nil
+        self.slotStates[slot] = "COMBAT_ABORTED"
+        hadPending = true
+    end
+    if hadPending and ns.Api.GameAdapters and type(ns.Api.GameAdapters.ClearCursorSafe) == "function" then
+        ns.Api.GameAdapters.ClearCursorSafe()
+    end
+    return hadPending
+end
+
+function SpellRankAuditModule:ComputeTrainingCostSummary(knownOverride)
+    if not ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_Atlas")
+    end
+    local pack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.training_prices
+    if type(pack) ~= "table" or type(pack.entries) ~= "table" or #pack.entries == 0 then
+        self.lastTrainingSummary = nil
+        return nil
+    end
+    local cls = ns.Api.GameAdapters.GetPlayerClass()
+    local lv = ns.Api.GameAdapters.GetPlayerLevel()
+    local knownList = (type(knownOverride) == "table") and knownOverride or ns.Api.GameAdapters.ScanKnownSpellBookSpells()
+    local knownSet = {}
+    for _, sp in ipairs(knownList or {}) do
+        if type(sp.spellID) == "number" and sp.spellID > 0 then
+            knownSet[sp.spellID] = true
+        end
+    end
+    local summary = ns.Domain.SpellRankModel.SummarizeTrainingCosts(pack.entries, cls, lv, knownSet)
+    self.lastTrainingSummary = summary
+    return summary
 end
 
 function SpellRankAuditModule:UpgradeSlot(entry)
     if type(entry) ~= "table" then return false, "INVALID_ARGS" end
+    self.abortedByCombat = false
     local ok, reason = ns.Api.GameAdapters.UpgradeActionSlotSpellSafe(entry.slot, entry.currentSpellID, entry.maxSpellID)
-    if ok then
+    if ok and reason == "PENDING_VERIFY" then
+        self:RegisterPendingVerify(entry)
+        ns.Api.SafeAPI.Print(
+            tostring(entry.name) .. " 교체 요청 전송 (서버 반영 확인 대기 중...)"
+        )
+    elseif ok then
+        self.slotStates[entry.slot] = "VERIFIED"
         ns.Api.SafeAPI.Print(
             tostring(entry.name) .. " (" .. tostring(entry.currentRank) .. "→" .. tostring(entry.maxRank) .. "등급) 교체 완료!"
         )
         self:Refresh()
     else
+        self.slotStates[entry.slot] = "FAILED"
         ns.Api.SafeAPI.Print("주문 등급 교체 실패 (" .. tostring(reason) .. ") - 비전투 상태·빈 커서에서 다시 시도하세요.")
     end
     return ok, reason
@@ -80,30 +194,49 @@ end
 function SpellRankAuditModule:UpgradeAll()
     if ns.Api.SafeAPI.InCombat() then
         ns.Api.SafeAPI.Print("전투 중에는 단축바 주문을 교체할 수 없습니다.")
-        return 0, "IN_COMBAT", {}
+        return 0, "IN_COMBAT", {}, 0
     end
+    self.abortedByCombat = false
     local outdated = self:Scan()
-    local upgraded, failed = 0, 0
+    local upgraded, pending, failed = 0, 0, 0
     local results = {}
+    local combatStopped = false
     for _, entry in ipairs(outdated) do
-        local ok, reason = ns.Api.GameAdapters.UpgradeActionSlotSpellSafe(entry.slot, entry.currentSpellID, entry.maxSpellID)
-        results[#results + 1] = { slot = entry.slot, name = entry.name, ok = ok, reason = reason }
-        if ok then
-            upgraded = upgraded + 1
-        else
+        if combatStopped or self.abortedByCombat or ns.Api.SafeAPI.InCombat() then
+            if not combatStopped then
+                combatStopped = true
+                ns.Api.GameAdapters.ClearCursorSafe()
+            end
             failed = failed + 1
+            self.slotStates[entry.slot] = "COMBAT_ABORTED"
+            results[#results + 1] = { slot = entry.slot, name = entry.name, ok = false, reason = "IN_COMBAT" }
+        else
+            local ok, reason = ns.Api.GameAdapters.UpgradeActionSlotSpellSafe(entry.slot, entry.currentSpellID, entry.maxSpellID)
+            results[#results + 1] = { slot = entry.slot, name = entry.name, ok = ok, reason = reason }
+            if ok and reason == "PENDING_VERIFY" then
+                pending = pending + 1
+                self:RegisterPendingVerify(entry)
+            elseif ok then
+                upgraded = upgraded + 1
+                self.slotStates[entry.slot] = "VERIFIED"
+            else
+                failed = failed + 1
+                self.slotStates[entry.slot] = "FAILED"
+            end
         end
     end
-    if upgraded > 0 or failed > 0 then
+    local batchStatus = ns.Domain.SpellRankModel.ClassifyUpgradeBatchStatus(upgraded, pending, failed, #outdated)
+    if batchStatus == "NOOP" then
+        ns.Api.SafeAPI.Print("교체할 낮은 등급 주문이 없습니다.")
+    else
         ns.Api.SafeAPI.Print(
-            "주문 등급 일괄 교체 완료: 성공 " .. tostring(upgraded) .. "건"
+            "주문 등급 일괄 교체: 완료 " .. tostring(upgraded) .. "건"
+            .. (pending > 0 and (" · 확인대기 " .. tostring(pending) .. "건") or "")
             .. (failed > 0 and (" · 보류/실패 " .. tostring(failed) .. "건") or "")
         )
-    else
-        ns.Api.SafeAPI.Print("교체할 낮은 등급 주문이 없습니다.")
     end
     self:Refresh()
-    return upgraded, (failed > 0 and "PARTIAL" or "OK"), results
+    return upgraded, batchStatus, results, pending
 end
 
 function SpellRankAuditModule:EnsureUI()
@@ -176,12 +309,17 @@ function SpellRankAuditModule:EnsureUI()
 end
 
 function SpellRankAuditModule:Refresh()
-    local outdated, ignored = self:Scan()
+    local outdated, ignored, known = self:Scan()
+    local trainSum = self:ComputeTrainingCostSummary(known)
+    local trainNote = ""
+    if type(trainSum) == "table" and trainSum.unlearnedCount > 0 and type(trainSum.totalFormatted) == "string" then
+        trainNote = " · 미습득 예상 " .. tostring(trainSum.unlearnedCount) .. "건 (약 " .. trainSum.totalFormatted .. ")"
+    end
     if not self.win then return outdated, ignored end
     if #outdated == 0 then
-        self.statusLbl:SetText("모든 단축바 주문이 최신 등급입니다! (제외된 주문: " .. tostring(ignored) .. "건)")
+        self.statusLbl:SetText("모든 단축바 주문이 최신 등급입니다! (제외: " .. tostring(ignored) .. "건)" .. trainNote)
     else
-        self.statusLbl:SetText("구형 등급 주문 " .. tostring(#outdated) .. "건 감지 (제외: " .. tostring(ignored) .. "건) · 비전투 시 원클릭 교체")
+        self.statusLbl:SetText("구형 등급 주문 " .. tostring(#outdated) .. "건 (제외: " .. tostring(ignored) .. "건)" .. trainNote)
     end
     for i = 1, MAX_ROWS do
         local row = self.rows[i]

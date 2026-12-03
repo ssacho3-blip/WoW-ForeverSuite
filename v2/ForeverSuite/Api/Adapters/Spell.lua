@@ -251,8 +251,31 @@ local function IsIntegralPositive(v)
     return type(v) == "number" and v == v and v >= 1 and math.floor(v) == v
 end
 
+-- Read-only secret-safe live action slot spellID reader (for ACTIONBAR_SLOT_CHANGED async verification).
+function GameAdapters.GetActionSlotSpellID(slot)
+    if not IsIntegralPositive(slot) or slot > 120 or type(_G.GetActionInfo) ~= "function" then
+        return nil
+    end
+    local ok, actType, actID = pcall(_G.GetActionInfo, slot)
+    if ok and (not SafeAPI.IsSecret(actType)) and (not SafeAPI.IsSecret(actID))
+        and actType == "spell" and type(actID) == "number" and actID > 0
+    then
+        return actID
+    end
+    return nil
+end
+
+function GameAdapters.ClearCursorSafe()
+    if type(_G.ClearCursor) == "function" then
+        pcall(_G.ClearCursor)
+        return true
+    end
+    return false
+end
+
 -- Out-of-combat Fail-Closed replacement of an action bar slot with a known higher-rank spell.
--- Revalidates live slot ownership (expectedCurrentSpellID), empty cursor, pickup confirmation, and post-place state.
+-- Revalidates live slot ownership (expectedCurrentSpellID), empty cursor, pickup confirmation (+ 4th-arg spellID check),
+-- and returns UPGRADED (immediate) or PENDING_VERIFY (server async latency awaiting ACTIONBAR_SLOT_CHANGED).
 function GameAdapters.UpgradeActionSlotSpellSafe(slot, expectedCurrentSpellID, targetSpellID)
     if SafeAPI.InCombat() then
         return false, "IN_COMBAT"
@@ -286,27 +309,37 @@ function GameAdapters.UpgradeActionSlotSpellSafe(slot, expectedCurrentSpellID, t
     end
     local okPick = pcall(C_Spell.PickupSpell, targetSpellID)
     if not okPick then
-        if type(_G.ClearCursor) == "function" then pcall(_G.ClearCursor) end
+        GameAdapters.ClearCursorSafe()
         return false, "PICKUP_FAILED"
     end
     if type(_G.GetCursorInfo) == "function" then
-        local okP, pType = pcall(_G.GetCursorInfo)
+        local okP, pType, _, _, pSpellID = pcall(_G.GetCursorInfo)
         if (not okP) or pType ~= "spell" then
-            if type(_G.ClearCursor) == "function" then pcall(_G.ClearCursor) end
+            GameAdapters.ClearCursorSafe()
             return false, "PICKUP_UNCONFIRMED"
+        end
+        if (not SafeAPI.IsSecret(pSpellID)) and type(pSpellID) == "number" and pSpellID > 0 and pSpellID ~= targetSpellID then
+            GameAdapters.ClearCursorSafe()
+            return false, "PICKUP_MISMATCH"
         end
     end
     local okPlace = pcall(_G.PlaceAction, slot)
-    if type(_G.ClearCursor) == "function" then pcall(_G.ClearCursor) end
+    GameAdapters.ClearCursorSafe()
     if not okPlace then
         return false, "PLACE_FAILED"
     end
-    -- Verify final slot state matches targetSpellID
+    -- Verify final slot state: immediate UPGRADED, async PENDING_VERIFY (unchanged due to server latency), or hard VERIFY_FAILED
     local okPost, postType, postID = pcall(_G.GetActionInfo, slot)
-    if (not okPost) or SafeAPI.IsSecret(postType) or SafeAPI.IsSecret(postID) or postType ~= "spell" or postID ~= targetSpellID then
+    if (not okPost) or SafeAPI.IsSecret(postType) or SafeAPI.IsSecret(postID) then
         return false, "VERIFY_FAILED"
     end
-    return true, "UPGRADED"
+    if postType == "spell" and postID == targetSpellID then
+        return true, "UPGRADED"
+    end
+    if postType == "spell" and postID == expectedCurrentSpellID then
+        return true, "PENDING_VERIFY"
+    end
+    return false, "VERIFY_FAILED"
 end
 
 function GameAdapters.GetSpellIconSafe(spellID)
