@@ -704,9 +704,9 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
         section = "social",
         key = "showChatButtons",
         type = "boolean",
-        default = false,
+        default = true,
         label = "채팅 빠른 채널 버튼 바 표시 ([일반][파티][공대][길드][파찾][귓][로그][격리])",
-        desc = "/fs move 로 위치 이동 가능",
+        desc = "로그인 시 자동 표시 · /fs move 로 위치 이동 가능",
         combatSafe = true,
     },
     {

@@ -393,4 +393,12 @@ assertEq(Drawer.frame:IsShown(), true, "B-4: WASD movement key does not close dr
 keyFn(Drawer.frame, "ESCAPE")
 assertEq(Drawer.frame:IsShown(), false, "B-4: ESCAPE closes drawer cleanly")
 
-print("OK: 44_v68_chatsuite (AC-1..AC-10 + Review B1..B4)")
+-- Default auto-show of chatQuickBar on login + explicit user toggle-off respected after 1-time v6.8 upgrade
+assertEq(ns.Api.ProfileStore:Get("social", "showChatButtons"), true, "showChatButtons defaults to true on login")
+assert(CTM_Mod.channelBar ~= nil and CTM_Mod.channelBar:IsShown() == true, "chatQuickBar auto-shown on PLAYER_LOGIN")
+ns.Api.ProfileStore:Set("social", "showChatButtons", false)
+assertEq(CTM_Mod.channelBar:IsShown(), false, "explicit user toggle-off hides chatQuickBar")
+ns.Api.ProfileStore:Set("social", "showChatButtons", true)
+assertEq(CTM_Mod.channelBar:IsShown(), true, "explicit user toggle-on restores chatQuickBar")
+
+print("OK: 44_v68_chatsuite (AC-1..AC-10 + Review B1..B4 + AutoShow)")

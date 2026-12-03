@@ -605,6 +605,12 @@ function ChatToolsModule:Init()
     self.initialized = true
     self:EnsureState()
     self:LockCoexistenceYields()
+    if ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("chatQuickBarV68Defaulted") ~= true then
+        if ns.Api.ProfileStore:Get("social", "showChatButtons") == false then
+            ns.Api.ProfileStore:Set("social", "showChatButtons", true)
+        end
+        ns.Api.ProfileStore:SetState("chatQuickBarV68Defaulted", true)
+    end
     self:RefreshChannelBar()
 
     -- Wire Blizzard/ChatFrameAdapter (0 hooks when Chattynator yields, AC-4)

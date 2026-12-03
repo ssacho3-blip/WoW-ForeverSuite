@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="gold">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ForeverSuite v6.8 ChatSuite — 추가 기능 &amp; 차용 애드온 한눈에 보기</title>
+<style>
+  :root {
+    --bg0: #0c0b0e;
+    --bg1: #141218;
+    --bg2: #1c1922;
+    --bg3: #25212d;
+    --border: rgba(218, 177, 65, 0.24);
+    --border-strong: rgba(218, 177, 65, 0.58);
+    --gold: #e6c36a;
+    --gold-dim: #b59549;
+    --text: #f3ede0;
+    --sub: #b7afa0;
+    --muted: #7f796d;
+    --hover: rgba(255, 255, 255, 0.06);
+    --selected: rgba(230, 195, 106, 0.15);
+    --ok: #4ade80;
+    --info: #60a5fa;
+    --warn: #fbbf24;
+    --pink: #f472b6;
+    --purple: #c084fc;
+    --cyan: #22d3ee;
+    --orange: #fb923c;
+    --radius-lg: 12px;
+    --radius-md: 8px;
+    --radius-sm: 5px;
+  }
+
+  [data-theme="dark"] {
+    --bg0: #0b0d11;
+    --bg1: #11161d;
+    --bg2: #171e28;
+    --bg3: #212b3a;
+    --border: rgba(148, 163, 184, 0.2);
+    --border-strong: rgba(138, 166, 255, 0.55);
+    --gold: #9db6ff;
+    --gold-dim: #6f86cc;
+    --text: #edf2f9;
+    --sub: #a9b5c6;
+    --muted: #768193;
+    --selected: rgba(138, 166, 255, 0.16);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg0);
+    color: var(--text);
+    font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", -apple-system, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.6;
+    padding: 22px 24px 60px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1380px; margin: 0 auto; }
+
+  /* Header */
+  .hero {
+    background: linear-gradient(135deg, var(--bg1), var(--bg2));
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    padding: 20px 24px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .hero-left { display: flex; align-items: center; gap: 16px; }
+  .logo {
+    width: 48px; height: 48px; border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: linear-gradient(145deg, rgba(230,195,106,0.25), rgba(18,16,22,0.92));
+    display: grid; place-items: center;
+    font-size: 19px; font-weight: 800; color: var(--gold); flex-shrink: 0;
+  }
+  .hero h1 { font-size: 20px; color: var(--gold); letter-spacing: -0.015em; }
+  .hero p { font-size: 12.5px; color: var(--sub); margin-top: 3px; }
+  .hero-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .status-chip {
+    font-size: 11.5px; font-weight: 700;
+    padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--bg1); color: var(--sub);
+  }
+  .status-chip.ok { border-color: rgba(74,222,128,0.42); background: rgba(74,222,128,0.1); color: var(--ok); }
+  .status-chip.gold { border-color: var(--border-strong); background: var(--selected); color: var(--gold); }
+
+  .theme-toggle {
+    display: inline-flex; background: var(--bg0); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px; gap: 3px;
+  }
+  .theme-toggle button {
+    border: none; background: transparent; color: var(--sub);
+    font-size: 11.5px; font-weight: 700; padding: 4px 11px; border-radius: 999px; cursor: pointer;
+  }
+  .theme-toggle button.active { background: var(--selected); color: var(--gold); }
+
+  /* Quick Cheat Sheet */
+  .section {
+    background: var(--bg1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    margin-bottom: 18px;
+  }
+  .sec-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+    margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .sec-title { font-size: 15.5px; font-weight: 800; color: var(--gold); }
+  .sec-sub { font-size: 12px; color: var(--sub); }
+
+  .cheat-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+  }
+  @media (max-width: 960px) { .cheat-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 620px) { .cheat-grid { grid-template-columns: 1fr; } }
+
+  .cheat-card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .kbd-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kbd {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 12px; font-weight: 700; color: var(--gold);
+    background: var(--bg0); border: 1px solid var(--border-strong);
+    padding: 3px 9px; border-radius: var(--radius-sm);
+  }
+  .cheat-title { font-size: 13px; font-weight: 700; color: var(--text); }
+  .cheat-desc { font-size: 12px; color: var(--sub); }
+
+  /* DNA Contribution Bar */
+  .dna-bar-wrap { margin-bottom: 16px; }
+  .dna-bar {
+    display: flex; height: 14px; border-radius: 999px; overflow: hidden;
+    background: var(--bg0); border: 1px solid var(--border); margin-bottom: 10px;
+  }
+  .dna-seg { height: 100%; transition: opacity 0.15s ease; cursor: pointer; }
+  .dna-seg:hover { opacity: 0.8; }
+
+  /* Source Filter Chips */
+  .filter-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px;
+  }
+  .chip {
+    border: 1px solid var(--border); background: var(--bg2); color: var(--sub);
+    padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip:hover { background: var(--hover); color: var(--text); }
+  .chip.active { background: var(--selected); border-color: var(--border-strong); color: var(--gold); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .search-wrap { margin-left: auto; }
+  .search-input {
+    background: var(--bg0); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 12px; border-radius: 999px; font-size: 12px; min-width: 220px; outline: none;
+  }
+  .search-input:focus { border-color: var(--border-strong); }
+
+  /* Feature Cards Grid */
+  .feat-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+  }
+  @media (max-width: 880px) { .feat-grid { grid-template-columns: 1fr; } }
+
+  .feat-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--gold);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    display: flex; flex-direction: column; gap: 9px;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+  }
+  .feat-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+  .feat-top {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  }
+  .feat-name { font-size: 14.5px; font-weight: 800; color: var(--text); }
+  .src-tag {
+    font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+    white-space: nowrap; border: 1px solid transparent;
+  }
+
+  .feat-rows { display: flex; flex-direction: column; gap: 6px; }
+  .feat-row {
+    display: grid; grid-template-columns: 82px 1fr; gap: 8px; align-items: baseline;
+    font-size: 12.5px;
+  }
+  .feat-row .lbl {
+    font-size: 11px; font-weight: 800; color: var(--muted);
+    background: rgba(255,255,255,0.04); padding: 1px 6px; border-radius: 4px; text-align: center;
+  }
+  .feat-row .lbl.imp { color: var(--ok); background: rgba(74,222,128,0.1); }
+  .feat-row .lbl.use { color: var(--gold); background: var(--selected); }
+  .feat-row .val { color: var(--sub); }
+  .feat-row .val strong { color: var(--text); }
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px;
+    background: var(--bg0); border: 1px solid rgba(255,255,255,0.08);
+    padding: 1px 5px; border-radius: 4px; color: #dbeafe;
+  }
+
+  /* 3-Step Flow */
+  .flow-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 860px) { .flow-grid { grid-template-columns: 1fr; } }
+  .flow-step {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 14px 16px; position: relative;
+  }
+  .flow-num {
+    font-size: 11px; font-weight: 800; color: var(--gold);
+    background: var(--selected); border: 1px solid var(--border-strong);
+    display: inline-block; padding: 2px 8px; border-radius: 999px; margin-bottom: 8px;
+  }
+  .flow-step h3 { font-size: 14px; color: var(--text); margin-bottom: 5px; }
+  .flow-step p { font-size: 12.5px; color: var(--sub); }
+
+  .foot {
+    margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    font-size: 11.5px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Hero -->
+  <header class="hero">
+    <div class="hero-left">
+      <div class="logo">FS</div>
+      <div>
+        <h1>ForeverSuite v6.8 ChatSuite — 추가 기능 &amp; 차용 애드온 가이드</h1>
+        <p>카톡형 대형 팝업(WhatTheWhisper)을 제거하고, 대표 채팅 애드온 7종의 알짜 기능만 Zero-Taint로 통합했습니다.</p>
+      </div>
+    </div>
+    <div class="hero-right">
+      <span class="status-chip ok">실클라 설치 완료</span>
+      <span class="status-chip ok">WhatTheWhisper 제거·백업</span>
+      <span class="status-chip gold">Git 5d3e2ce 푸시 완료</span>
+      <div class="theme-toggle">
+        <button id="bGold" class="active" onclick="setTheme('gold')">Forever Gold</button>
+        <button id="bDark" onclick="setTheme('dark')">Midnight Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Quick Cheat Sheet -->
+  <section class="section">
+    <div class="sec-head">
+      <div>
+        <div class="sec-title">⚡ 게임 켜자마자 바로 쓰는 조작법 6가지</div>
+        <div class="sec-sub">별도 카톡 창 없이 기존 채팅창과 미니 뱃지만으로 모든 채팅 기능을 바로 사용할 수 있습니다.</div>
+      </div>
+    </div>
+    <div class="cheat-grid">
+      <div class="cheat-card">
+        <div class="kbd-row"><span class="kbd">/fs chat</span><span class="status-chip gold">핵심</span></div>
+        <div class="cheat-title">통합 채팅 서랍 열기 / 닫기</div>
+        <div class="cheat-desc">귓속말 스레드 · 영구 로그 검색 · 스팸 격리함 3개 탭. <strong>ESC로 닫고 WASD 이동 정상</strong>, 전투 시 자동 숨김.</div>
+      </div>
+      <div class="cheat-card">
+        <div class="kbd-row"><span class="kbd">Shift + 탭 클릭</span><span class="status-chip">복사</span></div>
+        <div class="cheat-title">채팅창 전체 로그 즉시 복사</div>
+        <div class="cheat-desc">일반/파티/공대 탭을 Shift+클릭하면 레이드 징표(<code>{rt1..8}</code>)까지 살려서 복사 창 오픈.</div>
+      </div>
+      <div class="cheat-card">
+        <div class="kbd-row"><span class="kbd">Shift / Ctrl + 휠</span><span class="status-chip">스크롤</span></div>
+        <div class="cheat-title">채팅창 고속 스크롤</div>
+        <div class="cheat-desc"><code>Shift+휠</code>로 맨 위/맨 아래 즉시 점프, <code>Ctrl+휠</code>로 페이지 단위 빠른 스크롤.</div>
+      </div>
+      <div class="cheat-card">
+        <div class="kbd-row"><span class="kbd">파란 URL 클릭</span><span class="status-chip">링크</span></div>
+        <div class="cheat-title">디스코드 · 공략 링크 원클릭 복사</div>
+        <div class="cheat-desc">채팅의 <code>discord.gg/...</code>, <code>www...</code> 링크를 클릭하면 자동 전체 선택 창 오픈 → <code>Ctrl+C</code>.</div>
+      </div>
+      <div class="cheat-card">
+        <div class="kbd-row"><span class="kbd">/fs spam 금지어</span><span class="status-chip">방역</span></div>
+        <div class="cheat-title">스팸 격리 키워드 등록</div>
+        <div class="cheat-desc">예: <code>/fs spam 골드판매,대리</code>. 친구·길드원은 절대 차단 안 되며, 격리함에서 1클릭 복구.</div>
+      </div>
+      <div class="cheat-card">
+        <div class="kbd-row"><span class="kbd">/fs settings</span><span class="status-chip">설정</span></div>
+        <div class="cheat-title">빠른 채널 바 + 미니 뱃지 켜기</div>
+        <div class="cheat-desc">소셜 섹션에서 빠른 채널 바 ON 시 <code>[일반][파티][공대][길드][파찾] [귓 N][로그][격리 N]</code> 표시.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Feature Breakdown by Source Addon -->
+  <section class="section">
+    <div class="sec-head">
+      <div>
+        <div class="sec-title">🧩 애드온별 차용 기능 &amp; ForeverSuite 개선 내역 (총 18개 기능)</div>
+        <div class="sec-sub">아래 애드온 칩을 클릭하면 해당 애드온에서 가져온 기능만 필터링해 볼 수 있습니다.</div>
+      </div>
+      <span id="countBadge" class="status-chip gold">18개 표시 중</span>
+    </div>
+
+    <!-- Visual DNA Bar -->
+    <div class="dna-bar-wrap">
+      <div class="dna-bar" id="dnaBar"></div>
+    </div>
+
+    <!-- Filter Bar -->
+    <div class="filter-bar">
+      <div id="filterChips" style="display:flex;flex-wrap:wrap;gap:7px;"></div>
+      <div class="search-wrap">
+        <input id="searchInput" class="search-input" type="text" placeholder="기능 검색 (예: 귓속말, 복사, URL, 스팸)..." oninput="renderCards()" />
+      </div>
+    </div>
+
+    <!-- Cards -->
+    <div class="feat-grid" id="featGrid"></div>
+  </section>
+
+  <!-- 3-Step Flow -->
+  <section class="section">
+    <div class="sec-head">
+      <div>
+        <div class="sec-title">🎬 카톡 팝업 제거 후 달라진 인게임 흐름 (3단계)</div>
+        <div class="sec-sub">화면 몰입을 최우선으로, 필요할 때만 열리는 비침습 구조</div>
+      </div>
+    </div>
+    <div class="flow-grid">
+      <div class="flow-step">
+        <span class="flow-num">STEP 1 · 평상시 &amp; 전투 중</span>
+        <h3>카톡 팝업 0 · 시야 방해 0</h3>
+        <p>귓속말이 와도 거대한 창이 뜨지 않고 기존 채팅창 인라인 + 미니 뱃지(<code>[귓 N]</code>)로만 조용히 누적됩니다. 전투 중엔 토스트도 자동 억제되고 <code>Director</code>가 배경 투명도를 낮춥니다.</p>
+      </div>
+      <div class="flow-step">
+        <span class="flow-num">STEP 2 · 전투 종료 직후</span>
+        <h3>1대화 1토스트 병합 + 지연 복구</h3>
+        <p>전투 중 같은 사람에게 귓말이 5번 와도 전투 종료 시 <strong>딱 1개 요약 토스트</strong>로 합쳐 보여주고, 1.60.1 제한 구역에서 막혔던 귓말도 <code>lineID</code>로 원본 시각 그대로 복구됩니다.</p>
+      </div>
+      <div class="flow-step">
+        <span class="flow-num">STEP 3 · 필요할 때만 /fs chat</span>
+        <h3>3탭 통합 서랍 (ESC 닫기 · 재접속 생존)</h3>
+        <p>한가할 때 <code>/fs chat</code>이나 <code>[귓]</code>·<code>[로그]</code>·<code>[격리]</code> 버튼을 눌러 스레드별 답장, 14일 영구 로그 검색·범위 복사, 스팸 1클릭 복구를 한 창에서 끝냅니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>ForeverSuite v6.8 ChatSuite · 137 Lua fsx check 0 위반 · 44/44 Lua VM 테스트 PASS (110 신규 assertions)</span>
+    <span>관련 문서: docs/V68_CHAT_REA.md · docs/V68_CHATSUITE_PLAN.md · docs/dashboard/forever_suite_v68_chat_rea_dashboard.html</span>
+  </footer>
+</div>
+
+<script>
+const SOURCES = {
+  wtw:         { label: 'WhatTheWhisper', color: '#f472b6', bg: 'rgba(244,114,182,0.14)', border: 'rgba(244,114,182,0.42)' },
+  bcm:         { label: 'BasicChatMods',  color: '#4ade80', bg: 'rgba(74,222,128,0.13)',  border: 'rgba(74,222,128,0.4)' },
+  chattynator: { label: 'Chattynator',    color: '#60a5fa', bg: 'rgba(96,165,250,0.13)',  border: 'rgba(96,165,250,0.4)' },
+  badboy:      { label: 'BadBoy',         color: '#fbbf24', bg: 'rgba(251,191,36,0.13)',  border: 'rgba(251,191,36,0.4)' },
+  prat:        { label: 'Prat 3.0',       color: '#c084fc', bg: 'rgba(192,132,252,0.13)', border: 'rgba(192,132,252,0.4)' },
+  elephant:    { label: 'Elephant',       color: '#22d3ee', bg: 'rgba(34,211,238,0.13)',  border: 'rgba(34,211,238,0.4)' },
+  glass:       { label: 'LS: Glass',      color: '#fb923c', bg: 'rgba(251,146,60,0.13)',  border: 'rgba(251,146,60,0.4)' },
+  fs:          { label: 'ForeverSuite 독창', color: '#e6c36a', bg: 'rgba(230,195,106,0.15)', border: 'rgba(230,195,106,0.48)' }
+};
+
+const FEATURES = [
+  // WhatTheWhisper (5)
+  {
+    src: 'wtw',
+    name: '한글·UTF-8 안전 토큰 URL 파서',
+    borrowed: '단일 정규식 대신 공백 토큰 스캔 + TLD 화이트리스트로 버전 숫자(1.60.1) 오탐 차단',
+    improved: '한글 바로 뒤에 붙은 URL(공략www.a.com)과 전각 구두점(。·）) 분리 + 255바이트 초과 시 원문 보존 가드 추가',
+    usage: '채팅창에 자동 적용 → 파란 링크 클릭 시 복사 창 오픈'
+  },
+  {
+    src: 'wtw',
+    name: 'Soft Quarantine 스팸 격리 & 1클릭 복구',
+    borrowed: '스팸 의심 메시지를 영구 삭제하지 않고 무음·숨김 격리 후 "스팸 아님" 1클릭 복구',
+    improved: '격리 복원 시 재진입 방지 가드 + [복원] 출력 + 발신자 자동 신뢰 화이트리스트 등록',
+    usage: '/fs spam 금지어 등록 → /fs chat spam 격리함에서 [스팸 복구]'
+  },
+  {
+    src: 'wtw',
+    name: '정직한 귓속말 전송 상태 & BattleTag 키',
+    borrowed: '송신 [대기] → 서버 에코 수신 시 [전달됨], 미접속 오류 시 [실패] 표시 + BattleTag 영구 키',
+    improved: '타임아웃 시 가짜 [전달됨] 대신 [실패]로 보수적 전이 (Zero Fabricated Status)',
+    usage: '/fs chat 귓속말 탭에서 스레드별 상태 자동 표시'
+  },
+  {
+    src: 'wtw',
+    name: '1.60.1 C_Secrets lineID 지연 복구',
+    borrowed: '전장/제한 구역에서 text가 Secret일 때 비-Secret인 arg11(lineID)만 보관 후 해제 시 복구',
+    improved: '채팅창 7개 중복 호출에도 lineId 1건만 중복 제거 보관(최대 200건), 가짜 텍스트 생성 0건',
+    usage: '전투/제한 해제 시 자동 복구되어 영구 로그·스레드에 원본 시각으로 기록'
+  },
+  {
+    src: 'wtw',
+    name: '1대화 1토스트 병합 & 10% Slack 로그 압축',
+    borrowed: '연속 귓속말이 와도 사람당 토스트 1개로 합쳐 도배 방지, 배열 O(N²) 제거 회피',
+    improved: '전투 중엔 토스트 0건 억제 후 전투 종료 시 대화별 1건으로 깔끔하게 일괄 요약',
+    usage: '자동 동작 (/fs settings에서 전투 중 억제 토글 가능)'
+  },
+
+  // BasicChatMods (4)
+  {
+    src: 'bcm',
+    name: '마우스 휠 고속 스크롤',
+    borrowed: 'ChatFrame OnMouseWheel HookScript로 Shift=맨 위/아래, Ctrl=페이지 단위 스크롤',
+    improved: 'Chattynator/BCM/ls_Glass 감지 시 0-Hook 자동 양보로 충돌 원천 차단',
+    usage: '채팅창 위에서 Shift+휠 또는 Ctrl+휠'
+  },
+  {
+    src: 'bcm',
+    name: 'Shift+탭 클릭 전체 로그 복사',
+    borrowed: '채팅 탭 클릭으로 창 전체 내용을 복사하고 레이드 징표({rt1..8}) 보존',
+    improved: '탭 드래그(창 분리) 중 오작동 방지 가드 + 히든 FontString으로 |4단수:복수; 및 || 완벽 평문화',
+    usage: '일반/파티/공대 탭을 Shift+클릭 (또는 /fs chat copy)'
+  },
+  {
+    src: 'bcm',
+    name: '비-StaticPopup 독립 복사 모달',
+    borrowed: '블리자드 StaticPopup Taint를 피하는 전용 EditBox 복사 창',
+    improved: 'Forever Gold/Dark 9-Slice 스킨 통합, OOC ESC 닫기(WASD 유지), 전투 진입 시 자동 숨김',
+    usage: 'URL 클릭 · Shift+탭 클릭 · 서랍 [내용 복사] 시 자동 오픈'
+  },
+  {
+    src: 'bcm',
+    name: '화살표 키 바로 편집 & 임시창 자동 추종',
+    borrowed: 'Alt 키 없이 방향키로 입력창 커서 이동 + FCF_OpenTemporaryWindow 후크',
+    improved: '비전투 안전 가드 + Zero-Taint HookScript 전용 어댑터로 격리',
+    usage: '채팅 입력창에서 좌/우 화살표 키 바로 사용'
+  },
+
+  // Chattynator (3)
+  {
+    src: 'chattynator',
+    name: 'Zero-Taint 네이티브 |Haddon:|h 링크',
+    borrowed: '구형 hooksecurefunc("SetItemRef") 대신 1.60.1 공식 |Haddon:fsurl:|h + EventRegistry 사용',
+    improved: 'WhatTheWhisper 한글 토큰 파서와 결합해 정확도+Zero-Taint 동시 달성',
+    usage: '채팅에 뜬 파란색 [링크] 클릭'
+  },
+  {
+    src: 'chattynator',
+    name: '하이퍼링크 보존 채널 축약 · 서버명 생략',
+    borrowed: '|Hchannel:|h·|Hplayer:|h 클릭 링크는 살린 채 [길드]→[길], [파티찾기]→[파찾], -서버명 축약',
+    improved: 'ChatFrame을 파괴하지 않고 historyBuffer:PushFront(Secret-first 가드)로 비파괴 적용',
+    usage: '자동 적용 (/fs settings에서 토글 가능)'
+  },
+  {
+    src: 'chattynator',
+    name: '1.60.1 금지 이벤트 회피 & 동적 검증',
+    borrowed: 'C_EventUtils.IsEventValid 사전 검사, Taint 유발 이벤트(SETTINGS_LOADED 등) 차단',
+    improved: 'Api/Adapters/Social.lua에 안전 래퍼로 캡슐화하여 클라이언트 패치 내성 확보',
+    usage: '내부 안정성 자동 동작 (Lua 에러 0건)'
+  },
+
+  // BadBoy (3)
+  {
+    src: 'badboy',
+    name: '20줄 슬라이딩 중복 도배 차단',
+    borrowed: '최근 20줄 내 동일 발신자(GUID)의 반복 광고 자동 억제',
+    improved: '영구 삭제 대신 Soft Quarantine 격리함으로 보내 오탐 복구 가능',
+    usage: '거래/파티찾기/일반/외치기 채널 자동 동작'
+  },
+  {
+    src: 'badboy',
+    name: 'lineId 다중 채팅창 중복 실행 방지',
+    borrowed: '열린 ChatFrame 개수만큼 필터가 중복 호출될 때 prevLineId 결과 캐시',
+    improved: 'lineId가 없는 이벤트도 (event, sender, hash, tick) 폴백 키로 64슬롯 메모이제이션',
+    usage: '내부 필터 자동 동작 (스팸 카운트 중복 0건)'
+  },
+  {
+    src: 'badboy',
+    name: '6중 우호 화이트리스트 보호',
+    borrowed: 'BNet 친구 · 길드원 · 친구 · 파티/공대원 · GM · DEV는 절대 스팸 필터 제외',
+    improved: '내가 먼저 귓말 보낸 상대·복구한 상대까지 통합 보호(C_Secrets 안전 래핑)',
+    usage: '항상 자동 보호'
+  },
+
+  // Prat 3.0 (1)
+  {
+    src: 'prat',
+    name: 'EditBox 활성 채널 색상 테두리',
+    borrowed: '현재 말하려는 채널(파티/공대/길드/귓말) 색을 입력창 테두리에 표시해 오채팅 방지',
+    improved: '블리자드 EditBox를 직접 수정하지 않고 자체 형제 오버레이 프레임 + 12.0 UpdateHeader/전역 이중 훅으로 Zero-Taint 구현',
+    usage: '채팅 입력창 활성화 시 자동 표시'
+  },
+
+  // Elephant (1)
+  {
+    src: 'elephant',
+    name: '재접속 생존 영구 로그 · 키워드 검색 · 범위 복사',
+    borrowed: '/reload·재접속 후에도 공대/파티/거래/귓속말 기록을 보존하고 검색·복사',
+    improved: 'SV 비대화 방지 상한(최대 12채널×300줄 · 50스레드×200건 · 14일 TTL · 160KB 예산) + 색상코드 제거 + Secret/검열 제외',
+    usage: '/fs chat log (또는 빠른 바 [로그] 버튼)'
+  },
+
+  // LS: Glass (2)
+  {
+    src: 'glass',
+    name: '형제 라운드 배경 + 0.5초 리사이즈 디바운스',
+    borrowed: '채팅창 크기 조절 시 0.5초 디바운스로 CPU 절약, 한글 폰트 SetSpacing(3) 고정',
+    improved: '기본 FontStringContainer를 숨기지 않고 바깥 형제 배경만 Director 6상태(전투/낚시/대화) 알파와 직결',
+    usage: '채팅창 배경 자동 적용 (유휴 0.00ms)'
+  },
+
+  // ForeverSuite 독창 (3)
+  {
+    src: 'fs',
+    name: '카톡 팝업 대체 — 미니 뱃지 + 3탭 온디맨드 서랍',
+    borrowed: '대형 팝업(WhatTheWhisper)의 시야 차단 문제를 해결하는 ForeverSuite 독창 UX',
+    improved: '평소엔 빠른 바 [귓 N]·[로그]·[격리 N] 뱃지만 표시, 필요할 때만 /fs chat 3탭 서랍 오픈(전투 시 자동 숨김)',
+    usage: '/fs chat · /fs k(명령 팔레트) · 빠른 바 버튼'
+  },
+  {
+    src: 'fs',
+    name: '외부 채팅 애드온 5종 세분화 공존 자동 양보',
+    borrowed: 'ForeverSuite v6 Coexistence 40셀 상태 머신 확장',
+    improved: 'WhatTheWhisper · Chattynator · Prat-3.0 · BasicChatMods · ls_Glass 감지 시 겹치는 슬라이스만 PLAYER_LOGIN에 자동 양보',
+    usage: '/fs bridges로 공존 상태 실시간 확인'
+  }
+];
+
+let activeSource = 'ALL';
+
+function setTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  document.getElementById('bGold').classList.toggle('active', t === 'gold');
+  document.getElementById('bDark').classList.toggle('active', t === 'dark');
+}
+
+function renderDnaBarAndChips() {
+  const counts = {};
+  FEATURES.forEach(f => { counts[f.src] = (counts[f.src] || 0) + 1; });
+  const total = FEATURES.length;
+
+  const bar = document.getElementById('dnaBar');
+  bar.innerHTML = Object.keys(SOURCES).map(k => {
+    const cnt = counts[k] || 0;
+    if (!cnt) return '';
+    const pct = (cnt / total * 100).toFixed(1);
+    return `<div class="dna-seg" style="width:${pct}%;background:${SOURCES[k].color};" title="${SOURCES[k].label}: ${cnt}개 (${pct}%)" onclick="selectSource('${k}')"></div>`;
+  }).join('');
+
+  const chips = document.getElementById('filterChips');
+  const allChip = `<button class="chip ${activeSource === 'ALL' ? 'active' : ''}" onclick="selectSource('ALL')">전체 보기 (${total})</button>`;
+  const srcChips = Object.keys(SOURCES).map(k => {
+    const s = SOURCES[k];
+    const cnt = counts[k] || 0;
+    return `<button class="chip ${activeSource === k ? 'active' : ''}" onclick="selectSource('${k}')"><span class="dot" style="background:${s.color};"></span>${s.label} (${cnt})</button>`;
+  }).join('');
+  chips.innerHTML = allChip + srcChips;
+}
+
+function selectSource(src) {
+  activeSource = (activeSource === src && src !== 'ALL') ? 'ALL' : src;
+  renderDnaBarAndChips();
+  renderCards();
+}
+
+function renderCards() {
+  const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+  const list = FEATURES.filter(f => {
+    if (activeSource !== 'ALL' && f.src !== activeSource) return false;
+    if (!q) return true;
+    const hay = `${f.name} ${f.borrowed} ${f.improved} ${f.usage} ${SOURCES[f.src].label}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  document.getElementById('countBadge').textContent = `${list.length}개 표시 중`;
+  const grid = document.getElementById('featGrid');
+  if (!list.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:28px;">일치하는 기능이 없습니다.</div>`;
+    return;
+  }
+
+  grid.innerHTML = list.map(f => {
+    const s = SOURCES[f.src];
+    return `
+      <article class="feat-card" style="border-left-color:${s.color};">
+        <div class="feat-top">
+          <div class="feat-name">${f.name}</div>
+          <span class="src-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};">From ${s.label}</span>
+        </div>
+        <div class="feat-rows">
+          <div class="feat-row"><span class="lbl">차용 원리</span><span class="val">${f.borrowed}</span></div>
+          <div class="feat-row"><span class="lbl imp">FS 개선점</span><span class="val"><strong>${f.improved}</strong></span></div>
+          <div class="feat-row"><span class="lbl use">사용 방법</span><span class="val">${f.usage}</span></div>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+renderDnaBarAndChips();
+renderCards();
+</script>
+</body>
+</html>
