@@ -24,9 +24,26 @@ function ns.Features.Boot.WireEvents(ctx)
     local SyncDirectorState = ctx.syncDirector
     local SetDialogueFlag = ctx.setDialogue
 
+    local RAID_COEX_ADDONS = {
+        DandersFrames = true,
+        BetterBlizzFrames = true,
+        Grid2 = true,
+        VuhDo = true,
+        Cell = true,
+        InvenRaidFrames3 = true,
+        InvenUnitFrames = true,
+        ElvUI = true,
+        BigWigs = true,
+        ["DBM-Core"] = true,
+    }
     ns.Api.EventBus:OnEvent("v2:addonLoaded", "ADDON_LOADED", function(_, addonName)
         if ns.Bridges and ns.Bridges.BridgeHost and type(addonName) == "string" then
             ns.Bridges.BridgeHost:OnAddonLoaded(addonName)
+        end
+        if type(addonName) == "string" and RAID_COEX_ADDONS[addonName]
+            and ns.Features.RaidFrameSuite and type(ns.Features.RaidFrameSuite.RefreshAll) == "function"
+        then
+            ns.Features.RaidFrameSuite:RefreshAll()
         end
         ns.Blizzard.WorldMapAdapter:Init()
         ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
@@ -35,6 +52,9 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:enterWorld", "PLAYER_ENTERING_WORLD", function()
         ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
         ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnEnterWorld()
+        end
         ns.Features.DungeonBrowserPage:OnInstanceChanged()
         ns.Features.ThreatMeterHud:Refresh()
         ns.Features.QoLModule:SyncSessionXP()
@@ -64,6 +84,9 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
     ns.Api.EventBus:OnEvent("v2:groupRoster", "GROUP_ROSTER_UPDATE", function()
         ns.Features.AutoGreetingModule:OnGroupRosterUpdate()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnGroupRosterUpdate()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:charPoints", "CHARACTER_POINTS_CHANGED", function()
         ns.Features.CharacterAssistModule:CheckTalents(false)
@@ -288,10 +311,57 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:targetChanged", "PLAYER_TARGET_CHANGED", function()
         ns.Features.CombatHudPack:RefreshCombo()
         ns.Features.CombatHudPack:RefreshRange()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()
+        end
         if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
             ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
         end
     end)
+    ns.Api.EventBus:OnEvent("v69:focusChanged", "PLAYER_FOCUS_CHANGED", function()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v69:unitFlags", "UNIT_FLAGS", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if (unit == "target" or unit == "focus") and ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v69:unitThreat", "UNIT_THREAT_SITUATION_UPDATE", function()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnThreatUpdate()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v69:uiScale", "UI_SCALE_CHANGED", function()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnScaleChanged()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v69:displaySize", "DISPLAY_SIZE_CHANGED", function()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnScaleChanged()
+        end
+    end)
+    local castEvents = {
+        "UNIT_SPELLCAST_START",
+        "UNIT_SPELLCAST_CHANNEL_START",
+        "UNIT_SPELLCAST_STOP",
+        "UNIT_SPELLCAST_CHANNEL_STOP",
+        "UNIT_SPELLCAST_INTERRUPTED",
+        "UNIT_SPELLCAST_FAILED",
+        "UNIT_TARGET",
+        "NAME_PLATE_UNIT_REMOVED",
+    }
+    for i = 1, #castEvents do
+        local evName = castEvents[i]
+        ns.Api.EventBus:OnEvent("v69:cast:" .. evName, evName, function(ev, unit)
+            if ns.Features.RaidFrameSuite then
+                ns.Features.RaidFrameSuite:OnEnemyCastEvent(ev, unit)
+            end
+        end)
+    end
     ns.Api.EventBus:OnEvent("v2:tradeShow", "TRADE_SHOW", function()
         ns.Features.TradeLogModule:OnTradeShow()
     end)
@@ -316,6 +386,9 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:hp", "UNIT_HEALTH", function(_, unit)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
         if unit == "player" then ns.Features.CombatAssistHud:Refresh() end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitHealth(unit)
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:enchant", "WEAPON_ENCHANT_CHANGED", function()
         ns.Features.CombatAssistHud:Refresh()
@@ -410,6 +483,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.OnCombatEnter) == "function" then
             ns.Features.ChatToolsModule:OnCombatEnter()
         end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnCombatStart()
+        end
         SyncDirectorState(true, true)
     end)
     ns.Api.EventBus:OnEvent("v67:actionBarSlotChanged", "ACTIONBAR_SLOT_CHANGED", function(_, slot)
@@ -445,6 +521,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.OnCombatLeave) == "function" then
             ns.Features.ChatToolsModule:OnCombatLeave()
+        end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnCombatEnd()
         end
         SyncDirectorState(false, false)
     end)

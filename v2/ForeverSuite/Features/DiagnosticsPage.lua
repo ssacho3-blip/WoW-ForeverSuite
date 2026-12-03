@@ -45,6 +45,7 @@ local MODULE_STATUS_DEFS = {
     { label = "편의 자동화 (QoL · 루팅/부활/전장/카메라)", toggles = { { "qol", "fastLoot" }, { "qol", "autoReleaseBG" }, { "qol", "autoAcceptRes" }, { "qol", "autoAcceptFriends" }, { "qol", "maxCameraZoom" } } },
     { label = "월드맵 핀·안개·히트맵 · 툴팁(커서/번역/출처)", toggles = { { "ui", "showWorldMapOverlay" }, { "ui", "showWorldMapPins" }, { "ui", "enhanceTooltips" } } },
     { label = "전투 HUD (콤보·사거리·단기버프·발동Proc·쿨다운·위협)", toggles = { { "combat", "showComboHud" }, { "combat", "showProcAlerts" }, { "combat", "showSkillCooldowns" } } },
+    { label = "유닛·공대 프레임 보강 & 외부 공대 앱 공존 (v6.9)", toggles = { { "combat", "enhanceUnitRaidFrames" }, { "combat", "personalTargetedCastAlert" } }, raidReadiness = true },
     { label = "소셜 · 파티찾기알림 · 채팅버튼 · 12대 LoD 팩", toggles = { { "social", "chatKeywordAlerts" }, { "social", "partyWatchAlerts" }, { "profession", "showFishingCard" } } },
 }
 
@@ -253,9 +254,16 @@ function DiagnosticsPage:OnShow()
     self.readinessLabel:SetText("독립 실행: Zero-Taint 6-Layer  |  도감·미디어 LoD: " .. dataText)
 
     for _, item in ipairs(self.moduleRows) do
-        local active = IsModuleEnabledInSettings(item.def)
-        item.row._right:SetText(active and "활성" or "비활성(설정 꺼짐)")
-        local col = active and T.SEMANTIC.SUCCESS or T.TEXT.MUTED
-        item.row._right:SetTextColor(col[1], col[2], col[3], 1)
+        if item.def.raidReadiness and ns.Features.RaidFrameSuite and type(ns.Features.RaidFrameSuite.GetReadinessSummary) == "function" then
+            local r = ns.Features.RaidFrameSuite:GetReadinessSummary()
+            item.row._right:SetText(r.frameSummary .. " / " .. r.bossSummary)
+            local col = (#r.activeFrames > 0) and T.TEXT.GOLD or T.SEMANTIC.SUCCESS
+            item.row._right:SetTextColor(col[1], col[2], col[3], 1)
+        else
+            local active = IsModuleEnabledInSettings(item.def)
+            item.row._right:SetText(active and "활성" or "비활성(설정 꺼짐)")
+            local col = active and T.SEMANTIC.SUCCESS or T.TEXT.MUTED
+            item.row._right:SetTextColor(col[1], col[2], col[3], 1)
+        end
     end
 end

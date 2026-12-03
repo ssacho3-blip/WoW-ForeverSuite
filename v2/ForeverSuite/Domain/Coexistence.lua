@@ -111,6 +111,67 @@ Coexistence.DEFAULT_POLICIES = {
         mode = "yield",
         yields = { "chat_frame_skin", "chat_wheel_scroll" },
     },
+    -- v6.9 Raid / Unit Frame & Boss Mod coexistence policies (Option-C auto-yield)
+    danders_frames = {
+        id = "danders_frames",
+        target = "DandersFrames",
+        mode = "yield",
+        yields = { "unit_frame_skin", "raid_frame_skin", "raid_health_fade", "raid_dispel_glow", "raid_target_cast_alert" },
+    },
+    better_blizz_frames = {
+        id = "better_blizz_frames",
+        target = "BetterBlizzFrames",
+        mode = "yield",
+        yields = { "unit_frame_skin", "raid_frame_skin", "raid_dispel_glow" },
+    },
+    grid2 = {
+        id = "grid2",
+        target = "Grid2",
+        mode = "yield",
+        yields = { "raid_frame_skin", "raid_health_fade", "raid_dispel_glow" },
+    },
+    vuhdo = {
+        id = "vuhdo",
+        target = "VuhDo",
+        mode = "yield",
+        yields = { "raid_frame_skin", "raid_health_fade", "raid_dispel_glow" },
+    },
+    cell = {
+        id = "cell",
+        target = "Cell",
+        mode = "yield",
+        yields = { "raid_frame_skin", "raid_health_fade", "raid_dispel_glow" },
+    },
+    inven_raid_frames_3 = {
+        id = "inven_raid_frames_3",
+        target = "InvenRaidFrames3",
+        mode = "yield",
+        yields = { "raid_frame_skin", "raid_health_fade", "raid_dispel_glow" },
+    },
+    inven_unit_frames = {
+        id = "inven_unit_frames",
+        target = "InvenUnitFrames",
+        mode = "yield",
+        yields = { "unit_frame_skin", "raid_dispel_glow" },
+    },
+    elvui = {
+        id = "elvui",
+        target = "ElvUI",
+        mode = "yield",
+        yields = { "unit_frame_skin", "raid_frame_skin", "raid_health_fade", "raid_dispel_glow" },
+    },
+    bigwigs = {
+        id = "bigwigs",
+        target = "BigWigs",
+        mode = "yield",
+        yields = { "boss_mod_timers" },
+    },
+    dbm_core = {
+        id = "dbm_core",
+        target = "DBM-Core",
+        mode = "yield",
+        yields = { "boss_mod_timers" },
+    },
 }
 
 local VALID_STATES = {

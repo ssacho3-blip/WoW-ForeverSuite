@@ -51,6 +51,18 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             ns.Features.ChatToolsModule:SetSpamKeywords(rest)
         elseif cmd == "chat" then
             ns.Features.ChatToolsModule:HandleChatCommand(string_lower(rest or ""))
+        elseif cmd == "raid" then
+            if ns.Features.RaidFrameSuite then
+                local r = ns.Features.RaidFrameSuite:GetReadinessSummary()
+                ns.Api.SafeAPI.Print("공대 프레임: " .. r.frameSummary .. " | 보스모드: " .. r.bossSummary)
+            end
+        elseif cmd == "clickcast" then
+            if ns.Features.RaidFrameSuite then
+                local ok, st = ns.Features.RaidFrameSuite:OpenClickCastSettings()
+                if not ok then
+                    ns.Api.SafeAPI.Print("클릭 시전 설정을 열 수 없습니다: " .. tostring(st) .. " (비전투 시 설정 > 단축키 > 클릭 시전)")
+                end
+            end
         elseif cmd == "watch" then
             ns.Features.PartyFinderPage:SetWatchKeywords(rest)
         elseif cmd == "quickloot" then

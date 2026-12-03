@@ -226,6 +226,12 @@ function Bootstrap:Init()
             ns.Features.ProcCooldownHud:RefreshCooldowns()
         elseif sec == "combat" and (key == "showComboHud" or key == "showRangeHud" or key == "showShortBuffHud") then
             ns.Features.CombatHudPack:RefreshAll()
+        elseif sec == "combat" and (key == "enhanceUnitRaidFrames" or key == "raidLowHealthGlow" or key == "raidFullHpFade"
+            or key == "raidRangeFade" or key == "playerDispelGlow" or key == "targetCombatIcon" or key == "personalTargetedCastAlert")
+        then
+            if ns.Features.RaidFrameSuite then
+                ns.Features.RaidFrameSuite:RefreshAll()
+            end
         elseif sec == "combat" then
             ns.Features.CombatAssistHud:Refresh()
         elseif sec == "profession" and (key == "showFishingCard" or key == "fishingDoubleClick") then
@@ -257,6 +263,9 @@ function Bootstrap:Init()
     ns.Features.ThreatMeterHud:Init()
     ns.Features.CursorTrailHud:Init()
     ns.Features.CombatHudPack:Init()
+    if ns.Features.RaidFrameSuite then
+        ns.Features.RaidFrameSuite:Init()
+    end
     ns.Features.ProcCooldownHud:Init()
     ns.Features.EncounterTimerHud:Init()
     ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()

@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="gold">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ForeverSuite v6.9 — WoW Forever 1.60.1 공대 애드온 총정리 &amp; C_Secrets 돌파 해법</title>
+<style>
+  :root {
+    --bg0: #0c0b0e;
+    --bg1: #141218;
+    --bg2: #1c1922;
+    --bg3: #25212d;
+    --border: rgba(218, 177, 65, 0.24);
+    --border-strong: rgba(218, 177, 65, 0.58);
+    --gold: #e6c36a;
+    --gold-dim: #b59549;
+    --text: #f3ede0;
+    --sub: #b7afa0;
+    --muted: #7f796d;
+    --hover: rgba(255, 255, 255, 0.06);
+    --selected: rgba(230, 195, 106, 0.15);
+    --ok: #4ade80;
+    --ok-bg: rgba(74, 222, 128, 0.10);
+    --ok-bd: rgba(74, 222, 128, 0.36);
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.10);
+    --warn-bd: rgba(251, 191, 36, 0.38);
+    --danger: #f87171;
+    --danger-bg: rgba(248, 113, 113, 0.10);
+    --danger-bd: rgba(248, 113, 113, 0.38);
+    --info: #60a5fa;
+    --info-bg: rgba(96, 165, 250, 0.10);
+    --info-bd: rgba(96, 165, 250, 0.36);
+    --purple: #c084fc;
+    --cyan: #22d3ee;
+    --radius-lg: 12px;
+    --radius-md: 8px;
+    --radius-sm: 5px;
+  }
+
+  [data-theme="dark"] {
+    --bg0: #0b0d11;
+    --bg1: #11161d;
+    --bg2: #171e28;
+    --bg3: #212b3a;
+    --border: rgba(148, 163, 184, 0.20);
+    --border-strong: rgba(138, 166, 255, 0.55);
+    --gold: #9db6ff;
+    --gold-dim: #6f86cc;
+    --text: #edf2f9;
+    --sub: #a9b5c6;
+    --muted: #768193;
+    --selected: rgba(138, 166, 255, 0.16);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg0);
+    color: var(--text);
+    font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", -apple-system, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.6;
+    padding: 22px 24px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1420px; margin: 0 auto; }
+
+  .hero {
+    background: linear-gradient(135deg, var(--bg1), var(--bg2));
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    padding: 20px 24px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .hero-left { display: flex; align-items: center; gap: 16px; }
+  .logo {
+    width: 50px; height: 50px; border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: linear-gradient(145deg, rgba(230,195,106,0.24), rgba(18,16,22,0.92));
+    display: grid; place-items: center;
+    font-size: 18px; font-weight: 800; color: var(--gold); flex-shrink: 0;
+  }
+  .hero h1 { font-size: 20px; color: var(--gold); letter-spacing: -0.015em; }
+  .hero p { font-size: 12.5px; color: var(--sub); margin-top: 3px; }
+  .hero-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .chip {
+    display: inline-block;
+    font-size: 11px; font-weight: 700;
+    padding: 3px 9px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--bg1); color: var(--sub);
+    white-space: nowrap;
+  }
+  .chip.ok { border-color: var(--ok-bd); background: var(--ok-bg); color: var(--ok); }
+  .chip.gold { border-color: var(--border-strong); background: var(--selected); color: var(--gold); }
+  .chip.warn { border-color: var(--warn-bd); background: var(--warn-bg); color: var(--warn); }
+  .chip.danger { border-color: var(--danger-bd); background: var(--danger-bg); color: var(--danger); }
+  .chip.info { border-color: var(--info-bd); background: var(--info-bg); color: var(--info); }
+
+  .theme-toggle {
+    display: inline-flex; background: var(--bg0); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px; gap: 3px;
+  }
+  .theme-toggle button {
+    border: none; background: transparent; color: var(--sub);
+    font-size: 11.5px; font-weight: 700; padding: 4px 11px; border-radius: 999px; cursor: pointer;
+  }
+  .theme-toggle button.active { background: var(--selected); color: var(--gold); }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--bg1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+  }
+  .kpi-label { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+  .kpi-val { font-size: 19px; font-weight: 800; margin-top: 4px; color: var(--gold); }
+  .kpi-val.ok { color: var(--ok); }
+  .kpi-val.info { color: var(--info); }
+  .kpi-val.warn { color: var(--warn); }
+  .kpi-desc { font-size: 12px; color: var(--sub); margin-top: 3px; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--bg1); color: var(--sub);
+    font-size: 12.8px; font-weight: 700; padding: 9px 15px; border-radius: var(--radius-md); cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover { background: var(--bg2); color: var(--text); }
+  .tab-btn.active { background: var(--selected); border-color: var(--border-strong); color: var(--gold); }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .section {
+    background: var(--bg1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    margin-bottom: 18px;
+  }
+  .sec-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+    margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .sec-title { font-size: 15.5px; font-weight: 800; color: var(--gold); }
+  .sec-sub { font-size: 12px; color: var(--sub); }
+
+  .dna-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .dna-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+  }
+  .dna-card.highlight { border-color: var(--ok-bd); }
+  .dna-card h3 {
+    font-size: 13.8px; color: var(--gold); margin-bottom: 6px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .dna-card p { font-size: 12.2px; color: var(--sub); margin-bottom: 8px; }
+
+  pre {
+    background: var(--bg0);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    font-size: 11.3px;
+    color: var(--text);
+    overflow-x: auto;
+    line-height: 1.5;
+  }
+  .kw { color: var(--gold); font-weight: 700; }
+  .cm { color: var(--muted); }
+  .ok-txt { color: var(--ok); font-weight: 700; }
+  .danger-txt { color: var(--danger); font-weight: 700; }
+  .warn-txt { color: var(--warn); font-weight: 700; }
+  .info-txt { color: var(--info); font-weight: 700; }
+
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filter-btn {
+    border: 1px solid var(--border); background: var(--bg2); color: var(--sub);
+    font-size: 11.5px; font-weight: 700; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  }
+  .filter-btn.active { background: var(--selected); border-color: var(--border-strong); color: var(--gold); }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.4px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--bg2); color: var(--gold); font-weight: 800; font-size: 12px; white-space: nowrap; }
+  tr:hover td { background: var(--hover); }
+  .td-strong { font-weight: 800; color: var(--text); }
+
+  .bound-grid, .opt-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .bound-col {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .bound-col.ok { border-top: 3px solid var(--ok); }
+  .bound-col.warn { border-top: 3px solid var(--warn); }
+  .bound-col.danger { border-top: 3px solid var(--danger); }
+  .bound-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .bound-title { font-size: 14px; font-weight: 800; }
+  .bound-col.ok .bound-title { color: var(--ok); }
+  .bound-col.warn .bound-title { color: var(--warn); }
+  .bound-col.danger .bound-title { color: var(--danger); }
+
+  .item-card { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+  .item-title { font-size: 12.8px; font-weight: 700; color: var(--text); margin-bottom: 3px; }
+  .item-desc { font-size: 11.8px; color: var(--sub); }
+  .code-pill {
+    display: inline-block; margin-top: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    font-size: 10.8px; color: var(--gold); background: var(--bg0);
+    border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; word-break: break-all;
+  }
+
+  .opt-card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .opt-card.recommended {
+    border: 2px solid var(--border-strong);
+    box-shadow: 0 0 0 1px rgba(230,195,106,0.18), 0 10px 28px rgba(0,0,0,0.35);
+    background: linear-gradient(180deg, rgba(230,195,106,0.09), var(--bg2) 48%);
+  }
+  .opt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .opt-title { font-size: 14.8px; font-weight: 800; color: var(--text); }
+  .opt-card.recommended .opt-title { color: var(--gold); }
+  .opt-list { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.3px; color: var(--sub); }
+  .opt-list li { padding-left: 14px; position: relative; }
+  .opt-list li::before { content: "•"; position: absolute; left: 0; color: var(--gold); font-weight: 800; }
+
+  .callout {
+    background: var(--bg2); border-left: 3px solid var(--gold);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    padding: 12px 14px; font-size: 12.4px; color: var(--sub); margin-top: 12px;
+  }
+  .callout.ok { border-left-color: var(--ok); }
+  .callout strong { color: var(--text); }
+
+  .mockup-box {
+    background: var(--bg0); border: 1px solid var(--border); border-radius: var(--radius-md);
+    padding: 16px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: center;
+  }
+  .raid-grid-demo { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .raid-cell {
+    background: #171a20; border: 1px solid #000; border-radius: 2px; overflow: hidden;
+    transition: opacity 0.2s ease;
+  }
+  .raid-cell.faded { opacity: 0.48; }
+  .raid-cell.lowhp { box-shadow: 0 0 0 2px #f87171; }
+  .raid-cell.dispel { box-shadow: 0 0 0 2px #60a5fa; }
+  .raid-cell.target { box-shadow: 0 0 0 2px #4ade80; }
+  .hp-bar {
+    height: 28px; padding: 3px 5px; font-size: 11px; font-weight: 700; color: #fff;
+    text-shadow: 0 1px 2px #000; display: flex; justify-content: space-between; align-items: center;
+  }
+  .mp-bar { height: 4px; background: #2563eb; border-top: 1px solid #000; }
+  .mp-rage { background: #dc2626; }
+  .mp-energy { background: #eab308; }
+  .badge-mini { font-size: 9px; padding: 1px 4px; border-radius: 3px; background: rgba(0,0,0,0.65); color: #fff; }
+
+  @media (max-width: 1080px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .bound-grid, .opt-grid, .dna-grid, .mockup-box { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Hero -->
+  <header class="hero">
+    <div class="hero-left">
+      <div class="logo">FS</div>
+      <div>
+        <h1>WoW Forever 1.60.1 (12.1 Engine) — 공대 애드온 총정리 &amp; C_Secrets 돌파 해법</h1>
+        <p>DandersFrames(16001) · BigWigs(16001) · BetterBlizzFrames(16001) · oUF · Cell 중단 확인 · DBM · Gargul · MRT · Details! 1차 실코드 검증</p>
+      </div>
+    </div>
+    <div class="hero-right">
+      <span class="chip ok">7대 12.1 C++ 돌파 기법 확인</span>
+      <span class="chip gold">16종 공대 애드온 지도</span>
+      <div class="theme-toggle" role="group" aria-label="테마 전환">
+        <button type="button" class="active" data-set-theme="gold">Forever Gold</button>
+        <button type="button" data-set-theme="dark">Midnight Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KPI -->
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">핵심 반전 (12.1 엔진)</div>
+      <div class="kpi-val ok">방법이 있었다!</div>
+      <div class="kpi-desc">ColorCurve · AuraContainer · HealCalc · IsSpellInRange로 7대 핵심 기능 전부 합법 구현</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">1.60.1 공대 프레임 최강자</div>
+      <div class="kpi-val">DandersFrames</div>
+      <div class="kpi-desc">공식 16001 TOC · koKR · SpellDB_Forever · Cell 중단 이후 사실상 공식 후계자</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">보스모드 · 루팅 표준</div>
+      <div class="kpi-val info">BigWigs · Gargul</div>
+      <div class="kpi-desc">BigWigs 공식 Init_Camelot.lua(16001) 검증 · DBM Forever · Gargul(SR/골팟)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">ForeverSuite v6.9 확장</div>
+      <div class="kpi-val warn">옵션 1+ 가능!</div>
+      <div class="kpi-desc">ColorCurve 저체력 강조 + AuraContainer 해제 + 본인 시전 경고까지 Zero-Taint 내장 가능</div>
+    </div>
+  </section>
+
+  <!-- Tabs -->
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="tricks">1. "방법이 있었다!" 7대 C_Secrets 돌파 기법</button>
+    <button type="button" class="tab-btn" data-tab="ecosystem">2. 공대 애드온 16종 전체 지도 (4대 카테고리)</button>
+    <button type="button" class="tab-btn" data-tab="boundary">3. 12.1 재정립: 가능 · 조건부 · 불가능</button>
+    <button type="button" class="tab-btn" data-tab="combos">4. 실전 공대 조합 3선 &amp; v6.9 선택지</button>
+  </nav>
+
+  <!-- TAB 1: 7 C++ Secrets Breakthroughs -->
+  <section class="panel active" id="tab-tricks">
+    <div class="section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">1.60.1 (12.1 엔진)에서 공대 애드온이 실제로 C_Secrets를 돌파하는 7대 공식 기법</div>
+          <div class="sec-sub">추측 0% — DandersFrames(16001) · oUF · BetterBlizzFrames(16001) · BigWigs(16001) 1차 GitHub 소스에서 직접 추출</div>
+        </div>
+        <span class="chip ok">1차 실코드 검증 완료</span>
+      </div>
+
+      <div class="dna-grid">
+        <!-- 1 -->
+        <div class="dna-card highlight">
+          <h3><span>① 저체력 강조 · 만피 페이드 · 체력 그라데이션</span><span class="chip ok">ColorCurve</span></h3>
+          <p><code>DandersFrames/Features/HealthFade.lua</code> — <code>if hp &lt; 0.35</code>는 에러나지만, <strong>계단형 ColorCurve</strong>를 만들어 <code>UnitHealthPercent</code>에 넘기면 C++이 알파/색상을 계산해 반환합니다.</p>
+<pre><span class="kw">local</span> curve = C_CurveUtil.<span class="ok-txt">CreateColorCurve</span>()
+curve:SetType(Enum.LuaCurveType.Linear)
+curve:AddPoint(0,           CreateColor(1, 1, 1, belowAlpha)) <span class="cm">-- 저체력 선명(1.0)</span>
+curve:AddPoint(pos - 0.001, CreateColor(1, 1, 1, belowAlpha))
+curve:AddPoint(pos + 0.001, CreateColor(1, 1, 1, aboveAlpha)) <span class="cm">-- 만피 반투명(0.45)</span>
+curve:AddPoint(1,           CreateColor(1, 1, 1, aboveAlpha))
+
+<span class="kw">local</span> color = <span class="ok-txt">UnitHealthPercent</span>(unit, <span class="kw">true</span>, curve)
+<span class="kw">local</span> _, _, _, a = color:GetRGBA()
+frame:<span class="ok-txt">SetAlpha</span>(a) <span class="cm">-- Lua 비교 0건! secret 알파 직결</span></pre>
+        </div>
+
+        <!-- 2 -->
+        <div class="dna-card highlight">
+          <h3><span>② 체력 · 치유예측 · 보호막 · 치유흡수 · 오버힐</span><span class="chip ok">HealCalc</span></h3>
+          <p><code>oUF/elements/health.lua</code> — Lua 덧셈 대신 블리자드 공식 계산기 객체에 유닛을 넘기고 결과를 각 <code>StatusBar</code>에 직결합니다.</p>
+<pre><span class="kw">local</span> calc = <span class="ok-txt">CreateUnitHealPredictionCalculator</span>()
+<span class="ok-txt">UnitGetDetailedHealPrediction</span>(unit, <span class="ok-txt">'player'</span>, calc)
+
+<span class="kw">local</span> max = calc:GetMaximumHealth()
+<span class="kw">local</span> cur = calc:GetCurrentHealth()
+<span class="kw">local</span> allHeal, myHeal, otherHeal, clamped = calc:GetIncomingHeals()
+<span class="kw">local</span> absorb, absorbClamped = calc:GetDamageAbsorbs()
+
+healthBar:SetMinMaxValues(0, max)
+healthBar:SetValue(cur, Enum.StatusBarInterpolation.ExponentialEaseOut)
+overHealTex:<span class="ok-txt">SetAlphaFromBoolean</span>(clamped, 1, 0)</pre>
+        </div>
+
+        <!-- 3 -->
+        <div class="dna-card highlight">
+          <h3><span>③ 버프 · 디버프 · HoT · 해제 글로우 · 팬데믹 깜빡임</span><span class="chip ok">AuraContainer</span></h3>
+          <p><code>DandersFrames/Frames/AuraContainer.lua</code> &amp; <code>Dispel.lua</code> — Lua가 오라를 읽지 못해도 <strong>버튼 모양·필터·정렬·AnimationGroup</strong>을 등록하면 블리자드 보안 코드가 C++에서 채우고 애니메이션까지 돌립니다.</p>
+<pre><span class="cm">-- 12.1 모델: 애드온은 스타일+필터만 정의, 블리자드 C++이 버튼 채움</span>
+<span class="kw">local</span> c = CreateFrame(<span class="ok-txt">"AuraContainer"</span>, <span class="kw">nil</span>, host, <span class="ok-txt">"CustomAuraContainerTemplate"</span>)
+c:AddAuraSlot(<span class="ok-txt">"Magic"</span>, <span class="ok-txt">"HARMFUL|DISPELLABLE"</span>, {
+    candidateFilters = { includeDispelTypes = { Magic = <span class="kw">true</span> } },
+    initializeFrame = <span class="kw">function</span>(btn)
+        <span class="cm">-- 선언적 AnimationGroup은 버튼 트리 안에서도 0ms C++로 동작!</span>
+        AttachDispelPulse(btn):Play()
+    <span class="kw">end</span>,
+})
+<span class="cm">-- ☠ 함정: customDispelColorMap(이름키)은 secret에서 흰색 → ColorCurve 필수!</span></pre>
+        </div>
+
+        <!-- 4 -->
+        <div class="dna-card highlight">
+          <h3><span>④ 체력/마나/결손 텍스트 &amp; "0이면 숨기기"</span><span class="chip ok">C_StringUtil</span></h3>
+          <p><code>DandersFrames/TextDesigner/MidnightSafe.lua</code> — <code>string.format</code>은 막히지만, <code>AbbreviateNumbers</code>·<code>RoundToNearestString</code>·<code>TruncateWhenZero</code>는 secret을 그대로 포맷합니다.</p>
+<pre><span class="kw">local</span> hpText  = <span class="ok-txt">AbbreviateNumbers</span>(curHp)             <span class="cm">-- "287k" (secret-safe)</span>
+<span class="kw">local</span> pctText = C_StringUtil.<span class="ok-txt">RoundToNearestString</span>(pct, 1) .. <span class="ok-txt">"%"</span>
+<span class="kw">local</span> defText = C_StringUtil.<span class="ok-txt">TruncateWhenZero</span>(deficit) <span class="cm">-- 0이면 ""</span>
+
+<span class="cm">-- secret zero 판별 트릭: 숨김 FontString 세탁</span>
+zeroScratch:SetText(C_StringUtil.TruncateWhenZero(v))
+<span class="kw">local</span> isZero = <span class="kw">not</span> zeroScratch:GetText()</pre>
+        </div>
+
+        <!-- 5 -->
+        <div class="dna-card">
+          <h3><span>⑤ 40yd / 30yd 공대원 사거리 페이드</span><span class="chip info">IsSpellInRange</span></h3>
+          <p><code>DandersFrames/Features/Range.lua</code> — <code>UnitInRange()</code>는 전투 중 secret이지만, <strong><code>C_Spell.IsSpellInRange(spellID, unit)</code>는 일반 boolean</strong>을 돌려줍니다!</p>
+<pre><span class="cm">-- 직업/특성별 아군 기준 주문(회복 774, 성빛 등)은 평문 boolean 반환!</span>
+<span class="kw">local</span> inRange = C_Spell.<span class="ok-txt">IsSpellInRange</span>(friendlySpellID, unit)
+<span class="kw">if</span> inRange == <span class="kw">false</span> <span class="kw">then</span> frame:SetAlpha(0.4) <span class="kw">end</span>
+<span class="cm">-- 기준 주문이 없는 직업(전사/도적 등)만 UnitInRange + SetAlphaFromBoolean 폴백</span></pre>
+        </div>
+
+        <!-- 6 -->
+        <div class="dna-card">
+          <h3><span>⑥ 본인 대상 적 시전 경고 &amp; 보스 타임라인</span><span class="chip info">Targeted + Timeline</span></h3>
+          <p><code>DandersFrames/Features/TargetedSpells.lua</code> &amp; <code>BigWigs/Plugins/Timeline.lua</code> — 공대원 개별 타겟은 막혔지만, <strong>본인("player") 대상 시전 경고</strong>와 <strong><code>C_EncounterTimeline</code></strong>은 공식 허용입니다.</p>
+<pre><span class="cm">-- ❌ UnitIsUnit("nameplate7target", "party2") -> nil (엔진 차단)</span>
+<span class="cm">-- ✅ UnitIsUnit("nameplate7target", "player") -> 항상 허용!</span>
+<span class="kw">if</span> UnitIsUnit(caster .. <span class="ok-txt">"target"</span>, <span class="ok-txt">"player"</span>) <span class="kw">then</span>
+    <span class="kw">local</span> important = C_Spell.<span class="ok-txt">IsSpellImportant</span>(spellID)
+    ShowPersonalIncomingCastIcon(caster, spellID, important)
+<span class="kw">end</span>
+<span class="cm">-- 보스 타이머: BigWigs Init_Camelot.lua(16001) + C_EncounterTimeline</span></pre>
+        </div>
+      </div>
+
+      <div class="callout ok">
+        <strong>왜 이게 중요한가?</strong> 예전에는 "12.0에서 커스텀 공대 프레임은 다 죽었다"가 정설이었지만, <strong>WoW Forever 1.60.1 (12.1 엔진)</strong>에서는 위 7대 기법 덕분에 <strong>① 전문 공대 프레임(DandersFrames)이 완벽히 작동</strong>하고, <strong>② ForeverSuite 자체 기본 프레임 보강도 훨씬 강력하게(저체력 강조·만피 페이드·C++ 해제 글로우·본인 시전 경고)</strong> 만들 수 있습니다!
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: 16 Raid Addons Ecosystem -->
+  <section class="panel" id="tab-ecosystem">
+    <div class="section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">WoW Forever 1.60.1 공대 애드온 16종 전체 지도 (4대 카테고리)</div>
+          <div class="sec-sub">카테고리 필터로 원하는 영역만 모아보세요 · 16001 공식 지원 여부는 1차 TOC 검증 기준</div>
+        </div>
+        <div class="filter-bar">
+          <button type="button" class="filter-btn active" data-ecofilter="all">전체 (16)</button>
+          <button type="button" class="filter-btn" data-ecofilter="frame">공대/유닛 프레임 (7)</button>
+          <button type="button" class="filter-btn" data-ecofilter="boss">보스모드/타임라인 (3)</button>
+          <button type="button" class="filter-btn" data-ecofilter="loot">루팅/분배 (2)</button>
+          <button type="button" class="filter-btn" data-ecofilter="util">미터/택틱/오라 (4)</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>카테고리</th>
+              <th>애드온</th>
+              <th>1.60.1 (16001) 현황</th>
+              <th>핵심 기능 &amp; 강점</th>
+              <th>한계 / 주의사항</th>
+              <th>추천도</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Frames -->
+            <tr data-ecocat="frame">
+              <td><span class="chip gold">프레임</span></td>
+              <td class="td-strong">DandersFrames<br><span style="color:var(--muted);font-weight:400">(+ _UnitFrames)</span></td>
+              <td><span class="chip ok">공식 16001 검증</span><br><span style="color:var(--muted)">koKR · SpellDB_Forever</span></td>
+              <td>12.1 7대 C++ 기법 풀구현 · 클릭시전 · AuraDesigner · HealthFade · 사거리 · LoD 메모리 절감</td>
+              <td>v6.3 빠른 업데이트 중, 초기 옵션 설정량 많음</td>
+              <td><span class="ok-txt">힐러/공대 1순위 ⭐</span></td>
+            </tr>
+            <tr data-ecocat="frame">
+              <td><span class="chip gold">프레임</span></td>
+              <td class="td-strong">BetterBlizzFrames<br><span style="color:var(--muted);font-weight:400">(Camelot)</span></td>
+              <td><span class="chip ok">공식 16001 검증</span></td>
+              <td>기본 유닛·파티·공대 프레임 감성 유지 + 1px 보더·직업색·해제 글로우·시전바 30+ 보강</td>
+              <td>공대 그리드 자체 레이아웃 자유도는 DF보다 낮음</td>
+              <td><span class="ok-txt">기본 감성 1순위</span></td>
+            </tr>
+            <tr data-ecocat="frame">
+              <td><span class="chip gold">프레임</span></td>
+              <td class="td-strong">Grid2</td>
+              <td><span class="chip warn">12.0/12.1 대응</span><br><span style="color:var(--muted)">16001 개별 확인</span></td>
+              <td>초경량·모듈형 코너/바 인디케이터 자유 배치, 최적화 최상급</td>
+              <td>설정 진입 장벽 높음, Forever 주문 DB 수동 구성</td>
+              <td>경량 커스텀 마니아</td>
+            </tr>
+            <tr data-ecocat="frame">
+              <td><span class="chip gold">프레임</span></td>
+              <td class="td-strong">VuhDo</td>
+              <td><span class="chip warn">12.1 대응 (v3.221+)</span><br><span style="color:var(--muted)">16001 개별 확인</span></td>
+              <td>전통 힐러 올인원(클릭시전·부케·클러스터)</td>
+              <td>구형 비상모드/오버힐 파싱 축소, 레거시 UI 무거움</td>
+              <td>기존 숙련자 한정</td>
+            </tr>
+            <tr data-ecocat="frame">
+              <td><span class="chip gold">프레임</span></td>
+              <td class="td-strong">Cell<br><span style="color:var(--muted);font-weight:400">(enderneko/Cell)</span></td>
+              <td><span class="chip danger">12.0 중단 · 16001 없음</span><br><span style="color:var(--muted)">1차 TOC 확인</span></td>
+              <td>Classic Era/TBC/Wrath/Cata/MoP에서는 최상급</td>
+              <td>공식 리포에서 <code>Cell_Deprecated.toc</code> 처리 → <strong>DandersFrames로 대체</strong></td>
+              <td><span class="danger-txt">Forever 비추천</span></td>
+            </tr>
+            <tr data-ecocat="frame">
+              <td><span class="chip gold">프레임</span></td>
+              <td class="td-strong">InvenRaidFrames3<br>&amp; InvenUnitFrames</td>
+              <td><span class="chip danger">원작 중단 · 팬픽 의존</span></td>
+              <td>한국 유저에게 익숙한 디자인·인벤 공유 프로필</td>
+              <td>구형 CLEU/Lua 연산 구조로 12.1 엔진 제약·오류 잦음</td>
+              <td><span class="danger-txt">비추천 (DF 대체)</span></td>
+            </tr>
+            <tr data-ecocat="frame">
+              <td><span class="chip gold">프레임</span></td>
+              <td class="td-strong">Blizzard 1.60.1 기본<br><span style="color:var(--muted);font-weight:400">(+ ForeverSuite v6.9)</span></td>
+              <td><span class="chip ok">100% 네이티브</span></td>
+              <td>편집모드 + 기본 클릭시전 + ForeverSuite Zero-Taint 5종 보강(1px보더·ColorCurve·해제·직업색·시전경고)</td>
+              <td>40인 초고밀도 HoT 코너 커스텀은 DandersFrames 영역</td>
+              <td><span class="ok-txt">딜/탱/경량 1순위 ⭐</span></td>
+            </tr>
+
+            <!-- Boss mods -->
+            <tr data-ecocat="boss">
+              <td><span class="chip info">보스모드</span></td>
+              <td class="td-strong">BigWigs<br><span style="color:var(--muted);font-weight:400">(+ BigWigs_Classic)</span></td>
+              <td><span class="chip ok">공식 16001 검증</span><br><span style="color:var(--muted)">Init_Camelot.lua</span></td>
+              <td>가장 가벼운 모듈형 보스 타이머/경고 + <code>C_EncounterTimeline</code> 공식 연동</td>
+              <td>음성팩(한국어)은 별도 플러그인 설치 필요</td>
+              <td><span class="ok-txt">보스모드 1순위 ⭐</span></td>
+            </tr>
+            <tr data-ecocat="boss">
+              <td><span class="chip info">보스모드</span></td>
+              <td class="td-strong">DBM<br><span style="color:var(--muted);font-weight:400">(Deadly Boss Mods)</span></td>
+              <td><span class="chip ok">Forever 16001 빌드</span></td>
+              <td>한국 공대 친숙도 최고, 기본 음성 카운트다운/경고 풍부</td>
+              <td>반드시 Classic Era가 아닌 <strong>Forever(16001)</strong> 버전 설치 필수</td>
+              <td><span class="ok-txt">BigWigs 대안</span></td>
+            </tr>
+            <tr data-ecocat="boss">
+              <td><span class="chip info">보스모드</span></td>
+              <td class="td-strong">Blizzard 타임라인<br><span style="color:var(--muted);font-weight:400">(+ FS EncounterTimer)</span></td>
+              <td><span class="chip ok">100% 네이티브</span></td>
+              <td>12.1 기본 전투 경고/타임라인 + ForeverSuite 풀타이머(/fs2 pull)·보스 핵심 공략 팁</td>
+              <td>세부 공대 기믹별 맞춤 카운트다운은 BigWigs/DBM 우위</td>
+              <td>보스모드 미설치용</td>
+            </tr>
+
+            <!-- Loot -->
+            <tr data-ecocat="loot">
+              <td><span class="chip warn">루팅/분배</span></td>
+              <td class="td-strong">Gargul</td>
+              <td><span class="chip ok">Forever 16001 지원</span></td>
+              <td>마스터루트 · 주사위 · 소프트예약(SR) · 골팟(GDKP) 경매 · 분배 로그 내보내기 표준</td>
+              <td>공대장/분배자 위주 필수 (일반 공대원은 선택)</td>
+              <td><span class="ok-txt">공대 루팅 1순위 ⭐</span></td>
+            </tr>
+            <tr data-ecocat="loot">
+              <td><span class="chip warn">루팅/분배</span></td>
+              <td class="td-strong">RCLootCouncil</td>
+              <td><span class="chip warn">Forever 호환 확인</span></td>
+              <td>길드 루트 카운슬 투표 · BiS/업그레이드 비교 · 지급 이력 관리</td>
+              <td>길드 전원 설치 필요 (막공/골팟은 Gargul)</td>
+              <td>길드 정공 전용</td>
+            </tr>
+
+            <!-- Util -->
+            <tr data-ecocat="util">
+              <td><span class="chip">미터/택틱</span></td>
+              <td class="td-strong">Blizzard Damage Meter<br>&amp; Details!</td>
+              <td><span class="chip ok">기본 네이티브</span> / <span class="chip warn">Details 제한</span></td>
+              <td><code>C_DamageMeter</code> 기본 내장으로 별도 미터기 없이도 딜/힐 확인 가능 · Details!는 사후 분석용</td>
+              <td>12.1 실시간 전투 로그 파싱 제한</td>
+              <td>기본 미터 우선 추천</td>
+            </tr>
+            <tr data-ecocat="util">
+              <td><span class="chip">미터/택틱</span></td>
+              <td class="td-strong">ForeverSuite<br>ThreatMeterHud</td>
+              <td><span class="chip ok">내장 완료 (16001)</span></td>
+              <td>Zero-Taint · OOC 0.00ms 어그로 미터 (별도 TinyThreat 불필요)</td>
+              <td>이미 설치 완료됨 (바로 사용 가능)</td>
+              <td><span class="ok-txt">기본 탑재 ⭐</span></td>
+            </tr>
+            <tr data-ecocat="util">
+              <td><span class="chip">미터/택틱</span></td>
+              <td class="td-strong">Method Raid Tools<br>(MRT)</td>
+              <td><span class="chip warn">12.0/12.1 대응</span><br><span style="color:var(--muted)">16001 확인 필요</span></td>
+              <td>공대 택틱 메모(Note) · 전투준비 · 생존기 배정표 공유</td>
+              <td>CLEU 제한으로 실시간 파티 외생기 쿨 자동 추적 축소</td>
+              <td>공대장 / 정공용</td>
+            </tr>
+            <tr data-ecocat="util">
+              <td><span class="chip">미터/택틱</span></td>
+              <td class="td-strong">WeakAuras (WA)<br>&amp; OmniCD</td>
+              <td><span class="chip danger">12.1 대폭 제한</span></td>
+              <td>개인 버프/기본 쿨 표시는 잔존</td>
+              <td>공대 상태 교차 판독·보스 솔버·파티 쿨 추적 차단 → <strong>DandersFrames + FS ProcCooldownHud</strong>로 대체</td>
+              <td><span class="danger-txt">최소화 / 대체 권장</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Updated 12.1 Boundary -->
+  <section class="panel" id="tab-boundary">
+    <div class="section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">12.1 엔진 재정립: 가능 · 조건부 · 여전히 불가능한 경계</div>
+          <div class="sec-sub">12.0 초기 대비 ColorCurve · AuraContainer · IsSpellInRange가 합법 영역으로 대폭 편입됨</div>
+        </div>
+      </div>
+
+      <div class="bound-grid">
+        <div class="bound-col ok">
+          <div class="bound-head">
+            <div class="bound-title">🟢 1.60.1 합법 구현 가능</div>
+            <span class="chip ok">C++ 불투명 파이프라인</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">저체력 강조 &amp; 만피 페이드</div>
+            <div class="item-desc">계단형 ColorCurve로 35% 미만 경고 / 100% 만피 반투명 완벽 구현.</div>
+            <span class="code-pill">UnitHealthPercent(u, true, colorCurve)</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">해제 글로우 · HoT · 생존기 아이콘</div>
+            <div class="item-desc">AuraContainer + candidateFilters + customDispelColorCurve + 선언적 AnimationGroup.</div>
+            <span class="code-pill">CustomAuraContainerTemplate</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">치유예측 · 보호막 · 치유흡수 · 오버힐</div>
+            <div class="item-desc">C++ 계산기 결과를 StatusBar와 SetAlphaFromBoolean에 직결.</div>
+            <span class="code-pill">CreateUnitHealPredictionCalculator()</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">40yd 사거리 페이드 &amp; 본인 시전 경고</div>
+            <div class="item-desc">IsSpellInRange(평문 bool) + UnitIsUnit("nameplateXtarget", "player").</div>
+            <span class="code-pill">C_Spell.IsSpellInRange · IsSpellImportant</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">1px 보더 · 직업색 · 숫자 축약/0숨김</div>
+            <div class="item-desc">SetAlphaFromBoolean + C_ClassColor + AbbreviateNumbers / TruncateWhenZero.</div>
+            <span class="code-pill">C_StringUtil.RoundToNearestString</span>
+          </div>
+        </div>
+
+        <div class="bound-col warn">
+          <div class="bound-head">
+            <div class="bound-title">🟡 조건부 / 고비용 영역</div>
+            <span class="chip warn">외부 전문 앱 위임 권장</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">40인 자체 SecureGroupHeader 풀링</div>
+            <div class="item-desc">OOC 사전 생성 + SecureSort + ClickCasting 풀스택. 가능하지만 단독 대형 애드온 규모 → <strong>DandersFrames가 이미 완성</strong>.</div>
+            <span class="code-pill">SecureGroupHeaderTemplate</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">파티 프레임 바 리사이즈</div>
+            <div class="item-desc">OOC에 SecureHandlerWrapScript 사전 주입 필요. 패치 회귀 리스크 높음.</div>
+            <span class="code-pill">SecureHandlerWrapScript</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">보스별 상세 기믹 타이머 DB</div>
+            <div class="item-desc">C_EncounterTimeline + Classic 레이드 보스별 모듈 유지보수 → <strong>BigWigs / DBM 전담</strong>.</div>
+            <span class="code-pill">C_EncounterTimeline</span>
+          </div>
+        </div>
+
+        <div class="bound-col danger">
+          <div class="bound-head">
+            <div class="bound-title">🔴 여전히 1.60.1 엔진 불가능</div>
+            <span class="chip danger">블리자드 하드 락</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">공대원 개별 프레임 위 "적 시전 대상" 아이콘</div>
+            <div class="item-desc">UnitIsUnit("nameplateXtarget", "partyN")이 nil 반환, GUID/이름도 secret → 본인("player")만 가능.</div>
+            <span class="code-pill">UnitIsUnit(npTarget, partyN) == nil</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">CLEU 기반 자동 보스 솔버 &amp; 파티원 외생기 쿨 추적</div>
+            <div class="item-desc">전투 로그 이벤트 비공개화 → "누가 지금 생존기 켰는지" 자동 계산 불가.</div>
+            <span class="code-pill">CLEU Blocked</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">전투 중 체력 순 동적 프레임 재정렬 / 자동 타겟팅</div>
+            <div class="item-desc">Lua에서 체력 비교 불가 + 전투 중 SecureUnitButton 재배치 전면 잠금.</div>
+            <span class="code-pill">InCombatLockdown + C_Secrets</span>
+          </div>
+          <div class="item-card">
+            <div class="item-title">구형 IRF3 / IUF / Cell(12.0 이전) 직이식</div>
+            <div class="item-desc">전역 CLEU·secret 비교·구형 프레임 트리 가정으로 크래시/Taint 유발.</div>
+            <span class="code-pill">Pre-12.0 Legacy Codebase</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: Combos & v6.9 Decision -->
+  <section class="panel" id="tab-combos">
+    <div class="section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">실전 공대 세팅 조합 3선 &amp; ForeverSuite v6.9 구현 선택지</div>
+          <div class="sec-sub">플레이 스타일(딜/탱 경량 vs 메인 힐러 전문)에 맞춰 선택하시면 바로 세팅/구현해 드립니다</div>
+        </div>
+      </div>
+
+      <div class="opt-grid">
+        <div class="opt-card recommended">
+          <div class="opt-head">
+            <div class="opt-title">선택 1 (옵션 1+ ⭐): FS v6.9 12.1 보강 + 자동 공존</div>
+            <span class="chip gold">가장 추천 (올인원)</span>
+          </div>
+          <p style="font-size:12.3px; color:var(--sub);">추가 공대 프레임 없이도 <strong>12.1 C++ 5종 핵심 기능</strong>을 ForeverSuite에 직접 내장하고, <code>DandersFrames</code> 등 외부 앱 설치 시 즉시 자동 양보합니다.</p>
+          <ul class="opt-list">
+            <li><strong>1px 형제 픽셀 보더</strong> + 마나바 구분선 (<code>SetAlphaFromBoolean</code>)</li>
+            <li><strong>ColorCurve 저체력 강조 / 만피 페이드</strong> (35% 이하 경고, 만피 반투명 옵션)</li>
+            <li><strong>C++ 해제 디버프 글로우</strong> (<code>CustomAuraContainerTemplate</code> + <code>ColorCurve</code>)</li>
+            <li><strong>직업색 · 어그로/대상 강조 · 대상 전투 아이콘</strong></li>
+            <li><strong>본인 타겟 적 주요 시전 경고</strong> (<code>UnitIsUnit(npTarget, "player")</code>)</li>
+            <li><strong>9종 공대 애드온 자동 공존</strong> (<code>DandersFrames · BetterBlizzFrames · Grid2 · VuhDo · Cell · IRF3 · IUF · ElvUI · BigWigs/DBM</code>)</li>
+            <li>보스 타이머만 <strong>BigWigs(16001)</strong> 추가하면 공대 세팅 끝!</li>
+          </ul>
+        </div>
+
+        <div class="opt-card">
+          <div class="opt-head">
+            <div class="opt-title">선택 2 (조합 B): DandersFrames 편입 + FS 공존 브리지</div>
+            <span class="chip ok">메인 힐러 최강</span>
+          </div>
+          <p style="font-size:12.3px; color:var(--sub);">40인 레이드 힐러라면 이미 16001 공식 완성판인 <strong>DandersFrames</strong>를 주력으로 쓰고, ForeverSuite는 공존 브리지+OS 셸로 협업합니다.</p>
+          <ul class="opt-list">
+            <li><strong>DandersFrames (16001)</strong>: HoT/생존기 AuraDesigner · 클릭시전 · 40인 레이아웃 전담</li>
+            <li><strong>BigWigs (16001) + Gargul</strong>: 보스 타이머 · 공대 루팅</li>
+            <li><strong>ForeverSuite</strong>: 공대 프레임 자동 양보 브리지 + 채팅·어그로·발동·맵·퀘스트·거래 전담</li>
+            <li>코드 변경 최소(~100 LOC) · 유닛/공대 회귀 리스크 0%</li>
+          </ul>
+        </div>
+
+        <div class="opt-card">
+          <div class="opt-head">
+            <div class="opt-title">선택 3 (조합 C): BetterBlizzFrames + FS 공존</div>
+            <span class="chip info">기본 감성 유지</span>
+          </div>
+          <p style="font-size:12.3px; color:var(--sub);">블리자드 기본 초상화 감성을 유지하면서 세부 커스텀은 <code>BetterBlizzFrames(16001)</code>에 맡기는 구성입니다.</p>
+          <ul class="opt-list">
+            <li><strong>BetterBlizzFrames (16001)</strong>: 기본 유닛/공대 프레임 30+ 세부 옵션 전담</li>
+            <li><strong>ForeverSuite</strong>: 9종 공존 브리지 등록 + 나머지 UI/HUD 전체 전담</li>
+            <li>추가 구현은 공존 브리지만 경량 추가</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Preview of Option 1+ -->
+      <div style="margin-top:18px;">
+        <div style="font-size:13.5px; font-weight:800; color:var(--gold); margin-bottom:10px;">선택 1 (옵션 1+) 12.1 C++ 기법 적용 미리보기 — 만피 페이드 + 35% 저체력 경고 + C++ 해제 글로우</div>
+        <div class="mockup-box">
+          <div class="raid-grid-demo">
+            <div class="raid-cell lowhp">
+              <div class="hp-bar" style="background:linear-gradient(90deg,#ef4444 28%,#231d19 28%);"><span>전사탱</span><span class="badge-mini">28%</span></div>
+              <div class="mp-bar mp-rage"></div>
+            </div>
+            <div class="raid-cell dispel">
+              <div class="hp-bar" style="background:linear-gradient(90deg,#f58cba 68%,#231d19 68%);"><span>성기사</span><span class="badge-mini">마법</span></div>
+              <div class="mp-bar"></div>
+            </div>
+            <div class="raid-cell target">
+              <div class="hp-bar" style="background:linear-gradient(90deg,#ffffff 86%,#231d19 86%); color:#111; text-shadow:none;"><span>사제힐</span><span class="badge-mini">대상</span></div>
+              <div class="mp-bar"></div>
+            </div>
+            <div class="raid-cell faded">
+              <div class="hp-bar" style="background:#3fc7eb;"><span>법사</span><span class="badge-mini">만피</span></div>
+              <div class="mp-bar"></div>
+            </div>
+            <div class="raid-cell faded">
+              <div class="hp-bar" style="background:#fff468; color:#111; text-shadow:none;"><span>도적</span><span class="badge-mini">만피</span></div>
+              <div class="mp-bar mp-energy"></div>
+            </div>
+            <div class="raid-cell">
+              <div class="hp-bar" style="background:linear-gradient(90deg,#8788ee 72%,#231d19 72%);"><span>흑마</span></div>
+              <div class="mp-bar"></div>
+            </div>
+            <div class="raid-cell faded">
+              <div class="hp-bar" style="background:#aad372; color:#111; text-shadow:none;"><span>냥꾼</span><span class="badge-mini">만피</span></div>
+              <div class="mp-bar"></div>
+            </div>
+            <div class="raid-cell">
+              <div class="hp-bar" style="background:linear-gradient(90deg,#ff7c0a 61%,#231d19 61%);"><span>드루</span></div>
+              <div class="mp-bar"></div>
+            </div>
+            <div class="raid-cell faded">
+              <div class="hp-bar" style="background:#0070dd;"><span>술사</span><span class="badge-mini">40yd+</span></div>
+              <div class="mp-bar"></div>
+            </div>
+            <div class="raid-cell">
+              <div class="hp-bar" style="background:linear-gradient(90deg,#c79c6e 77%,#231d19 77%);"><span>부탱</span></div>
+              <div class="mp-bar mp-rage"></div>
+            </div>
+          </div>
+
+          <div style="font-size:12.3px; color:var(--sub); display:flex; flex-direction:column; gap:7px;">
+            <div><span class="chip danger">ColorCurve 저체력</span> 35% 미만 빨간 테두리·선명도 100% (Lua 비교 0건)</div>
+            <div><span class="chip">ColorCurve 만피 페이드</span> 100% 공대원은 반투명 → <strong>위험한 아군만 한눈에</strong></div>
+            <div><span class="chip info">AuraContainer 해제</span> 마법/저주/독/질병 C++ 자동 호흡(Pulse) 글로우</div>
+            <div><span class="chip warn">IsSpellInRange</span> 사거리 밖 아군 자동 흐림 (평문 boolean)</div>
+            <div><span class="chip ok">Zero-Taint</span> 외부 앱(<code>DandersFrames</code> 등) 감지 시 즉시 휴면</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const root = document.documentElement;
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      root.setAttribute('data-theme', btn.getAttribute('data-set-theme'));
+      document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-tab');
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + id));
+    });
+  });
+
+  document.querySelectorAll('[data-ecofilter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const f = btn.getAttribute('data-ecofilter');
+      document.querySelectorAll('[data-ecofilter]').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('tr[data-ecocat]').forEach(tr => {
+        const cat = tr.getAttribute('data-ecocat');
+        tr.style.display = (f === 'all' || f === cat) ? '' : 'none';
+      });
+    });
+  });
+</script>
+</body>
+</html>

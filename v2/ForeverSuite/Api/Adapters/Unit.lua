@@ -504,3 +504,225 @@ function GameAdapters.GetPlayerCharKeySafe()
     end
     return name .. "-" .. realm
 end
+
+-- ============================================================================
+-- v6.9 Unit/Raid Frame 1.60.1 (12.1 Engine) Secret-Safe C++ Bridge Helpers
+-- ============================================================================
+
+-- Builds a WoW 12.1 ColorCurve from pure Domain point specs ({ x, r, g, b, a }).
+-- Returns nil cleanly on older/mock environments where C_CurveUtil or CreateColor is absent.
+function GameAdapters.BuildColorCurve(points)
+    if type(points) ~= "table" or #points < 2 then
+        return nil
+    end
+    if not (C_CurveUtil and type(C_CurveUtil.CreateColorCurve) == "function" and type(_G.CreateColor) == "function") then
+        return nil
+    end
+    local ok, curve = pcall(C_CurveUtil.CreateColorCurve)
+    if not ok or type(curve) ~= "table" then
+        return nil
+    end
+    if type(curve.SetType) == "function" and _G.Enum and _G.Enum.LuaCurveType and _G.Enum.LuaCurveType.Linear then
+        pcall(curve.SetType, curve, _G.Enum.LuaCurveType.Linear)
+    end
+    if type(curve.AddPoint) ~= "function" then
+        return nil
+    end
+    for i = 1, #points do
+        local p = points[i]
+        local okC, col = pcall(_G.CreateColor, p.r, p.g, p.b, p.a)
+        if okC and col ~= nil then
+            pcall(curve.AddPoint, curve, p.x, col)
+        end
+    end
+    return curve
+end
+
+-- Evaluates UnitHealthPercent(unit, true, curve) and feeds the opaque alpha directly into targetFrame:SetAlpha().
+-- ZERO Lua comparisons or boolean tests ever touch the secret alpha value.
+function GameAdapters.ApplyHealthCurveAlphaOpaque(unit, targetFrame, curve)
+    if type(unit) ~= "string" or unit == "" or type(targetFrame) ~= "table" or type(targetFrame.SetAlpha) ~= "function" then
+        return false
+    end
+    if curve == nil or type(_G.UnitHealthPercent) ~= "function" then
+        return false
+    end
+    local ok, color = pcall(_G.UnitHealthPercent, unit, true, curve)
+    if not ok or type(color) ~= "table" or type(color.GetRGBA) ~= "function" then
+        return false
+    end
+    local okR, _, _, _, alphaVal = pcall(color.GetRGBA, color)
+    if not okR then
+        return false
+    end
+    local okA = pcall(targetFrame.SetAlpha, targetFrame, alphaVal)
+    return okA == true
+end
+
+-- Applies opaque class color from UnitClassBase -> C_ClassColor.GetClassColor directly onto a StatusBar or Texture.
+-- Even when UnitClassBase returns a secret value (e.g. PvP/Arena), C_ClassColor.GetClassColor resolves it C-side.
+function GameAdapters.ApplyClassColorOpaque(unit, region, alpha)
+    if type(unit) ~= "string" or unit == "" or type(region) ~= "table" then
+        return false
+    end
+    if type(_G.UnitClassBase) ~= "function" or not (C_ClassColor and type(C_ClassColor.GetClassColor) == "function") then
+        return false
+    end
+    local okU, cls = pcall(_G.UnitClassBase, unit)
+    if not okU or cls == nil then
+        return false
+    end
+    local okC, col = pcall(C_ClassColor.GetClassColor, cls)
+    if not okC or type(col) ~= "table" or type(col.GetRGB) ~= "function" then
+        return false
+    end
+    local okRGB, r, g, b = pcall(col.GetRGB, col)
+    if not okRGB then
+        return false
+    end
+    local a = (type(alpha) == "number") and alpha or 1.0
+    if type(region.SetStatusBarColor) == "function" then
+        return pcall(region.SetStatusBarColor, region, r, g, b, a) == true
+    elseif type(region.SetVertexColor) == "function" then
+        return pcall(region.SetVertexColor, region, r, g, b, a) == true
+    elseif type(region.SetColorTexture) == "function" then
+        return pcall(region.SetColorTexture, region, r, g, b, a) == true
+    end
+    return false
+end
+
+-- Secret-safe friendly range check: prefers C_Spell.IsSpellInRange (plain boolean in 12.1),
+-- returns (inRangeOrNil, isSecretBool, rawSecretBool).
+function GameAdapters.CheckFriendlyUnitRange(unit, friendlySpellId)
+    if type(unit) ~= "string" or unit == "" then
+        return true, false, nil
+    end
+    if type(_G.UnitIsUnit) == "function" then
+        local okSelf, isSelf = pcall(_G.UnitIsUnit, unit, "player")
+        if okSelf and (not SafeAPI.IsSecret(isSelf)) and isSelf == true then
+            return true, false, nil
+        end
+    end
+    if type(friendlySpellId) == "number" and friendlySpellId > 0 and C_Spell and type(C_Spell.IsSpellInRange) == "function" then
+        local okS, res = pcall(C_Spell.IsSpellInRange, friendlySpellId, unit)
+        if okS and (not SafeAPI.IsSecret(res)) and type(res) == "boolean" then
+            return res, false, nil
+        end
+    end
+    if type(_G.UnitInRange) == "function" then
+        local okR, inRange, checked = pcall(_G.UnitInRange, unit)
+        if okR then
+            if SafeAPI.IsSecret(inRange) then
+                return nil, true, inRange
+            end
+            if (not SafeAPI.IsSecret(checked)) and checked == false then
+                return true, false, nil
+            end
+            if type(inRange) == "boolean" then
+                return inRange, false, nil
+            end
+        end
+    end
+    return true, false, nil
+end
+
+-- Secret-safe UnitAffectingCombat(unit) check (returns true / false / nil).
+function GameAdapters.IsUnitInCombatSafe(unit)
+    if type(unit) ~= "string" or unit == "" or type(_G.UnitAffectingCombat) ~= "function" then
+        return nil
+    end
+    local v = SafeAPI.SafeRead(_G.UnitAffectingCombat, unit)
+    if v == UNAVAILABLE then
+        return nil
+    end
+    return IsTruthy(v)
+end
+
+-- Secret-safe UnitThreatSituation(unit) check (returns 0..3 or nil).
+function GameAdapters.GetUnitThreatSituationSafe(unit)
+    if type(unit) ~= "string" or unit == "" or type(_G.UnitThreatSituation) ~= "function" then
+        return nil
+    end
+    local v = SafeAPI.SafeRead(_G.UnitThreatSituation, unit)
+    if v == UNAVAILABLE or type(v) ~= "number" then
+        return nil
+    end
+    return v
+end
+
+-- Secret-safe personal targeted enemy cast reader (12.1 verified: UnitIsUnit(caster.."target", "player") is allowed).
+-- Returns table { caster, spellId, name, icon, important, endTime, isChannel } or nil.
+function GameAdapters.ReadEnemyCastTargetingPlayer(casterUnit)
+    if type(casterUnit) ~= "string" or casterUnit == "" then
+        return nil
+    end
+    if type(_G.UnitExists) ~= "function" or type(_G.UnitCanAttack) ~= "function" or type(_G.UnitIsUnit) ~= "function" then
+        return nil
+    end
+    local ex = SafeAPI.SafeRead(_G.UnitExists, casterUnit)
+    if ex == UNAVAILABLE or not IsTruthy(ex) then
+        return nil
+    end
+    local hostile = SafeAPI.SafeRead(_G.UnitCanAttack, "player", casterUnit)
+    if hostile == UNAVAILABLE or not IsTruthy(hostile) then
+        return nil
+    end
+    local targetingMe = SafeAPI.SafeRead(_G.UnitIsUnit, casterUnit .. "target", "player")
+    if targetingMe == UNAVAILABLE or not IsTruthy(targetingMe) then
+        return nil
+    end
+
+    local isChannel = false
+    local name, icon, endTimeMs, spellId
+    if type(_G.UnitCastingInfo) == "function" then
+        local okC, cName, _, cTex, _, cEnd, _, _, _, cSpellId = pcall(_G.UnitCastingInfo, casterUnit)
+        if okC and (not SafeAPI.IsSecret(cName)) and type(cName) == "string" and cName ~= "" then
+            name = cName
+            icon = (not SafeAPI.IsSecret(cTex)) and cTex or nil
+            endTimeMs = (not SafeAPI.IsSecret(cEnd)) and type(cEnd) == "number" and cEnd or nil
+            spellId = (not SafeAPI.IsSecret(cSpellId)) and type(cSpellId) == "number" and cSpellId or nil
+        end
+    end
+    if not name and type(_G.UnitChannelInfo) == "function" then
+        local okCh, chName, _, chTex, _, chEnd, _, _, chSpellId = pcall(_G.UnitChannelInfo, casterUnit)
+        if okCh and (not SafeAPI.IsSecret(chName)) and type(chName) == "string" and chName ~= "" then
+            isChannel = true
+            name = chName
+            icon = (not SafeAPI.IsSecret(chTex)) and chTex or nil
+            endTimeMs = (not SafeAPI.IsSecret(chEnd)) and type(chEnd) == "number" and chEnd or nil
+            spellId = (not SafeAPI.IsSecret(chSpellId)) and type(chSpellId) == "number" and chSpellId or nil
+        end
+    end
+    if not name then
+        return nil
+    end
+    local resolvedSpellId = (type(spellId) == "number" and spellId > 0) and spellId or 1
+    local important = false
+    if type(spellId) == "number" and spellId > 0 and C_Spell and type(C_Spell.IsSpellImportant) == "function" then
+        local imp = SafeAPI.SafeRead(C_Spell.IsSpellImportant, spellId)
+        if imp ~= UNAVAILABLE and IsTruthy(imp) then
+            important = true
+        end
+    end
+    return {
+        caster = casterUnit,
+        spellId = resolvedSpellId,
+        name = name,
+        icon = icon,
+        important = important,
+        endTime = (type(endTimeMs) == "number" and endTimeMs > 0) and (endTimeMs / 1000.0) or 0,
+        isChannel = isChannel,
+    }
+end
+
+-- OOC-safe Blizzard native Click Casting window toggle.
+function GameAdapters.OpenBlizzardClickCast()
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    if type(_G.ToggleClickBindingFrame) == "function" then
+        local ok = pcall(_G.ToggleClickBindingFrame)
+        return ok == true, ok and "OK" or "FAILED"
+    end
+    return false, "UNAVAILABLE"
+end
