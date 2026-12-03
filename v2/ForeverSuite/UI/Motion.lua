@@ -79,6 +79,9 @@ function Motion.FadeIn(frame, durationSec)
     if Motion._reducedMotion or Motion.InCombat() or type(frame.CreateAnimationGroup) ~= "function" then
         frame:SetAlpha(1)
         frame:Show()
+        if frame._fsSurfaceRim and type(frame._fsSurfaceRim.SetAlpha) == "function" then
+            frame._fsSurfaceRim:SetAlpha(1)
+        end
         return true
     end
     if not frame._fsFadeGroup then
@@ -87,10 +90,30 @@ function Motion.FadeIn(frame, durationSec)
         anim:SetFromAlpha(0)
         anim:SetToAlpha(1)
         anim:SetSmoothing("OUT")
-        ag:SetScript("OnFinished", function()
+        local function finishFade()
             Motion._fading[frame] = nil
             frame:SetAlpha(1)
-        end)
+            if frame._fsSurfaceRim and type(frame._fsSurfaceRim.SetAlpha) == "function" then
+                frame._fsSurfaceRim:SetAlpha(1)
+            end
+        end
+        ag:SetScript("OnFinished", finishFade)
+        if type(ag.SetScript) == "function" then
+            pcall(ag.SetScript, ag, "OnStop", finishFade)
+        end
+        if type(frame.HookScript) == "function" and not frame._fsFadeHideHooked then
+            frame._fsFadeHideHooked = true
+            pcall(frame.HookScript, frame, "OnHide", function()
+                Motion._fading[frame] = nil
+                if frame._fsFadeGroup and type(frame._fsFadeGroup.Stop) == "function" then
+                    pcall(frame._fsFadeGroup.Stop, frame._fsFadeGroup)
+                end
+                frame:SetAlpha(1)
+                if frame._fsSurfaceRim and type(frame._fsSurfaceRim.SetAlpha) == "function" then
+                    frame._fsSurfaceRim:SetAlpha(1)
+                end
+            end)
+        end
         frame._fsFadeGroup = ag
         frame._fsFadeAnim = anim
     end
@@ -100,6 +123,9 @@ function Motion.FadeIn(frame, durationSec)
     frame._fsFadeGroup:Stop()
     Motion._fading[frame] = true
     frame._fsFadeGroup:Play()
+    if frame._fsSurfaceRim and frame._fsSurfaceRim ~= frame then
+        Motion.FadeIn(frame._fsSurfaceRim, dur)
+    end
     return true
 end
 

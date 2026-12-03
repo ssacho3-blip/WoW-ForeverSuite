@@ -20,6 +20,7 @@ local FontsPage = {
     previewLbl = nil,
     statusLbl = nil,
     lastAppliedPreset = nil,
+    pendingApply = false,
 }
 ns.Features.FontsPage = FontsPage
 
@@ -30,6 +31,7 @@ end
 
 function FontsPage:ApplySavedFonts()
     if ns.Api.SafeAPI.InCombat() then
+        self.pendingApply = true
         return false, "IN_COMBAT"
     end
     local presetId = ns.Api.ProfileStore:Get("ui", "fontPreset") or "default_kr"
@@ -97,6 +99,7 @@ function FontsPage:ApplySavedFonts()
     end
 
     self.lastAppliedPreset = presetId
+    self.pendingApply = false
     if W and type(W.RefreshOutlinedLabels) == "function" then
         W.RefreshOutlinedLabels()
     end
@@ -181,8 +184,12 @@ function FontsPage:Build(parent)
         if FontsPage.outlineBar and type(FontsPage.outlineBar.SetValue) == "function" then
             FontsPage.outlineBar:SetValue("none")
         end
-        if FontsPage.sizeSlider and FontsPage.sizeSlider._slider and type(FontsPage.sizeSlider._slider.SetValue) == "function" then
-            FontsPage.sizeSlider._slider:SetValue(0)
+        if FontsPage.sizeSlider then
+            if type(FontsPage.sizeSlider.SetValueSilent) == "function" then
+                FontsPage.sizeSlider:SetValueSilent(0)
+            elseif FontsPage.sizeSlider._slider and type(FontsPage.sizeSlider._slider.SetValue) == "function" then
+                FontsPage.sizeSlider._slider:SetValue(0)
+            end
         end
         FontsPage:ApplySavedFonts()
         ns.Api.SafeAPI.Print("폰트 설정을 기본값으로 복원했습니다.")

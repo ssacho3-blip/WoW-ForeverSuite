@@ -18,6 +18,27 @@ local tostring = tostring
 local MAX_CAST_SLOTS = 4
 local RANGE_TICK_SECONDS = 0.50
 
+local function TruncateUtf8(str, maxChars)
+    local s = tostring(str or "")
+    local limit = maxChars or 6
+    if #s <= limit then return s end
+    local i, count, len = 1, 0, #s
+    while i <= len and count < limit do
+        local b = string.byte(s, i)
+        local step = 1
+        if b >= 240 then step = 4
+        elseif b >= 224 then step = 3
+        elseif b >= 192 then step = 2
+        end
+        if (i + step - 1) > len then
+            break
+        end
+        i = i + step
+        count = count + 1
+    end
+    return string.sub(s, 1, i - 1)
+end
+
 local RaidFrameSuite = {
     initialized = false,
     castHud = nil,
@@ -84,20 +105,22 @@ function RaidFrameSuite:EnsureCastHud()
     if self.castHud then
         return self.castHud
     end
-    local hud = W.HudFloating(_G.UIParent, 232, 46, "ForeverSuiteTargetedCastHud", T.ELEVATION.L1_CARD)
+    local hud = W.HudFloating(_G.UIParent, 248, 48, "ForeverSuiteTargetedCastHud", T.ELEVATION.L1_CARD)
     hud:SetRadialScrim(0.46, 0.34, 0.08, 0.08)
     hud:SetRibbon({ 0.36, 0.08, 0.08 }, 0.78, 0, 0)
     hud:EnableMouse(false)
 
     local title = W.Label(hud, "나를 향한 적 시전", "small", T.SEMANTIC.DANGER, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
-    title:SetPoint("TOPLEFT", hud, "TOPLEFT", 10, -4)
+    title:SetPoint("TOPLEFT", hud, "TOPLEFT", 8, -4)
+    title:SetPoint("TOPRIGHT", hud, "TOPRIGHT", -8, -4)
     self.castTitle = title
 
     for i = 1, MAX_CAST_SLOTS do
-        local slot = W.IconFrame(hud, 26)
-        slot:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", 10 + (i - 1) * 54, 4)
+        local slot = W.IconFrame(hud, 22)
+        slot:SetPoint("BOTTOMLEFT", hud, "BOTTOMLEFT", 6 + (i - 1) * 60, 4)
         local tag = W.Label(slot, "", "small", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
-        tag:SetPoint("LEFT", slot, "RIGHT", 4, 0)
+        tag:SetPoint("LEFT", slot, "RIGHT", 3, 0)
+        tag:SetWidth(33)
         slot:Hide()
         self.castSlots[i] = { frame = slot, label = tag }
     end
@@ -105,10 +128,10 @@ function RaidFrameSuite:EnsureCastHud()
     hud:Hide()
     self.castHud = hud
     ns.UI.HudLayout:Register("targetedCastHud", hud, {
-        point = "CENTER",
-        relPoint = "CENTER",
+        point = "TOP",
+        relPoint = "TOP",
         x = 0,
-        y = 186,
+        y = -10,
     }, "적 주요 시전 경고 HUD")
     return hud
 end
@@ -158,16 +181,17 @@ function RaidFrameSuite:SyncRangeTicker(inCombatOverride)
 end
 
 function RaidFrameSuite:RenderTargetedCasts()
+    local unlocked = ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() == true
     local allow = ns.Api.ProfileStore:Get("combat", "personalTargetedCastAlert") ~= false
         and not IsYielded("raid_target_cast_alert")
     if not allow then
-        if self.castHud then self.castHud:Hide() end
+        if self.castHud and not unlocked then self.castHud:Hide() end
         return 0
     end
     local now = (ns.Api.GameAdapters.GetMonotonicTime and ns.Api.GameAdapters.GetMonotonicTime()) or 0
     local list = ns.Domain.RaidFrameModel.EvaluateTargetedCasts(self.activeCasts, now, MAX_CAST_SLOTS)
     if #list == 0 then
-        if self.castHud then self.castHud:Hide() end
+        if self.castHud and not unlocked then self.castHud:Hide() end
         return 0
     end
     local hud = self:EnsureCastHud()
@@ -182,10 +206,7 @@ function RaidFrameSuite:RenderTargetedCasts()
             elseif s.frame.icon and type(s.frame.icon.SetTexture) == "function" then
                 pcall(s.frame.icon.SetTexture, s.frame.icon, rec.icon or "Interface\\Icons\\Spell_Shadow_ShadowBolt")
             end
-            local shortName = rec.name
-            if #shortName > 12 then
-                shortName = string.sub(shortName, 1, 12)
-            end
+            local shortName = TruncateUtf8(rec.name, 4)
             s.label:SetText(rec.important and ("[!]" .. shortName) or shortName)
             local col = rec.important and T.SEMANTIC.DANGER or T.TEXT.GOLD
             s.label:SetTextColor(col[1], col[2], col[3], 1)
@@ -228,7 +249,7 @@ function RaidFrameSuite:ClearTargetedCasts()
     for k in pairs(self.activeCasts) do
         self.activeCasts[k] = nil
     end
-    if self.castHud then
+    if self.castHud and not (ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked()) then
         self.castHud:Hide()
     end
 end
@@ -238,6 +259,7 @@ function RaidFrameSuite:Init()
         return true
     end
     self.initialized = true
+    self:EnsureCastHud()
     self:ResolveRangeSpell()
     self:RefreshAll()
     return true

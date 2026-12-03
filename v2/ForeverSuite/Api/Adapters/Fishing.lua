@@ -82,7 +82,7 @@ function GameAdapters.GetFishingStatusSafe()
         if n ~= UNAVAILABLE and type(n) == "number" then
             for i = 1, n do
                 local ok, sName, isHdr, _, sRank, _, _, sMax = pcall(_G.GetSkillLineInfo, i)
-                if ok and (not SafeAPI.IsSecret(sName)) and not isHdr
+                if ok and (not SafeAPI.IsSecret(sName)) and (not SafeAPI.IsSecret(isHdr)) and not isHdr
                     and (sName == "낚시" or sName == "Fishing")
                 then
                     if not SafeAPI.IsSecret(sRank) and type(sRank) == "number" then skill = sRank end
@@ -175,20 +175,28 @@ function GameAdapters.EquipItemByIDSafe(itemID)
     if type(itemID) ~= "number" or itemID <= 0 then
         return false, "INVALID_ITEM"
     end
-    if type(_G.EquipItemByName) == "function" then
-        local ok = pcall(_G.EquipItemByName, itemID)
-        if ok then return true, "EQUIPPED" end
-    end
-    -- Fallback: locate item in bags and UseContainerItem OOC
     local items = GameAdapters.ScanBagItems()
+    local bagMatch = nil
     for i = 1, #items do
         local it = items[i]
         if it.itemID == itemID and not it.isLocked then
-            if C_Container and type(C_Container.UseContainerItem) == "function" then
-                local ok = pcall(C_Container.UseContainerItem, it.bag, it.slot)
-                if ok then return true, "USED_BAG_ITEM" end
+            bagMatch = it
+            break
+        end
+    end
+    if type(_G.EquipItemByName) == "function" then
+        if (not bagMatch) and C_Item and type(C_Item.GetItemCount) == "function" then
+            local cnt = SafeAPI.SafeRead(C_Item.GetItemCount, itemID, false)
+            if cnt ~= UNAVAILABLE and type(cnt) == "number" and cnt <= 0 then
+                return false, "NOT_FOUND"
             end
         end
+        local ok = pcall(_G.EquipItemByName, itemID)
+        if ok then return true, "EQUIPPED" end
+    end
+    if bagMatch and C_Container and type(C_Container.UseContainerItem) == "function" then
+        local ok = pcall(C_Container.UseContainerItem, bagMatch.bag, bagMatch.slot)
+        if ok then return true, "USED_BAG_ITEM" end
     end
     return false, "NOT_FOUND"
 end

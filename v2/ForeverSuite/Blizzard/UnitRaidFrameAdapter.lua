@@ -20,7 +20,9 @@ local overlayByFrame = setmetatable({}, { __mode = "k" })
 local hookedVisibility = setmetatable({}, { __mode = "k" })
 local combatBadges = {}
 local dispelGlowContainer = nil
-local hooksInstalled = false
+local hookedUnitSetup = false
+local hookedMiniSetup = false
+local hookedSelection = false
 
 local UnitRaidFrameAdapter = {
     enabled = false,
@@ -35,10 +37,10 @@ local function IsSecret(v)
 end
 
 local function SafeIsForbidden(frame)
-    if type(frame) ~= "table" then return true end
+    if IsSecret(frame) or type(frame) ~= "table" then return true end
     if type(frame.IsForbidden) == "function" then
         local ok, f = pcall(frame.IsForbidden, frame)
-        if not ok or f == true then return true end
+        if (not ok) or IsSecret(f) or f == true then return true end
     end
     return false
 end
@@ -70,9 +72,9 @@ local function PixelThickness(holder, pxCount)
     local count = (type(pxCount) == "number" and pxCount >= 1) and pxCount or 1
     if _G.PixelUtil and type(_G.PixelUtil.GetNearestPixelSize) == "function" and type(holder.GetEffectiveScale) == "function" then
         local okS, scale = pcall(holder.GetEffectiveScale, holder)
-        if okS and type(scale) == "number" and scale > 0 then
+        if okS and (not IsSecret(scale)) and type(scale) == "number" and scale > 0 then
             local okP, sz = pcall(_G.PixelUtil.GetNearestPixelSize, count, scale, 1)
-            if okP and type(sz) == "number" and sz > 0 then
+            if okP and (not IsSecret(sz)) and type(sz) == "number" and sz > 0 then
                 return sz
             end
         end
@@ -235,7 +237,6 @@ local function CreateCompactOverlay(frame)
     end
 
     local rec = {
-        frame = frame,
         holder = holder,
         edges = edges,
         separator = separator,
@@ -583,71 +584,84 @@ local function AttachPulseAnimation(frame)
 end
 
 function UnitRaidFrameAdapter:EnsurePlayerDispelGlow()
-    local allow = self.enabled and (self.opts.yieldedDispel ~= true) and (self.opts.playerDispelGlow ~= false)
-    if not allow then
-        if dispelGlowContainer then
-            pcall(dispelGlowContainer.SetEnabled, dispelGlowContainer, false)
-            pcall(dispelGlowContainer.Hide, dispelGlowContainer)
+    local function applyDispelGlow()
+        local allow = UnitRaidFrameAdapter.enabled
+            and (UnitRaidFrameAdapter.opts.yieldedDispel ~= true)
+            and (UnitRaidFrameAdapter.opts.playerDispelGlow ~= false)
+        if not allow then
+            if dispelGlowContainer then
+                pcall(dispelGlowContainer.SetEnabled, dispelGlowContainer, false)
+                pcall(dispelGlowContainer.Hide, dispelGlowContainer)
+            end
+            return false
         end
-        return false
-    end
-    if dispelGlowContainer then
-        pcall(dispelGlowContainer.SetEnabled, dispelGlowContainer, true)
-        pcall(dispelGlowContainer.Show, dispelGlowContainer)
-        return true
-    end
-    if type(_G.CreateFrame) ~= "function" or type(_G.UIParent) ~= "table" or type(_G.PlayerFrame) ~= "table" then
-        return false
-    end
-    local ok, container = pcall(_G.CreateFrame, "AuraContainer", nil, _G.UIParent, "CustomAuraContainerTemplate")
-    if not ok or type(container) ~= "table" or type(container.AddAuraSlot) ~= "function" then
-        return false
-    end
-    pcall(container.SetSize, container, 1, 1)
-    pcall(container.SetPoint, container, "CENTER", _G.PlayerFrame, "CENTER", 0, 0)
-    pcall(container.SetEnabled, container, false)
-    if type(container.SetEditModePreviewEnabled) == "function" then
-        pcall(container.SetEditModePreviewEnabled, container, false)
-    end
-    local dispelTypes = (ns.Domain and ns.Domain.RaidFrameModel and ns.Domain.RaidFrameModel.DISPEL_TYPES) or {}
-    for i = 1, #dispelTypes do
-        local info = dispelTypes[i]
-        pcall(container.AddAuraSlot, container, info.name, "HARMFUL|DISPELLABLE", {
-            candidateFilters = { includeDispelTypes = { [info.name] = true } },
-            initializeFrame = function(auraFrame)
-                pcall(auraFrame.SetSize, auraFrame, 1, 1)
-                pcall(auraFrame.SetPoint, auraFrame, "CENTER", _G.PlayerFrame, "CENTER", 0, 0)
-                if type(auraFrame.SetHideTooltipInCombat) == "function" then
-                    pcall(auraFrame.SetHideTooltipInCombat, auraFrame, true)
-                end
-                local okH, host = pcall(_G.CreateFrame, "Frame", nil, auraFrame)
-                if okH and type(host) == "table" then
-                    pcall(host.SetPoint, host, "TOPLEFT", _G.PlayerFrame, "TOPLEFT", 16, -12)
-                    pcall(host.SetPoint, host, "BOTTOMRIGHT", _G.PlayerFrame, "BOTTOMRIGHT", -10, 12)
-                    local r, g, b, a = info.color[1], info.color[2], info.color[3], info.color[4]
-                    if _G.AuraUtil and type(_G.AuraUtil.GetAuraBorderColor) == "function" then
-                        local okCol, colObj = pcall(_G.AuraUtil.GetAuraBorderColor, info.name)
-                        if okCol and type(colObj) == "table" and type(colObj.GetRGBA) == "function" then
-                            local okRGBA, cr, cg, cb, ca = pcall(colObj.GetRGBA, colObj)
-                            if okRGBA and type(cr) == "number" then
-                                r, g, b, a = cr, cg, cb, ca or 0.92
+        if dispelGlowContainer then
+            pcall(dispelGlowContainer.SetEnabled, dispelGlowContainer, true)
+            pcall(dispelGlowContainer.Show, dispelGlowContainer)
+            return true
+        end
+        if type(_G.CreateFrame) ~= "function" or type(_G.UIParent) ~= "table" or type(_G.PlayerFrame) ~= "table" then
+            return false
+        end
+        local ok, container = pcall(_G.CreateFrame, "AuraContainer", nil, _G.UIParent, "CustomAuraContainerTemplate")
+        if not ok or type(container) ~= "table" or type(container.AddAuraSlot) ~= "function" then
+            return false
+        end
+        pcall(container.SetSize, container, 1, 1)
+        pcall(container.SetPoint, container, "CENTER", _G.PlayerFrame, "CENTER", 0, 0)
+        pcall(container.SetEnabled, container, false)
+        if type(container.SetEditModePreviewEnabled) == "function" then
+            pcall(container.SetEditModePreviewEnabled, container, false)
+        end
+        local dispelTypes = (ns.Domain and ns.Domain.RaidFrameModel and ns.Domain.RaidFrameModel.DISPEL_TYPES) or {}
+        for i = 1, #dispelTypes do
+            local info = dispelTypes[i]
+            pcall(container.AddAuraSlot, container, info.name, "HARMFUL|DISPELLABLE", {
+                candidateFilters = { includeDispelTypes = { [info.name] = true } },
+                initializeFrame = function(auraFrame)
+                    pcall(auraFrame.SetSize, auraFrame, 1, 1)
+                    pcall(auraFrame.SetPoint, auraFrame, "CENTER", _G.PlayerFrame, "CENTER", 0, 0)
+                    if type(auraFrame.SetHideTooltipInCombat) == "function" then
+                        pcall(auraFrame.SetHideTooltipInCombat, auraFrame, true)
+                    end
+                    local okH, host = pcall(_G.CreateFrame, "Frame", nil, auraFrame)
+                    if okH and type(host) == "table" then
+                        pcall(host.SetPoint, host, "TOPLEFT", _G.PlayerFrame, "TOPLEFT", 16, -12)
+                        pcall(host.SetPoint, host, "BOTTOMRIGHT", _G.PlayerFrame, "BOTTOMRIGHT", -10, 12)
+                        local r, g, b, a = info.color[1], info.color[2], info.color[3], info.color[4]
+                        if _G.AuraUtil and type(_G.AuraUtil.GetAuraBorderColor) == "function" then
+                            local okCol, colObj = pcall(_G.AuraUtil.GetAuraBorderColor, info.name)
+                            if okCol and type(colObj) == "table" and type(colObj.GetRGBA) == "function" then
+                                local okRGBA, cr, cg, cb, ca = pcall(colObj.GetRGBA, colObj)
+                                if okRGBA and (not IsSecret(cr)) and type(cr) == "number" then
+                                    r, g, b, a = cr, cg, cb, ca or 0.92
+                                end
                             end
                         end
+                        local edges = BuildFourEdges(host, r, g, b, a, "OVERLAY", 5)
+                        LayoutFourEdges(host, edges, 3)
+                        AttachPulseAnimation(host)
                     end
-                    local edges = BuildFourEdges(host, r, g, b, a, "OVERLAY", 5)
-                    LayoutFourEdges(host, edges, 3)
-                    AttachPulseAnimation(host)
-                end
-            end,
-        })
+                end,
+            })
+        end
+        if type(container.SetUnit) == "function" then
+            pcall(container.SetUnit, container, "player")
+        end
+        pcall(container.SetEnabled, container, true)
+        pcall(container.Show, container)
+        dispelGlowContainer = container
+        return true
     end
-    if type(container.SetUnit) == "function" then
-        pcall(container.SetUnit, container, "player")
+
+    if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+        local okQ = ns.Secure.CombatQueue:RunOrDefer("raid:dispelGlow", applyDispelGlow)
+        return okQ == true
     end
-    pcall(container.SetEnabled, container, true)
-    pcall(container.Show, container)
-    dispelGlowContainer = container
-    return true
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        return false
+    end
+    return applyDispelGlow()
 end
 
 -- ============================================================================
@@ -664,8 +678,17 @@ function UnitRaidFrameAdapter:HideAll()
         pcall(badge.Hide, badge)
     end
     if dispelGlowContainer then
-        pcall(dispelGlowContainer.SetEnabled, dispelGlowContainer, false)
-        pcall(dispelGlowContainer.Hide, dispelGlowContainer)
+        local function hideGlow()
+            if dispelGlowContainer and (not UnitRaidFrameAdapter.enabled or UnitRaidFrameAdapter.opts.yieldedDispel == true or UnitRaidFrameAdapter.opts.playerDispelGlow == false) then
+                pcall(dispelGlowContainer.SetEnabled, dispelGlowContainer, false)
+                pcall(dispelGlowContainer.Hide, dispelGlowContainer)
+            end
+        end
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("raid:dispelGlow", hideGlow)
+        elseif not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat()) then
+            hideGlow()
+        end
     end
 end
 
@@ -682,28 +705,30 @@ function UnitRaidFrameAdapter:ApplyConfig(opts)
     EnsureCurves()
 
     if not opts.yieldedRaid then
-        if not hooksInstalled and type(_G.hooksecurefunc) == "function" then
-            hooksInstalled = true
-            if type(_G.DefaultCompactUnitFrameSetup) == "function" then
-                pcall(_G.hooksecurefunc, "DefaultCompactUnitFrameSetup", function(frame)
+        if type(_G.hooksecurefunc) == "function" then
+            if (not hookedUnitSetup) and type(_G.DefaultCompactUnitFrameSetup) == "function" then
+                local ok = pcall(_G.hooksecurefunc, "DefaultCompactUnitFrameSetup", function(frame)
                     if UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
                         UnitRaidFrameAdapter:AttachCompactFrame(frame)
                     end
                 end)
+                if ok then hookedUnitSetup = true end
             end
-            if type(_G.DefaultCompactMiniFrameSetup) == "function" then
-                pcall(_G.hooksecurefunc, "DefaultCompactMiniFrameSetup", function(frame)
+            if (not hookedMiniSetup) and type(_G.DefaultCompactMiniFrameSetup) == "function" then
+                local ok = pcall(_G.hooksecurefunc, "DefaultCompactMiniFrameSetup", function(frame)
                     if UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
                         UnitRaidFrameAdapter:AttachCompactFrame(frame)
                     end
                 end)
+                if ok then hookedMiniSetup = true end
             end
-            if type(_G.CompactUnitFrame_UpdateSelectionHighlight) == "function" then
-                pcall(_G.hooksecurefunc, "CompactUnitFrame_UpdateSelectionHighlight", function(frame)
+            if (not hookedSelection) and type(_G.CompactUnitFrame_UpdateSelectionHighlight) == "function" then
+                local ok = pcall(_G.hooksecurefunc, "CompactUnitFrame_UpdateSelectionHighlight", function(frame)
                     if UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
                         SyncSelectionAndThreatBorder(frame)
                     end
                 end)
+                if ok then hookedSelection = true end
             end
         end
         self:ScanCompactFrames()
@@ -732,7 +757,7 @@ function UnitRaidFrameAdapter:GetStats()
     return {
         enabled = self.enabled == true,
         trackedCount = tracked,
-        hooksInstalled = hooksInstalled == true,
+        hooksInstalled = (hookedUnitSetup or hookedMiniSetup or hookedSelection) == true,
         hasLowHpCurve = self.lowHpCurve ~= nil,
         hasFullFadeCurve = self.fullFadeVeilCurve ~= nil,
         hasDispelGlow = dispelGlowContainer ~= nil,

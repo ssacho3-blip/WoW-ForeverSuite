@@ -179,16 +179,24 @@ function BridgeHost:_runInit(id)
     end
     local pol = self:_mergedPolicies()[id]
     local function doInit()
+        local curRec = self.resolved[id]
+        if not curRec or curRec.state ~= "BRIDGE_WARMING" then
+            return
+        end
         local ok, res = xpcall(spec.init, CaptureStack)
         if not ok then
             self:_fault(id, res)
             return
         end
+        local curAfter = self.resolved[id]
+        if not curAfter or curAfter.state ~= "BRIDGE_WARMING" then
+            return
+        end
         if res == "WARMING" then
-            local nextSt, rsn = ns.Domain.Coexistence.Transition(rec.state, "BRIDGE_WAIT", pol)
+            local nextSt, rsn = ns.Domain.Coexistence.Transition(curAfter.state, "BRIDGE_WAIT", pol)
             self.resolved[id] = { state = nextSt, reason = rsn, target = pol.target }
         elseif res == true or res == "OK" then
-            local nextSt, rsn = ns.Domain.Coexistence.Transition(rec.state, "BRIDGE_OK", pol)
+            local nextSt, rsn = ns.Domain.Coexistence.Transition(curAfter.state, "BRIDGE_OK", pol)
             self.resolved[id] = { state = nextSt, reason = rsn, target = pol.target }
         elseif res == false or res == "FAIL" then
             self:_fault(id, "INIT_RETURNED_FAIL")
@@ -268,6 +276,10 @@ function BridgeHost:OnAddonLoaded(addonName)
                     self.resolved[id] = { state = nextSt, reason = rsn, target = pol.target }
                     if nextSt == "YIELDED" then
                         self:UnsubscribeAll(id)
+                        local spec = self.registry[id]
+                        if spec and type(spec.teardown) == "function" then
+                            pcall(spec.teardown)
+                        end
                     elseif nextSt == "BRIDGE_WARMING" then
                         self:_runInit(id)
                     end

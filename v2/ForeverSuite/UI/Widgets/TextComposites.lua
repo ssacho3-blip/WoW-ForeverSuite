@@ -67,6 +67,30 @@ local function WrapLinesForViewport(rawText, unitsPerLine)
                         adv = 2
                         charW = 0
                         nextColor = nil
+                    elseif nxt == 72 then -- |H...|h (hyperlink start tag)
+                        local close = string.find(seg, "|h", i + 2, true)
+                        if close then
+                            adv = (close + 1) - i + 1
+                            charW = 0
+                        end
+                    elseif nxt == 104 and (i + 1) <= segLen then -- |h (hyperlink end tag)
+                        adv = 2
+                        charW = 0
+                    elseif nxt == 84 then -- |T...|t (inline texture)
+                        local close = string.find(seg, "|t", i + 2, true)
+                        if close then
+                            adv = (close + 1) - i + 1
+                            charW = 1.8
+                        end
+                    elseif nxt == 65 then -- |A...|a (inline atlas)
+                        local close = string.find(seg, "|a", i + 2, true)
+                        if close then
+                            adv = (close + 1) - i + 1
+                            charW = 1.8
+                        end
+                    elseif nxt == 124 and (i + 1) <= segLen then -- || escaped pipe
+                        adv = 2
+                        charW = 1.0
                     end
                 elseif b >= 240 then
                     adv = 4
@@ -144,6 +168,8 @@ function W.ScrollText(parent, width, height, opts)
     box._visibleLines = visibleLines
     box._charsPerLine = charsPerLine
     box._rows = {}
+    box._fixedCharsPerLine = opts.charsPerLine
+    box._lineH = lineH
 
     local sb = W.ScrollBar(box, h - 8, function(newOff)
         box._offset = newOff
@@ -153,24 +179,33 @@ function W.ScrollText(parent, width, height, opts)
     sb:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -3, 4)
     box._scrollBar = sb
 
-    for i = 1, visibleLines do
-        local fs = W.Label(box, "", opts.fontRole or "small", opts.color or T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false })
-        fs:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -(6 + (i - 1) * lineH))
-        fs:SetPoint("TOPRIGHT", box, "TOPRIGHT", -16, -(6 + (i - 1) * lineH))
-        box._rows[i] = fs
+    local function EnsureRowCount(count)
+        for i = #box._rows + 1, count do
+            local fs = W.Label(box, "", opts.fontRole or "small", opts.color or T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false })
+            fs:SetPoint("TOPLEFT", box, "TOPLEFT", 8, -(6 + (i - 1) * lineH))
+            fs:SetPoint("TOPRIGHT", box, "TOPRIGHT", -16, -(6 + (i - 1) * lineH))
+            box._rows[i] = fs
+        end
     end
+    EnsureRowCount(visibleLines)
 
     function box:Render()
         local total = #self._lines
         local maxOff = math_max(0, total - self._visibleLines)
         if self._offset > maxOff then self._offset = maxOff end
         if self._offset < 0 then self._offset = 0 end
-        for i = 1, self._visibleLines do
-            local line = self._lines[self._offset + i]
+        EnsureRowCount(self._visibleLines)
+        for i = 1, #self._rows do
             local fs = self._rows[i]
-            if line ~= nil then
-                fs:SetText(line)
-                fs:Show()
+            if i <= self._visibleLines then
+                local line = self._lines[self._offset + i]
+                if line ~= nil then
+                    fs:SetText(line)
+                    fs:Show()
+                else
+                    fs:SetText("")
+                    fs:Hide()
+                end
             else
                 fs:SetText("")
                 fs:Hide()
@@ -197,6 +232,37 @@ function W.ScrollText(parent, width, height, opts)
     box:SetScript("OnMouseWheel", function(self, delta)
         self:ScrollBy((delta > 0) and -3 or 3)
     end)
+    if type(box.HookScript) == "function" then
+        pcall(box.HookScript, box, "OnSizeChanged", function(self, nw, nh)
+            local effW = (type(nw) == "number" and nw > 40) and nw or ((type(self.GetWidth) == "function" and self:GetWidth()) or w)
+            local effH = (type(nh) == "number" and nh > 24) and nh or ((type(self.GetHeight) == "function" and self:GetHeight()) or h)
+            local newVis = math_max(3, math_floor((effH - 12) / self._lineH))
+            local newChars = self._fixedCharsPerLine or math_max(28, math_floor((effW - 28) / 6.2))
+            if newVis ~= self._visibleLines or newChars ~= self._charsPerLine then
+                self._visibleLines = newVis
+                self._charsPerLine = newChars
+                if self._rawText and self._rawText ~= "" then
+                    self._lines = WrapLinesForViewport(self._rawText, self._charsPerLine)
+                end
+                self:Render()
+            end
+        end)
+    end
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(box, function(self)
+            if opts.plain ~= true then
+                local bg = opts.bgCol or T.SURFACE.SUNKEN
+                if self._fsBg then
+                    self._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 1)
+                end
+                W.SetBorderColor(self, opts.borderCol or T.BORDER.SUBTLE)
+            end
+            local tc = opts.color or T.TEXT.PRIMARY
+            for i = 1, #self._rows do
+                self._rows[i]:SetTextColor(tc[1], tc[2], tc[3], tc[4] or 1)
+            end
+        end)
+    end
 
     return box
 end
@@ -207,9 +273,9 @@ function W.StatCard(parent, width, height, opts)
     local card = CreateFrame("Button", nil, parent)
     card:SetSize(width or 176, height or 68)
     card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    local baseBg = opts.bgCol or T.SURFACE.CARD
-    local baseBd = opts.borderCol or T.BORDER.HAIRLINE
-    PaintBox(card, baseBg, baseBd)
+    local function GetBaseBg() return opts.bgCol or T.SURFACE.CARD end
+    local function GetBaseBd() return opts.borderCol or T.BORDER.HAIRLINE end
+    PaintBox(card, GetBaseBg(), GetBaseBd())
 
     local icon = W.IconFrame(card, T.ICON.MD)
     icon:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -10)
@@ -246,12 +312,27 @@ function W.StatCard(parent, width, height, opts)
         end
     end)
     card:SetScript("OnLeave", function(self)
-        self._fsBg:SetColorTexture(baseBg[1], baseBg[2], baseBg[3], baseBg[4] or 1)
-        W.SetBorderColor(self, baseBd)
+        local bg = GetBaseBg()
+        self._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 1)
+        W.SetBorderColor(self, GetBaseBd())
     end)
     card:SetScript("OnClick", function(self, mouseBtn)
         if opts.onClick then opts.onClick(self, mouseBtn) end
     end)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(card, function(self)
+            local bg = GetBaseBg()
+            if self._fsBg then
+                self._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 1)
+            end
+            W.SetBorderColor(self, GetBaseBd())
+            cap:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+            if not opts.valueCol then
+                val:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+            end
+            sub:SetTextColor(T.TEXT.MUTED[1], T.TEXT.MUTED[2], T.TEXT.MUTED[3], 1)
+        end)
+    end
 
     return card
 end
@@ -288,6 +369,17 @@ function W.EmptyState(parent, opts)
         if descText ~= nil then self._desc:SetText(tostring(descText)) end
     end
 
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(f, function(self)
+            if self._fsBg then
+                self._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
+            end
+            W.SetBorderColor(self, T.BORDER.SUBTLE)
+            title:SetTextColor(T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], 1)
+            desc:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+        end)
+    end
+
     f:Hide()
     return f
 end
@@ -299,15 +391,27 @@ function W.FlowPillGroup(parent, options, initialValue, maxWidth, onChange)
     group._pills = {}
     group._value = initialValue
 
+    local function RefreshOne(p)
+        local sel = (p.value == group._value)
+        local bg = sel and T.SURFACE.GOLD_TINT or T.SURFACE.ELEVATED
+        local bd = sel and T.BORDER.GOLD or T.BORDER.HAIRLINE
+        local tc = sel and T.TEXT.GOLD or T.TEXT.SECONDARY
+        p.btn._isGoldAccent = sel
+        if p.btn._fsRoundedFill then
+            p.btn._fsRoundedFill:SetColor(bg)
+        elseif p.btn._fsBg then
+            p.btn._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4])
+        end
+        if p.btn._sheen then
+            p.btn._sheen:SetColorTexture(1, 0.92, 0.68, sel and 0.42 or 0.18)
+        end
+        W.SetBorderColor(p.btn, bd)
+        p.btn._label:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+    end
+
     local function Refresh()
         for _, p in ipairs(group._pills) do
-            local sel = (p.value == group._value)
-            local bg = sel and T.SURFACE.GOLD_TINT or T.SURFACE.ELEVATED
-            local bd = sel and T.BORDER.GOLD or T.BORDER.HAIRLINE
-            local tc = sel and T.TEXT.GOLD or T.TEXT.SECONDARY
-            p.btn._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4])
-            W.SetBorderColor(p.btn, bd)
-            p.btn._label:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+            RefreshOne(p)
         end
     end
 
@@ -323,6 +427,7 @@ function W.FlowPillGroup(parent, options, initialValue, maxWidth, onChange)
             x = 0
             y = y - (pillH + gapY)
         end
+        local pillRec
         local btn = W.Button(group, opt.label, pw, pillH, function()
             local prev = group._value
             group._value = opt.value
@@ -335,16 +440,24 @@ function W.FlowPillGroup(parent, options, initialValue, maxWidth, onChange)
                 end
             end
         end)
+        pillRec = { value = opt.value, btn = btn }
         btn:SetPoint("TOPLEFT", group, "TOPLEFT", x, y)
-        btn:SetScript("OnLeave", function()
-            Refresh()
+        btn:SetScript("OnLeave", function(self)
+            self._label:ClearAllPoints()
+            self._label:SetPoint("CENTER", self, "CENTER", 0, 0)
+            RefreshOne(pillRec)
+        end)
+        btn:SetScript("OnMouseUp", function(self)
+            self._label:ClearAllPoints()
+            self._label:SetPoint("CENTER", self, "CENTER", 0, 0)
+            RefreshOne(pillRec)
         end)
         if T and type(T.RegisterSurface) == "function" then
             T.RegisterSurface(btn, function()
-                Refresh()
+                RefreshOne(pillRec)
             end)
         end
-        table_insert(group._pills, { value = opt.value, btn = btn })
+        table_insert(group._pills, pillRec)
         x = x + pw + gapX
     end
 
@@ -364,11 +477,6 @@ function W.FlowPillGroup(parent, options, initialValue, maxWidth, onChange)
         return self._value
     end
 
-    if T and type(T.RegisterSurface) == "function" then
-        T.RegisterSurface(group, function()
-            Refresh()
-        end)
-    end
     Refresh()
     return group
 end
@@ -396,6 +504,15 @@ function W.DetailPanel(parent, width, height, opts)
     local sub = W.Label(header, opts.subtitle or "", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = false })
     sub:SetPoint("TOPLEFT", header, "TOPLEFT", 10 + T.ICON.LG + 10, -29)
     sub:SetPoint("TOPRIGHT", header, "TOPRIGHT", -10, -29)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(header, function()
+            if header._fsBg then
+                header._fsBg:SetColorTexture(T.SURFACE.CARD_ALT[1], T.SURFACE.CARD_ALT[2], T.SURFACE.CARD_ALT[3], T.SURFACE.CARD_ALT[4] or 1)
+            end
+            title:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+            sub:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+        end)
+    end
 
     local footerH = opts.hasFooter and 36 or 0
     local bodyH = math_max(80, h - 54 - footerH - 12)

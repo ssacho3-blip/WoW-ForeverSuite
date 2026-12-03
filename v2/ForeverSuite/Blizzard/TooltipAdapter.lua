@@ -40,8 +40,8 @@ function TooltipAdapter:InitCursorAnchor(predicateFn)
     if type(_G.hooksecurefunc) == "function" and type(_G.GameTooltip_SetDefaultAnchor) == "function" then
         local ok = pcall(_G.hooksecurefunc, "GameTooltip_SetDefaultAnchor", function(tt, parent)
             if type(TooltipAdapter.cursorAnchorPredicate) ~= "function" then return end
-            local res = TooltipAdapter.cursorAnchorPredicate()
-            if not res or res == "default" then return end
+            local okP, res = pcall(TooltipAdapter.cursorAnchorPredicate)
+            if (not okP) or (not res) or res == "default" then return end
             if IsTooltipForbidden(tt) then return end
             if type(res) == "table" and res.mode == "anchor" and type(res.frame) == "table" then
                 if type(tt.ClearAllPoints) == "function" and type(tt.SetPoint) == "function" then
@@ -139,7 +139,7 @@ local function DispatchItem(tt, rawID)
     end
     local id = tonumber(rawID)
     if id and id > 0 then
-        TooltipAdapter.onItemCallback(tt, id)
+        pcall(TooltipAdapter.onItemCallback, tt, id)
     end
 end
 
@@ -152,7 +152,7 @@ local function DispatchSpell(tt, rawID)
     end
     local id = tonumber(rawID)
     if id and id > 0 then
-        TooltipAdapter.onSpellCallback(tt, id)
+        pcall(TooltipAdapter.onSpellCallback, tt, id)
     end
 end
 
@@ -255,7 +255,7 @@ local function DispatchUnit(tt, data)
             end
         end
     end
-    TooltipAdapter.onUnitCallback(tt, unit, lines)
+    pcall(TooltipAdapter.onUnitCallback, tt, unit, lines)
 end
 
 function TooltipAdapter:Init(onItem, onSpell, onUnit)
@@ -266,56 +266,62 @@ function TooltipAdapter:Init(onItem, onSpell, onUnit)
         return true
     end
 
+    local hookedItem = false
+    local hookedSpell = false
     local tdp = _G.TooltipDataProcessor
     local enumTypes = _G.Enum and _G.Enum.TooltipDataType
     if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function" and type(enumTypes) == "table" then
-        local okI = true
         if enumTypes.Item ~= nil then
-            okI = pcall(tdp.AddTooltipPostCall, enumTypes.Item, function(tt, data)
+            hookedItem = pcall(tdp.AddTooltipPostCall, enumTypes.Item, function(tt, data)
                 if type(data) == "table" then
                     DispatchItem(tt, data.id)
                 end
-            end)
+            end) == true
         end
-        local okS = true
         if enumTypes.Spell ~= nil then
-            okS = pcall(tdp.AddTooltipPostCall, enumTypes.Spell, function(tt, data)
+            hookedSpell = pcall(tdp.AddTooltipPostCall, enumTypes.Spell, function(tt, data)
                 if type(data) == "table" then
                     DispatchSpell(tt, data.id)
                 end
-            end)
+            end) == true
         end
         if enumTypes.Unit ~= nil then
             pcall(tdp.AddTooltipPostCall, enumTypes.Unit, function(tt, data)
                 DispatchUnit(tt, data)
             end)
         end
-        if okI and okS then
+        if hookedItem and hookedSpell then
             self.hooked = true
             return true
         end
     end
 
-    -- Fallback for clients using HookScript on GameTooltip
+    -- Fallback for clients using HookScript on GameTooltip (only for types not already hooked via TDP)
     local gt = _G.GameTooltip
     if type(gt) == "table" and type(gt.HookScript) == "function" then
-        local ok1 = pcall(gt.HookScript, gt, "OnTooltipSetItem", function(tt)
-            if type(tt.GetItem) == "function" then
-                local okG, _, link = pcall(tt.GetItem, tt)
-                if okG and type(link) == "string" and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(link)) then
-                    local id = string_match(link, "item:(%d+)")
-                    DispatchItem(tt, id)
+        local ok1 = hookedItem
+        if not hookedItem then
+            ok1 = pcall(gt.HookScript, gt, "OnTooltipSetItem", function(tt)
+                if type(tt.GetItem) == "function" then
+                    local okG, _, link = pcall(tt.GetItem, tt)
+                    if okG and type(link) == "string" and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(link)) then
+                        local id = string_match(link, "item:(%d+)")
+                        DispatchItem(tt, id)
+                    end
                 end
-            end
-        end)
-        local ok2 = pcall(gt.HookScript, gt, "OnTooltipSetSpell", function(tt)
-            if type(tt.GetSpell) == "function" then
-                local okG, _, spellID = pcall(tt.GetSpell, tt)
-                if okG then
-                    DispatchSpell(tt, spellID)
+            end) == true
+        end
+        local ok2 = hookedSpell
+        if not hookedSpell then
+            ok2 = pcall(gt.HookScript, gt, "OnTooltipSetSpell", function(tt)
+                if type(tt.GetSpell) == "function" then
+                    local okG, _, spellID = pcall(tt.GetSpell, tt)
+                    if okG then
+                        DispatchSpell(tt, spellID)
+                    end
                 end
-            end
-        end)
+            end) == true
+        end
         pcall(gt.HookScript, gt, "OnTooltipSetUnit", function(tt)
             DispatchUnit(tt, nil)
         end)

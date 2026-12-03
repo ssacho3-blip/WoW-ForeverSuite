@@ -55,7 +55,7 @@ function Widgets.BasaltButton(parent, label, width, height, onClick, opts)
         bar:SetWidth(3)
         bar:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -2)
         bar:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 2)
-        bar:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.96)
+        bar:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.72)
         btn._goldBar = bar
         textLeft = 12
     else
@@ -76,6 +76,9 @@ function Widgets.BasaltButton(parent, label, width, height, onClick, opts)
         btn._checkBox = cb
         btn._checkMark = ck
         textLeft = 28
+        if btn._checked then
+            ApplyRoundedOverlay(btn, (T.OVERLAY and T.OVERLAY.SELECTED) or 0.12)
+        end
     end
 
     local lbl = Widgets.Label(btn, label or "", "small",
@@ -115,12 +118,22 @@ function Widgets.BasaltButton(parent, label, width, height, onClick, opts)
         local baseA = (self._variant == "toggle" and self._checked) and ((T.OVERLAY and T.OVERLAY.SELECTED) or 0.12) or 0
         ApplyRoundedOverlay(self, baseA)
         Widgets.SetBorderColor(self, (self._variant == "priority") and T.BORDER.GOLD_SOFT or T.BORDER.HAIRLINE)
+        if self._goldBar then
+            self._goldBar:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.72)
+        end
     end)
     btn:SetScript("OnMouseDown", function(self)
         ApplyRoundedOverlay(self, (T.OVERLAY and T.OVERLAY.PRESSED) or 0.18)
     end)
     btn:SetScript("OnMouseUp", function(self)
-        ApplyRoundedOverlay(self, (T.OVERLAY and T.OVERLAY.HOVER) or 0.06)
+        local hovered = (type(self.IsMouseOver) == "function" and self:IsMouseOver())
+        if hovered then
+            ApplyRoundedOverlay(self, (T.OVERLAY and T.OVERLAY.HOVER) or 0.06)
+        else
+            local baseA = (self._variant == "toggle" and self._checked) and ((T.OVERLAY and T.OVERLAY.SELECTED) or 0.12) or 0
+            ApplyRoundedOverlay(self, baseA)
+            Widgets.SetBorderColor(self, (self._variant == "priority") and T.BORDER.GOLD_SOFT or T.BORDER.HAIRLINE)
+        end
     end)
     btn:SetScript("OnClick", function(self, mouseBtn)
         if self._variant == "toggle" then
@@ -128,6 +141,28 @@ function Widgets.BasaltButton(parent, label, width, height, onClick, opts)
         end
         if onClick then onClick(self, mouseBtn, self._checked) end
     end)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(btn, function(self)
+            local baseA = (self._variant == "toggle" and self._checked) and ((T.OVERLAY and T.OVERLAY.SELECTED) or 0.12) or 0
+            ApplyRoundedOverlay(self, baseA)
+            Widgets.SetBorderColor(self, (self._variant == "priority") and T.BORDER.GOLD_SOFT or T.BORDER.HAIRLINE)
+            if self._goldBar then
+                self._goldBar:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.72)
+            end
+            if self._checkBox then
+                Widgets.SetBorderColor(self._checkBox, self._checked and T.BORDER.GOLD or T.BORDER.HAIRLINE)
+                if self._checkBox._fsBg then
+                    local c = self._checked and T.SURFACE.GOLD_TINT or T.SURFACE.SUNKEN
+                    self._checkBox._fsBg:SetColorTexture(c[1], c[2], c[3], c[4] or 0.95)
+                end
+            end
+            if self._checkMark and type(self._checkMark.SetVertexColor) == "function" then
+                pcall(self._checkMark.SetVertexColor, self._checkMark, T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+            end
+            local tc = (self._variant == "priority") and T.TEXT.GOLD or T.TEXT.PRIMARY
+            self._label:SetTextColor(tc[1], tc[2], tc[3], 1)
+        end)
+    end
     return btn
 end
 
@@ -166,6 +201,17 @@ function Widgets.HelpPill(parent, helpText, onClick)
             Widgets.Toast("처음이라면 · 도움말", self._helpText, "INFO", 5.0)
         end
     end)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(btn, function(self)
+            if self._fsRoundedFill then
+                self._fsRoundedFill:SetColor(T.SURFACE.ELEVATED)
+            elseif self._fsBg then
+                self._fsBg:SetColorTexture(T.SURFACE.ELEVATED[1], T.SURFACE.ELEVATED[2], T.SURFACE.ELEVATED[3], T.SURFACE.ELEVATED[4] or 1)
+            end
+            Widgets.SetBorderColor(self, T.BORDER.GOLD_SOFT)
+            lbl:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+        end)
+    end
     return btn
 end
 
@@ -236,7 +282,11 @@ function Widgets.Button(parent, label, width, height, onClick, isGoldAccent)
         self._label:SetPoint("CENTER", self, "CENTER", 0, -1)
     end)
     btn:SetScript("OnMouseUp", function(self)
-        ApplyFillWithOverlay(self, (T.OVERLAY and T.OVERLAY.HOVER) or 0.06)
+        if type(self.IsMouseOver) == "function" and self:IsMouseOver() then
+            ApplyFillWithOverlay(self, (T.OVERLAY and T.OVERLAY.HOVER) or 0.06)
+        else
+            SyncBase(self)
+        end
         self._label:ClearAllPoints()
         self._label:SetPoint("CENTER", self, "CENTER", 0, 0)
     end)
@@ -317,7 +367,7 @@ function Widgets.MiniButton(parent, label, width, height, onClick, tooltipText, 
     return btn
 end
 
--- 12. Badge & Toast (Sculpted 9-slice PopupCard Toast with real shadow)
+-- 12. Badge & Toast (Sculpted 9-slice PopupCard Toast with real shadow & dynamic wrapped height)
 function Widgets.Badge(parent, text, semanticKey)
     local col = T.SEMANTIC[semanticKey] or T.TEXT.GOLD
     local f = CreateFrame("Frame", nil, parent)
@@ -326,6 +376,16 @@ function Widgets.Badge(parent, text, semanticKey)
     local lbl = Widgets.Label(f, text, "small", col)
     lbl:SetPoint("CENTER", f, "CENTER", 0, 0)
     f._label = lbl
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(f, function(self)
+            local curCol = T.SEMANTIC[semanticKey] or T.TEXT.GOLD
+            if self._fsBg then
+                self._fsBg:SetColorTexture(T.SURFACE.ELEVATED[1], T.SURFACE.ELEVATED[2], T.SURFACE.ELEVATED[3], T.SURFACE.ELEVATED[4] or 1)
+            end
+            Widgets.SetBorderColor(self, curCol)
+            lbl:SetTextColor(curCol[1], curCol[2], curCol[3], curCol[4] or 1)
+        end)
+    end
     return f
 end
 
@@ -335,7 +395,7 @@ local toastGen = 0
 function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
     local col = T.SEMANTIC[semanticKey] or T.BORDER.GOLD
     if not sharedToast then
-        local card = Widgets.PopupCard(_G.UIParent, 348, 60, "ForeverSuiteV5Toast", T.ELEVATION.L1_CARD)
+        local card = Widgets.PopupCard(_G.UIParent, 356, 60, "ForeverSuiteV5Toast", T.ELEVATION.L1_CARD)
         card:SetPoint("TOP", _G.UIParent, "TOP", 0, -18)
         local accent = card:CreateTexture(nil, "ARTWORK")
         accent:SetWidth(3)
@@ -344,9 +404,9 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
         local t = Widgets.Label(card, "", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
         t:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -10)
         t:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -10)
-        local b = Widgets.Label(card, "", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = false })
+        local b = Widgets.Label(card, "", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = true })
         b:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -4)
-        b:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -32)
+        b:SetPoint("RIGHT", card, "RIGHT", -14, 0)
         card._accent = accent
         card._title = t
         card._body = b
@@ -355,8 +415,17 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
     toastGen = toastGen + 1
     local myGen = toastGen
     sharedToast._accent:SetColorTexture(col[1], col[2], col[3], 1)
+    sharedToast._title:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+    sharedToast._body:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
     sharedToast._title:SetText(tostring(titleText or ""))
-    sharedToast._body:SetText(tostring(bodyText or ""))
+    local bodyStr = tostring(bodyText or "")
+    sharedToast._body:SetText(bodyStr)
+    local bodyH = (type(sharedToast._body.GetStringHeight) == "function" and sharedToast._body:GetStringHeight()) or 0
+    if type(bodyH) ~= "number" or bodyH <= 0 then
+        local estLines = math_max(1, math_floor((#bodyStr / 44) + 0.99))
+        bodyH = estLines * 15
+    end
+    sharedToast:SetHeight(math_max(60, math_min(140, 38 + math_floor(bodyH + 0.5))))
     sharedToast:Show()
     local sec = (type(durationSec) == "number" and durationSec > 0) and durationSec or 4.5
     if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
@@ -450,6 +519,12 @@ function Widgets.MinimapButton(name, initialAngle, onClick, onTooltip, onAngleCh
     btn:SetScript("OnHide", function(self)
         self:SetScript("OnUpdate", nil)
     end)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(btn, function(self)
+            self._fsBg:SetColorTexture(T.SURFACE.CANVAS[1], T.SURFACE.CANVAS[2], T.SURFACE.CANVAS[3], 0.94)
+            self._glyph:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+        end)
+    end
 
     btn:SetAngle(btn._angle)
     return btn

@@ -196,7 +196,8 @@ function Draw.CreateRoundedBorder(frame, radius, borderColor, opts)
     local bl = MakePiece(true, 0.0, 0.5, 0.5, 1.0)
     local br = MakePiece(true, 0.5, 1.0, 0.5, 1.0)
     local topBand = MakePiece(false)
-    local midBand = MakePiece(false)
+    local leftBand = MakePiece(false)
+    local rightBand = MakePiece(false)
     local botBand = MakePiece(false)
 
     local hl = {
@@ -204,15 +205,16 @@ function Draw.CreateRoundedBorder(frame, radius, borderColor, opts)
         isRounded = true,
         radius = baseR,
         pad = pad,
-        edges = { tl, tr, bl, br, topBand, midBand, botBand },
+        edges = { tl, tr, bl, br, topBand, leftBand, rightBand, botBand },
         tl = tl, tr = tr, bl = bl, br = br,
-        topBand = topBand, midBand = midBand, botBand = botBand,
+        topBand = topBand, leftBand = leftBand, rightBand = rightBand, botBand = botBand,
     }
 
     function hl:Layout()
         local w = (type(self.frame.GetWidth) == "function" and self.frame:GetWidth()) or 0
         local h = (type(self.frame.GetHeight) == "function" and self.frame:GetHeight()) or 0
-        local p = self.pad or 1
+        local p = T.PixelSize(self.frame, 1)
+        self.pad = p
         local cr = self.radius + p
         if w > 0 and h > 0 then
             cr = math_min(cr, (math_min(w, h) + p * 2) * 0.5)
@@ -230,12 +232,22 @@ function Draw.CreateRoundedBorder(frame, radius, borderColor, opts)
         self.br:SetSize(cr, cr)
         self.br:SetPoint("BOTTOMRIGHT", self.frame, "BOTTOMRIGHT", p, -p)
 
+        -- Edge bands are strictly 1px (p) thick so translucent panel interiors never suffer solid border bleed
+        self.topBand:SetHeight(p)
         self.topBand:SetPoint("TOPLEFT", self.tl, "TOPRIGHT", 0, 0)
-        self.topBand:SetPoint("BOTTOMRIGHT", self.tr, "BOTTOMLEFT", 0, 0)
-        self.botBand:SetPoint("TOPLEFT", self.bl, "TOPRIGHT", 0, 0)
+        self.topBand:SetPoint("TOPRIGHT", self.tr, "TOPLEFT", 0, 0)
+
+        self.botBand:SetHeight(p)
+        self.botBand:SetPoint("BOTTOMLEFT", self.bl, "BOTTOMRIGHT", 0, 0)
         self.botBand:SetPoint("BOTTOMRIGHT", self.br, "BOTTOMLEFT", 0, 0)
-        self.midBand:SetPoint("TOPLEFT", self.tl, "BOTTOMLEFT", 0, 0)
-        self.midBand:SetPoint("BOTTOMRIGHT", self.br, "TOPRIGHT", 0, 0)
+
+        self.leftBand:SetWidth(p)
+        self.leftBand:SetPoint("TOPLEFT", self.tl, "BOTTOMLEFT", 0, 0)
+        self.leftBand:SetPoint("BOTTOMLEFT", self.bl, "TOPLEFT", 0, 0)
+
+        self.rightBand:SetWidth(p)
+        self.rightBand:SetPoint("TOPRIGHT", self.tr, "BOTTOMRIGHT", 0, 0)
+        self.rightBand:SetPoint("BOTTOMRIGHT", self.br, "TOPRIGHT", 0, 0)
         return self
     end
 
@@ -248,7 +260,8 @@ function Draw.CreateRoundedBorder(frame, radius, borderColor, opts)
         SetColorSafe(self.bl, col4)
         SetColorSafe(self.br, col4)
         self.topBand:SetColorTexture(c[1], c[2], c[3], a)
-        self.midBand:SetColorTexture(c[1], c[2], c[3], a)
+        self.leftBand:SetColorTexture(c[1], c[2], c[3], a)
+        self.rightBand:SetColorTexture(c[1], c[2], c[3], a)
         self.botBand:SetColorTexture(c[1], c[2], c[3], a)
     end
 
@@ -303,6 +316,9 @@ function Draw.CreateHairline(frame, borderColor)
     right:SetColorTexture(col[1], col[2], col[3], bAlpha)
 
     local edges = { top, bottom, left, right }
+    for i = 1, #edges do
+        DisableSnap(edges[i])
+    end
     local hl = { edges = edges }
     function hl:SetColor(c)
         if not c then return end
@@ -317,7 +333,7 @@ function Draw.CreateHairline(frame, borderColor)
     return hl
 end
 
--- 3. Outer non-mouse sibling SurfaceRim (never clipped by child ScrollBoxes, zero GetChildren walk)
+-- 3. Outer non-mouse sibling SurfaceRim (never clipped by child ScrollBoxes, sits above child frames)
 function Draw.CreateSurfaceRim(target, borderColor)
     if not target then return nil end
     local col = borderColor or T.BORDER.GOLD
@@ -335,7 +351,7 @@ function Draw.CreateSurfaceRim(target, borderColor)
         if st then rim:SetFrameStrata(st) end
     end
     local lvl = (type(target.GetFrameLevel) == "function" and target:GetFrameLevel()) or 1
-    rim:SetFrameLevel(lvl + 1)
+    rim:SetFrameLevel(lvl + 20)
     Draw.CreateHairline(rim, col)
 
     if type(target.HookScript) == "function" then
@@ -345,7 +361,7 @@ function Draw.CreateSurfaceRim(target, borderColor)
                 if st then rim:SetFrameStrata(st) end
             end
             local curLvl = (type(target.GetFrameLevel) == "function" and target:GetFrameLevel()) or 1
-            rim:SetFrameLevel(curLvl + 1)
+            rim:SetFrameLevel(curLvl + 20)
             rim:Show()
         end)
         pcall(target.HookScript, target, "OnHide", function() rim:Hide() end)

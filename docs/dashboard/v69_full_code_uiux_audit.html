@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="gold">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ForeverSuite v6.9.0 — 전체 코드리뷰 &amp; UI/UX 감사 대시보드 (140 파일 · 63건)</title>
+<style>
+  :root {
+    --bg0: #0c0b0e; --bg1: #141218; --bg2: #1c1922; --bg3: #26222f;
+    --border: rgba(218, 177, 65, 0.24); --border-strong: rgba(218, 177, 65, 0.58);
+    --gold: #e6c36a; --text: #f3ede0; --sub: #b7afa0; --muted: #827c70;
+    --selected: rgba(230, 195, 106, 0.15);
+    --p0: #f87171; --p0-bg: rgba(248, 113, 113, 0.12); --p0-bd: rgba(248, 113, 113, 0.42);
+    --p1: #fbbf24; --p1-bg: rgba(251, 191, 36, 0.12); --p1-bd: rgba(251, 191, 36, 0.42);
+    --p2: #60a5fa; --p2-bg: rgba(96, 165, 250, 0.12); --p2-bd: rgba(96, 165, 250, 0.42);
+    --ok: #4ade80; --ok-bg: rgba(74, 222, 128, 0.10); --ok-bd: rgba(74, 222, 128, 0.36);
+    --r-lg: 12px; --r-md: 8px; --r-sm: 5px;
+  }
+  [data-theme="dark"] {
+    --bg0: #0b0d11; --bg1: #11161d; --bg2: #171e28; --bg3: #212b3a;
+    --border: rgba(148, 163, 184, 0.20); --border-strong: rgba(138, 166, 255, 0.55);
+    --gold: #9db6ff; --text: #edf2f9; --sub: #a9b5c6; --muted: #768193;
+    --selected: rgba(138, 166, 255, 0.16);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg0); color: var(--text);
+    font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", -apple-system, sans-serif;
+    font-size: 13.3px; line-height: 1.58; padding: 22px 24px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1440px; margin: 0 auto; }
+  .hero {
+    background: linear-gradient(135deg, var(--bg1), var(--bg2));
+    border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+    padding: 20px 24px; margin-bottom: 16px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .hero-left { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 48px; height: 48px; border-radius: 10px; border: 1px solid var(--border-strong);
+    background: linear-gradient(145deg, rgba(230,195,106,0.24), rgba(18,16,22,0.92));
+    display: grid; place-items: center; font-size: 18px; font-weight: 800; color: var(--gold); flex-shrink: 0;
+  }
+  .hero h1 { font-size: 19.5px; color: var(--gold); letter-spacing: -0.015em; }
+  .hero p { font-size: 12.3px; color: var(--sub); margin-top: 2px; }
+  .hero-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .chip {
+    display: inline-block; font-size: 11px; font-weight: 700;
+    padding: 3px 9px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--bg1); color: var(--sub); white-space: nowrap;
+  }
+  .chip.p0 { border-color: var(--p0-bd); background: var(--p0-bg); color: var(--p0); }
+  .chip.p1 { border-color: var(--p1-bd); background: var(--p1-bg); color: var(--p1); }
+  .chip.p2 { border-color: var(--p2-bd); background: var(--p2-bg); color: var(--p2); }
+  .chip.ok { border-color: var(--ok-bd); background: var(--ok-bg); color: var(--ok); }
+  .chip.gold { border-color: var(--border-strong); background: var(--selected); color: var(--gold); }
+
+  .theme-toggle { display: inline-flex; background: var(--bg0); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 3px; }
+  .theme-toggle button { border: none; background: transparent; color: var(--sub); font-size: 11.5px; font-weight: 700; padding: 4px 11px; border-radius: 999px; cursor: pointer; }
+  .theme-toggle button.active { background: var(--selected); color: var(--gold); }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 11px; margin-bottom: 16px; }
+  .kpi { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--r-md); padding: 13px 15px; }
+  .kpi .lbl { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+  .kpi .val { font-size: 21px; font-weight: 800; margin-top: 3px; color: var(--gold); }
+  .kpi .val.p0 { color: var(--p0); }
+  .kpi .val.p1 { color: var(--p1); }
+  .kpi .val.p2 { color: var(--p2); }
+  .kpi .val.ok { color: var(--ok); }
+  .kpi .sub { font-size: 11.5px; color: var(--sub); margin-top: 2px; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--bg1); color: var(--sub);
+    font-size: 12.8px; font-weight: 700; padding: 8px 15px; border-radius: var(--r-md); cursor: pointer;
+  }
+  .tab-btn.active { background: var(--selected); border-color: var(--border-strong); color: var(--gold); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .section { background: var(--bg1); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px 18px; margin-bottom: 16px; }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .sec-title { font-size: 15px; font-weight: 800; color: var(--gold); }
+  .sec-sub { font-size: 12px; color: var(--sub); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .fbtn {
+    border: 1px solid var(--border); background: var(--bg2); color: var(--sub);
+    font-size: 11.5px; font-weight: 700; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  }
+  .fbtn.active { background: var(--selected); border-color: var(--border-strong); color: var(--gold); }
+  .search {
+    margin-left: auto; background: var(--bg0); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 11px; color: var(--text); font-size: 12.3px; width: 260px; outline: none;
+  }
+  .search:focus { border-color: var(--border-strong); }
+
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+  .fcard {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r-md);
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .fcard.sev-P0 { border-left: 3px solid var(--p0); }
+  .fcard.sev-P1 { border-left: 3px solid var(--p1); }
+  .fcard.sev-P2 { border-left: 3px solid var(--p2); }
+  .fcard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .fcard-title { font-size: 13.2px; font-weight: 800; color: var(--text); }
+  .fcard-loc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--gold); background: var(--bg0); padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border); display: inline-block; word-break: break-all; }
+  .fcard-sym { font-size: 12.2px; color: var(--sub); }
+  .fcard-fix { font-size: 12px; color: var(--ok); background: var(--bg0); border: 1px solid var(--ok-bd); border-radius: 5px; padding: 6px 9px; }
+
+  .wave-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .wave-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .wave-card.w1 { border-top: 3px solid var(--p0); }
+  .wave-card.w2 { border-top: 3px solid var(--p1); }
+  .wave-card.w3 { border-top: 3px solid var(--p2); }
+  .wave-card h3 { font-size: 14.5px; color: var(--gold); }
+  .wave-card ul { padding-left: 16px; font-size: 12.2px; color: var(--sub); display: flex; flex-direction: column; gap: 5px; }
+  .wave-card strong { color: var(--text); }
+
+  /* HUD Overlap Schematic */
+  .hud-stage {
+    position: relative; height: 420px; background: radial-gradient(circle at center, #181a24, #090a0e);
+    border: 1px solid var(--border-strong); border-radius: var(--r-md); overflow: hidden;
+  }
+  .hud-box {
+    position: absolute; border-radius: 5px; font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; text-align: center; padding: 2px 6px;
+    border: 1px solid rgba(255,255,255,0.25); background: rgba(28,25,34,0.85); color: var(--text);
+  }
+  .hud-box.clash { border: 2px solid var(--p0); background: rgba(248,113,113,0.22); color: #fecaca; box-shadow: 0 0 12px rgba(248,113,113,0.35); }
+  .hud-box.ok { border-color: var(--ok-bd); background: rgba(74,222,128,0.12); color: var(--ok); }
+  .hud-note { margin-top: 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .hud-note-item { background: var(--bg2); border: 1px solid var(--p0-bd); border-radius: 6px; padding: 10px 12px; font-size: 12px; color: var(--sub); }
+  .hud-note-item strong { color: var(--p0); display: block; margin-bottom: 3px; }
+
+  @media (max-width: 1080px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .cards, .wave-grid, .hud-note { grid-template-columns: 1fr; }
+    .search { margin-left: 0; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-left">
+      <div class="logo">FS</div>
+      <div>
+        <h1>ForeverSuite v6.9.0 — 전체 코드리뷰 &amp; UI/UX 정밀 감사 대시보드</h1>
+        <p>140개 Lua 파일 (44,663 LOC) 전수 정적 스캔 + Core/Security · UI Kit · Features/UX 3대 병렬 심층 감사 결과</p>
+      </div>
+    </div>
+    <div class="hero-right">
+      <span class="chip ok">프레임/텍스처 풀링 0 누수 확인</span>
+      <span class="chip gold">63건 file:line 100% 실증</span>
+      <div class="theme-toggle">
+        <button type="button" class="active" data-set-theme="gold">Forever Gold</button>
+        <button type="button" data-set-theme="dark">Midnight Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi"><div class="lbl">전수 감사 범위</div><div class="val">140 파일</div><div class="sub">44,663 LOC · 7-Layer 전체</div></div>
+    <div class="kpi"><div class="lbl">P0 치명 (즉시 수정)</div><div class="val p0">13건</div><div class="sub">Core 5 · UI Kit 5 · Features 3</div></div>
+    <div class="kpi"><div class="lbl">P1 높음 (체감 UX/안정)</div><div class="val p1">22건</div><div class="sub">Core 8 · UI Kit 8 · Features 6</div></div>
+    <div class="kpi"><div class="lbl">P2 중간 (폴리싱)</div><div class="val p2">28건</div><div class="sub">Core 8 · UI Kit 12 · Features 8</div></div>
+    <div class="kpi"><div class="lbl">Render 루프 누수</div><div class="val ok">0건</div><div class="sub">Features/ 전체 풀링 정상</div></div>
+  </section>
+
+  <nav class="tabs">
+    <button type="button" class="tab-btn active" data-tab="all">1. 전체 발견 목록 (63건 필터/검색)</button>
+    <button type="button" class="tab-btn" data-tab="hud">2. 기본 HUD 좌표 겹침 시각화 (1366×768)</button>
+    <button type="button" class="tab-btn" data-tab="waves">3. 권장 3-Wave 일괄 수정 계획</button>
+  </nav>
+
+  <!-- TAB 1: Interactive Filterable Findings -->
+  <section class="panel active" id="tab-all">
+    <div class="section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">전체 63건 코드리뷰 &amp; UI/UX 이슈 탐색기</div>
+          <div class="sec-sub">심각도(P0/P1/P2) · 영역(Core / UI Kit / Features) · 키워드로 즉시 필터링할 수 있습니다</div>
+        </div>
+        <span class="chip gold" id="countBadge">표시 중: 63건</span>
+      </div>
+
+      <div class="controls">
+        <button type="button" class="fbtn active" data-sev="ALL">전체 심각도</button>
+        <button type="button" class="fbtn" data-sev="P0">🔴 P0 치명 (13)</button>
+        <button type="button" class="fbtn" data-sev="P1">🟡 P1 높음 (22)</button>
+        <button type="button" class="fbtn" data-sev="P2">🔵 P2 폴리싱 (28)</button>
+        <span style="width:1px;height:18px;background:var(--border);margin:0 4px;"></span>
+        <button type="button" class="fbtn active" data-cat="ALL">전체 영역</button>
+        <button type="button" class="fbtn" data-cat="Core">Core/보안 (21)</button>
+        <button type="button" class="fbtn" data-cat="UI">UI Kit (25)</button>
+        <button type="button" class="fbtn" data-cat="Features">Features/UX (17)</button>
+        <input type="text" class="search" id="searchInput" placeholder="파일명, 위젯명, 증상 검색..." />
+      </div>
+
+      <div class="cards" id="findingCards"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: HUD Overlap Map -->
+  <section class="panel" id="tab-hud">
+    <div class="section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">기본 HUD 앵커 좌표 충돌 지도 (1366×768 뷰포트 실측)</div>
+          <div class="sec-sub">붉은 테두리 = 기본 설정 그대로 실행 시 서로 겹치거나 가려지는 3대 HUD 충돌 구간</div>
+        </div>
+      </div>
+
+      <div class="hud-stage">
+        <!-- Top center clash: Toast + EditBar + EncounterTimer -->
+        <div class="hud-box clash" style="left:50%; top:12px; transform:translateX(-50%); width:340px; height:42px; z-index:4;">
+          W.Toast (TOP 0,-18) &amp; /fs move 제어바 (TOP 0,-14)
+        </div>
+        <div class="hud-box clash" style="left:50%; top:34px; transform:translateX(-50%); width:210px; height:26px; z-index:3;">
+          encounterTimer (TOP 0,-48) — 100% 가려짐!
+        </div>
+
+        <!-- ThreatMeter (OK) -->
+        <div class="hud-box ok" style="left:calc(50% - 290px); top:76px; width:150px; height:52px;">
+          threatMeter<br>(TOP -228,-96)
+        </div>
+
+        <!-- NavArrow + targetedCastHud + combatAssist clash -->
+        <div class="hud-box clash" style="left:50%; top:76px; transform:translateX(-50%); width:190px; height:54px; z-index:2;">
+          navArrow (TOP 0,-98)
+        </div>
+        <div class="hud-box clash" style="left:50%; top:118px; transform:translateX(-50%); width:210px; height:36px; z-index:5;">
+          targetedCastHud (CENTER 0,+186) — 위아래 이중 충돌!
+        </div>
+        <div class="hud-box clash" style="left:50%; top:146px; transform:translateX(-50%); width:215px; height:24px; z-index:4;">
+          combatAssist (CENTER 0,+156)
+        </div>
+
+        <!-- ProcAlert (OK) -->
+        <div class="hud-box ok" style="left:50%; top:182px; transform:translateX(-50%); width:205px; height:30px;">
+          procAlertHud (CENTER 0,+112)
+        </div>
+
+        <!-- Center crosshair -->
+        <div style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); color:var(--muted); font-size:11px; border:1px dashed var(--border); padding:4px 10px; border-radius:999px;">화면 중앙 (캐릭터)</div>
+
+        <!-- Skill CD / Combo / Range (OK) -->
+        <div class="hud-box ok" style="left:calc(50% - 270px); top:250px; width:150px; height:58px;">
+          skillCooldownHud<br>(CENTER -210,-84)
+        </div>
+        <div class="hud-box ok" style="left:50%; top:275px; transform:translateX(-50%); width:165px; height:24px;">
+          comboHud (CENTER 0,-116)
+        </div>
+        <div class="hud-box ok" style="left:50%; top:305px; transform:translateX(-50%); width:125px; height:22px;">
+          rangeHud (CENTER 0,-148)
+        </div>
+
+        <!-- Right side clash: shortBuffHud vs QuestItemDock vs GameTooltip -->
+        <div class="hud-box clash" style="left:calc(50% + 110px); top:245px; width:160px; height:64px; z-index:4;">
+          shortBuffHud<br>(CENTER +206,-84)
+        </div>
+        <div class="hud-box clash" style="left:calc(50% + 245px); top:190px; width:36px; height:128px; z-index:3;">
+          퀘템독
+        </div>
+        <div class="hud-box clash" style="left:calc(50% + 95px); top:272px; width:195px; height:96px; z-index:2; background:rgba(251,191,36,0.16); border-color:var(--p1);">
+          GameTooltip (위로 확장)<br>tooltipAnchor (BOTTOM +140,212)
+        </div>
+
+        <!-- Right column: clock / statusPill / questTracker -->
+        <div class="hud-box ok" style="right:16px; top:110px; width:155px; height:22px;">clockHud (-24,-216)</div>
+        <div class="hud-box ok" style="right:16px; top:138px; width:155px; height:22px;">statusPill (-24,-244)</div>
+        <div class="hud-box ok" style="right:16px; top:166px; width:155px; height:160px;">questTracker (-24,-272)</div>
+
+        <!-- Left column -->
+        <div class="hud-box ok" style="left:16px; top:100px; width:165px; height:24px;">quickDock (TOPLEFT 24,-188)</div>
+        <div class="hud-box ok" style="left:16px; bottom:90px; width:155px; height:42px;">fishingCard (24,356)</div>
+        <div class="hud-box ok" style="left:16px; bottom:24px; width:190px; height:26px;">chatQuickBar (24,224)</div>
+      </div>
+
+      <div class="hud-note">
+        <div class="hud-note-item">
+          <strong>충돌 #1: encounterTimer 100% 매몰</strong>
+          W.Toast(TOP 0,-18)와 /fs move 제어바(TOP 0,-14) 바로 아래에 encounterTimer(TOP 0,-48)가 깔려 보스/풀 타이머가 완전히 가려집니다. → <code>TOP (+228, -96)</code> 대칭 배치 권장.
+        </div>
+        <div class="hud-note-item">
+          <strong>충돌 #2: targetedCastHud 이중 겹침</strong>
+          CENTER (0, +186)가 아래 combatAssist(+156)와 6px, 1366×768에서 위 navArrow와 13px 겹치며 4슬롯 텍스트도 가로 충돌합니다. → <code>CENTER (-210, +84)</code> 또는 여유 공간 이동 + Init 등록 권장.
+        </div>
+        <div class="hud-note-item">
+          <strong>충돌 #3: shortBuffHud vs 퀘템독·툴팁</strong>
+          1366×768에서 shortBuffHud(+206, -84)가 QuestItemDock 슬롯 5–6 및 위로 자라는 기본 GameTooltip과 겹칩니다. → <code>shortBuffHud</code> 내측 이동 + <code>tooltipAnchor</code> 하향 조정 권장.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: 3-Wave Fix Plan -->
+  <section class="panel" id="tab-waves">
+    <div class="section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-title">권장 3-Wave 단계별 일괄 수정 로드맵 (v6.9.1 / v6.9.2)</div>
+          <div class="sec-sub">원하시는 범위를 지정해 주시면(예: "Wave 1+2 바로 수정해줘" 또는 "전체 수정해줘") 바로 구현·테스트·리뷰까지 완수합니다</div>
+        </div>
+      </div>
+
+      <div class="wave-grid">
+        <div class="wave-card w1">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h3>Wave 1 — P0 치명 13건 긴급 안정화</h3><span class="chip p0">최우선 ⭐</span></div>
+          <ul>
+            <li><strong>단축바 삭제 버그 수정</strong> (<code>RestoreActionBarSafe</code> <code>GetCursorInfo</code> 검증)</li>
+            <li><strong>ChatFrame Zero-Taint</strong> (<code>historyBuffer</code> 직접 변조 제거)</li>
+            <li><strong>12.1 보안/전투 가드</strong> (<code>AuraContainer</code> <code>CombatQueue</code> 위임, <code>IsSecret</code> 선행 가드 10곳, <code>CombatQueue</code> 재진입/OOC 재큐잉 수정)</li>
+            <li><strong>CommandHub 투명 고착 해결</strong> (<code>Motion.FadeIn</code> <code>OnStop</code>/<code>OnHide</code> alpha=1 복원)</li>
+            <li><strong>VirtualList 스크롤 리셋·잘림 해결</strong> (<code>RetainScrollPosition</code>, <code>padRight</code>, <code>DefaultResetRow</code>)</li>
+            <li><strong>CopyPasteModal ScrollFrame 래핑</strong> + <strong>PillBar/FlowPillGroup 7-텍스처 색칠 수정</strong> + <strong>프로필 공유 우클릭 활성화</strong></li>
+            <li><strong>한글 UTF-8 절단 수정</strong> + <strong>ChatCopyModal <code>Show()</code> 선행 포커스</strong> + <strong><code>/fs k</code> <code>SelectSubTab</code> 구현</strong></li>
+          </ul>
+        </div>
+
+        <div class="wave-card w2">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h3>Wave 2 — P1 높음 22건 UX·안정성 완성</h3><span class="chip p1">강력 추천 ⭐</span></div>
+          <ul>
+            <li><strong>HUD 기본 겹침 3종 완전 해소</strong> (<code>encounterTimer</code>, <code>targetedCastHud</code>, <code>shortBuffHud</code>/<code>tooltipAnchor</code> + <code>/fs move</code> 잠금 가드)</li>
+            <li><strong>Gold ↔ Dark 라이브 테마 100% 동기화</strong> (13개 미등록 UI 위젯 <code>RegisterSurface</code> 일괄 등록)</li>
+            <li><strong>W.Slider 이중 썸 제거</strong> + <strong>CommandHub 검색 포커스 해제·Enter/방향키·클램프</strong> + <strong>1366×768 위치 유지</strong></li>
+            <li><strong>SettingsPage 동기화/스크롤/라이브 반영</strong> + <strong>ChatDrawer 탭 전환·실시간 갱신·스크롤</strong> + <strong>DungeonBrowser 우측 동기화</strong></li>
+            <li><strong>Core P1 8건</strong> (<code>ExportEditMode</code> -2 오프셋, <code>ObjectiveTracker</code> fail-closed, <code>BridgeHost</code> 상태 재검사 &amp; 리셋 중복 방지, <code>UnitRaidFrameAdapter</code> 약한참조 역참조 제거, <code>Map</code> 음수 캐싱, <code>ChatArchive</code> 검열 HoL 블로킹 해제)</li>
+          </ul>
+        </div>
+
+        <div class="wave-card w3">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h3>Wave 3 — P2 28건 디테일 폴리싱</h3><span class="chip p2">마무리</span></div>
+          <ul>
+            <li><strong>Toast 줄바꿈 &amp; 동적 높이</strong>, <strong>QuickDock/ChatQuickBar Shift+드래그 그립</strong>, <strong>QuestTracker 상세카드 스크롤</strong></li>
+            <li><strong>SettingsPage 미니멀 프리셋 보완</strong>, <strong>FishingCard 전투 중 틱 정지(0ms)</strong>, <strong>FontsPage 전투 후 지연 적용</strong></li>
+            <li><strong>GroupedTabRail 이중 골드바 제거</strong>, <strong>Button/Row 호버 잔류 제거</strong>, <strong>RoundedBorder 반투명 번짐 수정</strong>, <strong>9-Slice/Hairline 픽셀 스냅 해제</strong></li>
+            <li><strong><code>/fs help</code> 11개 누락 명령어 추가</strong>, <strong>구버전 폴백 문자열 6.9.0 통일</strong>, Core P2 8건 정리</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const FINDINGS = [
+  // Core P0 (5)
+  { id:"C-P0-1", sev:"P0", cat:"Core", title:"Blizzard ChatFrame historyBuffer 직접 변조 (Zero-Taint 위반)", loc:"Blizzard/ChatFrameAdapter.lua:255-280 (:276)", sym:"historyBuffer:PushFront 훅에서 entry.message를 직접 덮어써 블리자드 내부 버퍼 오염 및 headIndex IsSecret 누락.", fix:"PushFront 변조 제거 → ChatFrameUtil.AddMessageEventFilter 공식 반환값 치환으로 일원화." },
+  { id:"C-P0-2", sev:"P0", cat:"Core", title:"RestoreActionBarSafe 미습득 스킬 복원 시 기존 단축바 슬롯 영구 삭제", loc:"Api/GameAdapters.lua:297-327 (:303-322)", sym:"주문/아이템/매크로가 없어도 pcall(Pickup*)가 true 반환 → 빈 커서로 PlaceAction+ClearCursor 실행되어 기존 슬롯 삭제.", fix:"Pickup* 전후 GetCursorInfo() 검증(IsSecret 가드) 후 커서에 실린 경우만 PlaceAction 실행." },
+  { id:"C-P0-3", sev:"P0", cat:"Core", title:"CustomAuraContainerTemplate 전투 중 생성·토글 (CombatQueue 누락)", loc:"Blizzard/UnitRaidFrameAdapter.lua:585-651,657-670", sym:"전투 중 설정 변경 시 AuraContainer 생성/SetEnabled/SetUnit/Show/Hide를 직접 호출해 ADDON_ACTION_BLOCKED 유발.", fix:"EnsurePlayerDispelGlow 및 HideAll의 AuraContainer 제어를 CombatQueue:RunOrDefer로 연기." },
+  { id:"C-P0-4", sev:"P0", cat:"Core", title:"전투 핫패스 lineID / unit 비교 전 SafeAPI.IsSecret() 가드 누락", loc:"Api/Adapters/Social.lua:404,418,432 | Unit.lua:216,544,565,597,631,643,656", sym:"12.1에서 secret 값도 type()=='number'/'string' → lineID<=0, unit=='' 비교 시 secret 에러 크래시 위험.", fix:"모든 함수 최상단에 if SafeAPI.IsSecret(arg) then return ... end 선행 가드 추가." },
+  { id:"C-P0-5", sev:"P0", cat:"Core", title:"CombatQueue OOC 재진입 무한재귀 · OOC 재큐잉 방치 · 오류 삼킴", loc:"Secure/CombatQueue.lua:55-111", sym:"OOC 콜백이 재진입 RunOrDefer 호출 시 무한재귀, OOC 실패 재큐잉은 다음 전투까지 방치, 최종 오류 미보고.", fix:"self.flushing or self.activeKey~=nil 가드, OOC 재큐잉 C_Timer.After(0) 플러시, geterrorhandler() 전달." },
+
+  // UI P0 (5)
+  { id:"U-P0-1", sev:"P0", cat:"UI", title:"CommandHub FadeIn 중 ESC/× 닫기 시 투명(alpha=0) 고착", loc:"UI/Motion.lua:84-103 | Containers.lua:65 | CommandHub.lua:611-614", sym:"150ms FadeIn 도중 닫으면 OnFinished 미실행 → 이후 JumpTo로 열면 투명한 클릭 차단 창이 뜸.", fix:"AnimationGroup OnStop + frame OnHide에서 alpha=1 복원, ×버튼 InstantHide, JumpTo SetAlpha(1)." },
+  { id:"U-P0-2", sev:"P0", cat:"UI", title:"VirtualList 클릭마다 스크롤 맨 위로 튕김 · 스크롤바 겹침 · OnClick 삭제", loc:"UI/VirtualList.lua:48-60,122-162,213-228,262-272", sym:"SetDataProvider(dp)에 RetainScrollPosition 누락, MinimalScrollBar가 행 텍스트 침범, DefaultResetRow가 OnClick 제거.", fix:"SetDataProvider(dp, true), ScrollToElementDataIndex, SetElementResetter, padRight>=20, OnClick 보존." },
+  { id:"U-P0-3", sev:"P0", cat:"UI", title:"CopyPasteModal 다중줄 EditBox가 모달 밖으로 팽창해 하단 버튼 덮음", loc:"UI/CompositeWidgets.lua:244-254", sym:"ScrollFrame 없이 MultiLine EditBox 배치 → 프로필 내보내기 문자열이 232px 모달 밖으로 뻗어 버튼 클릭 차단.", fix:"SetClipsChildren(true) ScrollFrame으로 EditBox 래핑 + 클릭 포커스." },
+  { id:"U-P0-4", sev:"P0", cat:"UI", title:"PillBar & FlowPillGroup 7-텍스처 줄무늬 깨짐 · 라벨 오프셋 잔류", loc:"UI/Widgets/Inputs.lua:230-266 | TextComposites.lua:302-346", sym:"_fsBg(midBand)만 색칠해 상·하단 4px 모서리 색이 어긋남; FlowPillGroup OnLeave 오프셋 미복원 및 테마 N+1회 실행.", fix:"btn:SetAccent(sel)/_fsRoundedFill:SetColor 사용, 자식 UnregisterSurface, OnLeave/OnMouseUp 정리." },
+  { id:"U-P0-5", sev:"P0", cat:"UI", title:"CommandHub '프로필 공유' 우클릭(가져오기) 완전 불능", loc:"UI/CommandHub.lua:354-356 | Controls.lua:173-176", sym:"W.Button이 RightButtonUp을 등록하지 않아 우클릭 이벤트 자체가 발동하지 않음.", fix:"shareBtn:RegisterForClicks('LeftButtonUp','RightButtonUp') 추가 + 좌/우 안내 툴팁." },
+
+  // Features P0 (3)
+  { id:"F-P0-1", sev:"P0", cat:"Features", title:"적 시전 경고 HUD 한글 주문명 UTF-8 중간 절단(□ 깨짐)", loc:"Features/RaidFrameSuite.lua:185-188", sym:"string.sub(shortName, 1, 12)가 3바이트 한글 중간을 잘라 전투 중 깨진 글자 출력.", fix:"UTF-8 코드포인트 경계 절단 또는 FontString SetWidth + SetWordWrap(false) 사용." },
+  { id:"F-P0-2", sev:"P0", cat:"Features", title:"ChatCopyModal ShowText가 Show() 전에 SetFocus/HighlightText 호출", loc:"Features/ChatCopyModal.lua:107-116", sym:"숨긴 상태에서 포커스/전체선택을 호출해 무효화됨 → URL/채팅 복사 시 즉시 Ctrl+C 불가.", fix:"f:Show()를 SetFocus() 및 HighlightText(0) 위로 이동." },
+  { id:"F-P0-3", sev:"P0", cat:"Features", title:"/fs k 딥링크(dungeons/professions subTab) 무응답 + 지도 핀 탭 불일치", loc:"Features/CommandPalette.lua:133,142 | DungeonBrowserPage.lua:830,976 | ProfessionPage.lua:472", sym:"SelectSubTab 메서드 부재로 딥링크가 항상 기본 탭만 열림; 던전 내부지도 보스 핀 클릭 시 탭 강조 미갱신.", fix:"self.tabBar 저장 + SelectSubTab(tabId) 구현 및 내부지도 핀 연동." },
+
+  // Core P1 (8)
+  { id:"C-P1-1", sev:"P1", cat:"Core", title:"ExportEditModeStringSafe 프리셋 2개 오프셋 미차감 (잘못된 레이아웃 내보내기)", loc:"Api/GameAdapters.lua:329-344", sym:"activeLayout은 Modern(1)/Classic(2) 포함 인덱스인데 바로 layouts.layouts[idx] 조회 → 2칸 밀림.", fix:"NumPresetLayouts(2) 차감 및 IsSecret 가드 추가." },
+  { id:"C-P1-2", sev:"P1", cat:"Core", title:"ObjectiveTrackerAdapter IsForbidden fail-open & 전투 중 SetAlpha 호출", loc:"Blizzard/ObjectiveTrackerAdapter.lua:33-35,50-108", sym:"pcall ok 무시(오류 시 fail-open) 및 전투 중 OnShow 훅에서 블리자드 프레임 SetAlpha 직접 호출.", fix:"ok/IsSecret 검증으로 fail-closed, SetAlpha도 CombatQueue:RunOrDefer 경유." },
+  { id:"C-P1-3", sev:"P1", cat:"Core", title:"BridgeHost CombatQueue 지연 init 상태 재검사 누락 & OnAddonLoaded teardown 누락", loc:"Bridges/BridgeHost.lua:171-202,252-282", sym:"전투 종료 후 지연 doInit이 변경된 상태(YIELDED/FAULTED)를 덮어씀; YIELDED 시 teardown 미호출.", fix:"doInit 내부에서 현재 state=='BRIDGE_WARMING' 재확인; OnAddonLoaded YIELDED 시 teardown 호출." },
+  { id:"C-P1-4", sev:"P1", cat:"Core", title:"/fs bridge reset 시 Baganator 영구 FAULTED & 외부 콜백 중복 누적", loc:"Bridges/Baganator.lua:227 | Auctionator:129 | DialogueUI:151 | Spoken:124", sym:"teardown()이 registered=false 초기화 → 재등록 시 중복 ID 오류로 FAULTED 및 콜백 중복 실행.", fix:"세션 영구 hooksRegistered 플래그 분리 + BRIDGE_ONLY 상태 게이트." },
+  { id:"C-P1-5", sev:"P1", cat:"Core", title:"UnitRaidFrameAdapter Lua 5.1 약한 키 역참조 누수 & hooksInstalled 조기 고정", loc:"Blizzard/UnitRaidFrameAdapter.lua:238,686", sym:"overlayByFrame 값에 frame=frame 저장(Lua 5.1 GC 차단); CompactRaidFrames 지연 로드 시 훅 영구 스킵.", fix:"rec.frame 필드 삭제; 3개 훅별 개별 boolean으로 존재·성공 시에만 true." },
+  { id:"C-P1-6", sev:"P1", cat:"Core", title:"Blizzard/Adapter/Bridge 세부 C_Secrets IsSecret 가드 보강 (14개 지점)", loc:"WorldMapAdapter:287 | UnitRaidFrameAdapter:41,73 | ChatFrameAdapter:35,125,348 | Spell:189 | Bridges/*", sym:"일부 부수 API 반환값이 전투 중 secret일 때 비교/연산 오류 가능성.", fix:"SafeAPI.IsSecret / SafeAPI.SafeRead 가드 일괄 적용." },
+  { id:"C-P1-7", sev:"P1", cat:"Core", title:"mapWorldSizeCache 일시 실패 시 false 영구 캐싱", loc:"Api/Adapters/Map.lua:175-226 (:222-224)", sym:"로딩 화면 등 일시적 실패에도 false 영구 저장 → /reload 전까지 해당 맵 거리 계산 먹통.", fix:"API가 정상(ok & 비-secret)으로 미지원 확인한 경우에만 캐시." },
+  { id:"C-P1-8", sev:"P1", cat:"Core", title:"ChatArchiveModel 검열 라인 30초 Head-of-Line 블로킹", loc:"Domain/ChatArchiveModel.lua:413-454", sym:"선두 지연 라인이 censored==true면 30초/40회 동안 뒤의 정상 메시지 복구가 전부 막힘.", fix:"censored==true 시 즉시 큐에서 제거." },
+
+  // UI P1 (8)
+  { id:"U-P1-1", sev:"P1", cat:"UI", title:"Gold ↔ Dark 라이브 테마/밝기 전환 시 13개 핵심 위젯 미갱신", loc:"UI/CompositeWidgets.lua | CommandHub.lua | Widgets/*.lua | HudLayout.lua", sym:"GroupedTabRail, 푸터, SearchBox, Toggle, Slider, ScrollBar, ScrollText, DetailPanel, StatCard, HudGlass 등이 이전 테마에 고정.", fix:"13개 위젯에 T.RegisterSurface 콜백 등록 + W.Window 약한 참조 마이그레이션." },
+  { id:"U-P1-2", sev:"P1", cat:"UI", title:"Director 미리보기 1.2초 가짜 전투 고착 · 트윈 4.6배 지연 · ReducedMotion 무시", loc:"UI/Director.lua:93-105,141,210-233", sym:"미리보기 종료 후 POST_COMBAT_HOLD 1.2초 잔류, 지수 감쇠로 트윈 느림, 모션 줄이기 설정 미반영.", fix:"프리뷰 종료 시 즉시 복귀, pendingHoldToken 증가, 선형/보정 트윈 & ReducedMotion 즉시 스냅." },
+  { id:"U-P1-3", sev:"P1", cat:"UI", title:"CommandHub 검색 포커스 잔류(WASD 먹통) · 키보드 선택 불가 · 팔레트 클램프/스케일 누락", loc:"UI/CommandHub.lua:118-119,340-342,359-370,420-429", sym:"탭/배경 클릭해도 searchBox 포커스 유지; Enter/↑↓ 탐색 불가; 하단 드래그 시 팔레트 화면 밖으로 이탈.", fix:"OnMouseDown/탭 클릭 시 ClearFocus, Enter/↑↓ 선택 추가, SetClampedToScreen + 스케일 동기화." },
+  { id:"U-P1-4", sev:"P1", cat:"UI", title:"1366×768 첫 오픈마다 CommandHub 저장 위치 초기화 · 리사이즈 미반영", loc:"UI/CommandHub.lua:551-604 | Boot/Events.lua:337-346", sym:"_fsAppliedScale==nil 초기값으로 인해 작은 해상도에서 매번 CENTER 강제 리셋; 창 리사이즈 시 미갱신.", fix:"실제 런타임 축소/화면이탈 시만 재정렬; UI_SCALE_CHANGED/DISPLAY_SIZE_CHANGED 연동." },
+  { id:"U-P1-5", sev:"P1", cat:"UI", title:"HudLayout Nudge 화면 밖 누적 · DirectDrag OnHide 누락 · ResetAll editBar 누락", loc:"UI/HudLayout.lua:288-308,638-673,733-754,858-874", sym:"Nudge가 화면 끝 넘어 무한 누적, 숨김 중 드래그 상태 고착/다음 클릭 삼킴, 초기화 시 제어바 미초기화.", fix:"Nudge 클램프, ResolveOverlaps 경계 강화, DirectDrag OnHide 정리, ResetAll에 hudEditBar 포함." },
+  { id:"U-P1-6", sev:"P1", cat:"UI", title:"Draw.CreateSurfaceRim FadeIn 투명도 불일치 & 자식 프레임 뒤에 깔림", loc:"UI/Draw.lua:321-359", sym:"UIParent 형제 프레임이라 페이드 중 테두리만 100%로 먼저 뜨고 버튼/헤더 뒤에 가려짐.", fix:"target 직속 자식(lvl+20)으로 편입해 알파·스케일·가시성 자동 상속." },
+  { id:"U-P1-7", sev:"P1", cat:"UI", title:"W.Slider 이중 썸 겹침 렌더링 & 코드 SetValue 시 onChange 오발동", loc:"UI/Widgets/Inputs.lua:367,398-445", sym:"SetThumbTexture(16×16)와 수동 knob(12×16)가 어긋나 겹쳐 보이고 프로그래밍 SetValue에도 onChange 발동.", fix:"단일 썸 일원화, userInput/억제 플래그 가드, 초기값 포맷 통일." },
+  { id:"U-P1-8", sev:"P1", cat:"UI", title:"W.ScrollText 줄바꿈 시 |H...|h 링크 & |T...|t 텍스처 중간 절단", loc:"UI/Widgets/TextComposites.lua:60-96", sym:"색상 코드(|c/|r)만 건너뛰고 링크·아이콘 코드를 일반 문자로 세어 중간에서 줄바꿈.", fix:"|H...|h, |T...|t, || 이스케이프 원자적 토큰 처리." },
+
+  // Features P1 (6)
+  { id:"F-P1-1", sev:"P1", cat:"Features", title:"targetedCastHud 기본 위치 충돌(CombatAssist·NavArrow) · 가로 겹침 · /fs move 누락", loc:"Features/RaidFrameSuite.lua:87-113,160-173,236", sym:"기본 좌표가 위아래 HUD와 겹치고 4슬롯 라벨이 가로 충돌; Init 미등록으로 비전투 /fs move 이동 불가.", fix:"Init에서 EnsureCastHud 호출, HudLayout 잠금 가드, 충돌 없는 좌표 및 슬롯 폭 정비." },
+  { id:"F-P1-2", sev:"P1", cat:"Features", title:"EncounterTimerHud가 Toast·/fs move 제어바에 100% 가려짐 + 편집 중 사라짐", loc:"Features/EncounterTimerHud.lua:55-72,99 | CombatAssistHud.lua:40", sym:"TOP (0,-48)가 Toast/제어바에 완전히 매몰되고 /fs move 중 이벤트 발생 시 자동 Hide됨.", fix:"IsUnlocked() 가드 추가, encounterTimer를 TOP (+228,-96) 등 비충돌 좌표로 이동." },
+  { id:"F-P1-3", sev:"P1", cat:"Features", title:"1366×768에서 shortBuffHud가 QuestItemDock & GameTooltip과 겹침", loc:"Features/CombatHudPack.lua:95,116 | TooltipEnhanceModule.lua:333", sym:"shortBuffHud(+206,-84)가 퀘템독 슬롯 5-6 및 위로 자라는 기본 툴팁과 겹침.", fix:"shortBuffHud 내측 조정 + tooltipAnchor 하향/우측 여유 확보." },
+  { id:"F-P1-4", sev:"P1", cat:"Features", title:"SettingsPage enum/슬라이더 미동기화 · 과도한 끝 스크롤 · 4개 설정 라이브 미반영", loc:"Features/SettingsPage.lua:373-477 | Bootstrap.lua:175-252 | DiagnosticsPage.lua:61", sym:"재오픈 시 enum/슬라이더 구값 표시, 끝까지 스크롤 시 빈 화면 90%, worldMapPreset/enhanceTooltips/QuickLoot/captureLuaErrors 즉시 미반영.", fix:"enum/slider 동기화, maxOff 정확한 하단 맞춤, setting:changed 4종 핸들러 및 captureLuaErrors 가드 추가." },
+  { id:"F-P1-5", sev:"P1", cat:"Features", title:"ChatDrawer 다른 탭 클릭 시 닫힘 · 활성 탭 무표시 · 실시간 미갱신 · 상세창 비스크롤", loc:"Features/ChatDrawer.lua:100-142,356-362 | ChatToolsModule.lua", sym:"퀵바 다른 탭 클릭 시 서랍이 닫혀 2번 클릭 필요, 열린 상태에서 새 귓말/격리 미반영, 상세창 오버플로우.", fix:"동일 탭일 때만 닫기, SetActive 표시, 이벤트 시 RefreshDrawerIfShown, ScrollText+ScrollBar 도입." },
+  { id:"F-P1-6", sev:"P1", cat:"Features", title:"DungeonBrowserPage 검색/BiS 이동 후 우측 패널이 이전 던전에 고정", loc:"Features/DungeonBrowserPage.lua:772-781", sym:"selectedDungeon이 필터 목록에 없어도 유지되어 BiS→던전 점프 시 엉뚱한 보스 표시.", fix:"필터 목록에 없으면 filtered[1]로 선택 갱신 및 rightOffset 초기화." },
+
+  // P2 Summary (28)
+  { id:"C-P2-1", sev:"P2", cat:"Core", title:"ProfileStore IsMacClient() 이중/비보호 호출", loc:"Api/ProfileStore.lua:94", sym:"pcall 결과를 버리고 보호 밖에서 재호출.", fix:"SafeAPI.SafeRead(_G.IsMacClient) 단일 호출로 교체." },
+  { id:"C-P2-2", sev:"P2", cat:"Core", title:"AddonProbe DoesAddOnExist 순서 역전 & 비활성 애드온 오판", loc:"Api/AddonProbe.lua:37-58", sym:"미설치 애드온에 IsAddOnLoaded 선호출, 비활성 애드온을 enabled=true 보고.", fix:"DoesAddOnExist 선행 + GetAddOnEnableState/IsAddOnLoadable 사용." },
+  { id:"C-P2-3", sev:"P2", cat:"Core", title:"ChatFrameAdapter attachedFrames 단일 잠금으로 런타임 옵션 토글 무시", loc:"Blizzard/ChatFrameAdapter.lua:159-162", sym:"초기 OFF였던 배경/입력테두리를 나중에 ON 해도 리로드 전 미적용.", fix:"서브기능별 개별 훅 맵으로 분리." },
+  { id:"C-P2-4", sev:"P2", cat:"Core", title:"TooltipAdapter 비보호 콜백 & 부분 실패 시 HookScript 이중 등록", loc:"Blizzard/TooltipAdapter.lua:43,142,293-301", sym:"콜백 오류가 툴팁 파이프라인으로 전파; 부분 실패 시 OnTooltipSetItem 2회 발동.", fix:"pcall 래핑 + 실패한 타입만 폴백 훅 등록." },
+  { id:"C-P2-5", sev:"P2", cat:"Core", title:"Social.lua 하이퍼링크 패턴 미이스케이프/중복 등록 & SendChatSafe 제어문자 허용", loc:"Api/Adapters/Social.lua:244,382-401", sym:"prefix 특수문자 미이스케이프, EventRegistry 중복 콜백, \\n/\\r 미제거.", fix:"패턴 이스케이프·중복 가드·[|%c] 제거." },
+  { id:"C-P2-6", sev:"P2", cat:"Core", title:"Fishing EquipItemByIDSafe 죽은 폴백 & FishingCastButton 데드코드", loc:"Api/Adapters/Fishing.lua:178 | Secure/FishingCastButton.lua:321", sym:"없는 아이템도 EQUIPPED 오보고; Lua 객체에 없는 ClearBindings 호출.", fix:"HasItemInBagsSafe 선확인; 데드코드 제거." },
+  { id:"C-P2-7", sev:"P2", cat:"Core", title:"Syndicator 불필요한 상시 가방 구독 & Spoken/EventBus 순회 중 변조 위험", loc:"Bridges/Syndicator.lua:35 | Spoken.lua:43 | Api/EventBus.lua:121", sym:"준비 완료 후에도 매 가방 이벤트 발동; 리스너 제거 시 다음 리스너 건너뜀.", fix:"준비 완료 시 UnsubscribeAll; 리스너 스냅샷 순회 및 Unsubscribe 추가." },
+  { id:"C-P2-8", sev:"P2", cat:"Core", title:"ThreatModel 비테이블 방어 · ChatArchive 고아 키 · 구형 GetItemCooldown", loc:"Domain/ThreatModel.lua:54 | ChatArchiveModel.lua:569 | Api/Adapters/Item.lua:431", sym:"기형 샘플 크래시, *Order 누락 키 160KB 예산 우회, 12.1 C_Container.GetItemCooldown 미우선.", fix:"type 체크, ImportSnapshot 키 정합화, C_Container/C_Item 우선 호출." },
+
+  { id:"U-P2-1", sev:"P2", cat:"UI", title:"GroupedTabRail 이중 골드 바 깜빡임 & 긴 라벨-배지 겹침", loc:"UI/CompositeWidgets.lua:29-75,140-146", sym:"정적 accent와 슬라이더 인디케이터가 150ms 동시 노출; 라벨이 우측 99+ 배지와 겹침.", fix:"슬라이더 활성 시 accent 숨김 + 라벨 RIGHT -30 앵커." },
+  { id:"U-P2-2", sev:"P2", cat:"UI", title:"Button / BasaltButton 드래그 오프 시 호버 고착 & 골드바 알파 깜빡임", loc:"UI/Widgets/Controls.lua:33-38,105-124,238-242", sym:"누른 채 밖에서 떼면 호버 상태 유지; BasaltButton 체크 초기값/호버바 0.96→0.72 튐.", fix:"OnMouseUp IsMouseOver 가드 + 초기/OnLeave 알파 일치." },
+  { id:"U-P2-3", sev:"P2", cat:"UI", title:"Draw.CreateRoundedBorder 반투명 HUD 배경 번짐 & pad 미재계산", loc:"UI/Draw.lua:161-267", sym:"내부 채움 텍스처가 반투명 HUD_GLASS 뒤로 비쳐 탁해지고 스케일 변경 시 pad 고정.", fix:"Layout()에서 pad 재계산 + 반투명 fill 시 외곽선 전용 처리." },
+  { id:"U-P2-4", sev:"P2", cat:"UI", title:"W.ScrollBar 짧은 트랙 썸 오버플로우 · 리사이즈 미반영 · 드래그 maxOff 고정", loc:"UI/Widgets/ListComposites.lua:321-332,383-399", sym:"usableH<22 시 썸 돌출, OnSizeChanged 미갱신, 실시간 목록 변경 시 드래그 튐.", fix:"math_min(usableH, ...) 상한, OnSizeChanged 훅, 동적 maxOff 계산." },
+  { id:"U-P2-5", sev:"P2", cat:"UI", title:"W.Toast 긴 안내 문구 1줄 절단 & 혼합 앵커", loc:"UI/Widgets/Controls.lua:344-350", sym:"wordWrap=false라 도움말 토스트가 절반 이상 잘림.", fix:"wordWrap=true + 본문 높이에 맞춰 토스트 카드 동적 확장." },
+  { id:"U-P2-6", sev:"P2", cat:"UI", title:"HudLayout 568px 제어바 한글 문구 절단 & 좁은 HUD 라벨 넘침", loc:"UI/HudLayout.lua:338-425,527-530", sym:"경고/조작 안내 문구가 262px을 넘어 잘리고 드래그 라벨이 좁은 바 밖으로 돌출.", fix:"제어바 640px 확장 + 오버레이 라벨 LEFT/RIGHT 제약." },
+  { id:"U-P2-7", sev:"P2", cat:"UI", title:"W.SearchBox 플레이스홀더 RIGHT 앵커·단일줄 누락", loc:"UI/Widgets/Inputs.lua:485-486", sym:"좁은 검색창에서 플레이스홀더가 2줄로 넘쳐 ×버튼과 겹침.", fix:"wordWrap=false + RIGHT -20 앵커." },
+  { id:"U-P2-8", sev:"P2", cat:"UI", title:"W.IconFrame:SetQualityBorder가 OVERLAY iconRing을 착색하지 않음", loc:"UI/Widgets/ListComposites.lua:81-90,126-129", sym:"아래쪽 테두리만 바뀌고 위쪽 링이 이전 색으로 남음.", fix:"self._ring:SetVertexColor(...) 동시 갱신." },
+  { id:"U-P2-9", sev:"P2", cat:"UI", title:"W.IconRow / W.ListRow OnHide 호버 배경 잔류", loc:"UI/Widgets/ListComposites.lua:266 | Inputs.lua:142", sym:"호버 중 창 닫으면 재오픈 시 호버 색이 남아 있음.", fix:"OnHide에서 _baseBg 복원 및 툴팁 정리." },
+  { id:"U-P2-10", sev:"P2", cat:"UI", title:"Draw.CreateHairline & NineSlice.Apply 픽셀 스냅 미해제", loc:"UI/Draw.lua:281-304 | NineSlice.lua:169-173", sym:"Retina/소수 스케일에서 1px 선 깜빡임 및 9-slice 이음새 틈.", fix:"PixelUtil.DisablePixelSnap 적용." },
+  { id:"U-P2-11", sev:"P2", cat:"UI", title:"W.ScrollText OnSizeChanged 시 줄 수·폭 미재계산", loc:"UI/Widgets/TextComposites.lua:128-161", sym:"이중 앵커로 늘어난 패널에서 빈 공간/하단 절단 발생.", fix:"OnSizeChanged에서 _charsPerLine/_visibleLines 재계산." },
+  { id:"U-P2-12", sev:"P2", cat:"UI", title:"CommandHub:RegisterPage 동일 ID 재등록 시 탭 중복 생성", loc:"UI/CommandHub.lua:75-82", sym:"같은 id 재등록 시 pageDefs에 중복 추가.", fix:"기존 id 발견 시 제자리 교체." },
+
+  { id:"F-P2-1", sev:"P2", cat:"Features", title:"QuickDockHud / ChatQuickBar 자식 버튼이 Shift+드래그 가로챔", loc:"Features/QuickDockHud.lua:112-144 | ChatToolsModule.lua:118-174", sym:"접힌 QuickDock(30×26)에서 툴팁 안내대로 Shift+드래그 불가.", fix:"toggleBtn 및 전용 그립 핸들에 EnableDirectDrag 연결." },
+  { id:"F-P2-2", sev:"P2", cat:"Features", title:"SettingsPage '미니멀' 프리셋 6종 누락 & 수동 변경 시 프리셋 강조 잔류", loc:"Features/SettingsPage.lua:98-121,290-327", sym:"미니멀 적용해도 QuickDock·Proc·ChatBar·RaidFrame 등이 켜져 남음.", fix:"미니멀 프리셋에 6종 false 추가 + 개별 변경 시 activePreset 해제." },
+  { id:"F-P2-3", sev:"P2", cat:"Features", title:"FishingCardHud 전투 중 1Hz 티커 미정지", loc:"Features/FishingCardHud.lua:397-402,489-493", sym:"전투 중 카드는 숨기지만 1초 틱은 계속 실행.", fix:"OnCombatEntered 및 전투 가드에서 StopTicker() 호출." },
+  { id:"F-P2-4", sev:"P2", cat:"Features", title:"FontsPage 전투 중 크기 변경 후 전투 종료 시 미적용", loc:"Features/FontsPage.lua:161-165 | Boot/Events.lua:506-508", sym:"IN_COMBAT 반환 후 전투 종료 시 lastAppliedPreset이 이미 있어 재적용 스킵.", fix:"pendingApply 플래그 추가 및 PLAYER_REGEN_ENABLED 연동." },
+  { id:"F-P2-5", sev:"P2", cat:"Features", title:"Bootstrap.lua hud:layout_locked 중복 구독 & 4개 HUD 갱신 누락", loc:"Features/Bootstrap.lua:152-174", sym:"FishingCardHud 2회 호출; Proc/QuickDock/ChatBar/RaidFrameSuite 미갱신.", fix:"중복 구독 통합 + 4개 HUD 갱신 추가." },
+  { id:"F-P2-6", sev:"P2", cat:"Features", title:"BiSBrowserPage 빈 필터 결과에서 [던전 보스 보기] 버튼 잔류", loc:"Features/BiSBrowserPage.lua:96-104", sym:"결과 0건일 때 이전 던전 점프 버튼이 그대로 남음.", fix:"rec==nil 시 dungeonBtn:Hide() 및 matchedDungeonQuery 초기화." },
+  { id:"F-P2-7", sev:"P2", cat:"Features", title:"/fs help 11개 명령어 누락 & 구버전 폴백 문자열(6.1.0/6.7.1)", loc:"Features/Boot/Slash.lua:162 | HomePage.lua:63 | SetupWizard.lua:109", sym:"실제 동작하는 raid/clickcast/preset 등 안내 누락, 폴백 버전 드리프트.", fix:"/fs help 현행화 및 폴백 버전 6.9.0 통일." },
+  { id:"F-P2-8", sev:"P2", cat:"Features", title:"QuestTrackerView 상세 카드 긴 퀘스트 스크롤 부재", loc:"Features/QuestTrackerView.lua:176-190,258", sym:"고정 128px 라벨이 목표 6개+ 퀘스트 내용을 절단.", fix:"W.ScrollText로 교체 또는 동적 높이 확장." }
+];
+
+let curSev = "ALL", curCat = "ALL", curQuery = "";
+
+function render() {
+  const host = document.getElementById("findingCards");
+  const q = curQuery.trim().toLowerCase();
+  const list = FINDINGS.filter(f => {
+    if (curSev !== "ALL" && f.sev !== curSev) return false;
+    if (curCat !== "ALL" && f.cat !== curCat) return false;
+    if (q && !(f.id + " " + f.title + " " + f.loc + " " + f.sym + " " + f.fix).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  document.getElementById("countBadge").textContent = "표시 중: " + list.length + "건 / " + FINDINGS.length + "건";
+  host.innerHTML = list.map(f => {
+    const sevCls = f.sev.toLowerCase();
+    const catLbl = f.cat === "Core" ? "Core/보안" : (f.cat === "UI" ? "UI Kit" : "Features/UX");
+    return `
+      <article class="fcard sev-${f.sev}">
+        <div class="fcard-head">
+          <div class="fcard-title">[${f.id}] ${f.title}</div>
+          <div style="display:flex;gap:5px;flex-shrink:0;">
+            <span class="chip ${sevCls}">${f.sev}</span>
+            <span class="chip">${catLbl}</span>
+          </div>
+        </div>
+        <div><span class="fcard-loc">${f.loc}</span></div>
+        <div class="fcard-sym"><strong>증상:</strong> ${f.sym}</div>
+        <div class="fcard-fix"><strong>수정안:</strong> ${f.fix}</div>
+      </article>
+    `;
+  }).join("");
+}
+
+document.querySelectorAll('[data-set-theme]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.documentElement.setAttribute('data-theme', btn.getAttribute('data-set-theme'));
+    document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const id = btn.getAttribute('data-tab');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + id));
+  });
+});
+document.querySelectorAll('[data-sev]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    curSev = btn.getAttribute('data-sev');
+    document.querySelectorAll('[data-sev]').forEach(b => b.classList.toggle('active', b === btn));
+    render();
+  });
+});
+document.querySelectorAll('[data-cat]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    curCat = btn.getAttribute('data-cat');
+    document.querySelectorAll('[data-cat]').forEach(b => b.classList.toggle('active', b === btn));
+    render();
+  });
+});
+document.getElementById("searchInput").addEventListener("input", e => {
+  curQuery = e.target.value;
+  render();
+});
+render();
+</script>
+</body>
+</html>

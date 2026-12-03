@@ -776,7 +776,20 @@ function DungeonBrowserPage:RenderLeft(query)
     local allD = packs.dungeons and packs.dungeons.entries or {}
     local filtered = ns.Domain.DungeonBrowserModel.FilterDungeons(allD, self.lastQuery, self.raidFilter)
     local pLv = ns.Api.GameAdapters.GetPlayerLevel()
-    if (not self.selectedDungeon) and filtered[1] then
+    if self.selectedDungeon then
+        local stillPresent = false
+        for i = 1, #filtered do
+            if filtered[i] and filtered[i].id == self.selectedDungeon.id then
+                stillPresent = true
+                break
+            end
+        end
+        if not stillPresent then
+            self.selectedDungeon = filtered[1]
+            self.selectedBoss = nil
+            self.rightOffset = 0
+        end
+    elseif filtered[1] then
         self.selectedDungeon = filtered[1]
     end
     local total = #filtered
@@ -843,6 +856,7 @@ function DungeonBrowserPage:Build(parent)
     end)
     tabBar:SetPoint("TOPLEFT", parent, "TOPLEFT", 242, -28)
     tabBar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -28)
+    self.tabBar = tabBar
 
     local leftPane = W.Card(parent, 232, 470)
     leftPane:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -60)
@@ -976,9 +990,7 @@ function DungeonBrowserPage:Build(parent)
         local pb = W.MiniButton(mapPanel, tostring(idx), 22, 20, function(btn)
             if btn._bossRec then
                 DungeonBrowserPage.selectedBoss = btn._bossRec
-                DungeonBrowserPage.activeTab = "bosses"
-                DungeonBrowserPage.rightOffset = 0
-                DungeonBrowserPage:RenderRight()
+                DungeonBrowserPage:SelectSubTab("bosses")
             end
         end, "보스 위치")
         pb:SetActive(true)
@@ -1028,6 +1040,18 @@ function DungeonBrowserPage:Build(parent)
     rsb:SetPoint("TOPRIGHT", rightPane, "TOPRIGHT", -3, -52)
     rsb:SetPoint("BOTTOMRIGHT", rightPane, "BOTTOMRIGHT", -3, 10)
     self.rightScrollBar = rsb
+end
+
+function DungeonBrowserPage:SelectSubTab(tabId)
+    if type(tabId) ~= "string" or tabId == "" then return false end
+    self.activeTab = tabId
+    self.rightOffset = 0
+    self.mapPageIdx = 1
+    if self.tabBar and type(self.tabBar.SetValue) == "function" then
+        self.tabBar:SetValue(tabId)
+    end
+    self:RenderRight()
+    return true
 end
 
 function DungeonBrowserPage:OnShow()

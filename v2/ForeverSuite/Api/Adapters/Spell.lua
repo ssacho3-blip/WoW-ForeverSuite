@@ -186,15 +186,18 @@ function GameAdapters.ScanKnownSpellBookSpells()
     local seen = {}
     for lineIdx = 1, numLines do
         local line = SafeAPI.SafeRead(C_SpellBook.GetSpellBookSkillLineInfo, lineIdx)
-        if line ~= UNAVAILABLE and type(line) == "table" and not line.shouldHide then
-            local offset = tonumber(line.itemIndexOffset) or 0
-            local count = tonumber(line.numSpellBookItems) or 0
+        if line ~= UNAVAILABLE and type(line) == "table" and (not SafeAPI.IsSecret(line.shouldHide)) and not line.shouldHide then
+            local offset = ((not SafeAPI.IsSecret(line.itemIndexOffset)) and tonumber(line.itemIndexOffset)) or 0
+            local count = ((not SafeAPI.IsSecret(line.numSpellBookItems)) and tonumber(line.numSpellBookItems)) or 0
             for i = 1, count do
                 local idx = offset + i
                 local info = SafeAPI.SafeRead(C_SpellBook.GetSpellBookItemInfo, idx, playerBank)
-                if info ~= UNAVAILABLE and type(info) == "table" and not info.isPassive then
-                    local sid = tonumber(info.spellID) or tonumber(info.actionID)
-                    local isSpell = (info.itemType == spellType) or (info.itemType == "SPELL") or (info.itemType == nil)
+                if info ~= UNAVAILABLE and type(info) == "table" and (not SafeAPI.IsSecret(info.isPassive)) and not info.isPassive then
+                    local rawSid = (not SafeAPI.IsSecret(info.spellID)) and info.spellID or nil
+                    local rawAid = (not SafeAPI.IsSecret(info.actionID)) and info.actionID or nil
+                    local sid = tonumber(rawSid) or tonumber(rawAid)
+                    local itemType = (not SafeAPI.IsSecret(info.itemType)) and info.itemType or nil
+                    local isSpell = (itemType == spellType) or (itemType == "SPELL") or (itemType == nil)
                     if isSpell and sid and sid > 0 and not seen[sid] then
                         seen[sid] = true
                         local sName = GameAdapters.GetSpellName(sid)

@@ -483,6 +483,7 @@ function ProfessionPage:Build(parent)
     end)
     tabBar:SetPoint("TOPLEFT", parent, "TOPLEFT", 224, -28)
     tabBar:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -28)
+    self.tabBar = tabBar
 
     local leftPane = W.Card(parent, 214, 470)
     leftPane:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -60)
@@ -554,6 +555,17 @@ function ProfessionPage:Build(parent)
     rsb:SetPoint("TOPRIGHT", rightPane, "TOPRIGHT", -3, -36)
     rsb:SetPoint("BOTTOMRIGHT", rightPane, "BOTTOMRIGHT", -3, 10)
     self.rightScrollBar = rsb
+end
+
+function ProfessionPage:SelectSubTab(tabId)
+    if type(tabId) ~= "string" or tabId == "" then return false end
+    self.activeTab = tabId
+    self.rightOffset = 0
+    if self.tabBar and type(self.tabBar.SetValue) == "function" then
+        self.tabBar:SetValue(tabId)
+    end
+    self:RenderRight()
+    return true
 end
 
 function ProfessionPage:OnShow()

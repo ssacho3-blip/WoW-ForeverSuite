@@ -34,6 +34,17 @@ function AddonProbe.Probe(addonName)
         return { loaded = false, enabled = false, loadable = false, present = false }
     end
 
+    local exists = nil
+    if _G.C_AddOns and type(_G.C_AddOns.DoesAddOnExist) == "function" then
+        local v = SafeRead(_G.C_AddOns.DoesAddOnExist, addonName)
+        if not IsUnavailable(v) and type(v) == "boolean" then
+            exists = v
+        end
+    end
+    if exists == false then
+        return { loaded = false, enabled = false, loadable = false, present = false }
+    end
+
     local loaded = false
     if _G.C_AddOns and type(_G.C_AddOns.IsAddOnLoaded) == "function" then
         local v = SafeRead(_G.C_AddOns.IsAddOnLoaded, addonName)
@@ -41,13 +52,8 @@ function AddonProbe.Probe(addonName)
             loaded = v == true
         end
     end
-
-    local exists = loaded
-    if _G.C_AddOns and type(_G.C_AddOns.DoesAddOnExist) == "function" then
-        local v = SafeRead(_G.C_AddOns.DoesAddOnExist, addonName)
-        if not IsUnavailable(v) then
-            exists = v == true
-        end
+    if exists == nil then
+        exists = loaded
     end
 
     return {

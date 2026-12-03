@@ -26,6 +26,8 @@ local ChatDrawer = {
     searchQuery = "",
     tabBtns = {},
     rows = {},
+    listOffset = 0,
+    leftScrollBar = nil,
     detailLbl = nil,
     searchBox = nil,
     replyBtn = nil,
@@ -118,6 +120,14 @@ function ChatDrawer:EnsureFrame()
 
     local leftPane = W.Card(f, 220, 294, nil, T.ELEVATION.L3_OVERLAY)
     leftPane:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -68)
+    if type(leftPane.EnableMouseWheel) == "function" then
+        leftPane:EnableMouseWheel(true)
+        leftPane:SetScript("OnMouseWheel", function(_, delta)
+            if not delta or delta == 0 then return end
+            ChatDrawer.listOffset = (ChatDrawer.listOffset or 0) + (delta > 0 and -2 or 2)
+            ChatDrawer:Refresh()
+        end)
+    end
 
     local rightPane = W.Card(f, 364, 294, nil, T.ELEVATION.L3_OVERLAY)
     rightPane:SetPoint("TOPLEFT", leftPane, "TOPRIGHT", 8, 0)
@@ -125,19 +135,24 @@ function ChatDrawer:EnsureFrame()
     for i = 1, MAX_VISIBLE_ROWS do
         local idx = i
         local r = W.ListRow(leftPane, 26, function()
-            ChatDrawer:OnRowClicked(idx)
+            ChatDrawer:OnRowClicked((ChatDrawer.listOffset or 0) + idx)
         end)
         r:SetPoint("TOPLEFT", leftPane, "TOPLEFT", 6, -6 - (i - 1) * 28)
-        r:SetPoint("TOPRIGHT", leftPane, "TOPRIGHT", -6, -6 - (i - 1) * 28)
+        r:SetPoint("TOPRIGHT", leftPane, "TOPRIGHT", -16, -6 - (i - 1) * 28)
         r:Hide()
         self.rows[i] = r
     end
+    local lsb = W.ScrollBar(leftPane, 282, function(newOff)
+        ChatDrawer.listOffset = newOff
+        ChatDrawer:Refresh()
+    end)
+    lsb:SetPoint("TOPRIGHT", leftPane, "TOPRIGHT", -3, -6)
+    lsb:SetPoint("BOTTOMRIGHT", leftPane, "BOTTOMRIGHT", -3, 6)
+    self.leftScrollBar = lsb
 
-    local detail = W.Label(rightPane, "", "body", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = true })
-    detail:SetPoint("TOPLEFT", rightPane, "TOPLEFT", 10, -10)
-    detail:SetPoint("BOTTOMRIGHT", rightPane, "BOTTOMRIGHT", -10, 10)
-    if type(detail.SetNonSpaceWrap) == "function" then pcall(detail.SetNonSpaceWrap, detail, true) end
-    if type(detail.SetSpacing) == "function" then pcall(detail.SetSpacing, detail, 3) end
+    local detail = W.ScrollText(rightPane, 348, 278, { lineHeight = 16, plain = true })
+    detail:SetPoint("TOPLEFT", rightPane, "TOPLEFT", 8, -8)
+    detail:SetPoint("BOTTOMRIGHT", rightPane, "BOTTOMRIGHT", -8, 8)
     self.detailLbl = detail
 
     local replyBtn = W.MiniButton(f, "답장 열기", 86, 22, function()
@@ -213,9 +228,13 @@ function ChatDrawer:_renderWhisperTab(mod)
     if (not self.selectedThread) and list[1] then
         self.selectedThread = list[1].key
     end
+    local maxOff = (#list > MAX_VISIBLE_ROWS) and (#list - MAX_VISIBLE_ROWS) or 0
+    local off = self.listOffset or 0
+    if off < 0 then off = 0 elseif off > maxOff then off = maxOff end
+    self.listOffset = off
     for i = 1, MAX_VISIBLE_ROWS do
         local row = self.rows[i]
-        local item = list[i]
+        local item = list[off + i]
         if item then
             local badge = (item.thread.unread and item.thread.unread > 0) and ("(" .. tostring(item.thread.unread) .. ")") or ""
             row._left:SetText(tostring(item.thread.displayName or item.key))
@@ -224,6 +243,9 @@ function ChatDrawer:_renderWhisperTab(mod)
         else
             row:Hide()
         end
+    end
+    if self.leftScrollBar then
+        self.leftScrollBar:SetMetrics(off, MAX_VISIBLE_ROWS, #list)
     end
 
     local th = arc and self.selectedThread and arc.threads[self.selectedThread] or nil
@@ -247,21 +269,23 @@ end
 
 function ChatDrawer:_renderLogTab(mod)
     local arc = mod and mod.archive
-    local results = arc and CAM.SearchChannelLogs(arc, self.searchQuery, "ALL", 25) or {}
+    local results = arc and CAM.SearchChannelLogs(arc, self.searchQuery, "ALL", 50) or {}
     local rowData = {}
     local lines = {}
     for i = 1, #results do
         local r = results[i]
         local line = "[" .. FormatClock(r.timestamp) .. "][" .. tostring(r.channel) .. "] " .. tostring(r.sender) .. ": " .. tostring(r.text)
         lines[#lines + 1] = line
-        if i <= MAX_VISIBLE_ROWS then
-            rowData[i] = { fullText = line, rec = r }
-        end
+        rowData[i] = { fullText = line, rec = r }
     end
     self._rowData = rowData
+    local maxOff = (#rowData > MAX_VISIBLE_ROWS) and (#rowData - MAX_VISIBLE_ROWS) or 0
+    local off = self.listOffset or 0
+    if off < 0 then off = 0 elseif off > maxOff then off = maxOff end
+    self.listOffset = off
     for i = 1, MAX_VISIBLE_ROWS do
         local row = self.rows[i]
-        local item = rowData[i]
+        local item = rowData[off + i]
         if item then
             row._left:SetText("[" .. tostring(item.rec.channel) .. "] " .. tostring(item.rec.sender))
             row._right:SetText(FormatClock(item.rec.timestamp))
@@ -269,6 +293,9 @@ function ChatDrawer:_renderLogTab(mod)
         else
             row:Hide()
         end
+    end
+    if self.leftScrollBar then
+        self.leftScrollBar:SetMetrics(off, MAX_VISIBLE_ROWS, #rowData)
     end
     local body = (#lines > 0) and table_concat(lines, "\n") or "일치하는 영구 로그가 없습니다."
     self._lastDetailText = body
@@ -280,18 +307,20 @@ end
 function ChatDrawer:_renderSpamTab(mod)
     local q = mod and mod.filterState and mod.filterState.quarantine or {}
     local rowData = {}
-    local count = math_min(#q, MAX_VISIBLE_ROWS)
-    for i = 1, count do
-        local rec = q[#q - i + 1]
-        rowData[i] = rec
+    for i = 1, #q do
+        rowData[i] = q[#q - i + 1]
     end
     self._rowData = rowData
     if (not self.selectedQuarantineId) and rowData[1] then
         self.selectedQuarantineId = rowData[1].id
     end
+    local maxOff = (#rowData > MAX_VISIBLE_ROWS) and (#rowData - MAX_VISIBLE_ROWS) or 0
+    local off = self.listOffset or 0
+    if off < 0 then off = 0 elseif off > maxOff then off = maxOff end
+    self.listOffset = off
     for i = 1, MAX_VISIBLE_ROWS do
         local row = self.rows[i]
-        local item = rowData[i]
+        local item = rowData[off + i]
         if item then
             row._left:SetText(tostring(item.sender))
             row._right:SetText(tostring(item.reason))
@@ -299,6 +328,9 @@ function ChatDrawer:_renderSpamTab(mod)
         else
             row:Hide()
         end
+    end
+    if self.leftScrollBar then
+        self.leftScrollBar:SetMetrics(off, MAX_VISIBLE_ROWS, #rowData)
     end
     local selected = nil
     for i = 1, #q do
@@ -327,6 +359,11 @@ function ChatDrawer:Refresh()
     if not self.frame then
         return
     end
+    for id, btn in pairs(self.tabBtns) do
+        if btn and type(btn.SetActive) == "function" then
+            btn:SetActive(id == self.activeTab)
+        end
+    end
     local mod = ns.Features.ChatToolsModule
     if self.activeTab == "whisper" then
         self:_renderWhisperTab(mod)
@@ -337,12 +374,23 @@ function ChatDrawer:Refresh()
     end
 end
 
+function ChatDrawer:RefreshIfShown()
+    if self.frame and type(self.frame.IsShown) == "function" and self.frame:IsShown() then
+        self:Refresh()
+        return true
+    end
+    return false
+end
+
 function ChatDrawer:Open(tabId, threadKey)
     if ns.Api.SafeAPI.InCombat() then
         return false, "IN_COMBAT"
     end
     local f = self:EnsureFrame()
     if type(tabId) == "string" and (tabId == "whisper" or tabId == "log" or tabId == "spam") then
+        if self.activeTab ~= tabId then
+            self.listOffset = 0
+        end
         self.activeTab = tabId
     end
     if type(threadKey) == "string" and threadKey ~= "" then
@@ -355,8 +403,11 @@ end
 
 function ChatDrawer:Toggle(tabId)
     if self.frame and type(self.frame.IsShown) == "function" and self.frame:IsShown() then
-        self:Hide()
-        return false
+        if (not tabId) or tabId == self.activeTab then
+            self:Hide()
+            return false
+        end
+        return self:Open(tabId)
     end
     return self:Open(tabId or self.activeTab)
 end

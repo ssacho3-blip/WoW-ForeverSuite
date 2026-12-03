@@ -77,7 +77,9 @@ function DiagnosticsPage:InstallErrorCaptureIfEnabled()
         self.prevErrorHandler = prev
         self.errorHooked = true
         pcall(_G.seterrorhandler, function(err)
-            DiagnosticsPage:RecordCapturedError(err)
+            if ns.Api.ProfileStore and ns.Api.ProfileStore:Get("qol", "captureLuaErrors") == true then
+                DiagnosticsPage:RecordCapturedError(err)
+            end
             if type(prev) == "function" then
                 return prev(err)
             end

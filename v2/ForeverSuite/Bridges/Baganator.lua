@@ -32,7 +32,7 @@ function BaganatorBridge:SetProviders(providers)
 end
 
 function BaganatorBridge.IsProtectedItem(itemID)
-    if type(itemID) ~= "number" or itemID <= 0 then
+    if ns.Api.SafeAPI.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
         return false
     end
     local db = ns.Api.ProfileStore and ns.Api.ProfileStore.db
@@ -82,8 +82,9 @@ function BaganatorBridge:EvaluateUpgrade(itemDetails)
         return nil
     end
     if type(self.upgradeProvider) == "function" then
-        local ok, isUp = pcall(self.upgradeProvider, itemID, itemDetails.itemLink)
-        if ok and type(isUp) == "boolean" then
+        local link = (not ns.Api.SafeAPI.IsSecret(itemDetails.itemLink)) and itemDetails.itemLink or nil
+        local ok, isUp = pcall(self.upgradeProvider, itemID, link)
+        if ok and (not ns.Api.SafeAPI.IsSecret(isUp)) and type(isUp) == "boolean" then
             return isUp
         end
     end
@@ -96,7 +97,8 @@ function BaganatorBridge:Init()
     if type(api) ~= "table" then
         return "WARMING"
     end
-    if self.registered then
+    if self.registered or self.hooksRegistered then
+        self.registered = true
         return "OK"
     end
 
@@ -196,6 +198,7 @@ function BaganatorBridge:Init()
         return false
     end
     self.registered = true
+    self.hooksRegistered = true
     return "OK"
 end
 

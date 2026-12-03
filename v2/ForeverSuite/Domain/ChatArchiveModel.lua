@@ -423,19 +423,20 @@ function ChatArchiveModel.DrainDeferred(arc, now, resolverFn, isValidFn)
         head.firstTry = head.firstTry or ts
 
         local text, sender, guid, censored = resolverFn(head.lineId)
-        if type(text) == "string" and text ~= "" and type(sender) == "string" and sender ~= "" then
+        if censored == true then
             table_remove(arc.deferred, 1)
             arc.deferredSeen[head.lineId] = nil
-            if censored ~= true then
-                released[#released + 1] = {
-                    event = head.event,
-                    lineId = head.lineId,
-                    text = text,
-                    sender = sender,
-                    guid = guid,
-                    timestamp = head.arrivedAt,
-                }
-            end
+        elseif type(text) == "string" and text ~= "" and type(sender) == "string" and sender ~= "" then
+            table_remove(arc.deferred, 1)
+            arc.deferredSeen[head.lineId] = nil
+            released[#released + 1] = {
+                event = head.event,
+                lineId = head.lineId,
+                text = text,
+                sender = sender,
+                guid = guid,
+                timestamp = head.arrivedAt,
+            }
         else
             local valid = (type(isValidFn) == "function") and isValidFn(head.lineId) or nil
             local expired = (valid == false)
@@ -572,12 +573,40 @@ function ChatArchiveModel.ImportSnapshot(snap, now)
         return arc
     end
     if type(snap.channels) == "table" and type(snap.channelOrder) == "table" then
-        arc.channels = snap.channels
-        arc.channelOrder = snap.channelOrder
+        local inOrder = {}
+        for i = 1, #snap.channelOrder do
+            local k = snap.channelOrder[i]
+            if type(k) == "string" and type(snap.channels[k]) == "table" and not inOrder[k] then
+                inOrder[k] = true
+                arc.channelOrder[#arc.channelOrder + 1] = k
+                arc.channels[k] = snap.channels[k]
+            end
+        end
+        for k, v in pairs(snap.channels) do
+            if type(k) == "string" and type(v) == "table" and not inOrder[k] then
+                inOrder[k] = true
+                arc.channelOrder[#arc.channelOrder + 1] = k
+                arc.channels[k] = v
+            end
+        end
     end
     if type(snap.threads) == "table" and type(snap.threadOrder) == "table" then
-        arc.threads = snap.threads
-        arc.threadOrder = snap.threadOrder
+        local inOrder = {}
+        for i = 1, #snap.threadOrder do
+            local k = snap.threadOrder[i]
+            if type(k) == "string" and type(snap.threads[k]) == "table" and not inOrder[k] then
+                inOrder[k] = true
+                arc.threadOrder[#arc.threadOrder + 1] = k
+                arc.threads[k] = snap.threads[k]
+            end
+        end
+        for k, v in pairs(snap.threads) do
+            if type(k) == "string" and type(v) == "table" and not inOrder[k] then
+                inOrder[k] = true
+                arc.threadOrder[#arc.threadOrder + 1] = k
+                arc.threads[k] = v
+            end
+        end
     end
     ChatArchiveModel.PruneArchive(arc, now)
     return arc

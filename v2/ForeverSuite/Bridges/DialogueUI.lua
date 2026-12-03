@@ -71,7 +71,8 @@ function DialogueUIBridge:QueryTranslation(questID, liveText)
         return nil
     end
     -- DialogueUI's Translator.lua calls questDataGetter(questID) with 1 arg; fetch live quest title when omitted.
-    local sampleText = (type(liveText) == "string" and liveText ~= "") and liveText or FetchLiveQuestText(questID)
+    local cleanLive = (not ns.Api.SafeAPI.IsSecret(liveText) and type(liveText) == "string" and liveText ~= "") and liveText or nil
+    local sampleText = cleanLive or FetchLiveQuestText(questID)
     -- Preserve 85%+ native Korean quests untouched
     if DialogueUIBridge.ContainsHangul(sampleText) then
         return nil
@@ -91,7 +92,7 @@ function DialogueUIBridge:IsWindowShown()
         return false
     end
     local ok, shown = pcall(api.IsAnyDUIWindowShown)
-    return ok and shown == true
+    return ok and (not ns.Api.SafeAPI.IsSecret(shown)) and shown == true
 end
 
 function DialogueUIBridge:Init()
@@ -99,15 +100,18 @@ function DialogueUIBridge:Init()
     if type(api) ~= "table" then
         return "WARMING"
     end
-    if self.registered then
+    if self.registered or self.hooksRegistered then
+        self.registered = true
         return "OK"
     end
 
     if type(api.AddItemEvaluator) == "function" then
         pcall(api.AddItemEvaluator, "ForeverSuite", function(itemLink)
+            if ns.Bridges.BridgeHost:GetState("dialogue_ui") ~= "BRIDGE_ONLY" then return false end
             local isUp = DialogueUIBridge:EvaluateQuestReward(itemLink)
             return isUp
         end, function(tooltip, itemLink)
+            if ns.Bridges.BridgeHost:GetState("dialogue_ui") ~= "BRIDGE_ONLY" then return end
             local isUp, note = DialogueUIBridge:EvaluateQuestReward(itemLink)
             if isUp and tooltip and type(tooltip.AddLine) == "function" then
                 pcall(tooltip.AddLine, tooltip, note or "ForeverSuite: 장비 업그레이드 추천", 0.33, 0.83, 0.42)
@@ -120,7 +124,7 @@ function DialogueUIBridge:Init()
         local hasExisting = false
         if type(api.GetActiveTranslator) == "function" then
             local ok, existing = pcall(api.GetActiveTranslator)
-            if ok and existing ~= nil and existing ~= "" and existing ~= "ForeverSuite" then
+            if ok and (not ns.Api.SafeAPI.IsSecret(existing)) and existing ~= nil and existing ~= "" and existing ~= "ForeverSuite" then
                 hasExisting = true
             end
         end
@@ -128,6 +132,7 @@ function DialogueUIBridge:Init()
             local ok = pcall(api.SetTranslator, {
                 name = "ForeverSuite",
                 questDataGetter = function(questID, liveText)
+                    if ns.Bridges.BridgeHost:GetState("dialogue_ui") ~= "BRIDGE_ONLY" then return nil end
                     return DialogueUIBridge:QueryTranslation(questID, liveText)
                 end,
             })
@@ -136,6 +141,7 @@ function DialogueUIBridge:Init()
     end
 
     self.registered = true
+    self.hooksRegistered = true
     return "OK"
 end
 

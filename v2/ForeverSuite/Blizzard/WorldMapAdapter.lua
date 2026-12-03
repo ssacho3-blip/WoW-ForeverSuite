@@ -284,7 +284,10 @@ function WorldMapAdapter:Init()
                     if not mapID then return end
                     if not (nx and ny) and type(wmf.ScrollContainer) == "table" and type(wmf.ScrollContainer.GetNormalizedCursorPosition) == "function" then
                         local okN, rx, ry = pcall(wmf.ScrollContainer.GetNormalizedCursorPosition, wmf.ScrollContainer)
-                        if okN and type(rx) == "number" and type(ry) == "number" and rx >= 0 and rx <= 1 and ry >= 0 and ry <= 1 then
+                        local SafeAPI = ns.Api and ns.Api.SafeAPI
+                        if okN and (not SafeAPI or (not SafeAPI.IsSecret(rx) and not SafeAPI.IsSecret(ry)))
+                            and type(rx) == "number" and type(ry) == "number" and rx >= 0 and rx <= 1 and ry >= 0 and ry <= 1
+                        then
                             nx, ny = rx, ry
                         end
                     end

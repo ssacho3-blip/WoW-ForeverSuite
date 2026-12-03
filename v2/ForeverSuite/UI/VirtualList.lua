@@ -54,9 +54,6 @@ local function DefaultResetRow(row)
     row._boundId = nil
     row._onTooltipEnter = nil
     row._onTooltipLeave = nil
-    if type(row.SetScript) == "function" then
-        row:SetScript("OnClick", nil)
-    end
 end
 
 local function ResolveNativePort(opts)
@@ -119,13 +116,22 @@ function VirtualList.Create(parent, opts)
     end
 
     if backend == "native" then
+        local rightPad = opts.padRight
+        if rightPad == nil then
+            rightPad = (opts.noScrollBar == true) and 4 or 20
+        elseif opts.noScrollBar ~= true and rightPad < 20 then
+            rightPad = 20
+        end
         local box = CreateFrame("Frame", nil, parent, "WowScrollBoxList")
         box:SetPoint("TOPLEFT", parent, "TOPLEFT", opts.padLeft or 4, -(opts.padTop or 6))
-        box:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -(opts.padRight or 14), opts.padBottom or 6)
+        box:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -rightPad, opts.padBottom or 6)
 
         local sb = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
         sb:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -3, -(opts.padTop or 6))
         sb:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -3, opts.padBottom or 6)
+        if opts.noScrollBar == true and type(sb.Hide) == "function" then
+            pcall(sb.Hide, sb)
+        end
 
         local view = port.CreateScrollBoxListLinearView()
         if type(view.SetElementExtent) == "function" then
@@ -133,6 +139,11 @@ function VirtualList.Create(parent, opts)
         end
         if type(view.SetPadding) == "function" then
             pcall(view.SetPadding, view, 0, 0, 0, 0, rowGap)
+        end
+        if type(view.SetElementResetter) == "function" then
+            pcall(view.SetElementResetter, view, function(row)
+                CleanReset(row._fsInner or row)
+            end)
         end
         view:SetElementInitializer("Frame", function(row, wrapped)
             if type(wrapped) ~= "table" or type(wrapped.__fsVlIndex) ~= "number" then
@@ -156,6 +167,18 @@ function VirtualList.Create(parent, opts)
             RefreshTooltipIfHovered(target)
         end)
         port.InitScrollBoxListWithScrollBar(box, sb, view)
+        if type(box.RegisterCallback) == "function" then
+            pcall(box.RegisterCallback, box, "OnScroll", function(_, scrollPct)
+                if listObj._suppressScrollCallback then return end
+                local maxOff = math_max(0, #listObj._data - listObj._visibleCount)
+                if type(scrollPct) == "number" then
+                    listObj._offset = math_max(0, math_min(maxOff, math_floor(scrollPct * maxOff + 0.5)))
+                    if type(listObj._onScroll) == "function" then
+                        pcall(listObj._onScroll, listObj._offset)
+                    end
+                end
+            end, listObj)
+        end
         listObj._scrollBox = box
         listObj._scrollBar = sb
         listObj._nativePort = port
@@ -208,7 +231,7 @@ function VirtualList.Create(parent, opts)
         return self._offset
     end
 
-    function listObj:Refresh()
+    function listObj:Refresh(retainScroll)
         local total = #self._data
         if self._backend == "native" and self._scrollBox and self._nativePort then
             local wrappedList = {}
@@ -217,9 +240,13 @@ function VirtualList.Create(parent, opts)
             end
             local dp = self._nativePort.CreateDataProvider(wrappedList)
             if type(self._scrollBox.SetDataProvider) == "function" then
-                local okSet, errSet = pcall(self._scrollBox.SetDataProvider, self._scrollBox, dp)
+                local retain = (retainScroll ~= false)
+                local okSet, errSet = pcall(self._scrollBox.SetDataProvider, self._scrollBox, dp, retain)
                 if not okSet then
                     return 0, tostring(errSet)
+                end
+                if (not retain) and self._offset > 0 and type(self._scrollBox.ScrollToElementDataIndex) == "function" then
+                    pcall(self._scrollBox.ScrollToElementDataIndex, self._scrollBox, self._offset + 1)
                 end
             else
                 return 0, "NO_SET_DATA_PROVIDER"
@@ -249,14 +276,15 @@ function VirtualList.Create(parent, opts)
 
     function listObj:SetData(items, setOpts)
         self._data = type(items) == "table" and items or {}
-        if type(setOpts) == "table" and type(setOpts.offset) == "number" then
+        local explicitOffset = (type(setOpts) == "table" and type(setOpts.offset) == "number")
+        if explicitOffset then
             self._offset = math_max(0, math_floor(setOpts.offset))
         end
         local maxOff = math_max(0, #self._data - self._visibleCount)
         if self._offset > maxOff then
             self._offset = maxOff
         end
-        return self:Refresh()
+        return self:Refresh(not explicitOffset)
     end
 
     function listObj:SetScrollOffset(off, silent)
@@ -264,7 +292,13 @@ function VirtualList.Create(parent, opts)
         local maxOff = math_max(0, total - self._visibleCount)
         local clamped = math_max(0, math_min(maxOff, math_floor(tonumber(off) or 0)))
         self._offset = clamped
-        self:Refresh()
+        if self._backend == "native" and self._scrollBox and type(self._scrollBox.ScrollToElementDataIndex) == "function" then
+            self._suppressScrollCallback = true
+            pcall(self._scrollBox.ScrollToElementDataIndex, self._scrollBox, clamped + 1)
+            self._suppressScrollCallback = false
+        else
+            self:Refresh(false)
+        end
         if (not silent) and type(self._onScroll) == "function" then
             self._onScroll(clamped)
         end

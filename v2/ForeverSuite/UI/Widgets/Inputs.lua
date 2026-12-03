@@ -149,7 +149,7 @@ function Widgets.ListRow(parent, height, onClick, opts)
             self._onTooltipEnter(self)
         end
     end)
-    row:SetScript("OnLeave", function(self)
+    local function RestoreRowVisual(self)
         local bg = self._baseBg or { 0, 0, 0, 0 }
         if self._ribbonTex and type(self._fsBg.SetVertexColor) == "function" then
             pcall(self._fsBg.SetVertexColor, self._fsBg, bg[1] or 1, bg[2] or 1, bg[3] or 1, bg[4] or 0.90)
@@ -164,9 +164,16 @@ function Widgets.ListRow(parent, height, onClick, opts)
         else
             self._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 0)
         end
+    end
+
+    row:SetScript("OnLeave", function(self)
+        RestoreRowVisual(self)
         if type(self._onTooltipLeave) == "function" then
             self._onTooltipLeave(self)
         end
+    end)
+    row:SetScript("OnHide", function(self)
+        RestoreRowVisual(self)
     end)
     row:SetScript("OnClick", function(self, mouseBtn)
         if onClick then onClick(self, mouseBtn) end
@@ -190,7 +197,10 @@ function Widgets.TabRail(parent, width, items, onSelect)
             item.btn._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4])
             local tc = active and T.TEXT.GOLD or T.TEXT.SECONDARY
             item.btn._label:SetTextColor(tc[1], tc[2], tc[3], tc[4])
-            if active then item.accent:Show() else item.accent:Hide() end
+            if item.accent then
+                item.accent:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 1)
+                if active then item.accent:Show() else item.accent:Hide() end
+            end
         end
     end
 
@@ -217,30 +227,52 @@ function Widgets.TabRail(parent, width, items, onSelect)
         table_insert(rail._buttons, { id = def.id, btn = btn, accent = accent })
         y = y - 29
     end
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(rail, function(self)
+            if self._fsBg then
+                self._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
+            end
+            Widgets.SetBorderColor(self, T.BORDER.SUBTLE)
+            self:SetActive(self._activeId)
+        end)
+    end
     return rail
 end
 
--- 8. PillBar (preserves metallic gradient cleanly across selection & hover)
+-- 8. PillBar (preserves rounded 7-tex fill cleanly across selection, hover & live theme switch)
 function Widgets.PillBar(parent, options, initialValue, onChange)
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetHeight(26)
     bar._pills = {}
     bar._value = initialValue
 
+    local function RefreshOne(p)
+        local sel = (p.value == bar._value)
+        local bg = sel and T.SURFACE.GOLD_TINT or T.SURFACE.ELEVATED
+        local bd = sel and T.BORDER.GOLD or T.BORDER.HAIRLINE
+        local tc = sel and T.TEXT.GOLD or T.TEXT.SECONDARY
+        p.btn._isGoldAccent = sel
+        if p.btn._fsRoundedFill then
+            p.btn._fsRoundedFill:SetColor(bg)
+        elseif p.btn._fsBg then
+            PaintGradientBg(p.btn._fsBg, bg, 0.80, 1.24)
+        end
+        if p.btn._sheen then
+            p.btn._sheen:SetColorTexture(1, 0.92, 0.68, sel and 0.42 or 0.18)
+        end
+        Widgets.SetBorderColor(p.btn, bd)
+        p.btn._label:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+    end
+
     local function Refresh()
         for _, p in ipairs(bar._pills) do
-            local sel = (p.value == bar._value)
-            local bg = sel and T.SURFACE.GOLD_TINT or T.SURFACE.ELEVATED
-            local bd = sel and T.BORDER.GOLD or T.BORDER.HAIRLINE
-            local tc = sel and T.TEXT.GOLD or T.TEXT.SECONDARY
-            PaintGradientBg(p.btn._fsBg, bg, 0.80, 1.24)
-            Widgets.SetBorderColor(p.btn, bd)
-            p.btn._label:SetTextColor(tc[1], tc[2], tc[3], tc[4])
+            RefreshOne(p)
         end
     end
 
     local x = 0
     for _, opt in ipairs(options or {}) do
+        local pillRec
         local btn = Widgets.Button(bar, opt.label, opt.width or 84, 24, function()
             local prev = bar._value
             bar._value = opt.value
@@ -253,33 +285,29 @@ function Widgets.PillBar(parent, options, initialValue, onChange)
                 end
             end
         end)
+        pillRec = { value = opt.value, btn = btn }
         btn:SetPoint("LEFT", bar, "LEFT", x, 0)
         btn:SetScript("OnLeave", function(self)
             self._label:ClearAllPoints()
             self._label:SetPoint("CENTER", self, "CENTER", 0, 0)
-            Refresh()
+            RefreshOne(pillRec)
         end)
         btn:SetScript("OnMouseUp", function(self)
             self._label:ClearAllPoints()
             self._label:SetPoint("CENTER", self, "CENTER", 0, 0)
-            Refresh()
+            RefreshOne(pillRec)
         end)
         if T and type(T.RegisterSurface) == "function" then
             T.RegisterSurface(btn, function()
-                Refresh()
+                RefreshOne(pillRec)
             end)
         end
-        table_insert(bar._pills, { value = opt.value, btn = btn })
+        table_insert(bar._pills, pillRec)
         x = x + (opt.width or 84) + T.SPACE.SM
     end
     function bar:SetValue(v)
         self._value = v
         Refresh()
-    end
-    if T and type(T.RegisterSurface) == "function" then
-        T.RegisterSurface(bar, function()
-            Refresh()
-        end)
     end
     Refresh()
     return bar
@@ -352,19 +380,31 @@ function Widgets.Toggle(parent, label, initialVal, onChange)
     row._box = box
     row._check = check
     row._label = lbl
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(row, function()
+            Sync()
+            if type(check.SetVertexColor) == "function" then
+                pcall(check.SetVertexColor, check, T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+            end
+            lbl:SetTextColor(T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], 1)
+        end)
+    end
     return row
 end
 
--- 10. Slider (Fixed B3: recessed groove track + live gold progress fill + visible thumb via SetThumbTexture!)
+-- 10. Slider (Fixed B3: recessed groove track + live gold progress fill + single crisp thumb + silent programmatic set)
 function Widgets.Slider(parent, label, minVal, maxVal, step, initialVal, onChange)
     local lo = minVal or 0
     local hi = maxVal or 100
     local init = initialVal or lo
+    local function FormatValue(v)
+        return (step and step < 1) and string.format("%.2f", v) or tostring(math_floor(v + 0.5))
+    end
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetHeight(38)
     local lbl = Widgets.Label(holder, label, "small", T.TEXT.SECONDARY)
     lbl:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
-    local valTxt = Widgets.Label(holder, tostring(init), "mono", T.TEXT.GOLD)
+    local valTxt = Widgets.Label(holder, FormatValue(init), "mono", T.TEXT.GOLD)
     valTxt:SetPoint("TOPRIGHT", holder, "TOPRIGHT", 0, 0)
 
     local slider = CreateFrame("Slider", nil, holder)
@@ -394,21 +434,18 @@ function Widgets.Slider(parent, label, minVal, maxVal, step, initialVal, onChang
         fill:SetVertexColor(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.92)
     end
 
-    -- Real Blizzard Slider thumb texture (fixes invisible thumb!)
-    local thumbPath = (T.UI_ART and T.UI_ART.iconRing) or T.MEDIA.WHITE
+    -- Native Blizzard Slider drag-hit texture (alpha 0 so only the single crisp visual knob renders without double-thumb overlap)
     if type(slider.SetThumbTexture) == "function" then
-        pcall(slider.SetThumbTexture, slider, thumbPath)
+        pcall(slider.SetThumbTexture, slider, T.MEDIA.WHITE)
         local tObj = type(slider.GetThumbTexture) == "function" and slider:GetThumbTexture() or nil
         if tObj then
             if type(tObj.SetSize) == "function" then tObj:SetSize(16, 16) end
-            if type(tObj.SetVertexColor) == "function" then
-                tObj:SetVertexColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
-            end
+            if type(tObj.SetAlpha) == "function" then tObj:SetAlpha(0) end
             slider._thumbTex = tObj
         end
     end
 
-    -- Crisp gold visual thumb knob synced with ratio (guarantees visibility on all WoW clients & headless mocks)
+    -- Single crisp gold visual thumb knob synced with ratio (consistent across WoW clients & headless mocks)
     local knob = slider:CreateTexture(nil, "OVERLAY")
     knob:SetSize(12, 16)
     knob:SetColorTexture(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 0.98)
@@ -434,13 +471,28 @@ function Widgets.Slider(parent, label, minVal, maxVal, step, initialVal, onChang
     slider:SetMinMaxValues(lo, hi)
     slider:SetValueStep(step or 1)
     slider:SetObeyStepOnDrag(true)
+    slider._fsSuppressOnChange = true
     slider:SetValue(init)
+    slider._fsSuppressOnChange = false
     SyncVisual(init)
 
-    slider:SetScript("OnValueChanged", function(_, v)
-        local displayV = (step and step < 1) and string.format("%.2f", v) or tostring(math_floor(v + 0.5))
-        valTxt:SetText(displayV)
+    function holder:SetValueSilent(v)
+        local nv = tonumber(v) or lo
+        if nv < lo then nv = lo end
+        if nv > hi then nv = hi end
+        slider._fsSuppressOnChange = true
+        slider:SetValue(nv)
+        slider._fsSuppressOnChange = false
+        valTxt:SetText(FormatValue(nv))
+        SyncVisual(nv)
+    end
+
+    slider:SetScript("OnValueChanged", function(self, v, userInput)
+        valTxt:SetText(FormatValue(v))
         SyncVisual(v)
+        if self._fsSuppressOnChange or userInput == false then
+            return
+        end
         if onChange then onChange(v) end
     end)
     slider:SetScript("OnEnter", function(self)
@@ -453,6 +505,21 @@ function Widgets.Slider(parent, label, minVal, maxVal, step, initialVal, onChang
         pcall(slider.HookScript, slider, "OnSizeChanged", function(self)
             local cur = (type(self.GetValue) == "function" and self:GetValue()) or init
             SyncVisual(cur)
+        end)
+    end
+
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(holder, function()
+            lbl:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+            valTxt:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+            if slider._fsBg then
+                slider._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
+            end
+            Widgets.SetBorderColor(slider, T.BORDER.HAIRLINE)
+            if type(fill.SetVertexColor) == "function" then
+                fill:SetVertexColor(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.92)
+            end
+            knob:SetColorTexture(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 0.98)
         end)
     end
 
@@ -482,8 +549,9 @@ function Widgets.SearchBox(parent, width, placeholder, onChange)
         pcall(icon.SetVertexColor, icon, T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 0.85)
     end
 
-    local ph = Widgets.Label(box, placeholder or "검색...", "small", T.TEXT.MUTED)
+    local ph = Widgets.Label(box, placeholder or "검색...", "small", T.TEXT.MUTED, { justifyH = "LEFT", wordWrap = false })
     ph:SetPoint("LEFT", box, "LEFT", 24, 0)
+    ph:SetPoint("RIGHT", box, "RIGHT", -20, 0)
 
     local clearBtn = CreateFrame("Button", nil, box)
     clearBtn:SetSize(16, 16)
@@ -516,6 +584,19 @@ function Widgets.SearchBox(parent, width, placeholder, onChange)
     box:SetScript("OnEscapePressed", function(self)
         self:ClearFocus()
     end)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(box, function(self)
+            if self._fsBg then
+                self._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
+            end
+            Widgets.SetBorderColor(self, T.BORDER.HAIRLINE)
+            ph:SetTextColor(T.TEXT.MUTED[1], T.TEXT.MUTED[2], T.TEXT.MUTED[3], 1)
+            clearLbl:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+            if type(icon.SetVertexColor) == "function" then
+                pcall(icon.SetVertexColor, icon, T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 0.85)
+            end
+        end)
+    end
     box._placeholder = ph
     box._searchIcon = icon
     box._clearBtn = clearBtn

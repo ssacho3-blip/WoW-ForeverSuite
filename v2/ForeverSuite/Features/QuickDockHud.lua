@@ -123,6 +123,7 @@ function QuickDockHud:Init()
     end
 
     local toggleBtn = W.MiniButton(bar, "◀", 18, 18, function()
+        if bar._fsJustDragged then bar._fsJustDragged = false; return end
         QuickDockHud:SetCollapsed(not QuickDockHud.collapsed)
     end, "빠른 도구 바 접기/펼치기 (Shift+드래그로 이동)", { ghost = true })
     toggleBtn:SetPoint("LEFT", bar, "LEFT", 292, 0)
@@ -141,6 +142,7 @@ function QuickDockHud:Init()
 
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
         ns.UI.HudLayout:EnableDirectDrag("quickDock", bar, { requireShift = true })
+        ns.UI.HudLayout:EnableDirectDrag("quickDock", toggleBtn, { requireShift = true, moveTarget = bar })
     end
 
     self:ApplyCollapsedVisuals()

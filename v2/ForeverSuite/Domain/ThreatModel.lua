@@ -51,15 +51,17 @@ function ThreatModel.BuildSnapshot(samples, maxRows)
         local rows = {}
         for i = 1, math_min(#list, cap) do
             local s = list[i]
-            rows[#rows + 1] = {
-                unit = tostring(s.unit or ("unit" .. tostring(i))),
-                name = tostring(s.name or s.unit or "대상"),
-                class = s.class,
-                isTanking = false,
-                ratio = nil,
-                rightText = "집계 불가",
-                tone = "MUTED",
-            }
+            if type(s) == "table" then
+                rows[#rows + 1] = {
+                    unit = tostring(s.unit or ("unit" .. tostring(i))),
+                    name = tostring(s.name or s.unit or "대상"),
+                    class = s.class,
+                    isTanking = false,
+                    ratio = nil,
+                    rightText = "집계 불가",
+                    tone = "MUTED",
+                }
+            end
         end
         return { mode = "SECRET_LOCKED", rows = rows, warning = false }
     end

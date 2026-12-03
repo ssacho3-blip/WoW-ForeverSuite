@@ -11,12 +11,15 @@ local pcall = pcall
 local tostring = tostring
 
 local attachedFrames = {}
+local wheelHooked = {}
+local copyHooked = {}
+local backdropHooked = {}
+local editBorderHooked = {}
 local tabDragging = {}
 local backdropMap = {}
 local resizeTokens = {}
 local editBorderMap = {}
 local editMethodHooked = {}
-local historyHooked = {}
 local tempHooked = false
 local headerHooked = false
 
@@ -29,10 +32,14 @@ local ChatFrameAdapter = {
 }
 ns.Blizzard.ChatFrameAdapter = ChatFrameAdapter
 
+local function IsSecret(v)
+    return ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(v) == true
+end
+
 local function SafeIsShiftDown()
     if type(_G.IsShiftKeyDown) == "function" then
         local ok, v = pcall(_G.IsShiftKeyDown)
-        return ok and v == true
+        return ok and (not IsSecret(v)) and v == true
     end
     return false
 end
@@ -40,9 +47,17 @@ end
 local function SafeIsCtrlDown()
     if type(_G.IsControlKeyDown) == "function" then
         local ok, v = pcall(_G.IsControlKeyDown)
-        return ok and v == true
+        return ok and (not IsSecret(v)) and v == true
     end
     return false
+end
+
+local function SafeFrameIsShown(f)
+    if type(f) ~= "table" or type(f.IsShown) ~= "function" then
+        return false
+    end
+    local ok, s = pcall(f.IsShown, f)
+    return ok and (not IsSecret(s)) and s == true
 end
 
 local function CreateSiblingBackdrop(cf)
@@ -122,7 +137,7 @@ local function SyncEditBorderColor(editBox)
     if not rec then
         return
     end
-    local shown = type(editBox.IsShown) == "function" and select(2, pcall(editBox.IsShown, editBox)) == true
+    local shown = SafeFrameIsShown(editBox)
     if not shown then
         pcall(rec.frame.Hide, rec.frame)
         return
@@ -156,14 +171,12 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
     if type(cf) ~= "table" or type(cf.HookScript) ~= "function" then
         return false
     end
-    if attachedFrames[cf] then
-        return true
-    end
     attachedFrames[cf] = true
 
-    if opts.enableWheel ~= false then
+    if opts.enableWheel ~= false and not wheelHooked[cf] then
+        wheelHooked[cf] = true
         pcall(cf.HookScript, cf, "OnMouseWheel", function(frame, delta)
-            if type(delta) ~= "number" then return end
+            if IsSecret(delta) or type(delta) ~= "number" then return end
             if delta > 0 then
                 if SafeIsShiftDown() and type(frame.ScrollToTop) == "function" then
                     pcall(frame.ScrollToTop, frame)
@@ -180,7 +193,8 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
         end)
     end
 
-    if opts.enableCopy ~= false and type(tab) == "table" and type(tab.HookScript) == "function" then
+    if opts.enableCopy ~= false and type(tab) == "table" and type(tab.HookScript) == "function" and not copyHooked[tab] then
+        copyHooked[tab] = true
         pcall(tab.HookScript, tab, "OnDragStart", function(t)
             tabDragging[t] = true
         end)
@@ -204,38 +218,43 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
                 self.primaryBackdrop = bg
             end
             local function syncVis()
-                local isShown = type(cf.IsShown) == "function" and select(2, pcall(cf.IsShown, cf)) == true
-                if isShown then
+                if SafeFrameIsShown(cf) then
                     pcall(bg.Show, bg)
                 else
                     pcall(bg.Hide, bg)
                 end
             end
             syncVis()
-            pcall(cf.HookScript, cf, "OnShow", syncVis)
-            pcall(cf.HookScript, cf, "OnHide", syncVis)
-            pcall(cf.HookScript, cf, "OnSizeChanged", function()
-                local tok = (resizeTokens[cf] or 0) + 1
-                resizeTokens[cf] = tok
-                local function resync()
-                    if resizeTokens[cf] ~= tok then return end
-                    pcall(bg.ClearAllPoints, bg)
-                    pcall(bg.SetPoint, bg, "TOPLEFT", cf, "TOPLEFT", -6, 6)
-                    pcall(bg.SetPoint, bg, "BOTTOMRIGHT", cf, "BOTTOMRIGHT", 6, -6)
-                end
-                if type(ChatFrameAdapter.schedulerFn) == "function" then
-                    pcall(ChatFrameAdapter.schedulerFn, 0.5, resync)
-                else
-                    resync()
-                end
-            end)
+            if not backdropHooked[cf] then
+                backdropHooked[cf] = true
+                pcall(cf.HookScript, cf, "OnShow", syncVis)
+                pcall(cf.HookScript, cf, "OnHide", syncVis)
+                pcall(cf.HookScript, cf, "OnSizeChanged", function()
+                    local tok = (resizeTokens[cf] or 0) + 1
+                    resizeTokens[cf] = tok
+                    local function resync()
+                        if resizeTokens[cf] ~= tok then return end
+                        pcall(bg.ClearAllPoints, bg)
+                        pcall(bg.SetPoint, bg, "TOPLEFT", cf, "TOPLEFT", -6, 6)
+                        pcall(bg.SetPoint, bg, "BOTTOMRIGHT", cf, "BOTTOMRIGHT", 6, -6)
+                    end
+                    if type(ChatFrameAdapter.schedulerFn) == "function" then
+                        pcall(ChatFrameAdapter.schedulerFn, 0.5, resync)
+                    else
+                        resync()
+                    end
+                end)
+            end
         end
     end
 
     if opts.enableEditBorder == true and type(editBox) == "table" and type(editBox.HookScript) == "function" then
         CreateSiblingEditBorder(editBox)
-        pcall(editBox.HookScript, editBox, "OnShow", function(eb) SyncEditBorderColor(eb) end)
-        pcall(editBox.HookScript, editBox, "OnHide", function(eb) SyncEditBorderColor(eb) end)
+        if not editBorderHooked[editBox] then
+            editBorderHooked[editBox] = true
+            pcall(editBox.HookScript, editBox, "OnShow", function(eb) SyncEditBorderColor(eb) end)
+            pcall(editBox.HookScript, editBox, "OnHide", function(eb) SyncEditBorderColor(eb) end)
+        end
         if type(_G.hooksecurefunc) == "function" then
             if (not editMethodHooked[editBox]) and type(editBox.UpdateHeader) == "function" then
                 editMethodHooked[editBox] = true
@@ -252,32 +271,8 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
         end
     end
 
-    if opts.enableFormatHook == true and type(cf.historyBuffer) == "table"
-        and (not historyHooked[cf.historyBuffer])
-        and type(_G.hooksecurefunc) == "function"
-        and type(cf.historyBuffer.PushFront) == "function"
-    then
-        historyHooked[cf.historyBuffer] = true
-        pcall(_G.hooksecurefunc, cf.historyBuffer, "PushFront", function(buf)
-            local fmtCb = opts.onFormatDisplayLine or ChatFrameAdapter.onFormatDisplayLineCb
-            if type(fmtCb) ~= "function" or type(buf) ~= "table" or type(buf.elements) ~= "table" then
-                return
-            end
-            local head = type(buf.headIndex) == "table" and buf.headIndex.value or buf.headIndex
-            if head == 0 then
-                head = type(buf.maxElements) == "table" and buf.maxElements.value or buf.maxElements
-            end
-            local entry = head and buf.elements[head] or nil
-            local raw = type(entry) == "table" and entry.message or nil
-            local SafeAPI = ns.Api and ns.Api.SafeAPI
-            if (not SafeAPI or not SafeAPI.IsSecret(raw)) and type(raw) == "string" and raw ~= "" then
-                local okF, formatted = pcall(fmtCb, raw)
-                if okF and type(formatted) == "string" and formatted ~= "" and formatted ~= raw then
-                    entry.message = formatted
-                end
-            end
-        end)
-    end
+    -- v6.9.1 C-P0-1 Zero-Taint: never mutate Blizzard cf.historyBuffer.elements in-place;
+    -- all chat formatting runs strictly through ChatFrameUtil.AddMessageEventFilter.
 
     return true
 end
@@ -345,7 +340,7 @@ function ChatFrameAdapter.GetChatFrameLinesSafe(cf)
         return out
     end
     local okN, num = pcall(cf.GetNumMessages, cf)
-    if (not okN) or type(num) ~= "number" or num <= 0 then
+    if (not okN) or IsSecret(num) or type(num) ~= "number" or num <= 0 then
         return out
     end
     local SafeAPI = ns.Api and ns.Api.SafeAPI

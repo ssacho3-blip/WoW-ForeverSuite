@@ -117,10 +117,12 @@ function ChatToolsModule:EnsureChannelBar()
     if self.channelBar then return self.channelBar end
     local bar = W.Card(_G.UIParent, 376, 24, "ForeverSuiteChatQuickBar", T.ELEVATION.L0_HUD)
     W.SetBorderColor(bar, T.BORDER.SUBTLE)
+    local barBtns = {}
     local x = 4
     for _, spec in ipairs(QUICK_CHANNELS) do
         local captured = spec
         local b = W.MiniButton(bar, spec.label, 42, 18, function()
+            if bar._fsJustDragged then bar._fsJustDragged = false; return end
             local prefix = captured.prefix
             if captured.join then
                 ns.Api.GameAdapters.JoinChannelSafe(captured.join)
@@ -132,36 +134,43 @@ function ChatToolsModule:EnsureChannelBar()
             if type(_G.ChatFrame_OpenChat) == "function" then
                 pcall(_G.ChatFrame_OpenChat, prefix)
             end
-        end, captured.label .. " 채널 바로 열기 (" .. captured.prefix .. ")")
+        end, captured.label .. " 채널 바로 열기 (" .. captured.prefix .. " · Shift+드래그 이동)")
         b:SetPoint("LEFT", bar, "LEFT", x, 0)
+        barBtns[#barBtns + 1] = b
         x = x + 45
     end
 
     local wBtn = W.MiniButton(bar, "귓", 44, 18, function()
+        if bar._fsJustDragged then bar._fsJustDragged = false; return end
         if ns.Features.ChatDrawer then
             ns.Features.ChatDrawer:Toggle("whisper")
         end
     end, "귓속말 스레드 서랍 열기 (/fs chat)")
     wBtn:SetPoint("LEFT", bar, "LEFT", x + 2, 0)
     self.whisperBadgeBtn = wBtn
+    barBtns[#barBtns + 1] = wBtn
     x = x + 49
 
     local lBtn = W.MiniButton(bar, "로그", 42, 18, function()
+        if bar._fsJustDragged then bar._fsJustDragged = false; return end
         if ns.Features.ChatDrawer then
             ns.Features.ChatDrawer:Toggle("log")
         end
     end, "영구 채팅 로그 검색 서랍 열기")
     lBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
     self.logBadgeBtn = lBtn
+    barBtns[#barBtns + 1] = lBtn
     x = x + 45
 
     local sBtn = W.MiniButton(bar, "격리", 46, 18, function()
+        if bar._fsJustDragged then bar._fsJustDragged = false; return end
         if ns.Features.ChatDrawer then
             ns.Features.ChatDrawer:Toggle("spam")
         end
     end, "스팸 격리함 확인 및 1클릭 복구")
     sBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
     self.spamBadgeBtn = sBtn
+    barBtns[#barBtns + 1] = sBtn
 
     ns.UI.HudLayout:Register("chatQuickBar", bar, {
         point = "BOTTOMLEFT",
@@ -171,6 +180,9 @@ function ChatToolsModule:EnsureChannelBar()
     }, "채팅 빠른 채널 바")
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
         ns.UI.HudLayout:EnableDirectDrag("chatQuickBar", bar, { requireShift = true })
+        for i = 1, #barBtns do
+            ns.UI.HudLayout:EnableDirectDrag("chatQuickBar", barBtns[i], { requireShift = true, moveTarget = bar })
+        end
     end
     bar:Hide()
     self.channelBar = bar
@@ -300,6 +312,9 @@ function ChatToolsModule:FilterChatMessage(_, eventName, msg, sender, ...)
         }, spamWords)
         if dec.action == "QUARANTINE" then
             self:UpdateQuickBarBadges()
+            if ns.Features.ChatDrawer and type(ns.Features.ChatDrawer.RefreshIfShown) == "function" then
+                ns.Features.ChatDrawer:RefreshIfShown()
+            end
             return true
         end
     end
@@ -489,6 +504,9 @@ function ChatToolsModule:OnChatEvent(eventName, msg, sender, ...)
         }, spamWords)
         if dec.action == "QUARANTINE" then
             self:UpdateQuickBarBadges()
+            if ns.Features.ChatDrawer and type(ns.Features.ChatDrawer.RefreshIfShown) == "function" then
+                ns.Features.ChatDrawer:RefreshIfShown()
+            end
             return false, "QUARANTINED"
         end
     end
@@ -542,6 +560,9 @@ function ChatToolsModule:OnChatEvent(eventName, msg, sender, ...)
             timestamp = now,
             censored = censored,
         })
+    end
+    if ns.Features.ChatDrawer and type(ns.Features.ChatDrawer.RefreshIfShown) == "function" then
+        ns.Features.ChatDrawer:RefreshIfShown()
     end
 
     if ns.Features.PartyFinderPage and (eventName == "CHAT_MSG_CHANNEL" or eventName == "CHAT_MSG_SAY" or eventName == "CHAT_MSG_YELL") then

@@ -541,7 +541,7 @@ end
 -- Evaluates UnitHealthPercent(unit, true, curve) and feeds the opaque alpha directly into targetFrame:SetAlpha().
 -- ZERO Lua comparisons or boolean tests ever touch the secret alpha value.
 function GameAdapters.ApplyHealthCurveAlphaOpaque(unit, targetFrame, curve)
-    if type(unit) ~= "string" or unit == "" or type(targetFrame) ~= "table" or type(targetFrame.SetAlpha) ~= "function" then
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" or type(targetFrame) ~= "table" or type(targetFrame.SetAlpha) ~= "function" then
         return false
     end
     if curve == nil or type(_G.UnitHealthPercent) ~= "function" then
@@ -562,7 +562,7 @@ end
 -- Applies opaque class color from UnitClassBase -> C_ClassColor.GetClassColor directly onto a StatusBar or Texture.
 -- Even when UnitClassBase returns a secret value (e.g. PvP/Arena), C_ClassColor.GetClassColor resolves it C-side.
 function GameAdapters.ApplyClassColorOpaque(unit, region, alpha)
-    if type(unit) ~= "string" or unit == "" or type(region) ~= "table" then
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" or type(region) ~= "table" then
         return false
     end
     if type(_G.UnitClassBase) ~= "function" or not (C_ClassColor and type(C_ClassColor.GetClassColor) == "function") then
@@ -594,7 +594,7 @@ end
 -- Secret-safe friendly range check: prefers C_Spell.IsSpellInRange (plain boolean in 12.1),
 -- returns (inRangeOrNil, isSecretBool, rawSecretBool).
 function GameAdapters.CheckFriendlyUnitRange(unit, friendlySpellId)
-    if type(unit) ~= "string" or unit == "" then
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
         return true, false, nil
     end
     if type(_G.UnitIsUnit) == "function" then
@@ -628,7 +628,7 @@ end
 
 -- Secret-safe UnitAffectingCombat(unit) check (returns true / false / nil).
 function GameAdapters.IsUnitInCombatSafe(unit)
-    if type(unit) ~= "string" or unit == "" or type(_G.UnitAffectingCombat) ~= "function" then
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" or type(_G.UnitAffectingCombat) ~= "function" then
         return nil
     end
     local v = SafeAPI.SafeRead(_G.UnitAffectingCombat, unit)
@@ -640,7 +640,7 @@ end
 
 -- Secret-safe UnitThreatSituation(unit) check (returns 0..3 or nil).
 function GameAdapters.GetUnitThreatSituationSafe(unit)
-    if type(unit) ~= "string" or unit == "" or type(_G.UnitThreatSituation) ~= "function" then
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" or type(_G.UnitThreatSituation) ~= "function" then
         return nil
     end
     local v = SafeAPI.SafeRead(_G.UnitThreatSituation, unit)
@@ -653,7 +653,7 @@ end
 -- Secret-safe personal targeted enemy cast reader (12.1 verified: UnitIsUnit(caster.."target", "player") is allowed).
 -- Returns table { caster, spellId, name, icon, important, endTime, isChannel } or nil.
 function GameAdapters.ReadEnemyCastTargetingPlayer(casterUnit)
-    if type(casterUnit) ~= "string" or casterUnit == "" then
+    if SafeAPI.IsSecret(casterUnit) or type(casterUnit) ~= "string" or casterUnit == "" then
         return nil
     end
     if type(_G.UnitExists) ~= "function" or type(_G.UnitCanAttack) ~= "function" or type(_G.UnitIsUnit) ~= "function" then

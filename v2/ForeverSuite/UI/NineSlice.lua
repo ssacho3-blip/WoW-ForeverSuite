@@ -7,6 +7,7 @@ local _, ns = ...
 ns.UI = ns.UI or {}
 
 local T = ns.UI.Tokens
+local PU = ns.UI.PixelUtil
 local math_max = math.max
 local math_min = math.min
 local pcall = pcall
@@ -169,6 +170,9 @@ function NineSlice.Apply(frame, presetOrSpec, opts)
         for i = 1, #PIECE_KEYS do
             local key = PIECE_KEYS[i]
             local tex = frame:CreateTexture(nil, layer, nil, sublevel)
+            if PU and type(PU.DisablePixelSnap) == "function" then
+                PU.DisablePixelSnap(tex)
+            end
             nsObj.pieces[key] = tex
         end
         frame._fsNineSlice = nsObj

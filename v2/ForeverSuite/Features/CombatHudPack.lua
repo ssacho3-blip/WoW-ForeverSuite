@@ -117,7 +117,7 @@ function CombatHudPack:Init()
         point = "CENTER",
         relPoint = "CENTER",
         x = 206,
-        y = -84,
+        y = -72,
     }, "단기 버프 만료 HUD")
 
     -- 4. On-Screen Compact Clock (v5.0 Borderless Floating Typography like GodJohnson ScreenClock208)

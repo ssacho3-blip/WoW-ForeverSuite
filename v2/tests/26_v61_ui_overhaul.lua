@@ -55,7 +55,7 @@ rimTarget.GetChildren = function() getChildrenCalls = getChildrenCalls + 1; retu
 local rim = Draw.CreateSurfaceRim(rimTarget, T.BORDER.GOLD)
 assert(rim ~= nil and rim:GetParent() == rimParent, "AC2: SurfaceRim must be a sibling sharing target's parent")
 assertEq(rim:IsMouseEnabled(), false, "AC2: SurfaceRim must have EnableMouse(false)")
-assertEq(rim:GetFrameLevel(), 11, "AC2: SurfaceRim frame level must be target+1")
+assert(rim:GetFrameLevel() >= 30, "AC2: SurfaceRim frame level must sit above target and nested children (target+20)")
 assertEq(getChildrenCalls, 0, "AC2: SurfaceRim must never call GetChildren")
 
 -- InkUV seamless charcoal grain (OnSizeChanged 1-pass recalc)

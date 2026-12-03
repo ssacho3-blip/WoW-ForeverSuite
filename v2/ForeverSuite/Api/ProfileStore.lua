@@ -91,7 +91,8 @@ function ProfileStore:GetDeviceKey()
             scale = s
         end
     end
-    local isMac = (type(_G.IsMacClient) == "function") and (pcall(_G.IsMacClient) and _G.IsMacClient() == true) or false
+    local macVal = (type(_G.IsMacClient) == "function") and ns.Api.SafeAPI.SafeRead(_G.IsMacClient) or nil
+    local isMac = (macVal ~= ns.Api.SafeAPI.UNAVAILABLE and macVal == true)
     return ns.Domain.ProfileMigrationModel.MakeDeviceKey(physW, physH, scale, isMac)
 end
 

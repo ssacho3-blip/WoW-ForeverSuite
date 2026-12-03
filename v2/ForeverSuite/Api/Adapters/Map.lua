@@ -183,19 +183,18 @@ function GameAdapters.GetMapWorldSize(mapID)
         end
         return cached[1], cached[2]
     end
-    local queriedApi = false
+    local queriedClean = false
     if C_Map and type(C_Map.GetMapWorldSize) == "function" then
-        queriedApi = true
         local ok, w, h = pcall(C_Map.GetMapWorldSize, mapID)
-        if ok and (not SafeAPI.IsSecret(w)) and (not SafeAPI.IsSecret(h))
-            and IsFinitePositive(w) and IsFinitePositive(h)
-        then
-            mapWorldSizeCache[mapID] = { w, h }
-            return w, h
+        if ok and (not SafeAPI.IsSecret(w)) and (not SafeAPI.IsSecret(h)) then
+            queriedClean = true
+            if IsFinitePositive(w) and IsFinitePositive(h) then
+                mapWorldSizeCache[mapID] = { w, h }
+                return w, h
+            end
         end
     end
     if C_Map and type(C_Map.GetWorldPosFromMapPos) == "function" and type(_G.CreateVector2D) == "function" then
-        queriedApi = true
         local okV0, v0 = pcall(_G.CreateVector2D, 0, 0)
         local okV1, v1 = pcall(_G.CreateVector2D, 1, 1)
         if okV0 and okV1 and v0 and v1 then
@@ -209,6 +208,7 @@ function GameAdapters.GetMapWorldSize(mapID)
                     and type(x0) == "number" and type(y0) == "number"
                     and type(x1) == "number" and type(y1) == "number"
                 then
+                    queriedClean = true
                     local w = math.abs(y1 - y0)
                     local h = math.abs(x1 - x0)
                     if IsFinitePositive(w) and IsFinitePositive(h) then
@@ -219,7 +219,7 @@ function GameAdapters.GetMapWorldSize(mapID)
             end
         end
     end
-    if queriedApi then
+    if queriedClean then
         mapWorldSizeCache[mapID] = false
     end
     return nil, nil

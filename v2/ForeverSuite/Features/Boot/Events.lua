@@ -338,10 +338,22 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnScaleChanged()
         end
+        if ns.UI and ns.UI.CommandHub and ns.UI.CommandHub.window then
+            ns.UI.CommandHub:FitScaleToViewport(ns.UI.CommandHub.window)
+        end
+        if ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
+            ns.UI.HudLayout:RefreshEditUI()
+        end
     end)
     ns.Api.EventBus:OnEvent("v69:displaySize", "DISPLAY_SIZE_CHANGED", function()
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnScaleChanged()
+        end
+        if ns.UI and ns.UI.CommandHub and ns.UI.CommandHub.window then
+            ns.UI.CommandHub:FitScaleToViewport(ns.UI.CommandHub.window)
+        end
+        if ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
+            ns.UI.HudLayout:RefreshEditUI()
         end
     end)
     local castEvents = {
@@ -503,7 +515,7 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.WorldMapOverlay and type(ns.Features.WorldMapOverlay.InvalidatePinCache) == "function" then
             ns.Features.WorldMapOverlay:InvalidatePinCache()
         end
-        if ns.Features.FontsPage and not ns.Features.FontsPage.lastAppliedPreset then
+        if ns.Features.FontsPage and (ns.Features.FontsPage.pendingApply or (not ns.Features.FontsPage.lastAppliedPreset)) then
             ns.Features.FontsPage:ApplySavedFonts()
         end
         ns.Features.QuestTrackerView:UpdateCombatVisuals(false)

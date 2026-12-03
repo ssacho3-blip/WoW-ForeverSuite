@@ -23,6 +23,8 @@ function W.GroupedTabRail(parent, width, groups, onSelect)
     PaintBox(rail, T.SURFACE.SUNKEN, T.BORDER.SUBTLE)
     rail._buttons = {}
     rail._byId = {}
+    rail._dividers = {}
+    rail._headers = {}
     rail._activeId = nil
     rail._indicatorY = -26
 
@@ -50,7 +52,11 @@ function W.GroupedTabRail(parent, width, groups, onSelect)
                 end
             end
             if active then
-                item.accent:Show()
+                if self._activeIndicator then
+                    item.accent:Hide()
+                else
+                    item.accent:Show()
+                end
                 targetY = item.yPos
             else
                 item.accent:Hide()
@@ -96,11 +102,13 @@ function W.GroupedTabRail(parent, width, groups, onSelect)
             div:SetPoint("TOPLEFT", rail, "TOPLEFT", 10, y)
             div:SetPoint("TOPRIGHT", rail, "TOPRIGHT", -10, y)
             div:SetColorTexture(T.BORDER.SUBTLE[1], T.BORDER.SUBTLE[2], T.BORDER.SUBTLE[3], 0.6)
+            rail._dividers[#rail._dividers + 1] = div
             y = y - 8
         end
 
         local gHdr = W.Label(rail, grp.title or "", "small", T.TEXT.MUTED, { justifyH = "LEFT", wordWrap = false })
         gHdr:SetPoint("TOPLEFT", rail, "TOPLEFT", 12, y)
+        rail._headers[#rail._headers + 1] = gHdr
         y = y - 18
 
         for _, def in ipairs(grp.items or {}) do
@@ -139,6 +147,7 @@ function W.GroupedTabRail(parent, width, groups, onSelect)
 
             local lbl = W.Label(btn, def.label or def.id, "body", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = false })
             lbl:SetPoint("LEFT", btn, "LEFT", textLeft, 0)
+            lbl:SetPoint("RIGHT", btn, "RIGHT", -30, 0)
             btn._label = lbl
 
             local badge = W.Label(btn, "", "small", T.TEXT.GOLD, { justifyH = "RIGHT", wordWrap = false })
@@ -165,6 +174,35 @@ function W.GroupedTabRail(parent, width, groups, onSelect)
             rail._byId[def.id] = rec
             y = y - 28
         end
+    end
+
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(rail, function(f)
+            if f._fsBg then
+                f._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
+            end
+            W.SetBorderColor(f, T.BORDER.SUBTLE)
+            if f._activeIndicator then
+                f._activeIndicator:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 1)
+            end
+            for _, d in ipairs(f._dividers or {}) do
+                d:SetColorTexture(T.BORDER.SUBTLE[1], T.BORDER.SUBTLE[2], T.BORDER.SUBTLE[3], 0.6)
+            end
+            for _, h in ipairs(f._headers or {}) do
+                h:SetTextColor(T.TEXT.MUTED[1], T.TEXT.MUTED[2], T.TEXT.MUTED[3], 1)
+            end
+            for _, item in ipairs(f._buttons or {}) do
+                if item.accent then
+                    item.accent:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 1)
+                end
+                if item.badge then
+                    item.badge:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+                end
+            end
+            if f._activeId then
+                f:SetActive(f._activeId)
+            end
+        end)
     end
 
     return rail
@@ -241,16 +279,55 @@ function W.CopyPasteModal()
     sub:SetPoint("TOPLEFT", modal, "TOPLEFT", 16, -50)
     sub:SetPoint("TOPRIGHT", modal, "TOPRIGHT", -16, -50)
 
-    local box = CreateFrame("EditBox", nil, modal)
-    box:SetSize(488, 76)
-    box:SetPoint("TOPLEFT", modal, "TOPLEFT", 16, -84)
-    box:SetPoint("TOPRIGHT", modal, "TOPRIGHT", -16, -84)
+    local scroll = CreateFrame("ScrollFrame", nil, modal)
+    scroll:SetPoint("TOPLEFT", modal, "TOPLEFT", 16, -84)
+    scroll:SetPoint("BOTTOMRIGHT", modal, "BOTTOMRIGHT", -16, 68)
+    if type(scroll.SetClipsChildren) == "function" then
+        pcall(scroll.SetClipsChildren, scroll, true)
+    end
+    PaintBox(scroll, T.SURFACE.SUNKEN, T.BORDER.GOLD_SOFT)
+
+    local box = CreateFrame("EditBox", nil, scroll)
+    box:SetWidth(476)
+    box:SetHeight(76)
     box:SetAutoFocus(false)
     box:SetTextInsets(8, 8, 6, 6)
     box:SetFontObject(T.GetFont("mono"))
     if type(box.SetMultiLine) == "function" then box:SetMultiLine(true) end
     if type(box.SetMaxLetters) == "function" then box:SetMaxLetters(0) end
-    PaintBox(box, T.SURFACE.SUNKEN, T.BORDER.GOLD_SOFT)
+    if type(scroll.SetScrollChild) == "function" then
+        pcall(scroll.SetScrollChild, scroll, box)
+    else
+        box:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
+        box:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 0)
+    end
+    if type(scroll.EnableMouse) == "function" then
+        scroll:EnableMouse(true)
+        scroll:SetScript("OnMouseDown", function()
+            if type(box.SetFocus) == "function" then box:SetFocus() end
+        end)
+    end
+    if type(scroll.EnableMouseWheel) == "function" and type(scroll.SetVerticalScroll) == "function" then
+        scroll:EnableMouseWheel(true)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local cur = (type(self.GetVerticalScroll) == "function" and self:GetVerticalScroll()) or 0
+            local maxS = (type(self.GetVerticalScrollRange) == "function" and self:GetVerticalScrollRange()) or 0
+            local nxt = cur - (delta * 24)
+            if nxt < 0 then nxt = 0 end
+            if nxt > maxS then nxt = maxS end
+            self:SetVerticalScroll(nxt)
+        end)
+    end
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(scroll, function(sf)
+            if sf._fsBg then
+                sf._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
+            end
+            W.SetBorderColor(sf, T.BORDER.GOLD_SOFT)
+            sub:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+        end)
+    end
+    modal._scrollFrame = scroll
 
     local statusLbl = W.Label(modal, "", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     statusLbl:SetPoint("BOTTOMLEFT", modal, "BOTTOMLEFT", 16, 48)

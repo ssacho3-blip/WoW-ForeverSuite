@@ -126,6 +126,17 @@ function W.IconFrame(parent, size)
     function f:SetQualityBorder(quality)
         local q = (type(quality) == "number") and T.QUALITY[quality] or T.BORDER.HAIRLINE
         W.SetBorderColor(self, q)
+        if self._ring and type(self._ring.SetVertexColor) == "function" then
+            pcall(self._ring.SetVertexColor, self._ring, q[1], q[2], q[3], q[4] or 0.90)
+        end
+    end
+
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(f, function(self)
+            if self._fsBg then
+                self._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
+            end
+        end)
     end
 
     return f
@@ -276,6 +287,10 @@ function W.IconRow(parent, height, onClick)
             self._onTooltipLeave(self)
         end
     end)
+    row:SetScript("OnHide", function(self)
+        local bg = self._baseBg or { 0, 0, 0, 0 }
+        self._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 0)
+    end)
     row:SetScript("OnClick", function(self, mouseBtn)
         if onClick then onClick(self, mouseBtn) end
     end)
@@ -321,7 +336,7 @@ function W.ScrollBar(parent, height, onChange)
         local trackH = (type(sb.GetHeight) == "function" and sb:GetHeight()) or sb._height
         if not trackH or trackH < 24 then trackH = sb._height end
         local usableH = math_max(16, trackH - 2)
-        local thumbH = math_max(22, math_floor((vis / total) * usableH))
+        local thumbH = math_min(usableH, math_max(16, math_floor((vis / total) * usableH)))
         local travel = math_max(1, usableH - thumbH)
         sb._travel = travel
         local ratio = math_min(1, math_max(0, (sb._offset or 0) / maxOff))
@@ -391,9 +406,14 @@ function W.ScrollBar(parent, height, onChange)
         thumb:SetScript("OnUpdate", function()
             local curY = ReadScaledCursorY()
             if not curY then return end
+            local liveMaxOff = math_max(0, (sb._total or 0) - math_max(1, sb._visible or 1))
+            if liveMaxOff <= 0 then
+                StopDrag()
+                return
+            end
             local travel = math_max(1, sb._travel or 1)
             local dy = startY - curY
-            local nextOff = startOff + (dy / travel) * maxOff
+            local nextOff = startOff + (dy / travel) * liveMaxOff
             SetOffsetAndNotify(nextOff)
         end)
     end)
@@ -425,6 +445,23 @@ function W.ScrollBar(parent, height, onChange)
     sb:SetScript("OnMouseWheel", function(_, delta)
         sb:Step((delta > 0) and -2 or 2)
     end)
+    if type(sb.HookScript) == "function" then
+        pcall(sb.HookScript, sb, "OnSizeChanged", function()
+            UpdateThumb()
+        end)
+    end
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(sb, function(self)
+            if self._fsBg then
+                self._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
+            end
+            W.SetBorderColor(self, T.BORDER.SUBTLE)
+            if not self._dragging then
+                local ti = GetThumbIdle()
+                thumb._fsBg:SetColorTexture(ti[1], ti[2], ti[3], ti[4])
+            end
+        end)
+    end
 
     sb:Hide()
     return sb

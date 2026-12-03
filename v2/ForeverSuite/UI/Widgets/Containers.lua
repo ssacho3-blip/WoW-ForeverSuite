@@ -62,7 +62,13 @@ function Widgets.Window(name, width, height, titleText)
     local title = Widgets.Label(header, titleText or "ForeverSuite", "title", T.TEXT.GOLD, { outline = "OUTLINE" })
     title:SetPoint("LEFT", header, "LEFT", T.SPACE.LG, 0)
 
-    local closeBtn = Widgets.Button(header, "×", 26, 24, function() f:Hide() end)
+    local closeBtn = Widgets.Button(header, "×", 26, 24, function()
+        if Motion and type(Motion.InstantHide) == "function" then
+            Motion.InstantHide(f)
+        else
+            f:Hide()
+        end
+    end)
     closeBtn:SetPoint("RIGHT", header, "RIGHT", -T.SPACE.SM, 0)
 
     f._header = header
@@ -70,29 +76,34 @@ function Widgets.Window(name, width, height, titleText)
     f._title = title
     f._closeBtn = closeBtn
 
-    if T and type(T.RegisterThemeListener) == "function" then
+    local function RefreshWindowTheme(self, themeId)
+        if self._fsNineSlice and NS then
+            self._fsNineSlice:SetPreset(NS.WindowPresetForTheme(themeId))
+        end
+        if self._fsBg then
+            self._fsBg:SetColorTexture(T.SURFACE.CANVAS[1], T.SURFACE.CANVAS[2], T.SURFACE.CANVAS[3], T.SURFACE.CANVAS[4])
+        end
+        if header._fsBg then
+            PaintGradientBg(header._fsBg, T.SURFACE.HEADER, 0.80, 1.28)
+        end
+        if goldRule then
+            goldRule:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.85)
+        end
+        if title then
+            title:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+        end
+        if self._fsSurfaceRim and self._fsSurfaceRim.__fsHairline then
+            self._fsSurfaceRim.__fsHairline:SetColor(T.BORDER.GOLD)
+        end
+        if Draw and type(Draw.RefreshInkTint) == "function" then
+            Draw.RefreshInkTint(self, T.SURFACE.INK_TINT)
+        end
+    end
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(f, RefreshWindowTheme)
+    elseif T and type(T.RegisterThemeListener) == "function" then
         T.RegisterThemeListener(function(themeId)
-            if f._fsNineSlice and NS then
-                f._fsNineSlice:SetPreset(NS.WindowPresetForTheme(themeId))
-            end
-            if f._fsBg then
-                f._fsBg:SetColorTexture(T.SURFACE.CANVAS[1], T.SURFACE.CANVAS[2], T.SURFACE.CANVAS[3], T.SURFACE.CANVAS[4])
-            end
-            if header._fsBg then
-                PaintGradientBg(header._fsBg, T.SURFACE.HEADER, 0.80, 1.28)
-            end
-            if goldRule then
-                goldRule:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.85)
-            end
-            if title then
-                title:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
-            end
-            if f._fsSurfaceRim and f._fsSurfaceRim.__fsHairline then
-                f._fsSurfaceRim.__fsHairline:SetColor(T.BORDER.GOLD)
-            end
-            if Draw and type(Draw.RefreshInkTint) == "function" then
-                Draw.RefreshInkTint(f, T.SURFACE.INK_TINT)
-            end
+            RefreshWindowTheme(f, themeId)
         end)
     end
 
@@ -208,6 +219,19 @@ function Widgets.HudGlass(parent, width, height, name, strata, opts)
         f._fsAccentBar = bar
     end
     f._fsHudStyle = "glass"
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(f, function(self)
+            local curBg = opts.bg or T.SURFACE.HUD_GLASS
+            local curBd = opts.border or T.BORDER.HUD_GLASS
+            if self._fsBg then
+                PaintGradientBg(self._fsBg, curBg, 0.88, 1.14)
+            end
+            Widgets.SetBorderColor(self, curBd)
+            if self._fsAccentBar then
+                self._fsAccentBar:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.90)
+            end
+        end)
+    end
     return f
 end
 
@@ -366,5 +390,11 @@ function Widgets.SectionHeader(parent, text)
     line:SetColorTexture(T.BORDER.SUBTLE[1], T.BORDER.SUBTLE[2], T.BORDER.SUBTLE[3], T.BORDER.SUBTLE[4])
     holder._label = lbl
     holder._line = line
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(holder, function()
+            lbl:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+            line:SetColorTexture(T.BORDER.SUBTLE[1], T.BORDER.SUBTLE[2], T.BORDER.SUBTLE[3], T.BORDER.SUBTLE[4])
+        end)
+    end
     return holder
 end

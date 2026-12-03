@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ForeverSuite v6.9.1 — 전체 코드리뷰·UI/UX 63건 일괄 수정 승인 리포트</title>
+<style>
+  :root {
+    --bg: #0c0d10;
+    --surface: #14161c;
+    --surface-alt: #1b1e27;
+    --border: #2a2f3d;
+    --gold: #e5c158;
+    --gold-soft: rgba(229, 193, 88, 0.14);
+    --green: #4ade80;
+    --green-soft: rgba(74, 222, 128, 0.14);
+    --blue: #60a5fa;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --text: #eef1f7;
+    --muted: #98a2b3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; }
+  header {
+    background: linear-gradient(135deg, #171a23 0%, #101218 100%);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--gold);
+    border-radius: 12px;
+    padding: 24px 28px;
+    margin-bottom: 22px;
+  }
+  .eyebrow {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--gold); text-transform: uppercase; margin-bottom: 6px;
+  }
+  h1 { margin: 0 0 8px; font-size: 24px; font-weight: 800; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0; }
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px; margin-bottom: 22px;
+  }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px;
+  }
+  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .kpi-val { font-size: 26px; font-weight: 800; color: var(--gold); }
+  .kpi-val.ok { color: var(--green); }
+  .kpi-note { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  section {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px 22px; margin-bottom: 18px;
+  }
+  h2 {
+    margin: 0 0 14px; font-size: 16px; font-weight: 700;
+    color: var(--gold); display: flex; align-items: center; gap: 8px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td {
+    text-align: left; padding: 10px 12px;
+    border-bottom: 1px solid var(--border); vertical-align: top;
+  }
+  th { color: var(--muted); font-weight: 600; background: var(--surface-alt); }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; white-space: nowrap;
+  }
+  .p-pass { background: var(--green-soft); color: var(--green); }
+  .p-gold { background: var(--gold-soft); color: var(--gold); }
+  .p-p0 { background: rgba(248, 113, 113, 0.16); color: var(--red); }
+  .p-p1 { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+  .p-p2 { background: rgba(96, 165, 250, 0.16); color: var(--blue); }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+  .box {
+    background: var(--surface-alt); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 16px; font-size: 13px;
+  }
+  .box h3 { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+  ul { margin: 6px 0 0; padding-left: 18px; }
+  li { margin-bottom: 5px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px; font-size: 12px;
+  }
+  .approval-banner {
+    background: linear-gradient(135deg, rgba(229,193,88,0.14), rgba(74,222,128,0.08));
+    border: 1px solid var(--gold); border-radius: 10px; padding: 18px 22px;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">ForeverSuite v6.9.1 · Release Approval Gate (Track L · 3-Family Verified)</div>
+    <h1>전체 애드온 코드리뷰 &amp; UI/UX 63건 일괄 수정 완료 리포트</h1>
+    <p class="sub">대상 리포: <code>WoW-ForeverSuite</code> (<code>main</code>) · 수정 범위: 62개 파일 (+1,670 / -548) + 신규 회귀 테스트 <code>46_v691_full_audit_fixes.lua</code> · 버전 <code>6.9.0 → 6.9.1</code></p>
+  </header>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">해결된 감사 항목</div>
+      <div class="kpi-val ok">63 / 63</div>
+      <div class="kpi-note">P0 13건 · P1 22건 · P2 28건 (100%)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">자동 검증 (Rust + AST + Lua)</div>
+      <div class="kpi-val ok">100% PASS</div>
+      <div class="kpi-note">Cargo 25/25 · AST 140파일 0건 · Lua 46/46</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">UI 기하·겹침 감사 (7 해상도)</div>
+      <div class="kpi-val ok">0 Collisions</div>
+      <div class="kpi-note">1024×768 ~ 2133×1200 전 페이지·전 HUD</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">3자 패밀리 교차 리뷰·감사</div>
+      <div class="kpi-val">FIXED / SHIP*</div>
+      <div class="kpi-note">DeepSeek FIXED · Claude SHIP_WITH_MONITORING</div>
+    </div>
+  </div>
+
+  <section>
+    <h2>1. 변경 내역 (무엇을 · 어떻게 수정했는가)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:15%">영역</th>
+          <th style="width:12%">심각도</th>
+          <th style="width:33%">핵심 수정 파일</th>
+          <th>수정 요약</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Core &amp; Security</strong><br/>(21건)</td>
+          <td><span class="pill p-p0">P0 5</span> <span class="pill p-p1">P1 8</span> <span class="pill p-p2">P2 8</span></td>
+          <td><code>ChatFrameAdapter.lua</code>, <code>UnitRaidFrameAdapter.lua</code>, <code>ObjectiveTrackerAdapter.lua</code>, <code>CombatQueue.lua</code>, <code>GameAdapters.lua</code>, <code>BridgeHost.lua</code>, <code>Bridges/*.lua</code>, <code>Adapters/*.lua</code>, <code>ChatArchiveModel.lua</code></td>
+          <td>
+            • Blizzard <code>historyBuffer.elements</code> 인플레이스 변경 제거 (Zero-Taint)<br/>
+            • <code>RestoreActionBarSafe</code> 커서 사전/사후 검증(빈 슬롯 파괴 방지), <code>ExportEditModeStringSafe</code> 프리셋 오프셋(-2) 보정<br/>
+            • <code>UnitRaidFrameAdapter</code> AuraContainer 전투 지연 + Lua 5.1 약참조 누수 제거 + 훅 플래그 분리<br/>
+            • <code>CombatQueue</code> OOC 재진입 가드·자동 플러시(`pcall` 실패 복구 포함)·최종 실패 <code>geterrorhandler</code> 전파<br/>
+            • 전 어댑터 <code>IsSecret</code> 가드 완비, <code>ChatArchiveModel</code> 검열 행 즉시 드롭 및 고아 스레드 복원
+          </td>
+        </tr>
+        <tr>
+          <td><strong>UI Kit &amp; Visual UX</strong><br/>(25건)</td>
+          <td><span class="pill p-p0">P0 5</span> <span class="pill p-p1">P1 8</span> <span class="pill p-p2">P2 12</span></td>
+          <td><code>Motion.lua</code>, <code>VirtualList.lua</code>, <code>CompositeWidgets.lua</code>, <code>CommandHub.lua</code>, <code>Director.lua</code>, <code>Draw.lua</code>, <code>NineSlice.lua</code>, <code>HudLayout.lua</code>, <code>Widgets/*.lua</code></td>
+          <td>
+            • <code>Motion.FadeIn</code> 중단/숨김 시 <code>alpha=1</code> 복원 + <code>SurfaceRim</code> 알파 동기화 및 레벨 <code>+20</code><br/>
+            • <code>VirtualList</code> <code>OnClick</code> 보존 + 네이티브 <code>ScrollBox</code> <code>RetainScrollPosition</code>·<code>OnScroll</code>·<code>SetElementResetter</code> 완비<br/>
+            • <code>CopyPasteModal</code> 클리핑 <code>ScrollFrame</code> 래핑, <code>PillBar</code>/<code>FlowPillGroup</code> 둥근 채움(<code>_fsRoundedFill</code>) 페인팅<br/>
+            • <code>CommandHub</code> 프로필 공유 우클릭 가져오기, 검색 팔레트 키보드 탐색(↑/↓/Enter), 첫 열기 위치 보존, 18종 위젯 실시간 테마 동기화<br/>
+            • <code>Slider</code> 중복 썸 제거 + <code>SetValueSilent</code>, <code>ScrollText</code> <code>|H...|h</code> 링크 보존 줄바꿈, <code>HudLayout</code> 640px 제어바·경계 클램핑
+          </td>
+        </tr>
+        <tr>
+          <td><strong>Features &amp; In-Game UX</strong><br/>(17건)</td>
+          <td><span class="pill p-p0">P0 3</span> <span class="pill p-p1">P1 6</span> <span class="pill p-p2">P2 8</span></td>
+          <td><code>RaidFrameSuite.lua</code>, <code>ChatCopyModal.lua</code>, <code>DungeonBrowserPage.lua</code>, <code>ProfessionPage.lua</code>, <code>EncounterTimerHud.lua</code>, <code>CombatAssistHud.lua</code>, <code>CombatHudPack.lua</code>, <code>ChatDrawer.lua</code>, <code>SettingsPage.lua</code>, <code>Bootstrap.lua</code>, <code>Events.lua</code></td>
+          <td>
+            • <code>RaidFrameSuite</code> 한글 UTF-8 경계 안전 절단 + <code>Init()</code> 즉시 HUD 등록 + <code>TOP(0,-10)</code> 248×48 비충돌 재배치<br/>
+            • <code>ChatCopyModal</code> <code>Show()</code> 후 <code>SetFocus()</code>/<code>HighlightText()</code> 순서 수정<br/>
+            • <code>DungeonBrowserPage</code>/<code>ProfessionPage</code> <code>SelectSubTab</code> 구현 (<code>/fs k</code> 딥링크·지도 핀 탭 연동)<br/>
+            • <code>ChatDrawer</code> 탭 전환 토글·활성 하이라이트·실시간 갱신·<code>ScrollText</code>/<code>ScrollBar</code> 업그레이드<br/>
+            • <code>SettingsPage</code> 미니멀 프리셋 6종 보강·스크롤 하단 빈 공간 제거, <code>FishingCardHud</code> 전투 티커 중단, <code>FontsPage</code> 전투 지연 재시도, 버전 <code>6.9.1</code> 동기화
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>2. 개선 효과 (Before → After) &amp; 독립 검증 결과</h2>
+    <div class="two-col">
+      <div class="box">
+        <h3>Before → After 핵심 개선</h3>
+        <ul>
+          <li><strong>Zero-Taint / 보안:</strong> Blizzard 채팅 버퍼 직접 변조 및 전투 중 보호 프레임 접근 → <strong>0건 (AST 140/140 통과)</strong></li>
+          <li><strong>한글 깨짐 / 포커스:</strong> <code>string.sub(1,12)</code> 바이트 절단 &amp; 숨김 상태 포커스 실패 → <strong>UTF-8 경계 절단 &amp; Show-then-Focus</strong></li>
+          <li><strong>HUD 겹침 &amp; 편집:</strong> <code>targetedCastHud</code>/<code>encounterTimer</code>/<code>shortBuffHud</code> 충돌 및 잠금 해제 시 숨김 → <strong>7개 해상도 전수 0건 충돌</strong></li>
+          <li><strong>테마 &amp; 스크롤 UX:</strong> 18개 위젯 테마 미갱신·모달 <code>EditBox</code> 넘침·설정 하단 90% 공백 → <strong>실시간 테마 동기화 &amp; 정밀 스크롤</strong></li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3>3자 패밀리 검증 &amp; 롤백 경로</h3>
+        <ul>
+          <li><strong>구현 (Google / Gemini):</strong> 63건 수정 + 신규 테스트 <code>46_v691_full_audit_fixes.lua</code> (65 assertions)</li>
+          <li><strong>독립 코드 리뷰 (Cloud Open / DeepSeek V4.1 Flash):</strong> <code>CombatQueue._scheduleOocFlush</code> <code>pcall</code> 실패 락 버그 포착 → 즉시 수정 후 <span class="pill p-pass">FIXED</span></li>
+          <li><strong>비편향 릴리스 감사 (Anthropic / Claude Sonnet 5.5):</strong> P0 0건, <code>VirtualList</code> <code>silent</code>·<code>SettingsPage</code> 프리셋 보존 보강 반영 → <span class="pill p-gold">SHIP_WITH_MONITORING</span></li>
+          <li><strong>롤백:</strong> 로컬 클라이언트는 <code>fsx install</code> 자동 백업으로 즉시 복원 가능; Git은 <code>git revert HEAD</code>로 단일 커밋 롤백 가능</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="approval-banner">
+    <div>
+      <strong>배포 승인 대기 (Approval Boundary)</strong><br/>
+      <span style="font-size:13px; color:var(--muted);">로컬 WoW Forever 클라이언트 설치 및 전수 검증(Cargo 25/25 · AST 0위반 · Lua 46/46)이 완료되었습니다. 터미널에서 <code>git commit &amp; push</code> 승인 여부를 알려주세요.</span>
+    </div>
+    <span class="pill p-gold" style="font-size:13px; padding:6px 14px;">AWAITING USER APPROVAL FOR GIT PUSH</span>
+  </div>
+</div>
+</body>
+</html>

@@ -52,6 +52,32 @@ function CombatQueue:_enqueue(key, fn)
     self.stats.deferred = self.stats.deferred + 1
 end
 
+local function ReportFinalError(errMsg)
+    if type(_G.geterrorhandler) == "function" then
+        local okH, handler = pcall(_G.geterrorhandler)
+        if okH and type(handler) == "function" then
+            pcall(handler, "[ForeverSuite CombatQueue] " .. tostring(errMsg))
+        end
+    end
+end
+
+function CombatQueue:_scheduleOocFlush()
+    if self._oocFlushPending or ns.Api.SafeAPI.InCombat() then
+        return
+    end
+    if C_Timer and type(C_Timer.After) == "function" then
+        local q = self
+        q._oocFlushPending = true
+        local ok = pcall(C_Timer.After, 0, function()
+            q._oocFlushPending = false
+            q:Flush()
+        end)
+        if not ok then
+            q._oocFlushPending = false
+        end
+    end
+end
+
 function CombatQueue:_exec(key, fn)
     local prevActive = self.activeKey
     self.activeKey = key
@@ -73,18 +99,25 @@ function CombatQueue:_exec(key, fn)
                 self.inOrder[key] = nil
                 self.attempts[key] = nil
                 self.stats.failed = self.stats.failed + 1
+                ReportFinalError(self.lastError)
+            else
+                self:_scheduleOocFlush()
             end
         else
             -- Distinct newer callback scheduled by fn: keep it queued with fresh retry budget
             self.attempts[key] = nil
             self.stats.failed = self.stats.failed + 1
+            ReportFinalError(self.lastError)
+            self:_scheduleOocFlush()
         end
     elseif count <= MAX_RETRIES then
         self:_enqueue(key, fn)
         self.stats.requeued = self.stats.requeued + 1
+        self:_scheduleOocFlush()
     else
         self.attempts[key] = nil
         self.stats.failed = self.stats.failed + 1
+        ReportFinalError(self.lastError)
     end
     return false, self.lastError
 end
@@ -97,11 +130,14 @@ function CombatQueue:RunOrDefer(key, fn)
         return false, "INVALID_KEY"
     end
     -- Reset retry budget only for fresh external replacements, never self-reregistration inside failing activeKey
-    if not (self.flushing and self.activeKey == key) then
+    if not ((self.flushing or self.activeKey ~= nil) and self.activeKey == key) then
         self.attempts[key] = nil
     end
-    if ns.Api.SafeAPI.InCombat() or self.flushing then
+    if ns.Api.SafeAPI.InCombat() or self.flushing or self.activeKey ~= nil then
         self:_enqueue(key, fn)
+        if (not ns.Api.SafeAPI.InCombat()) and (not self.flushing) then
+            self:_scheduleOocFlush()
+        end
         return false, "DEFERRED"
     end
     -- Note: order array may retain a stale key until next Flush rebuild skips nil pending[key]

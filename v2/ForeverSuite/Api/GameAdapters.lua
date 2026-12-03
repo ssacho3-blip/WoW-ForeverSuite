@@ -297,6 +297,13 @@ end
 function GameAdapters.RestoreActionBarSafe(snap)
     if SafeAPI.InCombat() then return false, "IN_COMBAT" end
     if type(snap) ~= "table" or type(_G.PlaceAction) ~= "function" then return false, "UNSUPPORTED" end
+    local hasCursorInfo = (type(_G.GetCursorInfo) == "function")
+    if hasCursorInfo then
+        local okPre, preType = pcall(_G.GetCursorInfo)
+        if (not okPre) or SafeAPI.IsSecret(preType) or preType ~= nil then
+            return false, "CURSOR_BUSY"
+        end
+    end
     local restored = 0
     for slot, rec in pairs(snap) do
         if type(slot) == "number" and slot >= 1 and slot <= 120 and type(rec) == "table" then
@@ -315,6 +322,12 @@ function GameAdapters.RestoreActionBarSafe(snap)
                 end
             elseif rec.kind == "macro" and type(_G.PickupMacro) == "function" then
                 picked = pcall(_G.PickupMacro, rec.id)
+            end
+            if picked and hasCursorInfo then
+                local okCur, curType = pcall(_G.GetCursorInfo)
+                if (not okCur) or SafeAPI.IsSecret(curType) or curType == nil then
+                    picked = false
+                end
             end
             if picked then
                 pcall(_G.PlaceAction, slot)
@@ -335,8 +348,17 @@ function GameAdapters.ExportEditModeStringSafe()
     if layouts == UNAVAILABLE or type(layouts) ~= "table" or type(layouts.layouts) ~= "table" then
         return nil, "NO_LAYOUTS"
     end
-    local activeIdx = layouts.activeLayout or 1
-    local info = layouts.layouts[activeIdx] or layouts.layouts[1]
+    local presetCount = (_G.Enum and _G.Enum.EditModePresetLayoutConstants and _G.Enum.EditModePresetLayoutConstants.NumPresetLayouts) or 2
+    local rawActive = layouts.activeLayout
+    local customIdx = 1
+    if (not SafeAPI.IsSecret(rawActive)) and type(rawActive) == "number" then
+        if rawActive > presetCount then
+            customIdx = rawActive - presetCount
+        elseif rawActive >= 1 and rawActive <= #layouts.layouts then
+            customIdx = rawActive
+        end
+    end
+    local info = layouts.layouts[customIdx] or layouts.layouts[1]
     if type(info) ~= "table" then return nil, "NO_ACTIVE_LAYOUT" end
     local str = SafeAPI.SafeRead(C_EditMode.ConvertLayoutInfoToString, info)
     if str == UNAVAILABLE or type(str) ~= "string" or str == "" then return nil, "ENCODE_FAILED" end

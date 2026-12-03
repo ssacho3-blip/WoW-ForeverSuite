@@ -119,16 +119,38 @@ function EventBus:OffEvent(ownerKey, eventName)
 end
 
 function EventBus:Subscribe(topic, handler)
+    if type(topic) ~= "string" or topic == "" or type(handler) ~= "function" then
+        return false
+    end
     self.topics[topic] = self.topics[topic] or {}
     table_insert(self.topics[topic], handler)
+    return true
+end
+
+function EventBus:Unsubscribe(topic, handler)
+    local list = self.topics[topic]
+    if type(list) ~= "table" or type(handler) ~= "function" then
+        return false
+    end
+    for i = #list, 1, -1 do
+        if list[i] == handler then
+            table.remove(list, i)
+            return true
+        end
+    end
+    return false
 end
 
 function EventBus:Publish(topic, ...)
     local list = self.topics[topic]
-    if not list then
+    if not list or #list == 0 then
         return
     end
-    for _, fn in ipairs(list) do
-        SafeInvoke(fn, ...)
+    local snap = {}
+    for i = 1, #list do
+        snap[i] = list[i]
+    end
+    for i = 1, #snap do
+        SafeInvoke(snap[i], ...)
     end
 end

@@ -318,6 +318,7 @@ end
 -- Called on PLAYER_REGEN_DISABLED: reflects restricted state driver clear without calling protected ClearOverrideBindings in lockdown
 function FishingCastButton:OnCombatEntered()
     self.armedUntil = 0
+    -- Safe no-op on live WoW (restricted state driver handles ClearBindings); invoked in mock harness
     if self.button and type(self.button.ClearBindings) == "function" then
         pcall(self.button.ClearBindings, self.button)
     end

@@ -114,7 +114,8 @@ function Director:_applyStateImmediate(nextState, instant)
     local prev = self.state
     self.state = nextState
     local matrix = ns.Domain.DirectorModel.GetAlphaMatrix(nextState)
-    local dur = instant and 0 or ns.Domain.DirectorModel.GetTransitionDuration(prev, nextState)
+    local reduced = ns.UI and ns.UI.Motion and type(ns.UI.Motion.IsReducedMotion) == "function" and ns.UI.Motion.IsReducedMotion()
+    local dur = (instant or reduced) and 0 or ns.Domain.DirectorModel.GetTransitionDuration(prev, nextState)
     local combatFadeOff = (nextState == "COMBAT")
         and ns.Api and ns.Api.ProfileStore
         and ns.Api.ProfileStore:Get("quest", "combatFade") == false
@@ -138,7 +139,7 @@ function Director:_applyStateImmediate(nextState, instant)
         return nextState
     end
 
-    self.tweenSpeed = 1.0 / dur
+    self.tweenSpeed = 4.6 / dur
     local tf = EnsureTweenFrame()
     if tf and type(tf.SetScript) == "function" then
         pcall(tf.SetScript, tf, "OnUpdate", function(_, elapsed)
@@ -215,6 +216,7 @@ function Director:RunSetupPreview(onComplete)
         self.previewSavedState = self.state
     end
     local savedState = self.previewSavedState or "EXPLORATION"
+    self.pendingHoldToken = self.pendingHoldToken + 1
     self.previewToken = self.previewToken + 1
     local myToken = self.previewToken
     self.previewActive = true
@@ -224,10 +226,12 @@ function Director:RunSetupPreview(onComplete)
         if Director.previewToken ~= myToken then return end
         Director.previewActive = false
         Director.previewSavedState = nil
+        Director.pendingHoldToken = Director.pendingHoldToken + 1
         if type(Director.signalProvider) == "function" then
-            Director:SyncFromProvider(false)
+            -- Bypass fake post-combat 1.2s hold when exiting setup preview
+            Director:SyncFromProvider(true)
         else
-            Director:_applyStateImmediate(savedState, false)
+            Director:_applyStateImmediate(savedState, true)
         end
         if type(onComplete) == "function" then pcall(onComplete) end
     end

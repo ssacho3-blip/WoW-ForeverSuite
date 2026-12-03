@@ -40,8 +40,12 @@ end
 
 function SpokenBridge:NotifyPlayback(isPlaying)
     self.playingFlag = isPlaying == true
+    local snap = {}
     for i = 1, #self.listeners do
-        pcall(self.listeners[i], self.playingFlag)
+        snap[i] = self.listeners[i]
+    end
+    for i = 1, #snap do
+        pcall(snap[i], self.playingFlag)
     end
 end
 
@@ -84,16 +88,21 @@ function SpokenBridge:Init()
     if not sp then
         return "WARMING"
     end
-    if self.registered then
+    if self.registered or self.hooksRegistered then
+        self.registered = true
         return "OK"
     end
 
     if type(sp.RegisterCallback) == "function" then
         pcall(sp.RegisterCallback, sp, "PlaybackStarted", function()
-            SpokenBridge:NotifyPlayback(true)
+            if ns.Bridges.BridgeHost:GetState("spoken") == "BRIDGE_ONLY" then
+                SpokenBridge:NotifyPlayback(true)
+            end
         end)
         pcall(sp.RegisterCallback, sp, "PlaybackStopped", function()
-            SpokenBridge:NotifyPlayback(false)
+            if ns.Bridges.BridgeHost:GetState("spoken") == "BRIDGE_ONLY" then
+                SpokenBridge:NotifyPlayback(false)
+            end
         end)
     end
 
@@ -109,6 +118,7 @@ function SpokenBridge:Init()
     end
 
     self.registered = true
+    self.hooksRegistered = true
     return "OK"
 end
 

@@ -64,20 +64,21 @@ function CombatAssistHud:Refresh(inCombatOverride)
         self.isLowHealth = false
     end
 
+    local unlocked = ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() == true
     if (not inCombat) and (not isDeadOrGhost) and ns.Api.ProfileStore:Get("combat", "buffReminder") ~= false then
         local engClass = ns.Api.GameAdapters.GetPlayerClass()
         if engClass == "SHAMAN" and ns.Bridges and ns.Bridges.BridgeHost
             and ns.Bridges.BridgeHost:IsFeatureYielded("shaman_assist")
         then
             self.lastMissing = {}
-            self.strip:Hide()
+            if not unlocked then self.strip:Hide() end
             return "YIELDED_SHAMAN"
         end
         local allSpells = ns.Domain.CombatAlertModel.CollectAllSpellIDsForClass(engClass)
         local cls, known, active, mhEnchant, auraReadable = ns.Api.GameAdapters.GetPlayerClassAndBuffs(allSpells)
         if not auraReadable then
             self.lastMissing = {}
-            self.strip:Hide()
+            if not unlocked then self.strip:Hide() end
             return "AURA_UNAVAILABLE"
         end
         local missing = ns.Domain.CombatAlertModel.EvaluateMissingBuffs(cls, known, active, mhEnchant, inCombat, isDeadOrGhost)
@@ -95,6 +96,8 @@ function CombatAssistHud:Refresh(inCombatOverride)
         self.lastMissing = {}
     end
 
-    self.strip:Hide()
+    if not unlocked then
+        self.strip:Hide()
+    end
     return "CLEAR"
 end

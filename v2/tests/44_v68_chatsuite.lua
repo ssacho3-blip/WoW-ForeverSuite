@@ -338,7 +338,7 @@ end
 CTM_Mod:OnChatEvent("CHAT_MSG_WHISPER", FS_MakeSecret("s", "string"), FS_MakeSecret("u", "string"), nil, nil, nil, nil, nil, nil, nil, nil, 92002)
 assertEq(#CTM_Mod.archive.deferred, defCountBeforeDup + 1, "B-2: same secret lineId deduplicated to 1 deferred entry")
 
--- B-3: ChatFrameAdapter historyBuffer:PushFront post-hook mutates formatted display entry in-place (and skips Secret)
+-- B-3: Zero-Taint invariant (v6.9.1 C-P0-1): ChatFrameAdapter MUST NOT mutate Blizzard historyBuffer.elements in-place
 local savedHookSecure = _G.hooksecurefunc
 local pushPostHooks = {}
 _G.hooksecurefunc = function(tbl, method, fn)
@@ -371,16 +371,11 @@ local attachedDisp = CFA:AttachFrame(mockDisplayCF, nil, nil, {
     enableFormatHook = true,
     onFormatDisplayLine = function(line) return CTM.ShortenChannelTags(line, { stripRealm = true }) end,
 })
-assertEq(attachedDisp, true, "B-3: mockDisplayCF attached with historyBuffer PushFront hook")
-mockBuf:PushFront({ message = "|Hchannel:GUILD|h[길드]|h |Hplayer:아서스-아즈샤라:1:GUILD|h[아서스-아즈샤라]|h: 안녕" })
-assertEq(
-    mockBuf.elements[1].message,
-    "|Hchannel:GUILD|h[길]|h |Hplayer:아서스-아즈샤라:1:GUILD|h[아서스]|h: 안녕",
-    "B-3: PushFront post-hook mutates rendered buffer entry.message in-place"
-)
-local secEntryMsg = FS_MakeSecret("secret_buf_line", "string")
-mockBuf:PushFront({ message = secEntryMsg })
-assert(ns.Api.SafeAPI.IsSecret(mockBuf.elements[2].message) == true, "B-3: Secret buffer entry.message passed untouched")
+assertEq(attachedDisp, true, "B-3: mockDisplayCF attached cleanly")
+assertEq(pushPostHooks[mockBuf], nil, "B-3: Zero-Taint — historyBuffer:PushFront is NOT hooked or mutated in-place")
+local rawLine = "|Hchannel:GUILD|h[길드]|h |Hplayer:아서스-아즈샤라:1:GUILD|h[아서스-아즈샤라]|h: 안녕"
+mockBuf:PushFront({ message = rawLine })
+assertEq(mockBuf.elements[1].message, rawLine, "B-3: Blizzard historyBuffer entry remains completely untouched (Zero-Taint)")
 _G.hooksecurefunc = savedHookSecure
 
 -- B-4: ChatDrawer ESC closes while non-ESC key keeps keyboard propagation intact

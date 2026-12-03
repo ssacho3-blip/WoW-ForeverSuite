@@ -99,6 +99,7 @@ local PRESETS = {
         label = "미니멀",
         values = {
             { "ui", "showStatusPill", false },
+            { "ui", "showQuickDock", false },
             { "ui", "showMinimapButton", true },
             { "ui", "showWorldMapOverlay", true },
             { "ui", "showWorldMapPins", false },
@@ -111,8 +112,13 @@ local PRESETS = {
             { "combat", "showComboHud", false },
             { "combat", "showRangeHud", false },
             { "combat", "showShortBuffHud", false },
+            { "combat", "showProcAlerts", false },
+            { "combat", "showSkillCooldowns", false },
             { "combat", "buffReminder", false },
             { "combat", "lowHealthAlert", false },
+            { "combat", "enhanceUnitRaidFrames", false },
+            { "combat", "personalTargetedCastAlert", false },
+            { "social", "showChatButtons", false },
             { "profession", "showFishingCard", false },
             { "merchant", "autoRepair", true },
             { "merchant", "autoSellJunk", true },
@@ -172,7 +178,11 @@ function SettingsPage:SyncControlsFromStore()
         elseif entry.kind == "number" and entry.main._slider and type(entry.main._slider.SetValue) == "function" then
             local clamped = ns.Domain.SettingsSchemaModel.ClampSliderValue(entry.schema, val)
             if clamped ~= nil then
-                entry.main._slider:SetValue(clamped)
+                if type(entry.main.SetValueSilent) == "function" then
+                    entry.main:SetValueSilent(clamped)
+                else
+                    entry.main._slider:SetValue(clamped)
+                end
             end
         end
     end
@@ -288,7 +298,12 @@ function SettingsPage:Build(parent)
         if item.type == "boolean" then
             local cur = ns.Api.ProfileStore:Get(item.section, item.key)
             local tgl = W.Toggle(parent, item.label, cur, function(v)
-                return ns.Api.ProfileStore:Set(item.section, item.key, v)
+                local ok = ns.Api.ProfileStore:Set(item.section, item.key, v)
+                if ok and SettingsPage.activePreset ~= nil then
+                    SettingsPage.activePreset = nil
+                    SettingsPage:SyncPresetButtons()
+                end
+                return ok
             end)
             self.builtItems[#self.builtItems + 1] = {
                 schema = item,
@@ -302,7 +317,12 @@ function SettingsPage:Build(parent)
             local cur = ns.Api.ProfileStore:Get(item.section, item.key)
             local lbl = W.Label(parent, item.label, "body", T.TEXT.PRIMARY)
             local bar = W.PillBar(parent, item.options, cur, function(v)
-                return ns.Api.ProfileStore:Set(item.section, item.key, v)
+                local ok = ns.Api.ProfileStore:Set(item.section, item.key, v)
+                if ok and SettingsPage.activePreset ~= nil then
+                    SettingsPage.activePreset = nil
+                    SettingsPage:SyncPresetButtons()
+                end
+                return ok
             end)
             self.builtItems[#self.builtItems + 1] = {
                 schema = item,
@@ -321,7 +341,10 @@ function SettingsPage:Build(parent)
                     local prev = ns.Api.ProfileStore:Get(item.section, item.key)
                     local eps = math.min(0.005, (item.step or 0.01) * 0.25)
                     if type(prev) ~= "number" or math.abs(c - prev) >= eps then
-                        ns.Api.ProfileStore:Set(item.section, item.key, c)
+                        if ns.Api.ProfileStore:Set(item.section, item.key, c) and SettingsPage.activePreset ~= nil then
+                            SettingsPage.activePreset = nil
+                            SettingsPage:SyncPresetButtons()
+                        end
                     end
                 end
             end)
@@ -370,7 +393,20 @@ function SettingsPage:RenderList(query)
         entry.main:Hide()
     end
 
-    local maxOff = (#matched > 1) and (#matched - 1) or 0
+    -- Compute tight bottom-aligned maxOff so scrolling stops when the last screenful fills the viewport
+    local viewportH = MAX_CONTENT_Y - 86
+    local tailH = 0
+    local tailFitCount = 0
+    for i = #matched, 1, -1 do
+        local h = matched[i].height or 38
+        if tailH + h <= viewportH then
+            tailH = tailH + h
+            tailFitCount = tailFitCount + 1
+        else
+            break
+        end
+    end
+    local maxOff = math.max(0, #matched - math.max(1, tailFitCount))
     if self.scrollOffset < 0 then self.scrollOffset = 0 end
     if self.scrollOffset > maxOff then self.scrollOffset = maxOff end
 
@@ -423,6 +459,9 @@ function SettingsPage:RenderList(query)
                     entry.combatTag:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", rightMargin, -y)
                     entry.combatTag:Show()
                 end
+                if type(entry.main.SetValue) == "function" then
+                    entry.main:SetValue(ns.Api.ProfileStore:Get(entry.schema.section, entry.schema.key), true)
+                end
                 entry.main:ClearAllPoints()
                 entry.main:SetPoint("TOPLEFT", self.host, "TOPLEFT", 4, -(y + 18))
                 entry.main:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", rightMargin, -(y + 18))
@@ -435,6 +474,14 @@ function SettingsPage:RenderList(query)
                     entry.descLbl:Show()
                 end
             elseif entry.kind == "number" then
+                local clamped = ns.Domain.SettingsSchemaModel.ClampSliderValue(entry.schema, ns.Api.ProfileStore:Get(entry.schema.section, entry.schema.key))
+                if clamped ~= nil then
+                    if type(entry.main.SetValueSilent) == "function" then
+                        entry.main:SetValueSilent(clamped)
+                    elseif entry.main._slider and type(entry.main._slider.SetValue) == "function" then
+                        entry.main._slider:SetValue(clamped)
+                    end
+                end
                 entry.main:ClearAllPoints()
                 entry.main:SetPoint("TOPLEFT", self.host, "TOPLEFT", 4, -y)
                 entry.main:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", rightMargin, -y)

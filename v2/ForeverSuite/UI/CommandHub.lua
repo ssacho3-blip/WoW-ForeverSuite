@@ -76,7 +76,17 @@ function CommandHub:RegisterPage(def)
     if type(def) ~= "table" or type(def.id) ~= "string" then
         return false
     end
-    table_insert(self.pageDefs, def)
+    local replaced = false
+    for i = 1, #self.pageDefs do
+        if self.pageDefs[i] and self.pageDefs[i].id == def.id then
+            self.pageDefs[i] = def
+            replaced = true
+            break
+        end
+    end
+    if not replaced then
+        table_insert(self.pageDefs, def)
+    end
     self.pages[def.id] = def
     return true
 end
@@ -105,6 +115,60 @@ function CommandHub:CloseSearchPalette()
     if self.searchPalette then
         self.searchPalette:Hide()
     end
+    self.paletteSelectedIndex = nil
+end
+
+function CommandHub:ActivatePaletteItem(item)
+    if not item then return false end
+    if item.kind == "setting" and item.settingType == "boolean" then
+        local cur = ns.Api.ProfileStore:Get(item.section, item.key) == true
+        local ok = ns.Api.ProfileStore:Set(item.section, item.key, not cur)
+        if ok then
+            self:UpdateSearchPalette(self.lastQuery)
+        end
+        return true
+    end
+    self:CloseSearchPalette()
+    if self.searchBox and type(self.searchBox.ClearFocus) == "function" then
+        self.searchBox:ClearFocus()
+    end
+    if item.kind == "feature" then
+        self:JumpTo(item.pageId, { subTab = item.subTab })
+    elseif item.kind == "setting" then
+        self:JumpTo("settings", { searchQuery = item.title })
+    elseif item.kind == "codex" then
+        self:JumpTo(item.pageId, { searchQuery = item.query, packId = item.packId })
+    end
+    return true
+end
+
+function CommandHub:SelectPaletteIndex(idx)
+    local shown = math.min(#(self.paletteItems or {}), PALETTE_MAX_ROWS)
+    if shown <= 0 then
+        self.paletteSelectedIndex = nil
+        return
+    end
+    if idx < 1 then idx = shown end
+    if idx > shown then idx = 1 end
+    self.paletteSelectedIndex = idx
+    for i = 1, shown do
+        local row = self.paletteRows[i]
+        if row and row._fsBg then
+            local sel = (i == idx)
+            local bg = sel and T.SURFACE.GOLD_TINT or { 0, 0, 0, 0 }
+            row._selected = sel
+            row._baseBg = bg
+            row._fsBg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] or 0)
+            if row._accent then
+                if sel then
+                    row._accent:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 1)
+                    row._accent:Show()
+                else
+                    row._accent:Hide()
+                end
+            end
+        end
+    end
 end
 
 function CommandHub:EnsureSearchPalette()
@@ -116,9 +180,15 @@ function CommandHub:EnsureSearchPalette()
     end
 
     local pal = W.PopupCard(_G.UIParent, 410, 340, "ForeverSuiteV3GlobalSearchPalette", T.ELEVATION.L3_OVERLAY)
+    if type(pal.SetClampedToScreen) == "function" then
+        pal:SetClampedToScreen(true)
+    end
+    if type(self.window.GetScale) == "function" and type(pal.SetScale) == "function" then
+        pcall(pal.SetScale, pal, self.window._fsAppliedScale or self.window:GetScale() or 1.0)
+    end
     pal:SetPoint("TOPRIGHT", self.searchBox, "BOTTOMRIGHT", 0, -4)
 
-    local hdr = W.Label(pal, "전역 검색 결과 (클릭 즉시 이동 · 설정 바로 토글)", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
+    local hdr = W.Label(pal, "전역 검색 결과 (클릭 · Enter 즉시 이동 · 설정 바로 토글)", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     hdr:SetPoint("TOPLEFT", pal, "TOPLEFT", 10, -8)
     hdr:SetPoint("TOPRIGHT", pal, "TOPRIGHT", -34, -8)
 
@@ -130,27 +200,7 @@ function CommandHub:EnsureSearchPalette()
     self.paletteRows = {}
     for i = 1, PALETTE_MAX_ROWS do
         local row = W.IconRow(pal, 30, function(r)
-            local item = r._payload
-            if not item then return end
-            if item.kind == "setting" and item.settingType == "boolean" then
-                local cur = ns.Api.ProfileStore:Get(item.section, item.key) == true
-                local ok = ns.Api.ProfileStore:Set(item.section, item.key, not cur)
-                if ok then
-                    CommandHub:UpdateSearchPalette(CommandHub.lastQuery)
-                end
-                return
-            end
-            CommandHub:CloseSearchPalette()
-            if CommandHub.searchBox then
-                CommandHub.searchBox:ClearFocus()
-            end
-            if item.kind == "feature" then
-                CommandHub:JumpTo(item.pageId, { subTab = item.subTab })
-            elseif item.kind == "setting" then
-                CommandHub:JumpTo("settings", { searchQuery = item.title })
-            elseif item.kind == "codex" then
-                CommandHub:JumpTo(item.pageId, { searchQuery = item.query, packId = item.packId })
-            end
+            CommandHub:ActivatePaletteItem(r._payload)
         end)
         row:SetPoint("TOPLEFT", pal, "TOPLEFT", 6, -(28 + (i - 1) * 31))
         row:SetPoint("TOPRIGHT", pal, "TOPRIGHT", -6, -(28 + (i - 1) * 31))
@@ -268,6 +318,7 @@ function CommandHub:UpdateSearchPalette(query)
     end
     pal:SetHeight(36 + shown * 31)
     pal:Show()
+    self:SelectPaletteIndex(1)
 end
 
 function CommandHub:OpenProfileShareModal(initialMode)
@@ -339,6 +390,9 @@ function CommandHub:EnsureWindow()
     end)
     win:SetScript("OnMouseDown", function()
         CommandHub:CloseSearchPalette()
+        if CommandHub.searchBox and type(CommandHub.searchBox.ClearFocus) == "function" then
+            CommandHub.searchBox:ClearFocus()
+        end
     end)
 
     local moveBtn = W.Button(win._header, "HUD 이동", 76, 24, function()
@@ -354,6 +408,28 @@ function CommandHub:EnsureWindow()
     local shareBtn = W.Button(win._header, "프로필 공유", 82, 24, function(_, mouseBtn)
         CommandHub:OpenProfileShareModal(mouseBtn == "RightButton" and "import" or "export")
     end)
+    if type(shareBtn.RegisterForClicks) == "function" then
+        shareBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
+    if type(shareBtn.HookScript) == "function" then
+        shareBtn:HookScript("OnEnter", function(self)
+            if _G.GameTooltip and type(_G.GameTooltip.SetOwner) == "function" then
+                pcall(function()
+                    _G.GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                    _G.GameTooltip:ClearLines()
+                    _G.GameTooltip:AddLine("프로필 공유 (백업 · 복원)", T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3])
+                    _G.GameTooltip:AddLine("좌클릭: 현재 프로필 내보내기 (FS2: 문자열 복사)", T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3])
+                    _G.GameTooltip:AddLine("우클릭: 백업 프로필 가져오기 (문자열 붙여넣기)", T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3])
+                    _G.GameTooltip:Show()
+                end)
+            end
+        end)
+        shareBtn:HookScript("OnLeave", function()
+            if _G.GameTooltip and type(_G.GameTooltip.Hide) == "function" then
+                pcall(_G.GameTooltip.Hide, _G.GameTooltip)
+            end
+        end)
+    end
     shareBtn:SetPoint("RIGHT", moveBtn, "LEFT", -6, 0)
 
     local search = W.SearchBox(win._header, 224, "기능 · 설정 · 도감 통합 검색...", function(q)
@@ -368,6 +444,29 @@ function CommandHub:EnsureWindow()
         self:ClearFocus()
         CommandHub:CloseSearchPalette()
     end)
+    search:SetScript("OnEnterPressed", function(self)
+        if CommandHub.searchPalette and type(CommandHub.searchPalette.IsShown) == "function" and CommandHub.searchPalette:IsShown() then
+            local idx = CommandHub.paletteSelectedIndex or 1
+            local item = CommandHub.paletteItems and CommandHub.paletteItems[idx]
+            if item then
+                CommandHub:ActivatePaletteItem(item)
+                return
+            end
+        end
+        self:ClearFocus()
+    end)
+    if type(search.SetScript) == "function" then
+        search:SetScript("OnKeyDown", function(_, key)
+            if not (CommandHub.searchPalette and type(CommandHub.searchPalette.IsShown) == "function" and CommandHub.searchPalette:IsShown()) then
+                return
+            end
+            if key == "DOWN" then
+                CommandHub:SelectPaletteIndex((CommandHub.paletteSelectedIndex or 0) + 1)
+            elseif key == "UP" then
+                CommandHub:SelectPaletteIndex((CommandHub.paletteSelectedIndex or 2) - 1)
+            end
+        end)
+    end
 
     -- Window scale & center reset stepper (- / 100% / +) right beside search box
     local scalePlus = W.MiniButton(win._header, "+", 20, 22, function()
@@ -419,11 +518,16 @@ function CommandHub:EnsureWindow()
     local groups = self:BuildGroupedRailSpec()
     local rail = W.GroupedTabRail(win, RAIL_WIDTH, groups, function(pageId)
         CommandHub:CloseSearchPalette()
-        if CommandHub.searchBox and (CommandHub.searchBox:GetText() or "") ~= "" then
-            CommandHub._suppressPalette = true
-            CommandHub.lastQuery = ""
-            CommandHub.searchBox:SetText("")
-            CommandHub._suppressPalette = false
+        if CommandHub.searchBox then
+            if type(CommandHub.searchBox.ClearFocus) == "function" then
+                CommandHub.searchBox:ClearFocus()
+            end
+            if (CommandHub.searchBox:GetText() or "") ~= "" then
+                CommandHub._suppressPalette = true
+                CommandHub.lastQuery = ""
+                CommandHub.searchBox:SetText("")
+                CommandHub._suppressPalette = false
+            end
         end
         CommandHub:SelectPage(pageId)
     end)
@@ -449,6 +553,13 @@ function CommandHub:EnsureWindow()
 
     local status = W.Label(footer, "", "small", T.TEXT.MUTED, { justifyH = "LEFT", wordWrap = false })
     status:SetPoint("LEFT", footer, "LEFT", T.SPACE.MD, 0)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(footer, function()
+            footerBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], 0.94)
+            footerRule:SetColorTexture(T.BORDER.SUBTLE[1], T.BORDER.SUBTLE[2], T.BORDER.SUBTLE[3], 0.78)
+            status:SetTextColor(T.TEXT.MUTED[1], T.TEXT.MUTED[2], T.TEXT.MUTED[3], 1)
+        end)
+    end
 
     local diagMini = W.MiniButton(footer, "진단", 48, 19, function()
         CommandHub:SelectPage("diagnostics")
@@ -551,8 +662,16 @@ end
 function CommandHub:AdjustUserScale(delta)
     local d = tonumber(delta) or 0
     local base = self:GetUserScale()
-    if d < 0 and self.window and type(self.window._fsAppliedScale) == "number" and self.window._fsAppliedScale < base then
-        base = self.window._fsAppliedScale
+    if self.window and type(self.window._fsAppliedScale) == "number" then
+        if d < 0 and self.window._fsAppliedScale < base then
+            base = self.window._fsAppliedScale
+        elseif d > 0 and type(self.window._fsMaxFitScale) == "number" then
+            local target = base + d
+            if target > self.window._fsMaxFitScale then
+                target = self.window._fsMaxFitScale
+            end
+            return self:SetUserScale(target)
+        end
     end
     return self:SetUserScale(base + d)
 end
@@ -592,12 +711,17 @@ function CommandHub:FitScaleToViewport(win)
     if scale < 0.70 then scale = 0.70 end
     if scale > 1.25 then scale = 1.25 end
     scale = math.floor(scale * 100 + 0.5) / 100
+    local hadPrevScale = (type(win._fsAppliedScale) == "number")
     local prevScale = win._fsAppliedScale or 1.0
+    win._fsMaxFitScale = math.floor(math.min(1.25, math.max(0.70, maxFit)) * 100 + 0.5) / 100
     if type(win.SetScale) == "function" then
         pcall(win.SetScale, win, scale)
     end
-    -- Re-center if viewport shrank below desired scale so a previously dragged offset never clips offscreen
-    if scale < desired and math.abs(scale - prevScale) > 0.001 then
+    if self.searchPalette and type(self.searchPalette.SetScale) == "function" then
+        pcall(self.searchPalette.SetScale, self.searchPalette, scale)
+    end
+    -- Re-center only if viewport shrank at runtime after initial open so saved drag position is preserved
+    if hadPrevScale and scale < desired and math.abs(scale - prevScale) > 0.001 then
         win:ClearAllPoints()
         win:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 0)
     end
@@ -611,6 +735,9 @@ end
 function CommandHub:JumpTo(pageId, opts)
     local win = self:EnsureWindow()
     self:FitScaleToViewport(win)
+    if type(win.SetAlpha) == "function" then
+        win:SetAlpha(1)
+    end
     win:Show()
     local targetQ = (type(opts) == "table" and type(opts.searchQuery) == "string") and opts.searchQuery or ""
     if self.searchBox then

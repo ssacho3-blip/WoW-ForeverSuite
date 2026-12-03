@@ -298,7 +298,7 @@ function HudLayout:ResolveOverlaps()
                     elseif cand.relPoint == "BOTTOMRIGHT" then ax, ay = sw, 0
                     end
                     local tx, ty = ax + cand.x * scale, ay + cand.y * scale
-                    local inBounds = (tx >= -rawW and tx <= sw + rawW and ty >= -rawH and ty <= sh + rawH)
+                    local inBounds = (tx >= 0 and tx <= sw and ty >= 0 and ty <= sh)
                     if inBounds then
                         local cCount, cArea = CountOverlapsWithOverride(candId, cand)
                         if cCount < bestCount or (cCount == bestCount and cArea < bestArea - 1.0) then
@@ -384,9 +384,19 @@ local function EnsureControlBar()
         return HudLayout.controlBar
     end
     local W = ns.UI.Widgets
-    local bar = W.Card(_G.UIParent, 568, 72, "ForeverSuiteV3HudEditBar", T.ELEVATION.L3_OVERLAY)
+    local bar = W.Card(_G.UIParent, 640, 72, "ForeverSuiteV3HudEditBar", T.ELEVATION.L3_OVERLAY)
     bar:SetPoint("TOP", _G.UIParent, "TOP", 0, -14)
     W.SetBorderColor(bar, T.BORDER.GOLD)
+    if T and type(T.RegisterSurface) == "function" then
+        T.RegisterSurface(bar, function(self)
+            if self._fsRoundedFill then
+                self._fsRoundedFill:SetColor(T.SURFACE.CARD)
+            elseif self._fsBg then
+                self._fsBg:SetColorTexture(T.SURFACE.CARD[1], T.SURFACE.CARD[2], T.SURFACE.CARD[3], T.SURFACE.CARD[4] or 1)
+            end
+            W.SetBorderColor(self, T.BORDER.GOLD)
+        end)
+    end
     if type(W.MakeDraggable) == "function" then
         W.MakeDraggable(bar, "hudEditBar", { point = "TOP", relPoint = "TOP", x = 0, y = -14 })
     end
@@ -525,7 +535,10 @@ local function EnsureDragOverlay(rec)
     bg:SetAllPoints(ov)
     bg:SetColorTexture(T.SURFACE.GOLD_TINT[1], T.SURFACE.GOLD_TINT[2], T.SURFACE.GOLD_TINT[3], 0.55)
     local lbl = ov:CreateFontString(nil, "OVERLAY", T.GetFont("small"))
-    lbl:SetPoint("CENTER", ov, "CENTER", 0, 0)
+    lbl:SetPoint("LEFT", ov, "LEFT", 4, 0)
+    lbl:SetPoint("RIGHT", ov, "RIGHT", -4, 0)
+    if type(lbl.SetJustifyH) == "function" then lbl:SetJustifyH("CENTER") end
+    if type(lbl.SetWordWrap) == "function" then lbl:SetWordWrap(false) end
     lbl:SetText("이동: " .. rec.label)
     lbl:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
     ov._bg = bg
@@ -654,6 +667,17 @@ function HudLayout:EnableDirectDrag(id, handleFrame, opts)
         target._fsJustDragged = true
         if type(target.StopMovingOrSizing) == "function" then target:StopMovingOrSizing() end
         HudLayout:SaveCurrentPosition(id)
+        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
+            ns.Api.GameAdapters.RunAfter(0.15, function()
+                target._fsJustDragged = false
+            end)
+        end
+    end
+    local function OnHideClean()
+        if target._fsDirectDragging then
+            target._fsDirectDragging = false
+            if type(target.StopMovingOrSizing) == "function" then target:StopMovingOrSizing() end
+        end
     end
 
     if type(handle.HookScript) == "function" and type(handle.GetScript) == "function" then
@@ -667,6 +691,7 @@ function HudLayout:EnableDirectDrag(id, handleFrame, opts)
         else
             handle:SetScript("OnDragStop", OnStop)
         end
+        handle:HookScript("OnHide", OnHideClean)
     elseif type(handle.SetScript) == "function" then
         handle:SetScript("OnDragStart", OnStart)
         handle:SetScript("OnDragStop", OnStop)
@@ -736,12 +761,20 @@ function HudLayout:Nudge(id, dx, dy)
         return false
     end
     local saved = self:GetEffectiveAnchor(id)
+    local scale = (type(saved.scale) == "number" and saved.scale > 0) and saved.scale or 1.0
+    local sw, sh = GetViewportSize()
+    local nextX = Snap((saved.x or 0) + ((dx or 0) / scale))
+    local nextY = Snap((saved.y or 0) + ((dy or 0) / scale))
+    local maxX = math_floor((sw / scale) + 0.5)
+    local maxY = math_floor((sh / scale) + 0.5)
+    if nextX < -maxX then nextX = -maxX elseif nextX > maxX then nextX = maxX end
+    if nextY < -maxY then nextY = -maxY elseif nextY > maxY then nextY = maxY end
     local nextAnchor = {
         point = saved.point or rec.defaultAnchor.point,
         relPoint = saved.relPoint or rec.defaultAnchor.relPoint,
-        x = Snap((saved.x or 0) + (dx or 0)),
-        y = Snap((saved.y or 0) + (dy or 0)),
-        scale = saved.scale or 1.0,
+        x = nextX,
+        y = nextY,
+        scale = scale,
     }
     if ns.Api.ProfileStore then
         ns.Api.ProfileStore:SetLayout(id, nextAnchor)
@@ -867,6 +900,13 @@ function HudLayout:ResetAll()
             })
         end
         self:ApplySavedAnchor(id)
+    end
+    if ns.Api.ProfileStore then
+        ns.Api.ProfileStore:SetLayout("hudEditBar", { point = "TOP", relPoint = "TOP", x = 0, y = -14 })
+    end
+    if self.controlBar then
+        self.controlBar:ClearAllPoints()
+        self.controlBar:SetPoint("TOP", _G.UIParent, "TOP", 0, -14)
     end
     self.selectedId = nil
     self:SetUnlocked(false)

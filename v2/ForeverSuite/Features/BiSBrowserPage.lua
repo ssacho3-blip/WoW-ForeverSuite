@@ -100,6 +100,8 @@ function BiSBrowserPage:RenderDetail(equippedInfoMap)
         if self.equippedNameLbl then self.equippedNameLbl:SetText("착용 장비 미선택") end
         if self.equippedSubLbl then self.equippedSubLbl:SetText("좌측 BiS 후보를 클릭하세요") end
         if self.linkBtn then self.linkBtn:Hide() end
+        self.matchedDungeonQuery = nil
+        if self.dungeonBtn then self.dungeonBtn:Hide() end
         return
     end
 

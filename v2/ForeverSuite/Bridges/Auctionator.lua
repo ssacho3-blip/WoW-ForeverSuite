@@ -35,14 +35,17 @@ function AuctionatorBridge:Init()
     if not api then
         return "WARMING"
     end
-    if not self.registered then
+    if not self.hooksRegistered then
         if type(api.RegisterForDBUpdate) == "function" then
             pcall(api.RegisterForDBUpdate, CALLER_ID, function()
-                AuctionatorBridge:InvalidateCache()
+                if ns.Bridges.BridgeHost:GetState("auctionator") == "BRIDGE_ONLY" then
+                    AuctionatorBridge:InvalidateCache()
+                end
             end)
         end
-        self.registered = true
+        self.hooksRegistered = true
     end
+    self.registered = true
     return "OK"
 end
 
@@ -59,7 +62,7 @@ function AuctionatorBridge:GetAuctionPrice(itemID)
         return nil
     end
     local ok, price = pcall(api.GetAuctionPriceByItemID, CALLER_ID, itemID)
-    if ok and type(price) == "number" and price > 0 then
+    if ok and (not ns.Api.SafeAPI.IsSecret(price)) and type(price) == "number" and price > 0 then
         self.priceCache[itemID] = price
         return price
     end
@@ -77,7 +80,7 @@ function AuctionatorBridge:GetDisenchantPrice(itemID)
         return nil
     end
     local ok, price = pcall(api.GetDisenchantPriceByItemID, CALLER_ID, itemID)
-    if ok and type(price) == "number" and price > 0 then
+    if ok and (not ns.Api.SafeAPI.IsSecret(price)) and type(price) == "number" and price > 0 then
         return price
     end
     return nil
@@ -92,7 +95,7 @@ function AuctionatorBridge:GetVendorPrice(itemID)
         return nil
     end
     local ok, price = pcall(api.GetVendorPriceByItemID, CALLER_ID, itemID)
-    if ok and type(price) == "number" and price > 0 then
+    if ok and (not ns.Api.SafeAPI.IsSecret(price)) and type(price) == "number" and price > 0 then
         return price
     end
     return nil

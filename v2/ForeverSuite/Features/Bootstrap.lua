@@ -157,6 +157,22 @@ function Bootstrap:Init()
         ns.Features.CombatAssistHud:Refresh()
         ns.Features.EncounterTimerHud:Refresh()
         ns.Features.StatusPillHud:ApplyVisibility()
+        if ns.Features.ProcCooldownHud then
+            ns.Features.ProcCooldownHud:RefreshProcs()
+            ns.Features.ProcCooldownHud:RefreshCooldowns()
+        end
+        if ns.Features.QuickDockHud and type(ns.Features.QuickDockHud.ApplyVisibility) == "function" then
+            ns.Features.QuickDockHud:ApplyVisibility()
+        end
+        if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.RefreshChannelBar) == "function" then
+            ns.Features.ChatToolsModule:RefreshChannelBar()
+        end
+        if ns.Features.RaidFrameSuite and type(ns.Features.RaidFrameSuite.RenderTargetedCasts) == "function" then
+            ns.Features.RaidFrameSuite:RenderTargetedCasts()
+        end
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnInstanceChanged) == "function" then
+            ns.Features.DungeonBrowserPage:OnInstanceChanged()
+        end
         if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.SyncTargetQuestPillAnchor) == "function" then
             ns.Features.TooltipEnhanceModule:SyncTargetQuestPillAnchor()
         end
@@ -165,11 +181,6 @@ function Bootstrap:Init()
     ns.Api.EventBus:Subscribe("hud:layout_unlocked", function()
         if ns.Secure and ns.Secure.FishingCastButton and type(ns.Secure.FishingCastButton.SyncDock) == "function" then
             ns.Secure.FishingCastButton:SyncDock(ns.Features.FishingCardHud and ns.Features.FishingCardHud.card, false, nil)
-        end
-    end)
-    ns.Api.EventBus:Subscribe("hud:layout_locked", function()
-        if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
-            ns.Features.FishingCardHud:Refresh()
         end
     end)
     ns.Api.EventBus:Subscribe("setting:changed", function(sec, key, val)
@@ -201,10 +212,18 @@ function Bootstrap:Init()
             ns.Features.StatusPillHud:ApplyVisibility()
         elseif sec == "ui" and key == "showQuickDock" then
             ns.Features.QuickDockHud:ApplyVisibility()
-        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapQuestLevelFilter" or key == "worldMapClickNav" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap") then
+        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapPreset" or key == "worldMapQuestLevelFilter" or key == "worldMapClickNav" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap") then
             ns.Features.WorldMapOverlay:InvalidatePinCache()
             ns.Features.WorldMapOverlay:SyncHeaderHint()
             ns.Features.WorldMapOverlay:ApplyVisibility()
+        elseif sec == "ui" and key == "enhanceTooltips" then
+            if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
+                ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
+            end
+        elseif sec == "ui" and key == "showDungeonQuickLoot" then
+            if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnInstanceChanged) == "function" then
+                ns.Features.DungeonBrowserPage:OnInstanceChanged()
+            end
         elseif sec == "ui" and key == "showMinimapButton" then
             ns.Features.MinimapButton:ApplyVisibility()
         elseif sec == "ui" and (key == "showCursorRing" or key == "cursorStyle" or key == "cursorCombatOnly" or key == "cursorColor" or key == "cursorSize" or key == "cursorAlpha") then

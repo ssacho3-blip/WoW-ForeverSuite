@@ -106,6 +106,9 @@ function ChatCopyModal:ShowText(titleText, rawText)
     end
     if self.editBox then
         pcall(self.editBox.SetText, self.editBox, clean)
+    end
+    f:Show()
+    if self.editBox then
         if type(self.editBox.SetFocus) == "function" then
             pcall(self.editBox.SetFocus, self.editBox)
         end
@@ -113,7 +116,6 @@ function ChatCopyModal:ShowText(titleText, rawText)
             pcall(self.editBox.HighlightText, self.editBox, 0)
         end
     end
-    f:Show()
     return true
 end
 

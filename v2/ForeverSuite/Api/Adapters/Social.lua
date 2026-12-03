@@ -213,6 +213,7 @@ function GameAdapters.GetUnitNameSafe(unit)
 end
 
 function GameAdapters.IsUnitPlayer(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" then return false end
     if unit == "player" then return true end
     if type(_G.UnitIsUnit) == "function" then
         local v = SafeAPI.SafeRead(_G.UnitIsUnit, unit, "player")
@@ -241,7 +242,7 @@ function GameAdapters.SendChatSafe(msg, channel, target)
     if SafeAPI.IsSecret(msg) or type(msg) ~= "string" or msg == "" then
         return false, "INVALID_MSG"
     end
-    local clean = string.gsub(msg, "|", "")
+    local clean = string.gsub(msg, "[|%c]", "")
     local ch = (type(channel) == "string" and channel ~= "") and channel or "PARTY"
     if C_ChatInfo and type(C_ChatInfo.SendChatMessage) == "function" then
         local ok = pcall(C_ChatInfo.SendChatMessage, clean, ch, nil, target)
@@ -379,29 +380,45 @@ function GameAdapters.AddChatEventFilterSafe(eventName, filterFn)
     return false
 end
 
+local registeredHyperlinks = {}
+
+local function EscapeLuaPattern(s)
+    return (string.gsub(s, "([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
+end
+
 function GameAdapters.RegisterAddonHyperlinkSafe(prefix, onClick)
-    if type(prefix) ~= "string" or prefix == "" or type(onClick) ~= "function" then
+    if SafeAPI.IsSecret(prefix) or type(prefix) ~= "string" or prefix == "" or type(onClick) ~= "function" then
         return false
+    end
+    if registeredHyperlinks[prefix] then
+        registeredHyperlinks[prefix] = onClick
+        return true
     end
     local reg = _G.EventRegistry
     if type(reg) == "table" and type(reg.RegisterCallback) == "function" then
-        local needle = "^addon:" .. prefix .. ":(.*)$"
+        registeredHyperlinks[prefix] = onClick
+        local needle = "^addon:" .. EscapeLuaPattern(prefix) .. ":(.*)$"
+        local ownerKey = "ForeverSuite:Hyperlink:" .. prefix
         local ok = pcall(reg.RegisterCallback, reg, "SetItemRef", function(_, link)
             if SafeAPI.IsSecret(link) or type(link) ~= "string" then
                 return
             end
             local payload = string_match(link, needle)
-            if type(payload) == "string" and payload ~= "" then
-                pcall(onClick, payload)
+            local cb = registeredHyperlinks[prefix]
+            if type(payload) == "string" and payload ~= "" and type(cb) == "function" then
+                pcall(cb, payload)
             end
-        end)
+        end, ownerKey)
+        if not ok then
+            registeredHyperlinks[prefix] = nil
+        end
         return ok and true or false
     end
     return false
 end
 
 function GameAdapters.IsValidChatLineSafe(lineID)
-    if type(lineID) ~= "number" or lineID <= 0 then
+    if SafeAPI.IsSecret(lineID) or type(lineID) ~= "number" or lineID <= 0 then
         return false
     end
     if C_ChatInfo and type(C_ChatInfo.IsValidChatLine) == "function" then
@@ -415,7 +432,7 @@ function GameAdapters.IsValidChatLineSafe(lineID)
 end
 
 function GameAdapters.IsChatLineCensoredSafe(lineID)
-    if type(lineID) ~= "number" or lineID <= 0 then
+    if SafeAPI.IsSecret(lineID) or type(lineID) ~= "number" or lineID <= 0 then
         return false
     end
     if C_ChatInfo and type(C_ChatInfo.IsChatLineCensored) == "function" then
@@ -429,7 +446,7 @@ function GameAdapters.IsChatLineCensoredSafe(lineID)
 end
 
 function GameAdapters.GetChatLineByIDSafe(lineID)
-    if type(lineID) ~= "number" or lineID <= 0 then
+    if SafeAPI.IsSecret(lineID) or type(lineID) ~= "number" or lineID <= 0 then
         return nil, nil, nil, false
     end
     if not C_ChatInfo then

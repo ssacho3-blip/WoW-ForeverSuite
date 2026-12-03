@@ -68,7 +68,7 @@ function EncounterTimerHud:Init()
         point = "TOP",
         relPoint = "TOP",
         x = 0,
-        y = -48,
+        y = -64,
     }, "전투·인던 타이머")
 
     card:Hide()
@@ -99,14 +99,19 @@ end
 function EncounterTimerHud:Refresh()
     self:Init()
     local st = self:EnsureState()
+    local unlocked = ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() == true
     if ns.Api.ProfileStore:Get("combat", "showEncounterTimer") == false then
         self:StopTicker()
-        self.card:Hide()
+        if not unlocked then
+            self.card:Hide()
+        end
         return nil
     end
     local now = ns.Api.GameAdapters.GetMonotonicTime()
     if not now then
-        self.card:Hide()
+        if not unlocked then
+            self.card:Hide()
+        end
         return nil
     end
     local view = ns.Domain.EncounterTimerModel.EvaluateDisplay(st, now)
@@ -127,7 +132,7 @@ function EncounterTimerHud:Refresh()
             self.card:SetHeight(26)
         end
         self.card:Show()
-    else
+    elseif not unlocked then
         self.card:Hide()
     end
     if view.expiredPull then

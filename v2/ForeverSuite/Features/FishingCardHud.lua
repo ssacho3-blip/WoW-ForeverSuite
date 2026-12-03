@@ -395,7 +395,8 @@ function FishingCardHud:SwapFishingPole()
 end
 
 function FishingCardHud:OnCombatEntered()
-    -- Hide insecure card immediately so an alpha-0 frame NEVER swallows combat mouse clicks
+    -- Hide insecure card immediately & stop 1s ticker so combat burns 0 CPU and never swallows mouse clicks
+    StopTicker()
     if self.card and type(self.card.Hide) == "function" then
         self.card:Hide()
     end
@@ -487,6 +488,7 @@ function FishingCardHud:Refresh()
         return false
     end
     if ns.Api.SafeAPI.InCombat() then
+        StopTicker()
         self.visible = true
         self.card:Hide()
         return false

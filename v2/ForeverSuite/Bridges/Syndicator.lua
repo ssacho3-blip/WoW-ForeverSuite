@@ -32,18 +32,24 @@ function SyndicatorBridge:Init()
     if not api then
         return "WARMING"
     end
+    if self:IsReady() then
+        if self.subscribed then
+            self.subscribed = false
+            ns.Bridges.BridgeHost:UnsubscribeAll("syndicator")
+        end
+        return "OK"
+    end
     if not self.subscribed then
         self.subscribed = true
         ns.Bridges.BridgeHost:Subscribe("syndicator", "BAG_UPDATE_DELAYED", function()
             if ns.Bridges.BridgeHost:GetState("syndicator") == "BRIDGE_WARMING" and SyndicatorBridge:IsReady() then
+                SyndicatorBridge.subscribed = false
+                ns.Bridges.BridgeHost:UnsubscribeAll("syndicator")
                 ns.Bridges.BridgeHost:RecheckWarming()
             end
         end)
     end
-    if not self:IsReady() then
-        return "WARMING"
-    end
-    return "OK"
+    return "WARMING"
 end
 
 function SyndicatorBridge:GetItemInventory(itemID)
