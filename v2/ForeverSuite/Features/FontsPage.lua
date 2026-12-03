@@ -312,10 +312,14 @@ function FontsPage:OnShow()
         self.presetBar:SetValue(curPreset, true)
     end
     if self.outlineBar and type(self.outlineBar.SetValue) == "function" then
-        self.outlineBar:SetValue(curOutline)
+        self.outlineBar:SetValue(curOutline, true)
     end
-    if self.sizeSlider and self.sizeSlider._slider and type(self.sizeSlider._slider.SetValue) == "function" then
-        self.sizeSlider._slider:SetValue(curDelta)
+    if self.sizeSlider then
+        if type(self.sizeSlider.SetValueSilent) == "function" then
+            self.sizeSlider:SetValueSilent(curDelta)
+        elseif self.sizeSlider._slider and type(self.sizeSlider._slider.SetValue) == "function" then
+            self.sizeSlider._slider:SetValue(curDelta)
+        end
     end
     self:ApplySavedFonts()
 end

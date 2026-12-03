@@ -23,17 +23,39 @@ local table_insert = table.insert
 local pcall = pcall
 local type = type
 
+function Widgets.RegisterSpecialFrame(name)
+    if type(name) ~= "string" or name == "" or type(_G.UISpecialFrames) ~= "table" then
+        return false
+    end
+    for i = 1, #_G.UISpecialFrames do
+        if _G.UISpecialFrames[i] == name then
+            return true
+        end
+    end
+    table_insert(_G.UISpecialFrames, name)
+    return true
+end
+
 -- 1. Window (L2 sculpted 9-slice window with real baked 16px outer drop shadow & instant theme switching)
 function Widgets.Window(name, width, height, titleText)
     local f = CreateFrame("Frame", name, _G.UIParent)
     f:SetSize(width, height)
     f:SetFrameStrata(T.ELEVATION.L2_HUB)
     f:SetClampedToScreen(true)
+    if type(f.SetToplevel) == "function" then f:SetToplevel(true) end
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self) self:StartMoving() end)
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    if type(f.HookScript) == "function" then
+        pcall(f.HookScript, f, "OnShow", function(self)
+            if type(self.Raise) == "function" then pcall(self.Raise, self) end
+        end)
+        pcall(f.HookScript, f, "OnHide", function(self)
+            if type(self.StopMovingOrSizing) == "function" then pcall(self.StopMovingOrSizing, self) end
+        end)
+    end
 
     -- Real high-DPI 9-slice sculpted border + baked outer drop shadow (zero UI-Tooltip-Border!)
     if NS and type(NS.Apply) == "function" then
@@ -107,21 +129,36 @@ function Widgets.Window(name, width, height, titleText)
         end)
     end
 
-    if type(name) == "string" and type(_G.UISpecialFrames) == "table" then
-        table_insert(_G.UISpecialFrames, name)
+    if type(name) == "string" then
+        Widgets.RegisterSpecialFrame(name)
     end
     f:Hide()
     return f
 end
 
 -- 1b. PopupCard (L2 sculpted floating popup/overlay using high-DPI 9-slice small frame + baked shadow)
-function Widgets.PopupCard(parent, width, height, name, strata)
+function Widgets.PopupCard(parent, width, height, name, strata, opts)
     local f = CreateFrame("Frame", name, parent or _G.UIParent)
     if width and height then
         f:SetSize(width, height)
     end
     if strata then
         f:SetFrameStrata(strata)
+    end
+    if type(f.SetToplevel) == "function" then
+        f:SetToplevel(true)
+    end
+    if type(f.HookScript) == "function" then
+        pcall(f.HookScript, f, "OnShow", function(self)
+            if type(self.Raise) == "function" then pcall(self.Raise, self) end
+        end)
+        pcall(f.HookScript, f, "OnHide", function(self)
+            if type(self.StopMovingOrSizing) == "function" then pcall(self.StopMovingOrSizing, self) end
+        end)
+    end
+    local allowSpecial = not (type(opts) == "table" and opts.specialFrame == false)
+    if allowSpecial and type(name) == "string" and name ~= "" and name ~= "ForeverSuiteV5Toast" then
+        Widgets.RegisterSpecialFrame(name)
     end
     if NS and type(NS.Apply) == "function" then
         NS.Apply(f, NS.PopupPresetForTheme(), { layer = "BACKGROUND", sublevel = -6 })

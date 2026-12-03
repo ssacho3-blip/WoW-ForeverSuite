@@ -165,21 +165,40 @@ function BaganatorBridge:Init()
                 if type(pillFrame.SetSize) == "function" then
                     pillFrame:SetSize(48, 20)
                 end
+                if type(pillFrame.CreateTexture) == "function" then
+                    local okBg, bg = pcall(pillFrame.CreateTexture, pillFrame, nil, "BACKGROUND")
+                    if okBg and type(bg) == "table" then
+                        if type(bg.SetAllPoints) == "function" then pcall(bg.SetAllPoints, bg, pillFrame) end
+                        if type(bg.SetColorTexture) == "function" then pcall(bg.SetColorTexture, bg, 0.10, 0.08, 0.06, 0.92) end
+                    end
+                    local okHl, hl = pcall(pillFrame.CreateTexture, pillFrame, nil, "HIGHLIGHT")
+                    if okHl and type(hl) == "table" then
+                        if type(hl.SetAllPoints) == "function" then pcall(hl.SetAllPoints, hl, pillFrame) end
+                        if type(hl.SetColorTexture) == "function" then pcall(hl.SetColorTexture, hl, 0.85, 0.72, 0.35, 0.25) end
+                    end
+                end
+                if type(pillFrame.SetNormalFontObject) == "function" and _G.GameFontNormalSmall then
+                    pcall(pillFrame.SetNormalFontObject, pillFrame, _G.GameFontNormalSmall)
+                end
                 if type(pillFrame.SetText) == "function" then
                     pillFrame:SetText("정리")
                 end
                 if type(pillFrame.SetScript) == "function" then
                     pillFrame:SetScript("OnClick", function()
+                        if not BaganatorBridge.registered then return end
                         if type(BaganatorBridge.cheapAction) == "function" then
                             pcall(BaganatorBridge.cheapAction)
                         end
                     end)
                 end
+                if type(pillFrame.Hide) == "function" then pillFrame:Hide() end
             else
                 pillFrame = {
                     SetParent = function() end,
                     ClearAllPoints = function() end,
                     SetPoint = function() end,
+                    Hide = function() end,
+                    Show = function() end,
                     GetWidth = function() return 48 end,
                     GetHeight = function() return 20 end,
                     label = "정리",
@@ -189,6 +208,7 @@ function BaganatorBridge:Init()
         end
         local ok = pcall(api.RegisterRegion, "ForeverSuite 정리", "foreversuite_cheap_pill", "backpack", "bottom_left", pillFrame)
         if not ok then
+            if type(pillFrame.Hide) == "function" then pcall(pillFrame.Hide, pillFrame) end
             return false
         end
         registeredCount = registeredCount + 1
@@ -229,5 +249,8 @@ ns.Bridges.BridgeHost:Register({
     end,
     teardown = function()
         BaganatorBridge.registered = false
+        if BaganatorBridge.cheapPillFrame and type(BaganatorBridge.cheapPillFrame.Hide) == "function" then
+            pcall(BaganatorBridge.cheapPillFrame.Hide, BaganatorBridge.cheapPillFrame)
+        end
     end,
 })

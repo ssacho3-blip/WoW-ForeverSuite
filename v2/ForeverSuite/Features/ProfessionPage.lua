@@ -278,7 +278,22 @@ function ProfessionPage:RenderRight()
     end
     self.guideBody:Hide()
     if self.shopListBtn then
-        if self.activeTab == "materials" then self.shopListBtn:Show() else self.shopListBtn:Hide() end
+        if self.activeTab == "materials" then
+            self.shopListBtn:Show()
+            if self.rightTitle then
+                self.rightTitle:ClearAllPoints()
+                self.rightTitle:SetPoint("TOPLEFT", self.rightPane or self.shopListBtn:GetParent(), "TOPLEFT", 12, -10)
+                self.rightTitle:SetPoint("TOPRIGHT", self.shopListBtn, "TOPLEFT", -8, -3)
+            end
+        else
+            self.shopListBtn:Hide()
+            if self.rightTitle then
+                local rp = self.rightPane or self.shopListBtn:GetParent()
+                self.rightTitle:ClearAllPoints()
+                self.rightTitle:SetPoint("TOPLEFT", rp, "TOPLEFT", 12, -10)
+                self.rightTitle:SetPoint("TOPRIGHT", rp, "TOPRIGHT", -10, -10)
+            end
+        end
     end
     if self.rightScrollBar then self.rightScrollBar:SetMetrics(0, RIGHT_ROWS, 0) end
 

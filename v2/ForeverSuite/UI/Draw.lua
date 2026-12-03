@@ -333,7 +333,7 @@ function Draw.CreateHairline(frame, borderColor)
     return hl
 end
 
--- 3. Outer non-mouse sibling SurfaceRim (never clipped by child ScrollBoxes, sits above child frames)
+-- 3. Outer non-mouse child SurfaceRim (atomically inherits Hide/SetShown/Alpha/Scale/Strata from target; sits above child frames)
 function Draw.CreateSurfaceRim(target, borderColor)
     if not target then return nil end
     local col = borderColor or T.BORDER.GOLD
@@ -342,8 +342,7 @@ function Draw.CreateSurfaceRim(target, borderColor)
         if r.__fsHairline then r.__fsHairline:SetColor(col) end
         return r
     end
-    local parent = (type(target.GetParent) == "function" and target:GetParent()) or _G.UIParent
-    local rim = CreateFrame("Frame", nil, parent)
+    local rim = CreateFrame("Frame", nil, target)
     rim:SetAllPoints(target)
     rim:EnableMouse(false)
     if type(target.GetFrameStrata) == "function" and type(rim.SetFrameStrata) == "function" then
@@ -354,13 +353,16 @@ function Draw.CreateSurfaceRim(target, borderColor)
     rim:SetFrameLevel(lvl + 20)
     Draw.CreateHairline(rim, col)
 
-    local function syncRimShow()
+    local function syncRimLevelAndStrata()
         if type(target.GetFrameStrata) == "function" and type(rim.SetFrameStrata) == "function" then
             local st = target:GetFrameStrata()
             if st then rim:SetFrameStrata(st) end
         end
         local curLvl = (type(target.GetFrameLevel) == "function" and target:GetFrameLevel()) or 1
         rim:SetFrameLevel(curLvl + 20)
+    end
+    local function syncRimShow()
+        syncRimLevelAndStrata()
         rim:Show()
     end
     local function syncRimHide()
@@ -373,6 +375,20 @@ function Draw.CreateSurfaceRim(target, borderColor)
     if type(_G.hooksecurefunc) == "function" then
         pcall(_G.hooksecurefunc, target, "Show", syncRimShow)
         pcall(_G.hooksecurefunc, target, "Hide", syncRimHide)
+        if type(target.SetShown) == "function" then
+            pcall(_G.hooksecurefunc, target, "SetShown", function(_, shown)
+                if shown then syncRimShow() else syncRimHide() end
+            end)
+        end
+        if type(target.SetFrameLevel) == "function" then
+            pcall(_G.hooksecurefunc, target, "SetFrameLevel", syncRimLevelAndStrata)
+        end
+        if type(target.SetFrameStrata) == "function" then
+            pcall(_G.hooksecurefunc, target, "SetFrameStrata", syncRimLevelAndStrata)
+        end
+        if type(target.Raise) == "function" then
+            pcall(_G.hooksecurefunc, target, "Raise", syncRimLevelAndStrata)
+        end
     end
     if type(target.IsShown) == "function" and not target:IsShown() then
         rim:Hide()

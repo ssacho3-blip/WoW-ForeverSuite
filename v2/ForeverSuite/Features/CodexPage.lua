@@ -307,6 +307,9 @@ function CodexPage:RenderPack(query)
             self.emptyState:SetMessage("검색 결과 없음", "입력하신 조건과 일치하는 도감 항목이 없습니다.")
             self.emptyState:Show()
         end
+        if self.scrollBar and type(self.scrollBar.SetMetrics) == "function" then
+            self.scrollBar:SetMetrics(0, 1, 0)
+        end
         if self.pageLbl then self.pageLbl:SetText("0 / 0") end
         if self.statusLbl then
             self.statusLbl:SetText((pack.title or self.activePack) .. " · 0건 일치")

@@ -429,7 +429,7 @@ function WorldMapAdapter:RenderNativeReveal(mapID, tiles, exploredSet)
     for _, tile in ipairs(tiles) do
         local subTiles = ns.Domain.WorldMapModel.ExpandRevealSubTiles(tile, exploredSet, tileW, tileH)
         for _, sub in ipairs(subTiles) do
-            if n >= 128 then break end
+            if n >= 512 then break end
             n = n + 1
             local tex = self._revealTiles[n]
             if not tex then

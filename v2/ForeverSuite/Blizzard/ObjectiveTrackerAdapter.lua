@@ -100,7 +100,6 @@ function Adapter:ApplyMode(mode)
             RunOrDeferSafe("blizz:showObjTracker:" .. key, function()
                 if Adapter.mode == "coexist" then
                     if frame.SetAlpha then pcall(frame.SetAlpha, frame, 1.0) end
-                    if frame.Show then pcall(frame.Show, frame) end
                 end
             end)
         end

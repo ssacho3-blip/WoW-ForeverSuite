@@ -115,6 +115,14 @@ function DungeonBrowserPage:EnsureQuickLootHud()
     pop:SetPoint("TOPRIGHT", btn, "BOTTOMRIGHT", 0, -4)
     W.MakeDraggable(pop, "quickLootPopup", nil)
     W.SetBorderColor(pop, T.BORDER.GOLD)
+    if type(pop.EnableMouseWheel) == "function" then
+        pop:EnableMouseWheel(true)
+        pop:SetScript("OnMouseWheel", function(_, delta)
+            if not delta or delta == 0 then return end
+            DungeonBrowserPage.quickLootOffset = (DungeonBrowserPage.quickLootOffset or 0) + (delta > 0 and -2 or 2)
+            DungeonBrowserPage:RenderQuickLootRows()
+        end)
+    end
     local pHdr = W.Label(pop, "던전 빠른 드랍 미리보기", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     pHdr:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -8)
     pHdr:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -34, -8)
@@ -122,6 +130,8 @@ function DungeonBrowserPage:EnsureQuickLootHud()
     pClose:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -6, -6)
     pop._hdr = pHdr
     self.quickLootRows = {}
+    self.quickLootItems = {}
+    self.quickLootOffset = 0
     for i = 1, 8 do
         local r = W.IconRow(pop, 32, function(rowBtn)
             if rowBtn._item and type(rowBtn._item.itemID) == "number" and ns.Api.GameAdapters.IsShiftDown() then
@@ -129,10 +139,17 @@ function DungeonBrowserPage:EnsureQuickLootHud()
             end
         end)
         r:SetPoint("TOPLEFT", pop, "TOPLEFT", 6, -(32 + (i - 1) * 34))
-        r:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -6, -(32 + (i - 1) * 34))
+        r:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -16, -(32 + (i - 1) * 34))
         r:Hide()
         self.quickLootRows[i] = r
     end
+    local qsb = W.ScrollBar(pop, 272, function(newOff)
+        DungeonBrowserPage.quickLootOffset = newOff
+        DungeonBrowserPage:RenderQuickLootRows()
+    end)
+    qsb:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -3, -32)
+    qsb:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -3, 12)
+    self.quickLootScrollBar = qsb
     pop:Hide()
     if type(_G.UISpecialFrames) == "table" then
         local found = false
@@ -171,13 +188,11 @@ function DungeonBrowserPage:ToggleQuickLootPopup()
     pop._hdr:SetText("★ 빠른 드랍: " .. tostring((targetDungeon and targetDungeon.title) or (instName ~= "" and instName or "던전")))
     local bosses = targetDungeon and ns.Domain.DungeonBrowserModel.GetBossesForDungeon(packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, targetDungeon) or {}
     local equipped = ns.Api.GameAdapters.GetEquippedItemLevelMap()
-    local shown = 0
+    local allItems = {}
     for _, b in ipairs(bosses) do
         local drops = ns.Domain.DungeonBrowserModel.GetDropsForBoss(b, self.lootByID)
         for _, it in ipairs(drops) do
-            if not it.placeholder and shown < 8 then
-                shown = shown + 1
-                local r = self.quickLootRows[shown]
+            if not it.placeholder then
                 local slotNum = ns.Domain.BiSBrowserModel and ns.Domain.BiSBrowserModel.ResolveEquipSlot(it) or it.equipSlot
                 local deltaTag = ""
                 local rCol = T.TEXT.SECONDARY
@@ -185,23 +200,52 @@ function DungeonBrowserPage:ToggleQuickLootPopup()
                     local diff = it.itemLevel - equipped[slotNum]
                     if diff > 0 then deltaTag = " (+" .. tostring(diff) .. "▲)"; rCol = T.SEMANTIC.SUCCESS end
                 end
-                r:SetData({
-                    icon = ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon),
-                    borderCol = QualityColor(it.quality),
-                    title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
-                    subtitle = tostring(b.title or ""),
-                    titleCol = QualityColor(it.quality),
-                    rightText = (it.itemLevel and it.itemLevel > 0 and ("iLvl " .. tostring(it.itemLevel)) or "") .. deltaTag,
-                    rightCol = rCol,
-                })
-                r._item = it
-                r:Show()
+                allItems[#allItems + 1] = {
+                    item = it,
+                    boss = b,
+                    deltaTag = deltaTag,
+                    rCol = rCol,
+                }
             end
         end
     end
-    for i = shown + 1, 8 do self.quickLootRows[i]:Hide() end
+    self.quickLootItems = allItems
+    self.quickLootOffset = 0
+    self:RenderQuickLootRows()
     pop:Show()
     return true
+end
+
+function DungeonBrowserPage:RenderQuickLootRows()
+    local list = self.quickLootItems or {}
+    local maxOff = (#list > 8) and (#list - 8) or 0
+    local off = self.quickLootOffset or 0
+    if off < 0 then off = 0 elseif off > maxOff then off = maxOff end
+    self.quickLootOffset = off
+    for i = 1, 8 do
+        local r = self.quickLootRows[i]
+        local entry = list[off + i]
+        if entry then
+            local it, b = entry.item, entry.boss
+            r:SetData({
+                icon = ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon),
+                borderCol = QualityColor(it.quality),
+                title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
+                subtitle = tostring(b.title or ""),
+                titleCol = QualityColor(it.quality),
+                rightText = (it.itemLevel and it.itemLevel > 0 and ("iLvl " .. tostring(it.itemLevel)) or "") .. entry.deltaTag,
+                rightCol = entry.rCol,
+            })
+            r._item = it
+            r:Show()
+        else
+            r._item = nil
+            r:Hide()
+        end
+    end
+    if self.quickLootScrollBar then
+        self.quickLootScrollBar:SetMetrics(off, 8, #list)
+    end
 end
 
 -- B7: Non-tainting Loot Roll Preview (START_LOOT_ROLL)

@@ -99,7 +99,9 @@ local function CreateSiblingEditBorder(editBox)
     if not ok or type(ov) ~= "table" then
         return nil
     end
-    pcall(ov.SetFrameStrata, ov, "DIALOG")
+    local ebStrata = (type(editBox.GetFrameStrata) == "function" and select(2, pcall(editBox.GetFrameStrata, editBox))) or "LOW"
+    if type(ebStrata) ~= "string" or IsSecret(ebStrata) or ebStrata == "" then ebStrata = "LOW" end
+    pcall(ov.SetFrameStrata, ov, ebStrata)
     pcall(ov.EnableMouse, ov, false)
     pcall(ov.SetPoint, ov, "TOPLEFT", editBox, "TOPLEFT", -2, 2)
     pcall(ov.SetPoint, ov, "BOTTOMRIGHT", editBox, "BOTTOMRIGHT", 2, -2)
@@ -153,6 +155,18 @@ local function SyncEditBorderColor(editBox, forceHide)
     if not shown then
         pcall(rec.frame.Hide, rec.frame)
         return
+    end
+    if type(editBox.GetFrameStrata) == "function" then
+        local okS, ebStrata = pcall(editBox.GetFrameStrata, editBox)
+        if okS and (not IsSecret(ebStrata)) and type(ebStrata) == "string" and ebStrata ~= "" then
+            pcall(rec.frame.SetFrameStrata, rec.frame, ebStrata)
+        end
+    end
+    if type(editBox.GetFrameLevel) == "function" and type(rec.frame.SetFrameLevel) == "function" then
+        local okL, ebLvl = pcall(editBox.GetFrameLevel, editBox)
+        if okL and (not IsSecret(ebLvl)) and type(ebLvl) == "number" then
+            pcall(rec.frame.SetFrameLevel, rec.frame, ebLvl + 1)
+        end
     end
     local okAttr, chatType = false, nil
     if type(editBox.GetAttribute) == "function" then
@@ -217,7 +231,13 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
             tabDragging[t] = true
         end)
         pcall(tab.HookScript, tab, "OnDragStop", function(t)
-            tabDragging[t] = false
+            if type(ChatFrameAdapter.schedulerFn) == "function" then
+                pcall(ChatFrameAdapter.schedulerFn, 0.15, function()
+                    tabDragging[t] = false
+                end)
+            else
+                tabDragging[t] = false
+            end
         end)
         pcall(tab.HookScript, tab, "OnClick", function(t)
             if SafeIsShiftDown() and not tabDragging[t] then
@@ -236,7 +256,27 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
                 self.primaryBackdrop = bg
             end
             local function syncVis()
-                if SafeFrameIsShown(cf) then
+                local anyDockedShown = SafeFrameIsShown(cf)
+                local dock = _G.GENERAL_CHAT_DOCK
+                if (not anyDockedShown) and type(dock) == "table" and type(dock.DOCKED_CHAT_FRAMES) == "table" then
+                    for _, df in ipairs(dock.DOCKED_CHAT_FRAMES) do
+                        if SafeFrameIsShown(df) then
+                            anyDockedShown = true
+                            break
+                        end
+                    end
+                end
+                local blizzBg = _G.ChatFrame1Background
+                if anyDockedShown and type(blizzBg) == "table" and type(blizzBg.GetAlpha) == "function" then
+                    local okA, ba = pcall(blizzBg.GetAlpha, blizzBg)
+                    if okA and (not IsSecret(ba)) and type(ba) == "number" and ba <= 0.05 then
+                        local mouseOver = (type(cf.IsMouseOver) == "function") and (select(2, pcall(cf.IsMouseOver, cf)) == true)
+                        if not mouseOver then
+                            anyDockedShown = false
+                        end
+                    end
+                end
+                if anyDockedShown then
                     pcall(bg.Show, bg)
                 else
                     pcall(bg.Hide, bg)
@@ -247,6 +287,13 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
                 backdropHooked[cf] = true
                 pcall(cf.HookScript, cf, "OnShow", syncVis)
                 pcall(cf.HookScript, cf, "OnHide", syncVis)
+                if type(cf.HookScript) == "function" then
+                    pcall(cf.HookScript, cf, "OnEnter", syncVis)
+                    pcall(cf.HookScript, cf, "OnLeave", syncVis)
+                end
+                if type(_G.hooksecurefunc) == "function" and type(_G.FCF_SelectDockFrame) == "function" then
+                    pcall(_G.hooksecurefunc, "FCF_SelectDockFrame", syncVis)
+                end
                 pcall(cf.HookScript, cf, "OnSizeChanged", function()
                     local tok = (resizeTokens[cf] or 0) + 1
                     resizeTokens[cf] = tok

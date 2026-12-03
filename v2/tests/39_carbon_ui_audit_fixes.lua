@@ -457,7 +457,7 @@ ns.Features.CharacterDockPanel.closeBtn:GetScript("OnClick")(ns.Features.Charact
 assertEq(ns.Features.CharacterDockPanel.frame:IsShown(), false, "P1-4: Clicking CharacterDock close hides panel")
 
 local mBar = ns.Features.MerchantModule:EnsureQuickStrip()
-assertEq(mBar:GetFrameStrata(), ns.UI.Tokens.ELEVATION.L2_WORKSPACE, "P1-4: MerchantQuickBar uses valid L2_WORKSPACE strata (not nil L2_PANEL)")
+assertEq(mBar:GetFrameStrata(), ns.UI.Tokens.ELEVATION.L1_CARD, "P1-4: MerchantQuickBar uses valid L1_CARD strata matching Blizzard MerchantFrame (not nil L2_PANEL)")
 ns.Api.ProfileStore:SetLayout("merchantQuickBar", { point = "CENTER", relPoint = "CENTER", x = 120, y = -40 })
 mBar:ClearAllPoints()
 mBar:SetPoint("CENTER", _G.UIParent, "CENTER", 120, -40)

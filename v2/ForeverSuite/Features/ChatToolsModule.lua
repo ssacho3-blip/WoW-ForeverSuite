@@ -124,6 +124,22 @@ local function ReadSafeFrameEdge(frame, methodName)
     return v
 end
 
+local function ReadSafeScaledTop(frame, uiScale)
+    local top = ReadSafeFrameEdge(frame, "GetTop")
+    if not (top and top > 0) then
+        return nil
+    end
+    if type(frame.IsVisible) == "function" then
+        local okV, vis = pcall(frame.IsVisible, frame)
+        if okV and (not ns.Api.SafeAPI.IsSecret(vis)) and vis == false then
+            return nil
+        end
+    end
+    local fScale = ReadSafeFrameEdge(frame, "GetEffectiveScale") or uiScale
+    if fScale <= 0 then fScale = uiScale end
+    return top * (fScale / uiScale)
+end
+
 local function ComputeSafeChatBarAnchor()
     local cf = _G.ChatFrame1
     local left = ReadSafeFrameEdge(cf, "GetLeft")
@@ -132,29 +148,33 @@ local function ComputeSafeChatBarAnchor()
         return nil
     end
     local uiScale = ReadSafeFrameEdge(_G.UIParent, "GetEffectiveScale") or 1.0
+    if uiScale <= 0 then uiScale = 1.0 end
     local cfScale = ReadSafeFrameEdge(cf, "GetEffectiveScale") or uiScale
-    if uiScale <= 0 or cfScale <= 0 then
-        uiScale, cfScale = 1.0, 1.0
-    end
+    if cfScale <= 0 then cfScale = uiScale end
     local ratio = cfScale / uiScale
     local topEdge = top * ratio
-    local tabTop = ReadSafeFrameEdge(_G.ChatFrame1Tab, "GetTop")
-    local dockTop = ReadSafeFrameEdge(_G.GeneralDockManager, "GetTop")
     local headerTop = topEdge + 30
-    if tabTop and tabTop > 0 then
-        local tScaled = tabTop * ratio
-        if tScaled + 6 > headerTop then headerTop = tScaled + 6 end
+    local candidates = {
+        _G.ChatFrame1Tab,
+        _G.GeneralDockManager,
+        _G.QuickJoinToastButton,
+    }
+    for i = 1, #candidates do
+        local cTop = ReadSafeScaledTop(candidates[i], uiScale)
+        if cTop and (cTop + 6) > headerTop then
+            headerTop = cTop + 6
+        end
     end
-    if dockTop and dockTop > 0 then
-        local dScaled = dockTop * ratio
-        if dScaled + 6 > headerTop then headerTop = dScaled + 6 end
+    local ebTop = ReadSafeScaledTop(_G.ChatFrame1EditBox, uiScale)
+    if ebTop and ebTop >= topEdge and (ebTop + 6) > headerTop then
+        headerTop = ebTop + 6
     end
     return math.floor(left * ratio + 0.5), math.floor(headerTop + 0.5)
 end
 
 function ChatToolsModule:EnsureChannelBar()
     if self.channelBar then return self.channelBar end
-    local bar = W.Card(_G.UIParent, 384, 26, "ForeverSuiteChatQuickBar", T.ELEVATION.L1_CARD)
+    local bar = W.Card(_G.UIParent, 384, 26, "ForeverSuiteChatQuickBar", T.ELEVATION.L0_HUD)
     W.SetBorderColor(bar, T.BORDER.GOLD_SOFT)
     local barBtns = {}
 
@@ -170,10 +190,16 @@ function ChatToolsModule:EnsureChannelBar()
             if bar._fsJustDragged then bar._fsJustDragged = false; return end
             local prefix = captured.prefix
             if captured.join then
-                ns.Api.GameAdapters.JoinChannelSafe(captured.join)
                 local dynIdx = ns.Api.GameAdapters.GetChannelIndexByNameSafe(captured.join)
+                if not dynIdx then
+                    ns.Api.GameAdapters.JoinChannelSafe(captured.join)
+                    dynIdx = ns.Api.GameAdapters.GetChannelIndexByNameSafe(captured.join)
+                end
                 if dynIdx then
                     prefix = "/" .. tostring(dynIdx) .. " "
+                else
+                    ns.Api.SafeAPI.Print("'" .. tostring(captured.join) .. "' 채널 참여 중입니다. 잠시 후 다시 눌러주세요.")
+                    return
                 end
             end
             if type(_G.ChatFrame_OpenChat) == "function" then
@@ -240,7 +266,14 @@ function ChatToolsModule:EnsureChannelBar()
         relPoint = "BOTTOMLEFT",
         x = 24,
         y = 224,
-    }, "채팅 빠른 채널 바")
+    }, "채팅 빠른 채널 바", {
+        onReset = function()
+            if ns.Api and ns.Api.ProfileStore then
+                ns.Api.ProfileStore:SetLayout("chatQuickBar", nil)
+            end
+            ChatToolsModule:RefreshChannelBar()
+        end,
+    })
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
         ns.UI.HudLayout:EnableDirectDrag("chatQuickBar", dragBtn, { requireShift = false, moveTarget = bar })
         ns.UI.HudLayout:EnableDirectDrag("chatQuickBar", bar, { requireShift = true })
@@ -269,6 +302,14 @@ function ChatToolsModule:RefreshChannelBar()
     local bar = self:EnsureChannelBar()
     if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then return end
     local savedPos = ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("chatQuickBar")
+    local isLegacyDefault = type(savedPos) == "table"
+        and savedPos.point == "BOTTOMLEFT"
+        and savedPos.x == 24
+        and savedPos.y == 224
+    if isLegacyDefault and ns.Api.ProfileStore then
+        ns.Api.ProfileStore:SetLayout("chatQuickBar", nil)
+        savedPos = nil
+    end
     if not (type(savedPos) == "table" and type(savedPos.point) == "string") then
         local safeX, safeY = ComputeSafeChatBarAnchor()
         if safeX and safeY then
@@ -501,9 +542,6 @@ end
 function ChatToolsModule:OnCombatEnter()
     if ns.Features.ChatDrawer then
         ns.Features.ChatDrawer:OnCombatEnter()
-    end
-    if ns.Features.ChatCopyModal then
-        ns.Features.ChatCopyModal:Hide()
     end
     if ns.Features.ChatCopyModal then
         ns.Features.ChatCopyModal:Hide()
@@ -749,6 +787,18 @@ function ChatToolsModule:Init()
     self:RefreshChannelBar()
     if ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
         ns.Api.GameAdapters.RunAfter(0.5, function()
+            ChatToolsModule:RefreshChannelBar()
+        end)
+    end
+    if type(_G.hooksecurefunc) == "function" then
+        if type(_G.FCF_SavePositionAndDimensions) == "function" then
+            pcall(_G.hooksecurefunc, "FCF_SavePositionAndDimensions", function()
+                ChatToolsModule:RefreshChannelBar()
+            end)
+        end
+    end
+    if ns.Api and ns.Api.EventBus and type(ns.Api.EventBus.OnEvent) == "function" then
+        ns.Api.EventBus:OnEvent("v693:chatWinUpdate", "UPDATE_CHAT_WINDOWS", function()
             ChatToolsModule:RefreshChannelBar()
         end)
     end

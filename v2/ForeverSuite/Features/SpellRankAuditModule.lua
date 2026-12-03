@@ -140,6 +140,9 @@ end
 
 function SpellRankAuditModule:OnCombatStart()
     self.abortedByCombat = true
+    if self.win and type(self.win.IsShown) == "function" and self.win:IsShown() then
+        self.win:Hide()
+    end
     local hadPending = false
     for slot in pairs(self.pendingSlots) do
         self.pendingSlots[slot] = nil
@@ -249,34 +252,20 @@ end
 
 function SpellRankAuditModule:EnsureUI()
     if self.win then return self.win end
-    local win = W.Panel(UIParent, 500, 380, "ForeverSuiteSpellRankAuditWindow")
+    local win = W.Window("ForeverSuiteSpellRankAuditWindow", 500, 396, "★ 낮은 등급 주문 점검 · 최고 등급 교체")
     win:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
-    win:SetFrameStrata(T.LAYER and T.LAYER.L3_OVERLAY or "DIALOG")
+    win:SetFrameStrata((T.ELEVATION and T.ELEVATION.L3_OVERLAY) or "DIALOG")
     win:SetFrameLevel(320)
     W.MakeDraggable(win, "spellRankAudit", { point = "CENTER", relPoint = "CENTER", x = 0, y = 30 })
-    if type(_G.UISpecialFrames) == "table" then
-        local exists = false
-        for _, n in ipairs(_G.UISpecialFrames) do
-            if n == "ForeverSuiteSpellRankAuditWindow" then exists = true break end
-        end
-        if not exists then
-            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteSpellRankAuditWindow"
-        end
-    end
 
-    local title = W.Label(win, "★ 낮은 등급 주문 점검 · 최고 등급 교체", "heading", T.TEXT.GOLD, { justifyH = "LEFT" })
-    title:SetPoint("TOPLEFT", win, "TOPLEFT", 16, -14)
-
-    local closeBtn = W.MiniButton(win, "×", 24, 22, function() win:Hide() end)
-    closeBtn:SetPoint("TOPRIGHT", win, "TOPRIGHT", -12, -12)
-
-    local statusLbl = W.Label(win, "스캔 준비 중...", "caption", T.TEXT.MUTED, { justifyH = "LEFT" })
-    statusLbl:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    local statusLbl = W.Label(win, "스캔 준비 중...", "caption", T.TEXT.MUTED, { justifyH = "LEFT", wordWrap = false })
+    statusLbl:SetPoint("TOPLEFT", win, "TOPLEFT", 16, -48)
+    statusLbl:SetPoint("TOPRIGHT", win, "TOPRIGHT", -16, -48)
     self.statusLbl = statusLbl
 
     local upgradeAllBtn = W.Button(win, "전체 일괄 교체", 118, 24, function()
         SpellRankAuditModule:UpgradeAll()
-    end, { primary = true })
+    end, true)
     upgradeAllBtn:SetPoint("TOPLEFT", statusLbl, "BOTTOMLEFT", 0, -8)
 
     local rescanBtn = W.Button(win, "다시 스캔", 84, 24, function()
@@ -289,13 +278,28 @@ function SpellRankAuditModule:EnsureUI()
     end)
     resetIgnBtn:SetPoint("LEFT", rescanBtn, "RIGHT", 6, 0)
 
+    local listWrap = W.Card(win, 468, 286)
+    listWrap:SetPoint("TOPLEFT", upgradeAllBtn, "BOTTOMLEFT", 0, -10)
+    listWrap:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -16, 14)
+    if type(listWrap.EnableMouseWheel) == "function" then
+        listWrap:EnableMouseWheel(true)
+        listWrap:SetScript("OnMouseWheel", function(_, delta)
+            if not delta or delta == 0 then return end
+            SpellRankAuditModule.scrollOffset = (SpellRankAuditModule.scrollOffset or 0) + (delta > 0 and -2 or 2)
+            SpellRankAuditModule:RenderRows()
+        end)
+    end
+
     self.rows = {}
+    self.scrollOffset = 0
+    self._lastOutdated = {}
     for i = 1, MAX_ROWS do
-        local row = W.Panel(win, 468, 26)
-        row:SetPoint("TOPLEFT", upgradeAllBtn, "BOTTOMLEFT", 0, -10 - (i - 1) * 28)
-        local txt = W.Label(row, "", "body", T.TEXT.PRIMARY, { justifyH = "LEFT" })
+        local row = W.Card(listWrap, 452, 26)
+        row:SetPoint("TOPLEFT", listWrap, "TOPLEFT", 0, -((i - 1) * 28))
+        row:SetPoint("TOPRIGHT", listWrap, "TOPRIGHT", -14, -((i - 1) * 28))
+        local txt = W.Label(row, "", "body", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false })
         txt:SetPoint("LEFT", row, "LEFT", 8, 0)
-        txt:SetWidth(330)
+        txt:SetPoint("RIGHT", row, "RIGHT", -112, 0)
         local upBtn = W.MiniButton(row, "교체", 48, 20, function()
             if row._entry then SpellRankAuditModule:UpgradeSlot(row._entry) end
         end)
@@ -311,13 +315,47 @@ function SpellRankAuditModule:EnsureUI()
         self.rows[i] = row
     end
 
+    local sb = W.ScrollBar(listWrap, 276, function(newOff)
+        SpellRankAuditModule.scrollOffset = newOff
+        SpellRankAuditModule:RenderRows()
+    end)
+    sb:SetPoint("TOPRIGHT", listWrap, "TOPRIGHT", -2, 0)
+    sb:SetPoint("BOTTOMRIGHT", listWrap, "BOTTOMRIGHT", -2, 0)
+    self.scrollBar = sb
+
     win:Hide()
     self.win = win
     return win
 end
 
+function SpellRankAuditModule:RenderRows()
+    if not self.win or type(self.rows) ~= "table" then return end
+    local outdated = self._lastOutdated or {}
+    local maxOff = (#outdated > MAX_ROWS) and (#outdated - MAX_ROWS) or 0
+    local off = self.scrollOffset or 0
+    if off < 0 then off = 0 elseif off > maxOff then off = maxOff end
+    self.scrollOffset = off
+    for i = 1, MAX_ROWS do
+        local row = self.rows[i]
+        local e = outdated[off + i]
+        if e then
+            row._entry = e
+            local slotLbl = ns.Domain.SpellRankModel.FormatSlotLabel(e.slot)
+            row._txt:SetText(slotLbl .. " · " .. tostring(e.name) .. " (" .. tostring(e.currentRank) .. "→" .. tostring(e.maxRank) .. "등급)")
+            row:Show()
+        else
+            row._entry = nil
+            row:Hide()
+        end
+    end
+    if self.scrollBar then
+        self.scrollBar:SetMetrics(off, MAX_ROWS, #outdated)
+    end
+end
+
 function SpellRankAuditModule:Refresh()
     local outdated, ignored, known = self:Scan()
+    self._lastOutdated = outdated or {}
     if not self.win then return outdated, ignored end
     local trainSum = self:ComputeTrainingCostSummary(known)
     local trainNote = ""
@@ -329,19 +367,7 @@ function SpellRankAuditModule:Refresh()
     else
         self.statusLbl:SetText("구형 등급 주문 " .. tostring(#outdated) .. "건 (제외: " .. tostring(ignored) .. "건)" .. trainNote)
     end
-    for i = 1, MAX_ROWS do
-        local row = self.rows[i]
-        local e = outdated[i]
-        if e then
-            row._entry = e
-            local slotLbl = ns.Domain.SpellRankModel.FormatSlotLabel(e.slot)
-            row._txt:SetText(slotLbl .. " · " .. tostring(e.name) .. " (" .. tostring(e.currentRank) .. "→" .. tostring(e.maxRank) .. "등급)")
-            row:Show()
-        else
-            row._entry = nil
-            row:Hide()
-        end
-    end
+    self:RenderRows()
     return outdated, ignored
 end
 

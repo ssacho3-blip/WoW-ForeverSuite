@@ -120,8 +120,8 @@ function WorldMapOverlay:EnsureCard()
     end
     -- Clean World Map v2: Leatrix-style slim 32px coordinate bar by default + collapsible [필터 ▾] drawer
     local initH = self.collapsed and COLLAPSED_HEIGHT or EXPANDED_HEIGHT
-    local card = W.PopupCard(_G.UIParent, OVERLAY_WIDTH, initH, "ForeverSuiteWorldMapOverlay", T.ELEVATION.L3_OVERLAY)
-    W.MakeDraggable(card, "worldMapOverlay", { point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = 24, y = 24 })
+    local card = W.PopupCard(_G.UIParent, OVERLAY_WIDTH, initH, "ForeverSuiteWorldMapOverlay", T.ELEVATION.L3_OVERLAY, { specialFrame = false })
+    W.MakeDraggable(card, "worldMapOverlay", { point = "TOPLEFT", relPoint = "TOPLEFT", x = 32, y = -96 })
 
     local coord = W.Label(card, "내 위치: -  |  커서: -", "mono", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = false })
     coord:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -9)
@@ -487,6 +487,24 @@ function WorldMapOverlay:SyncMapStrata(metrics)
         end
     end
     if self.card then
+        local savedPos = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("worldMapOverlay")
+        if not (type(savedPos) == "table" and type(savedPos.point) == "string") then
+            local host = (_G.WorldMapFrame and _G.WorldMapFrame.ScrollContainer) or _G.WorldMapFrame
+            if type(host) == "table" and type(host.GetLeft) == "function" and type(host.GetTop) == "function" then
+                local okL, hl = pcall(host.GetLeft, host)
+                local okT, ht = pcall(host.GetTop, host)
+                if okL and okT and type(hl) == "number" and type(ht) == "number"
+                    and (not ns.Api.SafeAPI.IsSecret(hl)) and (not ns.Api.SafeAPI.IsSecret(ht))
+                    and hl >= 0 and ht > 0
+                then
+                    local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
+                    local hScale = (type(host.GetEffectiveScale) == "function") and host:GetEffectiveScale() or uiScale
+                    local ratio = (type(uiScale) == "number" and uiScale > 0 and type(hScale) == "number" and hScale > 0) and (hScale / uiScale) or 1.0
+                    self.card:ClearAllPoints()
+                    self.card:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", hl * ratio + 12, ht * ratio - 12)
+                end
+            end
+        end
         if type(self.card.SetFrameStrata) == "function" then
             pcall(self.card.SetFrameStrata, self.card, targetStrata)
         end

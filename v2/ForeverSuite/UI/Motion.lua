@@ -124,7 +124,10 @@ function Motion.FadeIn(frame, durationSec)
     Motion._fading[frame] = true
     frame._fsFadeGroup:Play()
     if frame._fsSurfaceRim and frame._fsSurfaceRim ~= frame then
-        Motion.FadeIn(frame._fsSurfaceRim, dur)
+        local rimParent = (type(frame._fsSurfaceRim.GetParent) == "function" and frame._fsSurfaceRim:GetParent()) or nil
+        if rimParent ~= frame then
+            Motion.FadeIn(frame._fsSurfaceRim, dur)
+        end
     end
     return true
 end

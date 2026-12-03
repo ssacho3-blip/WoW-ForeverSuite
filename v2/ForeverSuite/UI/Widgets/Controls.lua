@@ -395,8 +395,8 @@ local toastGen = 0
 function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
     local col = T.SEMANTIC[semanticKey] or T.BORDER.GOLD
     if not sharedToast then
-        local card = Widgets.PopupCard(_G.UIParent, 356, 60, "ForeverSuiteV5Toast", T.ELEVATION.L1_CARD)
-        card:SetPoint("TOP", _G.UIParent, "TOP", 0, -18)
+        local card = Widgets.PopupCard(_G.UIParent, 356, 60, "ForeverSuiteV5Toast", T.ELEVATION.L1_CARD, { specialFrame = false })
+        card:SetPoint("TOP", _G.UIParent, "TOP", 0, -68)
         local accent = card:CreateTexture(nil, "ARTWORK")
         accent:SetWidth(3)
         accent:SetPoint("TOPLEFT", card, "TOPLEFT", 3, -3)
@@ -405,6 +405,7 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
         t:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -10)
         t:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -10)
         local b = Widgets.Label(card, "", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = true })
+        b:SetWidth(328)
         b:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -4)
         b:SetPoint("RIGHT", card, "RIGHT", -14, 0)
         card._accent = accent
@@ -414,19 +415,30 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
     end
     toastGen = toastGen + 1
     local myGen = toastGen
+    sharedToast._toastGen = myGen
+    sharedToast:ClearAllPoints()
+    local toastY = -18
+    local editUnlocked = ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsUnlocked) == "function" and ns.UI.HudLayout:IsUnlocked()
+    local topWidget = _G.UIWidgetTopCenterContainerFrame
+    local topWidgetVis = type(topWidget) == "table" and type(topWidget.IsVisible) == "function" and select(2, pcall(topWidget.IsVisible, topWidget)) == true
+    if editUnlocked or topWidgetVis then
+        toastY = -68
+    end
+    sharedToast:SetPoint("TOP", _G.UIParent, "TOP", 0, toastY)
     sharedToast._accent:SetColorTexture(col[1], col[2], col[3], 1)
     sharedToast._title:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
     sharedToast._body:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
     sharedToast._title:SetText(tostring(titleText or ""))
     local bodyStr = tostring(bodyText or "")
+    sharedToast._body:SetWidth(328)
     sharedToast._body:SetText(bodyStr)
+    sharedToast:Show()
     local bodyH = (type(sharedToast._body.GetStringHeight) == "function" and sharedToast._body:GetStringHeight()) or 0
     if type(bodyH) ~= "number" or bodyH <= 0 then
         local estLines = math_max(1, math_floor((#bodyStr / 44) + 0.99))
         bodyH = estLines * 15
     end
-    sharedToast:SetHeight(math_max(60, math_min(140, 38 + math_floor(bodyH + 0.5))))
-    sharedToast:Show()
+    sharedToast:SetHeight(math_max(60, math_min(160, 40 + math_floor(bodyH + 0.5))))
     local sec = (type(durationSec) == "number" and durationSec > 0) and durationSec or 4.5
     if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
         ns.Api.GameAdapters.RunAfter(sec, function()
@@ -436,6 +448,14 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
         end)
     end
     return sharedToast
+end
+
+function Widgets.HideToastIfGen(gen)
+    if sharedToast and gen and toastGen == gen then
+        sharedToast:Hide()
+        return true
+    end
+    return false
 end
 
 -- 13. MinimapButton (Authentic WoW Circular Minimap Medallion with Blizzard Tracking Gold Ring!)
@@ -498,6 +518,7 @@ function Widgets.MinimapButton(name, initialAngle, onClick, onTooltip, onAngleCh
         if onClick then onClick(self, mouseBtn) end
     end)
     btn:SetScript("OnDragStart", function(self)
+        self._isDragging = true
         self:SetScript("OnUpdate", function(f)
             if type(_G.GetCursorPosition) == "function" and type(anchorParent.GetCenter) == "function" then
                 local okC, cx, cy = pcall(_G.GetCursorPosition)
@@ -513,11 +534,16 @@ function Widgets.MinimapButton(name, initialAngle, onClick, onTooltip, onAngleCh
         end)
     end)
     btn:SetScript("OnDragStop", function(self)
+        self._isDragging = false
         self:SetScript("OnUpdate", nil)
         if onAngleChanged then onAngleChanged(self._angle) end
     end)
     btn:SetScript("OnHide", function(self)
         self:SetScript("OnUpdate", nil)
+        if self._isDragging then
+            self._isDragging = false
+            if onAngleChanged then onAngleChanged(self._angle) end
+        end
     end)
     if T and type(T.RegisterSurface) == "function" then
         T.RegisterSurface(btn, function(self)
@@ -548,11 +574,13 @@ function Widgets.MakeDraggable(frame, layoutKey, defaultAnchor)
     end
 
     frame:SetScript("OnDragStart", function(self)
+        self._fsIsDragging = true
         if type(self.StartMoving) == "function" then
             self:StartMoving()
         end
     end)
-    frame:SetScript("OnDragStop", function(self)
+    local function finishDrag(self)
+        self._fsIsDragging = false
         if type(self.StopMovingOrSizing) == "function" then
             self:StopMovingOrSizing()
         end
@@ -571,7 +599,17 @@ function Widgets.MakeDraggable(frame, layoutKey, defaultAnchor)
                 })
             end
         end
-    end)
+    end
+    frame:SetScript("OnDragStop", finishDrag)
+    if type(frame.HookScript) == "function" then
+        pcall(frame.HookScript, frame, "OnHide", function(self)
+            if self._fsIsDragging then
+                finishDrag(self)
+            elseif type(self.StopMovingOrSizing) == "function" then
+                pcall(self.StopMovingOrSizing, self)
+            end
+        end)
+    end
     frame._fsDraggableKey = layoutKey
     return frame
 end

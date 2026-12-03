@@ -39,7 +39,7 @@ function CombatHudPack:Init()
     self.initialized = true
 
     -- 1. Combo Points HUD (v5.0 Borderless Floating 5 Sculpted Gem Orbs + Additive Halo on 5CP; fixes B7!)
-    local cf = W.HudFloating(_G.UIParent, 186, 30, "ForeverSuiteComboHud", T.ELEVATION.L1_CARD)
+    local cf = W.HudFloating(_G.UIParent, 186, 30, "ForeverSuiteComboHud", T.ELEVATION.L0_HUD)
     cf:SetRadialScrim(0.42, 0.03, 0.025, 0.04)
     cf:EnableMouse(false)
     for i = 1, 5 do
@@ -76,7 +76,7 @@ function CombatHudPack:Init()
     }, "콤보 포인트 HUD")
 
     -- 2. Target Range Display HUD (v5.0 Borderless Floating Typography + Soft Radial Scrim)
-    local rf = W.HudFloating(_G.UIParent, 136, 24, "ForeverSuiteRangeHud", T.ELEVATION.L1_CARD)
+    local rf = W.HudFloating(_G.UIParent, 136, 24, "ForeverSuiteRangeHud", T.ELEVATION.L0_HUD)
     rf:SetRadialScrim(0.44, 0.03, 0.03, 0.04)
     rf:EnableMouse(false)
     local rLbl = W.Label(rf, "", "heading", T.TEXT.PRIMARY, { justifyH = "CENTER", wordWrap = false, outline = "OUTLINE" })
@@ -92,7 +92,7 @@ function CombatHudPack:Init()
     }, "대상 사거리 HUD")
 
     -- 3. Short Buff Expiry Bar (v5.0 Borderless Floating WeakAuras-style Countdown Bars)
-    local bf = W.HudFloating(_G.UIParent, 200, 96, "ForeverSuiteShortBuffHud", T.ELEVATION.L1_CARD)
+    local bf = W.HudFloating(_G.UIParent, 200, 96, "ForeverSuiteShortBuffHud", T.ELEVATION.L0_HUD)
     bf:SetRadialScrim(0.32, 0.03, 0.03, 0.04)
     bf:EnableMouse(false)
     self.buffBars = {}

@@ -46,7 +46,16 @@ local function SafeIsForbidden(frame)
 end
 
 local function SafeIsShown(frame)
-    if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then
+    if type(frame) ~= "table" then
+        return false
+    end
+    if type(frame.IsVisible) == "function" then
+        local okV, v = pcall(frame.IsVisible, frame)
+        if okV and (not IsSecret(v)) then
+            return v == true
+        end
+    end
+    if type(frame.IsShown) ~= "function" then
         return false
     end
     local ok, s = pcall(frame.IsShown, frame)
@@ -54,6 +63,26 @@ local function SafeIsShown(frame)
         return false
     end
     return s == true
+end
+
+local function SyncOverlayStrata(overlay, targetFrame, fallbackStrata)
+    if type(overlay) ~= "table" or type(overlay.SetFrameStrata) ~= "function" then
+        return
+    end
+    local st = fallbackStrata or "LOW"
+    if type(targetFrame) == "table" and type(targetFrame.GetFrameStrata) == "function" then
+        local ok, s = pcall(targetFrame.GetFrameStrata, targetFrame)
+        if ok and (not IsSecret(s)) and type(s) == "string" and s ~= "" then
+            st = s
+        end
+    end
+    pcall(overlay.SetFrameStrata, overlay, st)
+    if type(targetFrame) == "table" and type(targetFrame.GetFrameLevel) == "function" and type(overlay.SetFrameLevel) == "function" then
+        local okL, lvl = pcall(targetFrame.GetFrameLevel, targetFrame)
+        if okL and (not IsSecret(lvl)) and type(lvl) == "number" then
+            pcall(overlay.SetFrameLevel, overlay, lvl + 3)
+        end
+    end
 end
 
 local function SafeFrameUnit(frame)
@@ -172,7 +201,7 @@ local function CreateCompactOverlay(frame)
     if not ok or type(holder) ~= "table" then
         return nil
     end
-    pcall(holder.SetFrameStrata, holder, "MEDIUM")
+    SyncOverlayStrata(holder, frame, "LOW")
     pcall(holder.EnableMouse, holder, false)
 
     local edges = BuildFourEdges(holder, 0.04, 0.04, 0.05, 0.95, "OVERLAY", 2)
@@ -306,6 +335,7 @@ local function LayoutCompactOverlay(frame)
         end
     end
 
+    SyncOverlayStrata(rec.holder, frame, "LOW")
     if SafeIsShown(frame) and UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
         pcall(rec.holder.Show, rec.holder)
     else
@@ -501,10 +531,15 @@ local function EnsureCombatBadge(key, anchorFrame)
     if not ok or type(badge) ~= "table" then
         return nil
     end
-    pcall(badge.SetFrameStrata, badge, "HIGH")
+    SyncOverlayStrata(badge, anchorFrame, "LOW")
     pcall(badge.SetSize, badge, 22, 22)
     pcall(badge.EnableMouse, badge, false)
     pcall(badge.SetPoint, badge, "TOPRIGHT", anchorFrame, "TOPRIGHT", -6, -12)
+    if type(anchorFrame.HookScript) == "function" then
+        pcall(anchorFrame.HookScript, anchorFrame, "OnHide", function()
+            if combatBadges[key] then pcall(combatBadges[key].Hide, combatBadges[key]) end
+        end)
+    end
     if type(badge.CreateTexture) == "function" then
         local okBg, bg = pcall(badge.CreateTexture, badge, nil, "BACKGROUND")
         if okBg and type(bg) == "table" and type(bg.SetColorTexture) == "function" then
@@ -542,7 +577,10 @@ function UnitRaidFrameAdapter:RefreshCombatBadges()
             local inCombat = ga and ga.IsUnitInCombatSafe(t.unit) == true
             if inCombat and SafeIsShown(t.frame) then
                 badge = badge or EnsureCombatBadge(t.key, t.frame)
-                if badge then pcall(badge.Show, badge) end
+                if badge then
+                    SyncOverlayStrata(badge, t.frame, "LOW")
+                    pcall(badge.Show, badge)
+                end
             elseif badge then
                 pcall(badge.Hide, badge)
             end
@@ -729,6 +767,31 @@ function UnitRaidFrameAdapter:ApplyConfig(opts)
                     end
                 end)
                 if ok then hookedSelection = true end
+            end
+            if (not self._hookedSetUnit) and type(_G.CompactUnitFrame_SetUnit) == "function" then
+                local ok = pcall(_G.hooksecurefunc, "CompactUnitFrame_SetUnit", function(frame)
+                    if UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
+                        if overlayByFrame[frame] then
+                            LayoutCompactOverlay(frame)
+                            SyncSelectionAndThreatBorder(frame)
+                            UnitRaidFrameAdapter:RefreshCompactUnitHealth(frame)
+                        end
+                    end
+                end)
+                if ok then self._hookedSetUnit = true end
+            end
+        end
+        local containers = { _G.CompactPartyFrame, _G.CompactRaidFrameContainer }
+        for ci = 1, #containers do
+            local cont = containers[ci]
+            if type(cont) == "table" and (not hookedVisibility[cont]) and type(cont.HookScript) == "function" then
+                hookedVisibility[cont] = true
+                pcall(cont.HookScript, cont, "OnHide", function()
+                    UnitRaidFrameAdapter:RelayoutAll()
+                end)
+                pcall(cont.HookScript, cont, "OnShow", function()
+                    UnitRaidFrameAdapter:RelayoutAll()
+                end)
             end
         end
         self:ScanCompactFrames()

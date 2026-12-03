@@ -143,15 +143,26 @@ function UtilitiesPage:HandleProfileCommand(raw)
                 local sc = schemaMap[sec .. "." .. k]
                 if sc then
                     local okVal = false
+                    local finalVal = v
                     if sc.type == "boolean" and type(v) == "boolean" then
                         okVal = true
                     elseif sc.type == "enum" and type(v) == "string" then
                         for _, opt in ipairs(sc.options or {}) do
                             if opt.value == v then okVal = true; break end
                         end
+                    elseif sc.type == "number" and type(v) == "number" and v == v then
+                        if ns.Domain and ns.Domain.SettingsSchemaModel and type(ns.Domain.SettingsSchemaModel.ClampSliderValue) == "function" then
+                            local clamped = ns.Domain.SettingsSchemaModel.ClampSliderValue(sc, v)
+                            if type(clamped) == "number" then
+                                finalVal = clamped
+                                okVal = true
+                            end
+                        else
+                            okVal = true
+                        end
                     end
                     if okVal and (sc.combatSafe or not ns.Api.SafeAPI.InCombat()) then
-                        if ns.Api.ProfileStore:Set(sec, k, v) then
+                        if ns.Api.ProfileStore:Set(sec, k, finalVal) then
                             applied = applied + 1
                         end
                     end

@@ -56,7 +56,7 @@ function ProcCooldownHud:Init()
     self.initialized = true
 
     -- 1. Proc Alert Banner (WeakAuras-style borderless floating gold gradient ribbon + radial glow + 32px IconRing!)
-    local pc = W.HudFloating(_G.UIParent, 244, 44, "ForeverSuiteProcAlertHud", T.ELEVATION.L1_CARD)
+    local pc = W.HudFloating(_G.UIParent, 244, 44, "ForeverSuiteProcAlertHud", T.ELEVATION.L0_HUD)
     pc:SetRadialScrim(0.46, 0.34, 0.24, 0.05)
     pc:SetRibbon({ 0.28, 0.20, 0.05 }, 0.78, 0, 0)
     pc:EnableMouse(false)
@@ -81,7 +81,7 @@ function ProcCooldownHud:Init()
     }, "전투 발동(Proc) 경보 HUD")
 
     -- 2. Skill Cooldown Tracker HUD (v5.0 Borderless floating countdown bars + subtle radial scrim)
-    local cc = W.HudFloating(_G.UIParent, 212, 92, "ForeverSuiteCooldownHud", T.ELEVATION.L1_CARD)
+    local cc = W.HudFloating(_G.UIParent, 212, 92, "ForeverSuiteCooldownHud", T.ELEVATION.L0_HUD)
     cc:SetRadialScrim(0.32, 0.03, 0.03, 0.04)
     cc:EnableMouse(false)
     self.cdBars = {}

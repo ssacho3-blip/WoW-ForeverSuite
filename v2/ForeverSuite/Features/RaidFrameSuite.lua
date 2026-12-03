@@ -105,7 +105,7 @@ function RaidFrameSuite:EnsureCastHud()
     if self.castHud then
         return self.castHud
     end
-    local hud = W.HudFloating(_G.UIParent, 248, 48, "ForeverSuiteTargetedCastHud", T.ELEVATION.L1_CARD)
+    local hud = W.HudFloating(_G.UIParent, 248, 48, "ForeverSuiteTargetedCastHud", T.ELEVATION.L0_HUD)
     hud:SetRadialScrim(0.46, 0.34, 0.08, 0.08)
     hud:SetRibbon({ 0.36, 0.08, 0.08 }, 0.78, 0, 0)
     hud:EnableMouse(false)

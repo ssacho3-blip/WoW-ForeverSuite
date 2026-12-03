@@ -307,7 +307,7 @@ function TooltipEnhanceModule:EnsureTooltipAnchor()
     end
     local frame = W.HudContainer("ForeverSuiteTooltipAnchor", 128, 36)
     if type(frame.SetFrameStrata) == "function" then
-        frame:SetFrameStrata(T.ELEVATION.L1_CARD)
+        frame:SetFrameStrata(T.ELEVATION.L0_HUD)
     end
     if type(frame.EnableMouse) == "function" then
         frame:EnableMouse(false)
@@ -433,7 +433,7 @@ function TooltipEnhanceModule:EnsureTargetQuestPill()
         return nil
     end
     self:EnsureTooltipAnchor()
-    local pill = W.HudGlass(_G.UIParent, 286, 44, "ForeverSuiteTargetQuestPill", T.ELEVATION.L1_CARD, {
+    local pill = W.HudGlass(_G.UIParent, 286, 44, "ForeverSuiteTargetQuestPill", T.ELEVATION.L0_HUD, {
         bg = { 0.048, 0.042, 0.056, 0.90 },
         border = T.BORDER.GOLD,
         accentBar = true,

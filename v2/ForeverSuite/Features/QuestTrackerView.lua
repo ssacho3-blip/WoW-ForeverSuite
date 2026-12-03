@@ -273,7 +273,14 @@ function QuestTrackerView:UpdateCombatVisuals(inCombatOverride)
     -- Invariant I2: Combat fade mutates ONLY the card's SetAlpha (never touches QuestItemDock); synced with DirectorModel
     local combatAlpha = (ns.Domain and ns.Domain.DirectorModel and ns.Domain.DirectorModel.ALPHA_MATRIX
         and ns.Domain.DirectorModel.ALPHA_MATRIX.COMBAT and ns.Domain.DirectorModel.ALPHA_MATRIX.COMBAT.questTracker) or 0.48
-    self.container:SetAlpha((inCombat and fadeEnabled) and combatAlpha or 1.0)
+    if inCombat and fadeEnabled then
+        self.container:SetAlpha(combatAlpha)
+    elseif ns.UI and ns.UI.Director and type(ns.UI.Director.GetCurrentAlpha) == "function" then
+        local dirAlpha = ns.UI.Director:GetCurrentAlpha("questTracker")
+        self.container:SetAlpha((type(dirAlpha) == "number" and dirAlpha > 0) and dirAlpha or 1.0)
+    else
+        self.container:SetAlpha(1.0)
+    end
 end
 
 function QuestTrackerView:SyncToolbarLabels()
@@ -369,7 +376,7 @@ function QuestTrackerView:Init()
         return self.container
     end
     -- High-contrast floating obsidian scrim (preserves _fsHudStyle = "floating") + crisp 1px perimeter border
-    local box = W.HudFloating(_G.UIParent, TRACKER_WIDTH, HEADER_HEIGHT + 44, "ForeverSuiteV2QuestTracker", T.ELEVATION.L1_CARD)
+    local box = W.HudFloating(_G.UIParent, TRACKER_WIDTH, HEADER_HEIGHT + 44, "ForeverSuiteV2QuestTracker", T.ELEVATION.L0_HUD)
     local scrim = box:CreateTexture(nil, "BACKGROUND", nil, -5)
     scrim:SetAllPoints(box)
     scrim:SetColorTexture(T.SURFACE.HUD_SCRIM[1], T.SURFACE.HUD_SCRIM[2], T.SURFACE.HUD_SCRIM[3], T.SURFACE.HUD_SCRIM[4])
@@ -438,6 +445,11 @@ function QuestTrackerView:Init()
             ns.UI.HudLayout:SaveCurrentPosition("questTracker")
         end
     end)
+    if type(box.HookScript) == "function" then
+        pcall(box.HookScript, box, "OnHide", function()
+            if type(box.StopMovingOrSizing) == "function" then pcall(box.StopMovingOrSizing, box) end
+        end)
+    end
 
     local title = W.Label(hdr, "★ 퀘스트 (0)", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
     title:SetPoint("LEFT", hdr, "LEFT", 8, 0)
@@ -902,7 +914,16 @@ function QuestTrackerView:Render(quests, opts)
             self._pendingDockAnchor = nil
             self:SyncDockAnchor(type(pending) == "table" and pending or nil)
         end
-        dockApplied = ns.Secure.QuestItemDock:ApplySlots(snap.dockSlots)
+        if self.container and type(self.container.GetScale) == "function"
+            and ns.Secure.QuestItemDock and ns.Secure.QuestItemDock.holder
+            and type(ns.Secure.QuestItemDock.holder.SetScale) == "function"
+        then
+            local sc = self.container:GetScale()
+            if type(sc) == "number" and sc > 0 then
+                pcall(ns.Secure.QuestItemDock.holder.SetScale, ns.Secure.QuestItemDock.holder, sc)
+            end
+        end
+        dockApplied = ns.Secure.QuestItemDock:ApplySlots(snap.minimized and {} or snap.dockSlots)
     end
     self._needsPostCombatReRender = (not dockApplied) or (self._pendingDockAnchor ~= nil)
 

@@ -174,7 +174,7 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
     end
 
     local spellName = ResolveFishingSpellName()
-    local strata = (type(self.dockAnchor.GetFrameStrata) == "function" and self.dockAnchor:GetFrameStrata()) or "MEDIUM"
+    local strata = (type(self.dockAnchor.GetFrameStrata) == "function" and self.dockAnchor:GetFrameStrata()) or "LOW"
     local lvl = ((type(self.dockAnchor.GetFrameLevel) == "function" and self.dockAnchor:GetFrameLevel()) or 10) + 5
     local lureMacro = (type(lureInfo) == "table" and type(lureInfo.itemID) == "number")
         and ("/use item:" .. tostring(lureInfo.itemID) .. "\n/use 16") or ""

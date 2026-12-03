@@ -254,9 +254,15 @@ function SettingsPage:Build(parent)
     self.presetBtns = { standard = pStd, raid = pRaid, minimal = pMin }
     for key, btn in pairs(self.presetBtns) do
         local k = key
-        btn:SetScript("OnLeave", function()
-            SettingsPage:SyncPresetButtons()
-        end)
+        if type(btn.HookScript) == "function" then
+            btn:HookScript("OnLeave", function()
+                SettingsPage:SyncPresetButtons()
+            end)
+        else
+            btn:SetScript("OnLeave", function()
+                SettingsPage:SyncPresetButtons()
+            end)
+        end
     end
 
     local importBtn = W.Button(parent, "프로필 복원", 88, 24, function()
@@ -431,7 +437,7 @@ function SettingsPage:RenderList(query)
             if entry.kind == "boolean" then
                 entry.main:ClearAllPoints()
                 entry.main:SetPoint("TOPLEFT", self.host, "TOPLEFT", 4, -y)
-                entry.main:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", rightMargin, -y)
+                entry.main:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", entry.combatTag and (rightMargin - 86) or rightMargin, -y)
                 entry.main:SetChecked(ns.Api.ProfileStore:Get(entry.schema.section, entry.schema.key))
                 if entry.main._label then
                     entry.main._label:SetText(HighlightMatch(entry.schema.label))
@@ -484,8 +490,13 @@ function SettingsPage:RenderList(query)
                 end
                 entry.main:ClearAllPoints()
                 entry.main:SetPoint("TOPLEFT", self.host, "TOPLEFT", 4, -y)
-                entry.main:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", rightMargin, -y)
+                entry.main:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", entry.combatTag and (rightMargin - 86) or rightMargin, -y)
                 entry.main:Show()
+                if entry.combatTag then
+                    entry.combatTag:ClearAllPoints()
+                    entry.combatTag:SetPoint("TOPRIGHT", self.host, "TOPRIGHT", rightMargin, -(y + 2))
+                    entry.combatTag:Show()
+                end
                 if entry.descLbl then
                     entry.descLbl:ClearAllPoints()
                     entry.descLbl:SetPoint("TOPLEFT", self.host, "TOPLEFT", 6, -(y + 40))

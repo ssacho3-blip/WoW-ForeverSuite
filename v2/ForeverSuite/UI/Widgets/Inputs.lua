@@ -531,8 +531,36 @@ function Widgets.Slider(parent, label, minVal, maxVal, step, initialVal, onChang
 end
 
 -- 11. SearchBox (Magnifying glass icon + inline clear X + gold focus ring)
+local registeredEditBoxes = setmetatable({}, { __mode = "k" })
+
+function Widgets.RegisterEditBox(box)
+    if type(box) == "table" then
+        registeredEditBoxes[box] = true
+    end
+    return box
+end
+
+function Widgets.ClearAllEditBoxFocus()
+    local cleared = 0
+    for box in pairs(registeredEditBoxes) do
+        if type(box) == "table" and type(box.ClearFocus) == "function" then
+            local hasFocus = (type(box.HasFocus) ~= "function")
+            if not hasFocus then
+                local ok, f = pcall(box.HasFocus, box)
+                hasFocus = ok and f == true
+            end
+            if hasFocus then
+                pcall(box.ClearFocus, box)
+                cleared = cleared + 1
+            end
+        end
+    end
+    return cleared
+end
+
 function Widgets.SearchBox(parent, width, placeholder, onChange)
     local box = CreateFrame("EditBox", nil, parent)
+    Widgets.RegisterEditBox(box)
     box:SetSize(width or 180, 24)
     box:SetAutoFocus(false)
     box:SetTextInsets(24, 20, 0, 0)
@@ -589,7 +617,8 @@ function Widgets.SearchBox(parent, width, placeholder, onChange)
             if self._fsBg then
                 self._fsBg:SetColorTexture(T.SURFACE.SUNKEN[1], T.SURFACE.SUNKEN[2], T.SURFACE.SUNKEN[3], T.SURFACE.SUNKEN[4] or 1)
             end
-            Widgets.SetBorderColor(self, T.BORDER.HAIRLINE)
+            local isFocused = (type(self.HasFocus) == "function") and (select(2, pcall(self.HasFocus, self)) == true)
+            Widgets.SetBorderColor(self, isFocused and T.BORDER.GOLD or T.BORDER.HAIRLINE)
             ph:SetTextColor(T.TEXT.MUTED[1], T.TEXT.MUTED[2], T.TEXT.MUTED[3], 1)
             clearLbl:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
             if type(icon.SetVertexColor) == "function" then
@@ -603,7 +632,7 @@ function Widgets.SearchBox(parent, width, placeholder, onChange)
     return box
 end
 
--- 12. MultiLineCopyBox (non-StaticPopup selectable clipped ScrollFrame + multi-line EditBox for URL & chat log copy)
+-- 12. MultiLineCopyBox (non-StaticPopup selectable clipped ScrollFrame + multi-line EditBox + ScrollBar for URL & chat log copy)
 function Widgets.MultiLineCopyBox(parent, width, height, onEscape)
     local w = width or 480
     local h = height or 210
@@ -613,7 +642,9 @@ function Widgets.MultiLineCopyBox(parent, width, height, onEscape)
         pcall(scroll.SetClipsChildren, scroll, true)
     end
     local box = CreateFrame("EditBox", nil, scroll)
-    box:SetSize(w, h)
+    Widgets.RegisterEditBox(box)
+    box:SetWidth(math_max(40, w - 12))
+    box:SetHeight(h)
     if type(box.SetMultiLine) == "function" then pcall(box.SetMultiLine, box, true) end
     if type(box.SetAutoFocus) == "function" then pcall(box.SetAutoFocus, box, false) end
     if type(box.SetMaxLetters) == "function" then pcall(box.SetMaxLetters, box, 0) end
@@ -627,8 +658,34 @@ function Widgets.MultiLineCopyBox(parent, width, height, onEscape)
         pcall(scroll.SetScrollChild, scroll, box)
     else
         box:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
-        box:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 0)
+        box:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -12, 0)
     end
+
+    local sb = nil
+    local function SyncCopyScrollBar()
+        if not sb then return end
+        local cur = (type(scroll.GetVerticalScroll) == "function" and scroll:GetVerticalScroll()) or 0
+        local maxS = (type(scroll.GetVerticalScrollRange) == "function" and scroll:GetVerticalScrollRange()) or 0
+        local viewH = (type(scroll.GetHeight) == "function" and scroll:GetHeight()) or h
+        if maxS > 0 then
+            sb:SetMetrics(cur, math_max(1, viewH), viewH + maxS)
+        else
+            sb:SetMetrics(0, 1, 0)
+        end
+    end
+    if type(Widgets.ScrollBar) == "function" then
+        sb = Widgets.ScrollBar(scroll, h, function(newOff)
+            if type(scroll.SetVerticalScroll) == "function" then
+                local maxS = (type(scroll.GetVerticalScrollRange) == "function" and scroll:GetVerticalScrollRange()) or 0
+                local target = math_max(0, math_min(maxS, newOff or 0))
+                pcall(scroll.SetVerticalScroll, scroll, target)
+            end
+        end)
+        sb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 0)
+        sb:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 0, 0)
+        scroll._scrollBar = sb
+    end
+
     if type(scroll.EnableMouse) == "function" then
         pcall(scroll.EnableMouse, scroll, true)
         scroll:SetScript("OnMouseDown", function()
@@ -638,24 +695,79 @@ function Widgets.MultiLineCopyBox(parent, width, height, onEscape)
     if type(scroll.EnableMouseWheel) == "function" and type(scroll.SetVerticalScroll) == "function" then
         pcall(scroll.EnableMouseWheel, scroll, true)
         scroll:SetScript("OnMouseWheel", function(self, delta)
+            if type(self.UpdateScrollChildRect) == "function" then
+                pcall(self.UpdateScrollChildRect, self)
+            end
             local cur = (type(self.GetVerticalScroll) == "function" and self:GetVerticalScroll()) or 0
             local maxS = (type(self.GetVerticalScrollRange) == "function" and self:GetVerticalScrollRange()) or 0
             local nxt = cur - (delta * 24)
             if nxt < 0 then nxt = 0 end
             if nxt > maxS then nxt = maxS end
             self:SetVerticalScroll(nxt)
+            SyncCopyScrollBar()
         end)
     end
-    box:SetScript("OnTextChanged", function()
+
+    scroll._fsOriginalText = ""
+    scroll._fsSettingText = false
+    box:SetScript("OnTextChanged", function(self, userInput)
+        if userInput and not scroll._fsSettingText then
+            scroll._fsSettingText = true
+            pcall(self.SetText, self, scroll._fsOriginalText or "")
+            scroll._fsSettingText = false
+            return
+        end
         if type(scroll.UpdateScrollChildRect) == "function" then
             pcall(scroll.UpdateScrollChildRect, scroll)
         end
+        SyncCopyScrollBar()
+    end)
+    box:SetScript("OnCursorChanged", function(_, _, y, _, ch)
+        if type(scroll.GetVerticalScroll) ~= "function" or type(scroll.SetVerticalScroll) ~= "function" then
+            return
+        end
+        if type(scroll.UpdateScrollChildRect) == "function" then
+            pcall(scroll.UpdateScrollChildRect, scroll)
+        end
+        local viewH = (type(scroll.GetHeight) == "function" and scroll:GetHeight()) or h
+        local cur = scroll:GetVerticalScroll() or 0
+        local maxS = (type(scroll.GetVerticalScrollRange) == "function" and scroll:GetVerticalScrollRange()) or 0
+        local cursorTop = -(y or 0)
+        local cursorBot = cursorTop + (ch or 14)
+        local nxt = cur
+        if cursorTop < cur then
+            nxt = cursorTop
+        elseif cursorBot > (cur + viewH) then
+            nxt = cursorBot - viewH
+        end
+        if nxt < 0 then nxt = 0 end
+        if nxt > maxS then nxt = maxS end
+        if nxt ~= cur then
+            pcall(scroll.SetVerticalScroll, scroll, nxt)
+        end
+        SyncCopyScrollBar()
     end)
     scroll:SetScript("OnSizeChanged", function(_, sw)
-        if type(sw) == "number" and sw > 0 and type(box.SetWidth) == "function" then
-            pcall(box.SetWidth, box, sw)
+        if type(sw) == "number" and sw > 24 and type(box.SetWidth) == "function" then
+            pcall(box.SetWidth, box, sw - 12)
         end
+        if type(scroll.UpdateScrollChildRect) == "function" then
+            pcall(scroll.UpdateScrollChildRect, scroll)
+        end
+        SyncCopyScrollBar()
     end)
+    if type(scroll.HookScript) == "function" then
+        pcall(scroll.HookScript, scroll, "OnShow", function(self)
+            local sw = (type(self.GetWidth) == "function" and self:GetWidth()) or w
+            if type(sw) == "number" and sw > 24 and type(box.SetWidth) == "function" then
+                pcall(box.SetWidth, box, sw - 12)
+            end
+            if type(self.UpdateScrollChildRect) == "function" then
+                pcall(self.UpdateScrollChildRect, self)
+            end
+            SyncCopyScrollBar()
+        end)
+    end
     box:SetScript("OnEscapePressed", function(self)
         if type(self.ClearFocus) == "function" then pcall(self.ClearFocus, self) end
         if type(onEscape) == "function" then pcall(onEscape, self) end
@@ -663,9 +775,14 @@ function Widgets.MultiLineCopyBox(parent, width, height, onEscape)
     -- Proxy EditBox API on the ScrollFrame wrapper so existing callers (SetText/GetText/SetFocus/HighlightText) work unchanged
     scroll._editBox = box
     function scroll:SetText(txt)
-        if type(box.SetText) == "function" then pcall(box.SetText, box, txt or "") end
+        local clean = tostring(txt or "")
+        self._fsOriginalText = clean
+        self._fsSettingText = true
+        if type(box.SetText) == "function" then pcall(box.SetText, box, clean) end
+        self._fsSettingText = false
         if type(self.UpdateScrollChildRect) == "function" then pcall(self.UpdateScrollChildRect, self) end
         if type(self.SetVerticalScroll) == "function" then pcall(self.SetVerticalScroll, self, 0) end
+        SyncCopyScrollBar()
     end
     function scroll:GetText()
         if type(box.GetText) == "function" then

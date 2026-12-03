@@ -184,6 +184,34 @@ local function GetBlizzardProtectedRects()
     local tfRect = ReadLiveBlizzRect(_G.TargetFrame)
         or { left = 230, right = (sw <= 1024) and 386 or 464, bottom = sh - 94, top = sh }
     out[#out + 1] = { id = "BlizzTargetFrame", rect = tfRect }
+    local liveExtras = {
+        { id = "BlizzChatFrame1",       frame = _G.ChatFrame1 },
+        { id = "BlizzChatFrame1Tab",    frame = _G.ChatFrame1Tab },
+        { id = "BlizzQuickJoinToast",   frame = _G.QuickJoinToastButton },
+        { id = "BlizzMainMenuBar",      frame = _G.MainMenuBar },
+        { id = "BlizzMultiBarBL",       frame = _G.MultiBarBottomLeft },
+        { id = "BlizzMultiBarBR",       frame = _G.MultiBarBottomRight },
+        { id = "BlizzMultiBarRight",    frame = _G.MultiBarRight },
+        { id = "BlizzMultiBarLeft",     frame = _G.MultiBarLeft },
+        { id = "BlizzPartyFrame",       frame = _G.PartyFrame or _G.PartyMemberFrame1 },
+        { id = "BlizzCompactParty",     frame = _G.CompactPartyFrame },
+        { id = "BlizzObjectiveTracker", frame = _G.ObjectiveTrackerFrame or _G.QuestWatchFrame },
+    }
+    for i = 1, #liveExtras do
+        local ex = liveExtras[i]
+        local f = ex.frame
+        local vis = true
+        if type(f) == "table" and type(f.IsVisible) == "function" then
+            local okV, v = pcall(f.IsVisible, f)
+            if okV and v == false then vis = false end
+        end
+        if vis then
+            local lr = ReadLiveBlizzRect(f)
+            if lr then
+                out[#out + 1] = { id = ex.id, rect = lr }
+            end
+        end
+    end
     return out
 end
 
@@ -570,13 +598,26 @@ local function EnsureDragOverlay(rec)
     end)
     ov:SetScript("OnDragStart", function()
         HudLayout:Select(rec.id)
+        ov._isDragging = true
         rec.frame:StartMoving()
     end)
     ov:SetScript("OnDragStop", function()
+        ov._isDragging = false
         rec.frame:StopMovingOrSizing()
         HudLayout:SaveCurrentPosition(rec.id)
         HudLayout:RefreshEditUI()
     end)
+    if type(ov.HookScript) == "function" then
+        pcall(ov.HookScript, ov, "OnHide", function()
+            if ov._isDragging then
+                ov._isDragging = false
+                if type(rec.frame.StopMovingOrSizing) == "function" then
+                    pcall(rec.frame.StopMovingOrSizing, rec.frame)
+                end
+                HudLayout:SaveCurrentPosition(rec.id)
+            end
+        end)
+    end
     ov:Hide()
     rec.overlay = ov
     return ov
@@ -625,6 +666,10 @@ function HudLayout:Register(id, frame, defaultAnchor, label, onMoved, opts)
     if not (id and frame and defaultAnchor) then
         return false
     end
+    if type(onMoved) == "table" and opts == nil then
+        opts = onMoved
+        onMoved = nil
+    end
     if type(frame.SetClampedToScreen) == "function" then
         frame:SetClampedToScreen(true)
     end
@@ -634,6 +679,7 @@ function HudLayout:Register(id, frame, defaultAnchor, label, onMoved, opts)
         defaultAnchor = defaultAnchor,
         label = label or id,
         onMoved = onMoved,
+        onReset = (type(opts) == "table" and type(opts.onReset) == "function") and opts.onReset or nil,
         overlay = nil,
         directDrag = false,
         pinTop = (type(opts) == "table" and opts.pinTop == true) and true or false,
@@ -834,6 +880,11 @@ end
 function HudLayout:ResetOne(id)
     local rec = self.registry[id]
     if not rec then return false end
+    if type(rec.onReset) == "function" then
+        pcall(rec.onReset)
+        if self.unlocked then self:RefreshEditUI() end
+        return true
+    end
     if ns.Api.ProfileStore then
         ns.Api.ProfileStore:SetLayout(id, {
             point = rec.defaultAnchor.point,
@@ -909,16 +960,20 @@ end
 
 function HudLayout:ResetAll()
     for id, rec in pairs(self.registry) do
-        if ns.Api.ProfileStore then
-            ns.Api.ProfileStore:SetLayout(id, {
-                point = rec.defaultAnchor.point,
-                relPoint = rec.defaultAnchor.relPoint,
-                x = rec.defaultAnchor.x,
-                y = rec.defaultAnchor.y,
-                scale = 1.0,
-            })
+        if type(rec.onReset) == "function" then
+            pcall(rec.onReset)
+        else
+            if ns.Api.ProfileStore then
+                ns.Api.ProfileStore:SetLayout(id, {
+                    point = rec.defaultAnchor.point,
+                    relPoint = rec.defaultAnchor.relPoint,
+                    x = rec.defaultAnchor.x,
+                    y = rec.defaultAnchor.y,
+                    scale = 1.0,
+                })
+            end
+            self:ApplySavedAnchor(id)
         end
-        self:ApplySavedAnchor(id)
     end
     if ns.Api.ProfileStore then
         ns.Api.ProfileStore:SetLayout("hudEditBar", { point = "TOP", relPoint = "TOP", x = 0, y = -14 })

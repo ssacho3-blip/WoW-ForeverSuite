@@ -28,7 +28,7 @@ assert(ns.Features.StatusPillHud.card._strata == ns.UI.Tokens.ELEVATION.L0_HUD)
 assert(ns.Features.NavigationHud.card._strata == ns.UI.Tokens.ELEVATION.L0_HUD)
 assert(ns.Features.CombatAssistHud.strip._strata == ns.UI.Tokens.ELEVATION.L0_HUD)
 assert(ns.Features.EncounterTimerHud.card._strata == ns.UI.Tokens.ELEVATION.L0_HUD)
-assert(ns.Features.FishingCardHud.card._strata == ns.UI.Tokens.ELEVATION.L1_CARD)
+assert(ns.Features.FishingCardHud.card._strata == ns.UI.Tokens.ELEVATION.L0_HUD)
 
 -- 2. QoL Fast Loot + N6 (IsModifiedClick("AUTOLOOTTOGGLE") + fail-closed modifier/CVar + v1 yield)
 _G.__FS_MOCK.lootCount = 3

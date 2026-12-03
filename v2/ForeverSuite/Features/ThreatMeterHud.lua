@@ -45,7 +45,7 @@ function ThreatMeterHud:Init()
         return self.card
     end
     -- WoW 1.60.1 native damagemeters atlases (feature-detected) with translucent dark glass fallback
-    local card = W.HudGlass(_G.UIParent, METER_WIDTH, DEFAULT_HEIGHT, "ForeverSuiteThreatMeter", T.ELEVATION.L1_CARD, {
+    local card = W.HudGlass(_G.UIParent, METER_WIDTH, DEFAULT_HEIGHT, "ForeverSuiteThreatMeter", T.ELEVATION.L0_HUD, {
         bg = { 0.042, 0.038, 0.048, 0.64 },
         border = T.BORDER.HUD_GLASS,
     })

@@ -62,36 +62,19 @@ function ChatDrawer:EnsureFrame()
     end
     local f = W.PopupCard(_G.UIParent, 620, 410, "ForeverSuiteChatDrawer", T.ELEVATION.L3_OVERLAY)
     f:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 10)
+    f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(selfFrame) selfFrame:StartMoving() end)
     f:SetScript("OnDragStop", function(selfFrame) selfFrame:StopMovingOrSizing() end)
-    f:HookScript("OnShow", function(selfFrame)
-        if not ns.Api.SafeAPI.InCombat() then
-            if type(selfFrame.SetPropagateKeyboardInput) == "function" then
-                pcall(selfFrame.SetPropagateKeyboardInput, selfFrame, true)
-            end
-            if type(selfFrame.EnableKeyboard) == "function" then
-                pcall(selfFrame.EnableKeyboard, selfFrame, true)
-            end
-        end
-    end)
     f:HookScript("OnHide", function(selfFrame)
-        if type(selfFrame.EnableKeyboard) == "function" then pcall(selfFrame.EnableKeyboard, selfFrame, false) end
+        if type(selfFrame.StopMovingOrSizing) == "function" then pcall(selfFrame.StopMovingOrSizing, selfFrame) end
+        if ChatDrawer.searchBox and type(ChatDrawer.searchBox.ClearFocus) == "function" then
+            pcall(ChatDrawer.searchBox.ClearFocus, ChatDrawer.searchBox)
+        end
         if selfFrame._fsSurfaceRim and type(selfFrame._fsSurfaceRim.Hide) == "function" then
             pcall(selfFrame._fsSurfaceRim.Hide, selfFrame._fsSurfaceRim)
-        end
-    end)
-    f:SetScript("OnKeyDown", function(selfFrame, key)
-        local inCombat = ns.Api.SafeAPI.InCombat()
-        if key == "ESCAPE" then
-            if (not inCombat) and type(selfFrame.SetPropagateKeyboardInput) == "function" then
-                pcall(selfFrame.SetPropagateKeyboardInput, selfFrame, false)
-            end
-            selfFrame:Hide()
-        elseif (not inCombat) and type(selfFrame.SetPropagateKeyboardInput) == "function" then
-            pcall(selfFrame.SetPropagateKeyboardInput, selfFrame, true)
         end
     end)
 
@@ -237,6 +220,12 @@ function ChatDrawer:_renderWhisperTab(mod)
     self._rowData = list
     if (not self.selectedThread) and list[1] then
         self.selectedThread = list[1].key
+        if arc and list[1].thread and (list[1].thread.unread or 0) > 0 then
+            CAM.MarkThreadRead(arc, list[1].key)
+            if mod and type(mod.UpdateQuickBarBadges) == "function" then
+                mod:UpdateQuickBarBadges()
+            end
+        end
     end
     local maxOff = (#list > MAX_VISIBLE_ROWS) and (#list - MAX_VISIBLE_ROWS) or 0
     local off = self.listOffset or 0
@@ -394,6 +383,7 @@ end
 
 function ChatDrawer:Open(tabId, threadKey)
     if ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.Print("전투 종료 후 채팅 서랍을 열 수 있습니다.")
         return false, "IN_COMBAT"
     end
     local f = self:EnsureFrame()

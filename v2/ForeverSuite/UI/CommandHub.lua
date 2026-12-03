@@ -179,7 +179,7 @@ function CommandHub:EnsureSearchPalette()
         return nil
     end
 
-    local pal = W.PopupCard(_G.UIParent, 410, 340, "ForeverSuiteV3GlobalSearchPalette", T.ELEVATION.L3_OVERLAY)
+    local pal = W.PopupCard(_G.UIParent, 410, 340, "ForeverSuiteV3GlobalSearchPalette", T.ELEVATION.L3_OVERLAY, { specialFrame = false })
     if type(pal.SetClampedToScreen) == "function" then
         pal:SetClampedToScreen(true)
     end
@@ -215,17 +215,11 @@ function CommandHub:EnsureSearchPalette()
     pal._headerLbl = hdr
     pal._emptyLbl = emptyLbl
     pal:Hide()
-    if type(_G.UISpecialFrames) == "table" then
-        local found = false
-        for i = 1, #_G.UISpecialFrames do
-            if _G.UISpecialFrames[i] == "ForeverSuiteV3GlobalSearchPalette" then
-                found = true
-                break
-            end
-        end
-        if not found then
-            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteV3GlobalSearchPalette"
-        end
+    if self.window and type(self.window.HookScript) == "function" and not self._searchHideHooked then
+        self._searchHideHooked = true
+        pcall(self.window.HookScript, self.window, "OnHide", function()
+            CommandHub:CloseSearchPalette()
+        end)
     end
     self.searchPalette = pal
     return pal

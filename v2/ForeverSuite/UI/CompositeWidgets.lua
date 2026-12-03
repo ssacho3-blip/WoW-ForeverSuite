@@ -288,7 +288,8 @@ function W.CopyPasteModal()
     PaintBox(scroll, T.SURFACE.SUNKEN, T.BORDER.GOLD_SOFT)
 
     local box = CreateFrame("EditBox", nil, scroll)
-    box:SetWidth(476)
+    if type(W.RegisterEditBox) == "function" then W.RegisterEditBox(box) end
+    box:SetWidth(464)
     box:SetHeight(76)
     box:SetAutoFocus(false)
     box:SetTextInsets(8, 8, 6, 6)
@@ -299,7 +300,31 @@ function W.CopyPasteModal()
         pcall(scroll.SetScrollChild, scroll, box)
     else
         box:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
-        box:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 0)
+        box:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -12, 0)
+    end
+    local sb = nil
+    local function SyncModalScrollBar()
+        if not sb then return end
+        local cur = (type(scroll.GetVerticalScroll) == "function" and scroll:GetVerticalScroll()) or 0
+        local maxS = (type(scroll.GetVerticalScrollRange) == "function" and scroll:GetVerticalScrollRange()) or 0
+        local vh = (type(scroll.GetHeight) == "function" and scroll:GetHeight()) or 76
+        if maxS > 0 then
+            sb:SetMetrics(cur, math.max(1, vh), vh + maxS)
+        else
+            sb:SetMetrics(0, 1, 0)
+        end
+    end
+    if type(W.ScrollBar) == "function" then
+        sb = W.ScrollBar(scroll, 76, function(newOff)
+            if type(scroll.SetVerticalScroll) == "function" then
+                local maxS = (type(scroll.GetVerticalScrollRange) == "function" and scroll:GetVerticalScrollRange()) or 0
+                local t = math.max(0, math.min(maxS, newOff or 0))
+                pcall(scroll.SetVerticalScroll, scroll, t)
+            end
+        end)
+        sb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -2, -2)
+        sb:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", -2, 2)
+        scroll._scrollBar = sb
     end
     if type(scroll.EnableMouse) == "function" then
         scroll:EnableMouse(true)
@@ -310,12 +335,38 @@ function W.CopyPasteModal()
     if type(scroll.EnableMouseWheel) == "function" and type(scroll.SetVerticalScroll) == "function" then
         scroll:EnableMouseWheel(true)
         scroll:SetScript("OnMouseWheel", function(self, delta)
+            if type(self.UpdateScrollChildRect) == "function" then pcall(self.UpdateScrollChildRect, self) end
             local cur = (type(self.GetVerticalScroll) == "function" and self:GetVerticalScroll()) or 0
             local maxS = (type(self.GetVerticalScrollRange) == "function" and self:GetVerticalScrollRange()) or 0
             local nxt = cur - (delta * 24)
             if nxt < 0 then nxt = 0 end
             if nxt > maxS then nxt = maxS end
             self:SetVerticalScroll(nxt)
+            SyncModalScrollBar()
+        end)
+    end
+    box:SetScript("OnTextChanged", function()
+        if type(scroll.UpdateScrollChildRect) == "function" then pcall(scroll.UpdateScrollChildRect, scroll) end
+        SyncModalScrollBar()
+    end)
+    box:SetScript("OnCursorChanged", function(_, _, y, _, ch)
+        if type(scroll.GetVerticalScroll) ~= "function" or type(scroll.SetVerticalScroll) ~= "function" then return end
+        if type(scroll.UpdateScrollChildRect) == "function" then pcall(scroll.UpdateScrollChildRect, scroll) end
+        local vh = (type(scroll.GetHeight) == "function" and scroll:GetHeight()) or 76
+        local cur = scroll:GetVerticalScroll() or 0
+        local maxS = (type(scroll.GetVerticalScrollRange) == "function" and scroll:GetVerticalScrollRange()) or 0
+        local top = -(y or 0)
+        local bot = top + (ch or 14)
+        local nxt = cur
+        if top < cur then nxt = top elseif bot > (cur + vh) then nxt = bot - vh end
+        if nxt < 0 then nxt = 0 end
+        if nxt > maxS then nxt = maxS end
+        if nxt ~= cur then pcall(scroll.SetVerticalScroll, scroll, nxt) end
+        SyncModalScrollBar()
+    end)
+    if type(modal.HookScript) == "function" then
+        pcall(modal.HookScript, modal, "OnHide", function()
+            if type(box.ClearFocus) == "function" then pcall(box.ClearFocus, box) end
         end)
     end
     if T and type(T.RegisterSurface) == "function" then
@@ -388,11 +439,26 @@ function W.CopyPasteModal()
         if type(self._box.SetMaxLetters) == "function" then self._box:SetMaxLetters(0) end
         self._title:SetText("★ " .. tostring(titleText or "복사"))
         self._sub:SetText(tostring(subtitleText or "아래 텍스트를 선택한 뒤 Ctrl+C (Cmd+C) 로 복사하세요."))
-        self._box:SetText(tostring(text or ""))
         self._status:SetText("Ctrl+C (또는 Cmd+C) 로 복사 후 닫기를 누르세요.")
         self._status:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
         self._actionBtn:Hide()
         self:Show()
+        self._box:SetText(tostring(text or ""))
+        if type(self._scrollFrame.UpdateScrollChildRect) == "function" then
+            pcall(self._scrollFrame.UpdateScrollChildRect, self._scrollFrame)
+        end
+        if type(self._scrollFrame.SetVerticalScroll) == "function" then
+            pcall(self._scrollFrame.SetVerticalScroll, self._scrollFrame, 0)
+        end
+        SyncModalScrollBar()
+        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
+            ns.Api.GameAdapters.RunAfter(0, function()
+                if self._scrollFrame and type(self._scrollFrame.UpdateScrollChildRect) == "function" then
+                    pcall(self._scrollFrame.UpdateScrollChildRect, self._scrollFrame)
+                end
+                SyncModalScrollBar()
+            end)
+        end
         if type(self._box.SetFocus) == "function" then self._box:SetFocus() end
         if type(self._box.HighlightText) == "function" then self._box:HighlightText() end
     end
@@ -403,10 +469,14 @@ function W.CopyPasteModal()
         if type(self._box.SetMaxLetters) == "function" then self._box:SetMaxLetters(16384) end
         self._title:SetText("★ " .. tostring(titleText or "프로필 가져오기"))
         self._sub:SetText(tostring(subtitleText or "FS2: 또는 FS6|FS2: 프로필 문자열을 붙여넣고 [가져오기 적용]을 누르세요."))
-        self._box:SetText(tostring(initialText or ""))
         self._status:SetText("")
         self._actionBtn:Show()
         self:Show()
+        self._box:SetText(tostring(initialText or ""))
+        if type(self._scrollFrame.UpdateScrollChildRect) == "function" then
+            pcall(self._scrollFrame.UpdateScrollChildRect, self._scrollFrame)
+        end
+        SyncModalScrollBar()
         if type(self._box.SetFocus) == "function" then self._box:SetFocus() end
     end
 

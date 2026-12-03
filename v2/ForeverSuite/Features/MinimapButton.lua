@@ -29,8 +29,12 @@ function MinimapButton:Init()
                     win:Show()
                     ns.UI.CommandHub:SelectPage("ledger")
                 else
-                    local unlocked = ns.UI.HudLayout:ToggleUnlock()
-                    ns.Api.SafeAPI.Print(unlocked and "HUD 이동 모드 활성화 (/fs move)" or "HUD 위치 잠금")
+                    local unlocked, reason = ns.UI.HudLayout:ToggleUnlock()
+                    if reason == "IN_COMBAT" then
+                        ns.Api.SafeAPI.Print("전투 중에는 HUD 이동 모드를 켤 수 없습니다.")
+                    else
+                        ns.Api.SafeAPI.Print(unlocked and "HUD 이동 모드 활성화 (/fs move)" or "HUD 위치 잠금")
+                    end
                 end
             else
                 ns.UI.CommandHub:Toggle()

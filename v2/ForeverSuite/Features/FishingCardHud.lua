@@ -114,13 +114,13 @@ function FishingCardHud:Init()
     if self.card then
         return self.card
     end
-    local card = W.HudGlass(nil, 292, 174, "ForeverSuiteV2FishingCard", T.ELEVATION.L1_CARD, {
+    local card = W.HudGlass(nil, 292, 174, "ForeverSuiteV2FishingCard", T.ELEVATION.L0_HUD, {
         bg = { 0.048, 0.043, 0.052, 0.84 },
         border = T.BORDER.GOLD_SOFT,
         accentBar = true,
     })
 
-    local hdr = W.HudGlass(card, 290, 24, nil, T.ELEVATION.L1_CARD, {
+    local hdr = W.HudGlass(card, 290, 24, nil, T.ELEVATION.L0_HUD, {
         bg = { 0.11, 0.09, 0.06, 0.86 },
         border = { 0.65, 0.50, 0.20, 0.40 },
     })
@@ -245,15 +245,19 @@ function FishingCardHud:Open()
     return true
 end
 
-function FishingCardHud:Close()
-    self.pinned = false
-    self.dismissedForPole = ns.Api.GameAdapters.IsFishingPoleEquipped() == true
+function FishingCardHud:RestoreSessionOverrides()
     if self.soundBoost then
         self:ToggleSoundBoost(false)
     end
     if self.oneKeyInteract then
         self:ToggleOneKeyInteract(false)
     end
+end
+
+function FishingCardHud:Close()
+    self.pinned = false
+    self.dismissedForPole = ns.Api.GameAdapters.IsFishingPoleEquipped() == true
+    self:RestoreSessionOverrides()
     StopTicker()
     self.visible = false
     if self.card then
@@ -481,6 +485,7 @@ function FishingCardHud:Refresh()
 
     local shouldShow = self.pinned or (enabled ~= false and poleEquipped and not self.dismissedForPole)
     if not shouldShow then
+        self:RestoreSessionOverrides()
         StopTicker()
         self.visible = false
         self.card:Hide()

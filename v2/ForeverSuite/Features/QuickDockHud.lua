@@ -146,8 +146,46 @@ function QuickDockHud:Init()
     end
 
     self:ApplyCollapsedVisuals()
+    self:SyncPartyAvoidance()
     self:ApplyVisibility()
     return bar
+end
+
+function QuickDockHud:SyncPartyAvoidance()
+    if not self.bar then return false end
+    if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then return false end
+    local saved = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("quickDock")
+    if type(saved) == "table" and type(saved.point) == "string" then
+        return false
+    end
+    local partyFrames = { _G.CompactPartyFrame, _G.PartyFrame, _G.PartyMemberFrame1 }
+    local maxRight = nil
+    local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" and _G.UIParent:GetEffectiveScale()) or 1.0
+    if type(uiScale) ~= "number" or uiScale <= 0 then uiScale = 1.0 end
+    for i = 1, #partyFrames do
+        local pf = partyFrames[i]
+        if type(pf) == "table" and type(pf.IsVisible) == "function" and type(pf.GetRight) == "function" then
+            local okV, vis = pcall(pf.IsVisible, pf)
+            if okV and vis == true then
+                local okR, pr = pcall(pf.GetRight, pf)
+                local pfScale = (type(pf.GetEffectiveScale) == "function" and pf:GetEffectiveScale()) or uiScale
+                if type(pfScale) ~= "number" or pfScale <= 0 then pfScale = uiScale end
+                if okR and type(pr) == "number" and (not ns.Api.SafeAPI.IsSecret(pr)) and pr > 0 then
+                    local scaledRight = pr * (pfScale / uiScale)
+                    if (not maxRight) or scaledRight > maxRight then
+                        maxRight = scaledRight
+                    end
+                end
+            end
+        end
+    end
+    self.bar:ClearAllPoints()
+    if maxRight and maxRight > 24 then
+        self.bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", math.floor(maxRight + 10 + 0.5), -188)
+        return true
+    end
+    self.bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -188)
+    return false
 end
 
 function QuickDockHud:ApplyCollapsedVisuals()

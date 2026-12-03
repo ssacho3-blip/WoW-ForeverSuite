@@ -378,15 +378,18 @@ mockBuf:PushFront({ message = rawLine })
 assertEq(mockBuf.elements[1].message, rawLine, "B-3: Blizzard historyBuffer entry remains completely untouched (Zero-Taint)")
 _G.hooksecurefunc = savedHookSecure
 
--- B-4: ChatDrawer ESC closes while non-ESC key keeps keyboard propagation intact
+-- B-4: ChatDrawer uses Zero-Taint UISpecialFrames (never captures WASD or OnKeyDown in combat)
 Drawer:Open("whisper")
 assertEq(Drawer.frame:IsShown(), true, "B-4: drawer open before ESC")
 local keyFn = Drawer.frame._scripts and Drawer.frame._scripts["OnKeyDown"]
-assert(type(keyFn) == "function", "B-4: drawer has OnKeyDown handler")
-keyFn(Drawer.frame, "W")
-assertEq(Drawer.frame:IsShown(), true, "B-4: WASD movement key does not close drawer")
-keyFn(Drawer.frame, "ESCAPE")
-assertEq(Drawer.frame:IsShown(), false, "B-4: ESCAPE closes drawer cleanly")
+assertEq(keyFn, nil, "B-4: drawer has no OnKeyDown keyboard trap")
+local inSpecial = false
+for _, n in ipairs(_G.UISpecialFrames or {}) do
+    if n == "ForeverSuiteChatDrawer" then inSpecial = true; break end
+end
+assertEq(inSpecial, true, "B-4: ForeverSuiteChatDrawer registered in UISpecialFrames for safe ESC close")
+Drawer:Hide()
+assertEq(Drawer.frame:IsShown(), false, "B-4: drawer closes cleanly")
 
 -- Default auto-show of chatQuickBar on login + explicit user toggle-off respected after 1-time v6.8 upgrade
 assertEq(ns.Api.ProfileStore:Get("social", "showChatButtons"), true, "showChatButtons defaults to true on login")

@@ -37,12 +37,59 @@ local function StopWatchTicker()
     end
 end
 
+local function SyncMerchantStripAnchor(bar)
+    if not bar then return end
+    local savedPos = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("merchantQuickBar")
+    if type(savedPos) == "table" and type(savedPos.point) == "string" then
+        return
+    end
+    local mf = _G.MerchantFrame
+    local anchored = false
+    if type(mf) == "table" and type(mf.GetLeft) == "function" then
+        local okL, ml = pcall(mf.GetLeft, mf)
+        local okB, mb = false, nil
+        if type(mf.GetBottom) == "function" then
+            okB, mb = pcall(mf.GetBottom, mf)
+        end
+        local okT, mt = false, nil
+        if type(mf.GetTop) == "function" then
+            okT, mt = pcall(mf.GetTop, mf)
+        end
+        if type(mf.GetFrameStrata) == "function" and type(bar.SetFrameStrata) == "function" then
+            local okS, st = pcall(mf.GetFrameStrata, mf)
+            if okS and type(st) == "string" and (not ns.Api.SafeAPI.IsSecret(st)) and st ~= "" then
+                pcall(bar.SetFrameStrata, bar, st)
+            end
+        end
+        if okL and type(ml) == "number" and (not ns.Api.SafeAPI.IsSecret(ml)) and ml >= 0 then
+            local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
+            local mfScale = (type(mf.GetEffectiveScale) == "function") and mf:GetEffectiveScale() or uiScale
+            local ratio = (type(uiScale) == "number" and uiScale > 0 and type(mfScale) == "number" and mfScale > 0) and (mfScale / uiScale) or 1.0
+            if okB and type(mb) == "number" and (not ns.Api.SafeAPI.IsSecret(mb)) and (mb * ratio) >= 38 then
+                bar:ClearAllPoints()
+                bar:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mb * ratio - 4)
+                anchored = true
+            elseif okT and type(mt) == "number" and (not ns.Api.SafeAPI.IsSecret(mt)) and mt > 0 then
+                bar:ClearAllPoints()
+                bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mt * ratio + 4)
+                anchored = true
+            end
+        end
+    end
+    if not anchored then
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -108)
+    end
+end
+
 local function StartWatchTicker()
     if MerchantModule.watchTicker then return end
     if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.StartTicker) == "function" then
         MerchantModule.watchTicker = ns.Api.GameAdapters.StartTicker(0.25, function()
             if (not MerchantModule.merchantOpen) or IsBlizzMerchantFrameHidden() then
                 MerchantModule:OnMerchantClosed()
+            elseif MerchantModule.quickStrip then
+                SyncMerchantStripAnchor(MerchantModule.quickStrip)
             end
         end)
     end
@@ -57,7 +104,7 @@ function MerchantModule:EnsureQuickStrip()
     if not (W and T and type(W.HudGlass) == "function") then
         return nil
     end
-    local bar = W.HudGlass(_G.UIParent, 330, 28, "ForeverSuiteMerchantQuickBar", T.ELEVATION.L2_WORKSPACE, {
+    local bar = W.HudGlass(_G.UIParent, 330, 28, "ForeverSuiteMerchantQuickBar", T.ELEVATION.L1_CARD, {
         bg = { 0.055, 0.048, 0.060, 0.90 },
         border = T.BORDER.GOLD_SOFT,
     })
@@ -133,32 +180,7 @@ end
 function MerchantModule:ShowQuickStrip()
     local bar = self:EnsureQuickStrip()
     if not bar then return false end
-    -- Respect user's saved drag position if previously moved; otherwise anchor above Blizzard MerchantFrame
-    local savedPos = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("merchantQuickBar")
-    if not (type(savedPos) == "table" and type(savedPos.point) == "string") then
-        -- Zero-Taint: read-only MerchantFrame bounds; parent remains strictly _G.UIParent
-        local mf = _G.MerchantFrame
-        local anchored = false
-        if type(mf) == "table" and type(mf.GetLeft) == "function" and type(mf.GetTop) == "function" then
-            local okL, ml = pcall(mf.GetLeft, mf)
-            local okT, mt = pcall(mf.GetTop, mf)
-            if okL and okT and type(ml) == "number" and type(mt) == "number"
-                and (not ns.Api.SafeAPI.IsSecret(ml)) and (not ns.Api.SafeAPI.IsSecret(mt))
-                and ml >= 0 and mt > 0
-            then
-                local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
-                local mfScale = (type(mf.GetEffectiveScale) == "function") and mf:GetEffectiveScale() or uiScale
-                local ratio = (type(uiScale) == "number" and uiScale > 0 and type(mfScale) == "number" and mfScale > 0) and (mfScale / uiScale) or 1.0
-                bar:ClearAllPoints()
-                bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mt * ratio + 4)
-                anchored = true
-            end
-        end
-        if not anchored then
-            bar:ClearAllPoints()
-            bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -108)
-        end
-    end
+    SyncMerchantStripAnchor(bar)
     bar:Show()
     StartWatchTicker()
     return true
@@ -420,6 +442,7 @@ function MerchantModule:OnMerchantShow()
         local body = table.concat(summaryParts, "  ·  ")
         ns.Api.SafeAPI.Print("상점 자동화: " .. body)
         self.lastToast = ns.UI.Widgets.Toast("상점 자동화", body, "SUCCESS")
+        self.lastToastGen = self.lastToast and self.lastToast._toastGen or nil
     end
     return true, "DONE"
 end
@@ -434,9 +457,10 @@ function MerchantModule:OnMerchantClosed()
     if ns.Features.LedgerPage then
         ns.Features.LedgerPage:ClearPendingAttributions()
     end
-    if self.lastToast then
-        self.lastToast:Hide()
+    if self.lastToastGen and ns.UI and ns.UI.Widgets and type(ns.UI.Widgets.HideToastIfGen) == "function" then
+        ns.UI.Widgets.HideToastIfGen(self.lastToastGen)
     end
+    self.lastToastGen = nil
 end
 
 function MerchantModule:OnInteractionHide(interactionType)

@@ -45,12 +45,61 @@ local function StopWatchTicker()
     end
 end
 
+local function SyncMailboxBarAnchor(bar)
+    if not bar then return end
+    local savedMailPos = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("mailboxBar")
+    if type(savedMailPos) == "table" and type(savedMailPos.point) == "string" then
+        return
+    end
+    local mf = _G.MailFrame
+    local anchored = false
+    if type(mf) == "table" and type(mf.GetLeft) == "function" then
+        local okL, ml = pcall(mf.GetLeft, mf)
+        local okB, mb = false, nil
+        if type(mf.GetBottom) == "function" then
+            okB, mb = pcall(mf.GetBottom, mf)
+        end
+        local okT, mt = false, nil
+        if type(mf.GetTop) == "function" then
+            okT, mt = pcall(mf.GetTop, mf)
+        end
+        if type(mf.GetFrameStrata) == "function" and type(bar.SetFrameStrata) == "function" then
+            local okS, st = pcall(mf.GetFrameStrata, mf)
+            if okS and type(st) == "string" and (not ns.Api.SafeAPI.IsSecret(st)) and st ~= "" then
+                pcall(bar.SetFrameStrata, bar, st)
+            end
+        end
+        if okL and type(ml) == "number" and (not ns.Api.SafeAPI.IsSecret(ml)) and ml >= 0 then
+            local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
+            local mfScale = (type(mf.GetEffectiveScale) == "function") and mf:GetEffectiveScale() or uiScale
+            local scalesSafe = (not ns.Api.SafeAPI.IsSecret(uiScale)) and (not ns.Api.SafeAPI.IsSecret(mfScale))
+                and type(uiScale) == "number" and uiScale > 0 and type(mfScale) == "number" and mfScale > 0
+            local ratio = scalesSafe and (mfScale / uiScale) or 1.0
+            if okB and type(mb) == "number" and (not ns.Api.SafeAPI.IsSecret(mb)) and (mb * ratio) >= 52 then
+                bar:ClearAllPoints()
+                bar:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mb * ratio - 4)
+                anchored = true
+            elseif okT and type(mt) == "number" and (not ns.Api.SafeAPI.IsSecret(mt)) and mt > 0 then
+                bar:ClearAllPoints()
+                bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mt * ratio + 4)
+                anchored = true
+            end
+        end
+    end
+    if not anchored then
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -108)
+    end
+end
+
 local function StartWatchTicker()
     if MailboxModule.watchTicker then return end
     if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.StartTicker) == "function" then
         MailboxModule.watchTicker = ns.Api.GameAdapters.StartTicker(0.25, function()
             if (not MailboxModule.isOpen) or IsBlizzMailFrameHidden() then
                 MailboxModule:OnMailClosed()
+            elseif MailboxModule.bar then
+                SyncMailboxBarAnchor(MailboxModule.bar)
             end
         end)
     end
@@ -103,7 +152,7 @@ end
 
 local function EnsureBar()
     if MailboxModule.bar then return MailboxModule.bar end
-    local bar = W.PopupCard(_G.UIParent, 392, 42, "ForeverSuiteMailboxBar", T.ELEVATION.L2_WORKSPACE)
+    local bar = W.PopupCard(_G.UIParent, 392, 42, "ForeverSuiteMailboxBar", T.ELEVATION.L1_CARD)
     if type(W.MakeDraggable) == "function" then
         W.MakeDraggable(bar, "mailboxBar", nil)
     end
@@ -176,32 +225,7 @@ function MailboxModule:Refresh(isInitialShow)
         return nil, "DISABLED"
     end
     EnsureBar()
-    local savedMailPos = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("mailboxBar")
-    if not (type(savedMailPos) == "table" and type(savedMailPos.point) == "string") then
-        local mf = _G.MailFrame
-        local anchored = false
-        if type(mf) == "table" and type(mf.GetLeft) == "function" and type(mf.GetTop) == "function" then
-            local okL, ml = pcall(mf.GetLeft, mf)
-            local okT, mt = pcall(mf.GetTop, mf)
-            if okL and okT and type(ml) == "number" and type(mt) == "number"
-                and (not ns.Api.SafeAPI.IsSecret(ml)) and (not ns.Api.SafeAPI.IsSecret(mt))
-                and ml >= 0 and mt > 0
-            then
-                local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
-                local mfScale = (type(mf.GetEffectiveScale) == "function") and mf:GetEffectiveScale() or uiScale
-                local scalesSafe = (not ns.Api.SafeAPI.IsSecret(uiScale)) and (not ns.Api.SafeAPI.IsSecret(mfScale))
-                    and type(uiScale) == "number" and uiScale > 0 and type(mfScale) == "number" and mfScale > 0
-                local ratio = scalesSafe and (mfScale / uiScale) or 1.0
-                self.bar:ClearAllPoints()
-                self.bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mt * ratio + 4)
-                anchored = true
-            end
-        end
-        if not anchored then
-            self.bar:ClearAllPoints()
-            self.bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -108)
-        end
-    end
+    SyncMailboxBarAnchor(self.bar)
     local summary = ns.Domain.MailboxModel.SummarizeInbox(self:ScanInbox())
     local goldTxt = (summary.totalCopper > 0 and ns.Domain.LedgerModel)
         and (" · " .. ns.Domain.LedgerModel.FormatCopper(summary.totalCopper)) or ""

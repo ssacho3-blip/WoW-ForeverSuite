@@ -90,6 +90,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnGroupRosterUpdate()
         end
+        if ns.Features.QuickDockHud and type(ns.Features.QuickDockHud.SyncPartyAvoidance) == "function" then
+            ns.Features.QuickDockHud:SyncPartyAvoidance()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:charPoints", "CHARACTER_POINTS_CHANGED", function()
         ns.Features.CharacterAssistModule:CheckTalents(false)
@@ -337,28 +340,44 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.RaidFrameSuite:OnThreatUpdate()
         end
     end)
-    ns.Api.EventBus:OnEvent("v69:uiScale", "UI_SCALE_CHANGED", function()
+    ns.Api.EventBus:OnEvent("v69:unitFlags", "UNIT_FLAGS", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if (unit == "target" or unit == "focus") and ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()
+        end
+    end)
+    local function HandleDisplayOrScaleChanged()
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnScaleChanged()
         end
         if ns.UI and ns.UI.CommandHub and ns.UI.CommandHub.window then
             ns.UI.CommandHub:FitScaleToViewport(ns.UI.CommandHub.window)
         end
-        if ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
-            ns.UI.HudLayout:RefreshEditUI()
+        if ns.UI and ns.UI.HudLayout then
+            if type(ns.UI.HudLayout.ApplyAll) == "function" then
+                ns.UI.HudLayout:ApplyAll()
+            end
+            if ns.UI.HudLayout:IsUnlocked() then
+                ns.UI.HudLayout:RefreshEditUI()
+            end
         end
-    end)
-    ns.Api.EventBus:OnEvent("v69:displaySize", "DISPLAY_SIZE_CHANGED", function()
-        if ns.Features.RaidFrameSuite then
-            ns.Features.RaidFrameSuite:OnScaleChanged()
+        if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.RefreshChannelBar) == "function" then
+            ns.Features.ChatToolsModule:RefreshChannelBar()
         end
-        if ns.UI and ns.UI.CommandHub and ns.UI.CommandHub.window then
-            ns.UI.CommandHub:FitScaleToViewport(ns.UI.CommandHub.window)
+        if ns.Features.QuickDockHud and type(ns.Features.QuickDockHud.SyncPartyAvoidance) == "function" then
+            ns.Features.QuickDockHud:SyncPartyAvoidance()
         end
-        if ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
-            ns.UI.HudLayout:RefreshEditUI()
+        if ns.Features.QuestTrackerView then
+            if type(ns.Features.QuestTrackerView.SyncDockAnchor) == "function" then
+                ns.Features.QuestTrackerView:SyncDockAnchor()
+            end
+            if type(ns.Features.QuestTrackerView.RefreshLive) == "function" then
+                ns.Features.QuestTrackerView:RefreshLive()
+            end
         end
-    end)
+    end
+    ns.Api.EventBus:OnEvent("v69:uiScale", "UI_SCALE_CHANGED", HandleDisplayOrScaleChanged)
+    ns.Api.EventBus:OnEvent("v69:displaySize", "DISPLAY_SIZE_CHANGED", HandleDisplayOrScaleChanged)
     local castEvents = {
         "UNIT_SPELLCAST_START",
         "UNIT_SPELLCAST_CHANNEL_START",
@@ -472,6 +491,33 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.QuestTrackerView:RefreshLive()
     end)
     ns.Api.EventBus:OnEvent("v2:combatStart", "PLAYER_REGEN_DISABLED", function()
+        if ns.UI and ns.UI.Widgets and type(ns.UI.Widgets.ClearAllEditBoxFocus) == "function" then
+            ns.UI.Widgets.ClearAllEditBoxFocus()
+        end
+        if ns.Features.CommandPalette and type(ns.Features.CommandPalette.Hide) == "function" then
+            ns.Features.CommandPalette:Hide()
+        end
+        if ns.UI and ns.UI.CommandHub and type(ns.UI.CommandHub.CloseSearchPalette) == "function" then
+            ns.UI.CommandHub:CloseSearchPalette()
+        end
+        if _G.ForeverSuiteV3CopyPasteModal and type(_G.ForeverSuiteV3CopyPasteModal.Hide) == "function" then
+            pcall(_G.ForeverSuiteV3CopyPasteModal.Hide, _G.ForeverSuiteV3CopyPasteModal)
+        end
+        if ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.quickLootPopup
+            and type(ns.Features.DungeonBrowserPage.quickLootPopup.Hide) == "function"
+        then
+            ns.Features.DungeonBrowserPage.quickLootPopup:Hide()
+        end
+        if ns.Features.QuestTrackerView and ns.Features.QuestTrackerView.detailCard
+            and type(ns.Features.QuestTrackerView.detailCard.Hide) == "function"
+        then
+            ns.Features.QuestTrackerView.detailCard:Hide()
+        end
+        if ns.Features.SetupWizard and ns.Features.SetupWizard.frame
+            and type(ns.Features.SetupWizard.frame.Hide) == "function"
+        then
+            ns.Features.SetupWizard.frame:Hide()
+        end
         if ns.UI and ns.UI.Motion and type(ns.UI.Motion.SnapAllForCombat) == "function" then
             ns.UI.Motion.SnapAllForCombat()
         end

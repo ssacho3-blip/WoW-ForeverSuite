@@ -53,7 +53,7 @@ rimTarget:SetFrameLevel(10)
 local getChildrenCalls = 0
 rimTarget.GetChildren = function() getChildrenCalls = getChildrenCalls + 1; return nil end
 local rim = Draw.CreateSurfaceRim(rimTarget, T.BORDER.GOLD)
-assert(rim ~= nil and rim:GetParent() == rimParent, "AC2: SurfaceRim must be a sibling sharing target's parent")
+assert(rim ~= nil and rim:GetParent() == rimTarget, "AC2: SurfaceRim must be a direct non-mouse child of target so C++ inherits Hide/SetShown/Alpha/Scale/Strata atomically")
 assertEq(rim:IsMouseEnabled(), false, "AC2: SurfaceRim must have EnableMouse(false)")
 assert(rim:GetFrameLevel() >= 30, "AC2: SurfaceRim frame level must sit above target and nested children (target+20)")
 assertEq(getChildrenCalls, 0, "AC2: SurfaceRim must never call GetChildren")

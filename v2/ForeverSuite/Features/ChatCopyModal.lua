@@ -43,12 +43,17 @@ function ChatCopyModal:EnsureFrame()
     end
     local f = W.PopupCard(_G.UIParent, 540, 310, "ForeverSuiteChatCopyModal", T.ELEVATION.L3_OVERLAY)
     f:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 24)
+    f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(selfFrame) selfFrame:StartMoving() end)
     f:SetScript("OnDragStop", function(selfFrame) selfFrame:StopMovingOrSizing() end)
     f:HookScript("OnHide", function(selfFrame)
+        if type(selfFrame.StopMovingOrSizing) == "function" then pcall(selfFrame.StopMovingOrSizing, selfFrame) end
+        if ChatCopyModal.editBox and type(ChatCopyModal.editBox.ClearFocus) == "function" then
+            pcall(ChatCopyModal.editBox.ClearFocus, ChatCopyModal.editBox)
+        end
         if selfFrame._fsSurfaceRim and type(selfFrame._fsSurfaceRim.Hide) == "function" then
             pcall(selfFrame._fsSurfaceRim.Hide, selfFrame._fsSurfaceRim)
         end
@@ -96,16 +101,32 @@ function ChatCopyModal:ShowText(titleText, rawText)
     if self.titleLbl and type(self.titleLbl.SetText) == "function" then
         self.titleLbl:SetText(tostring(titleText or "채팅 복사 (Ctrl+C · ESC 닫기)"))
     end
-    if self.editBox then
-        pcall(self.editBox.SetText, self.editBox, clean)
+    local minLvl = 60
+    local drawer = ns.Features.ChatDrawer and ns.Features.ChatDrawer.frame
+    if drawer and type(drawer.GetFrameLevel) == "function" then
+        local dLvl = drawer:GetFrameLevel() or 0
+        if dLvl + 40 > minLvl then minLvl = dLvl + 40 end
+    end
+    if type(f.SetFrameLevel) == "function" then
+        local cur = (type(f.GetFrameLevel) == "function" and f:GetFrameLevel()) or 0
+        if cur < minLvl then f:SetFrameLevel(minLvl) end
     end
     f:Show()
+    if type(f.Raise) == "function" then pcall(f.Raise, f) end
     if self.editBox then
+        pcall(self.editBox.SetText, self.editBox, clean)
         if type(self.editBox.SetFocus) == "function" then
             pcall(self.editBox.SetFocus, self.editBox)
         end
         if type(self.editBox.HighlightText) == "function" then
             pcall(self.editBox.HighlightText, self.editBox, 0)
+        end
+        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
+            ns.Api.GameAdapters.RunAfter(0, function()
+                if self.editBox and type(self.editBox.UpdateScrollChildRect) == "function" then
+                    pcall(self.editBox.UpdateScrollChildRect, self.editBox)
+                end
+            end)
         end
     end
     return true
