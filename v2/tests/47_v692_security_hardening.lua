@@ -436,6 +436,82 @@ do
     if _G.C_AddOns then _G.C_AddOns.GetAddOnMetadata = function() return nil end end
     assertEq(ns.Api.SafeAPI.GetAddonVersion(), "6.9.2", "ForeverSuite version bumped to 6.9.2")
     if _G.C_AddOns then _G.C_AddOns.GetAddOnMetadata = origMeta end
+
+    -- Live Hotfix Regressions: Stuck SurfaceRim on ChatDrawer/ChatCopyModal Hide, FS-CR-01, FS-CR-02, FS-CR-04
+    local cd = ns.Features.ChatDrawer
+    cd:Open("log")
+    assertEq(cd.frame:IsShown(), true, "ChatDrawer opens cleanly")
+    if cd.frame._fsSurfaceRim then
+        assertEq(cd.frame._fsSurfaceRim:IsShown(), true, "ChatDrawer SurfaceRim shows with drawer")
+    end
+    cd:Hide()
+    assertEq(cd.frame:IsShown(), false, "ChatDrawer hides cleanly")
+    if cd.frame._fsSurfaceRim then
+        assertEq(cd.frame._fsSurfaceRim:IsShown(), false, "ChatDrawer SurfaceRim MUST hide when drawer hides (no stuck box)")
+    end
+
+    local ccm = ns.Features.ChatCopyModal
+    local okShow = ccm:ShowText("테스트 복사", "line1\nline2")
+    assertEq(okShow, true, "ChatCopyModal opens out of combat")
+    assert(ccm.editBox and ccm.editBox._editBox ~= nil, "FS-CR-04: MultiLineCopyBox wraps inner EditBox in ScrollFrame")
+    if ccm.frame._fsSurfaceRim then
+        assertEq(ccm.frame._fsSurfaceRim:IsShown(), true, "ChatCopyModal SurfaceRim shows with modal")
+    end
+    ns.Features.ChatToolsModule:OnCombatEnter()
+    assertEq(ccm.frame:IsShown(), false, "FS-CR-01: ChatCopyModal auto-hides on combat enter")
+    if ccm.frame._fsSurfaceRim then
+        assertEq(ccm.frame._fsSurfaceRim:IsShown(), false, "ChatCopyModal SurfaceRim MUST hide when modal hides (no stuck box)")
+    end
+
+    local origCombat = _G.InCombatLockdown
+    _G.InCombatLockdown = function() return true end
+    local okComb, errComb = ccm:ShowText("전투 중", "blocked")
+    assertEq(okComb, false, "FS-CR-01: ChatCopyModal refuses to open during combat")
+    assertEq(errComb, "IN_COMBAT", "FS-CR-01: returns IN_COMBAT")
+    _G.InCombatLockdown = origCombat
+
+    -- FS-CR-02: ImportSnapshot preserves lastTs and key
+    local arcSnap = CAM.ImportSnapshot({
+        threadOrder = { "탱커님" },
+        threads = {
+            ["탱커님"] = {
+                displayName = "탱커님",
+                lastTs = 1796300000,
+                unread = 1,
+                messages = { { sender = "탱커님", text = "ㄱㄱ", timestamp = 1796300000 } },
+            },
+        },
+    }, 1796300010)
+    assertEq(arcSnap.threads["탱커님"].lastTs, 1796300000, "FS-CR-02: ImportSnapshot preserves thread.lastTs")
+    assertEq(arcSnap.threads["탱커님"].key, "탱커님", "FS-CR-02: ImportSnapshot preserves thread.key")
+
+    -- ChatQuickBar ergonomics: dynamic placement strictly ABOVE ChatFrame1 + tabs, drag handle, 1-click hide button
+    local ctmMod = ns.Features.ChatToolsModule
+    local origCf1 = _G.ChatFrame1
+    local origTab1 = _G.ChatFrame1Tab
+    _G.ChatFrame1 = {
+        GetLeft = function() return 32 end,
+        GetTop = function() return 280 end,
+        GetEffectiveScale = function() return 1.0 end,
+    }
+    _G.ChatFrame1Tab = {
+        GetTop = function() return 306 end,
+    }
+    ns.Api.ProfileStore:Set("social", "showChatButtons", true)
+    ctmMod:RefreshChannelBar()
+    local pt, _, _, bx, by = ctmMod.channelBar:GetPoint(1)
+    assertEq(pt, "BOTTOMLEFT", "ChatQuickBar anchors BOTTOMLEFT above ChatFrame1")
+    assertEq(bx, 32, "ChatQuickBar aligns horizontally with ChatFrame1 left edge")
+    assert(by >= 312, "ChatQuickBar clears ChatFrame1 + ChatFrame1Tab with zero overlap (y=" .. tostring(by) .. ")")
+    assert(ctmMod.dragHandleBtn ~= nil and ctmMod.hideBarBtn ~= nil, "ChatQuickBar exposes drag handle and 1-click hide button")
+    local onHideClick = ctmMod.hideBarBtn:GetScript("OnClick")
+    assert(type(onHideClick) == "function", "ChatQuickBar hide button has OnClick handler")
+    onHideClick(ctmMod.hideBarBtn)
+    assertEq(ctmMod.channelBar:IsShown(), false, "ChatQuickBar 1-click hide button hides bar")
+    assertEq(ns.Api.ProfileStore:Get("social", "showChatButtons"), false, "ChatQuickBar 1-click hide persists showChatButtons=false")
+    ns.Api.ProfileStore:Set("social", "showChatButtons", true)
+    _G.ChatFrame1 = origCf1
+    _G.ChatFrame1Tab = origTab1
 end
 
 print("PASS: 47_v692_security_hardening (all 20 Carbon Security Audit v6.9.2 regressions verified)")

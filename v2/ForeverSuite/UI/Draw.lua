@@ -354,17 +354,25 @@ function Draw.CreateSurfaceRim(target, borderColor)
     rim:SetFrameLevel(lvl + 20)
     Draw.CreateHairline(rim, col)
 
+    local function syncRimShow()
+        if type(target.GetFrameStrata) == "function" and type(rim.SetFrameStrata) == "function" then
+            local st = target:GetFrameStrata()
+            if st then rim:SetFrameStrata(st) end
+        end
+        local curLvl = (type(target.GetFrameLevel) == "function" and target:GetFrameLevel()) or 1
+        rim:SetFrameLevel(curLvl + 20)
+        rim:Show()
+    end
+    local function syncRimHide()
+        rim:Hide()
+    end
     if type(target.HookScript) == "function" then
-        pcall(target.HookScript, target, "OnShow", function()
-            if type(target.GetFrameStrata) == "function" and type(rim.SetFrameStrata) == "function" then
-                local st = target:GetFrameStrata()
-                if st then rim:SetFrameStrata(st) end
-            end
-            local curLvl = (type(target.GetFrameLevel) == "function" and target:GetFrameLevel()) or 1
-            rim:SetFrameLevel(curLvl + 20)
-            rim:Show()
-        end)
-        pcall(target.HookScript, target, "OnHide", function() rim:Hide() end)
+        pcall(target.HookScript, target, "OnShow", syncRimShow)
+        pcall(target.HookScript, target, "OnHide", syncRimHide)
+    end
+    if type(_G.hooksecurefunc) == "function" then
+        pcall(_G.hooksecurefunc, target, "Show", syncRimShow)
+        pcall(_G.hooksecurefunc, target, "Hide", syncRimHide)
     end
     if type(target.IsShown) == "function" and not target:IsShown() then
         rim:Hide()

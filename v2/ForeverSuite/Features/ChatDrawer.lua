@@ -67,11 +67,21 @@ function ChatDrawer:EnsureFrame()
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(selfFrame) selfFrame:StartMoving() end)
     f:SetScript("OnDragStop", function(selfFrame) selfFrame:StopMovingOrSizing() end)
-    f:SetScript("OnShow", function(selfFrame)
-        if type(selfFrame.EnableKeyboard) == "function" then pcall(selfFrame.EnableKeyboard, selfFrame, true) end
+    f:HookScript("OnShow", function(selfFrame)
+        if not ns.Api.SafeAPI.InCombat() then
+            if type(selfFrame.SetPropagateKeyboardInput) == "function" then
+                pcall(selfFrame.SetPropagateKeyboardInput, selfFrame, true)
+            end
+            if type(selfFrame.EnableKeyboard) == "function" then
+                pcall(selfFrame.EnableKeyboard, selfFrame, true)
+            end
+        end
     end)
-    f:SetScript("OnHide", function(selfFrame)
+    f:HookScript("OnHide", function(selfFrame)
         if type(selfFrame.EnableKeyboard) == "function" then pcall(selfFrame.EnableKeyboard, selfFrame, false) end
+        if selfFrame._fsSurfaceRim and type(selfFrame._fsSurfaceRim.Hide) == "function" then
+            pcall(selfFrame._fsSurfaceRim.Hide, selfFrame._fsSurfaceRim)
+        end
     end)
     f:SetScript("OnKeyDown", function(selfFrame, key)
         local inCombat = ns.Api.SafeAPI.InCombat()

@@ -132,17 +132,35 @@ local function CreateSiblingEditBorder(editBox)
     return rec
 end
 
-local function SyncEditBorderColor(editBox)
+local function SyncEditBorderColor(editBox, forceHide)
     local rec = editBorderMap[editBox]
     if not rec then
         return
     end
-    local shown = SafeFrameIsShown(editBox)
+    local shown = (not forceHide) and SafeFrameIsShown(editBox)
+    if shown and type(editBox.GetAlpha) == "function" then
+        local okA, alpha = pcall(editBox.GetAlpha, editBox)
+        if okA and (not IsSecret(alpha)) and type(alpha) == "number" and alpha <= 0.05 then
+            shown = false
+        end
+    end
+    if shown and type(editBox.HasFocus) == "function" then
+        local okF, focused = pcall(editBox.HasFocus, editBox)
+        if okF and (not IsSecret(focused)) and focused == false then
+            shown = false
+        end
+    end
     if not shown then
         pcall(rec.frame.Hide, rec.frame)
         return
     end
-    local chatType = type(editBox.GetAttribute) == "function" and select(2, pcall(editBox.GetAttribute, editBox, "chatType")) or nil
+    local okAttr, chatType = false, nil
+    if type(editBox.GetAttribute) == "function" then
+        okAttr, chatType = pcall(editBox.GetAttribute, editBox, "chatType")
+        if (not okAttr) or IsSecret(chatType) or type(chatType) ~= "string" then
+            chatType = nil
+        end
+    end
     local col = ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetChatTypeColorSafe(chatType)
     local r, g, b = 0.85, 0.72, 0.35
     if col then
@@ -253,7 +271,9 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
         if not editBorderHooked[editBox] then
             editBorderHooked[editBox] = true
             pcall(editBox.HookScript, editBox, "OnShow", function(eb) SyncEditBorderColor(eb) end)
-            pcall(editBox.HookScript, editBox, "OnHide", function(eb) SyncEditBorderColor(eb) end)
+            pcall(editBox.HookScript, editBox, "OnHide", function(eb) SyncEditBorderColor(eb, true) end)
+            pcall(editBox.HookScript, editBox, "OnEditFocusGained", function(eb) SyncEditBorderColor(eb) end)
+            pcall(editBox.HookScript, editBox, "OnEditFocusLost", function(eb) SyncEditBorderColor(eb, true) end)
         end
         if type(_G.hooksecurefunc) == "function" then
             if (not editMethodHooked[editBox]) and type(editBox.UpdateHeader) == "function" then

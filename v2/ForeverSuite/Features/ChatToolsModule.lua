@@ -113,15 +113,60 @@ function ChatToolsModule:EnsureState()
     end
 end
 
+local function ReadSafeFrameEdge(frame, methodName)
+    if type(frame) ~= "table" or type(frame[methodName]) ~= "function" then
+        return nil
+    end
+    local ok, v = pcall(frame[methodName], frame)
+    if (not ok) or ns.Api.SafeAPI.IsSecret(v) or type(v) ~= "number" or v ~= v then
+        return nil
+    end
+    return v
+end
+
+local function ComputeSafeChatBarAnchor()
+    local cf = _G.ChatFrame1
+    local left = ReadSafeFrameEdge(cf, "GetLeft")
+    local top = ReadSafeFrameEdge(cf, "GetTop")
+    if not (left and top and left >= 0 and top > 0) then
+        return nil
+    end
+    local uiScale = ReadSafeFrameEdge(_G.UIParent, "GetEffectiveScale") or 1.0
+    local cfScale = ReadSafeFrameEdge(cf, "GetEffectiveScale") or uiScale
+    if uiScale <= 0 or cfScale <= 0 then
+        uiScale, cfScale = 1.0, 1.0
+    end
+    local ratio = cfScale / uiScale
+    local topEdge = top * ratio
+    local tabTop = ReadSafeFrameEdge(_G.ChatFrame1Tab, "GetTop")
+    local dockTop = ReadSafeFrameEdge(_G.GeneralDockManager, "GetTop")
+    local headerTop = topEdge + 30
+    if tabTop and tabTop > 0 then
+        local tScaled = tabTop * ratio
+        if tScaled + 6 > headerTop then headerTop = tScaled + 6 end
+    end
+    if dockTop and dockTop > 0 then
+        local dScaled = dockTop * ratio
+        if dScaled + 6 > headerTop then headerTop = dScaled + 6 end
+    end
+    return math.floor(left * ratio + 0.5), math.floor(headerTop + 0.5)
+end
+
 function ChatToolsModule:EnsureChannelBar()
     if self.channelBar then return self.channelBar end
-    local bar = W.Card(_G.UIParent, 376, 24, "ForeverSuiteChatQuickBar", T.ELEVATION.L0_HUD)
-    W.SetBorderColor(bar, T.BORDER.SUBTLE)
+    local bar = W.Card(_G.UIParent, 384, 26, "ForeverSuiteChatQuickBar", T.ELEVATION.L1_CARD)
+    W.SetBorderColor(bar, T.BORDER.GOLD_SOFT)
     local barBtns = {}
-    local x = 4
+
+    -- Plain Left-Drag handle (no Shift needed) so users can effortlessly reposition the bar
+    local dragBtn = W.MiniButton(bar, "::", 16, 20, function() end, "드래그하여 채팅 바 위치 이동")
+    dragBtn:SetPoint("LEFT", bar, "LEFT", 4, 0)
+    self.dragHandleBtn = dragBtn
+
+    local x = 22
     for _, spec in ipairs(QUICK_CHANNELS) do
         local captured = spec
-        local b = W.MiniButton(bar, spec.label, 42, 18, function()
+        local b = W.MiniButton(bar, spec.label, 38, 20, function()
             if bar._fsJustDragged then bar._fsJustDragged = false; return end
             local prefix = captured.prefix
             if captured.join then
@@ -134,24 +179,30 @@ function ChatToolsModule:EnsureChannelBar()
             if type(_G.ChatFrame_OpenChat) == "function" then
                 pcall(_G.ChatFrame_OpenChat, prefix)
             end
-        end, captured.label .. " 채널 바로 열기 (" .. captured.prefix .. " · Shift+드래그 이동)")
+        end, captured.label .. " 채널 바로 열기 (" .. captured.prefix .. " · 좌측 :: 드래그 이동)")
         b:SetPoint("LEFT", bar, "LEFT", x, 0)
         barBtns[#barBtns + 1] = b
-        x = x + 45
+        x = x + 40
     end
 
-    local wBtn = W.MiniButton(bar, "귓", 44, 18, function()
+    local sep = bar:CreateTexture(nil, "ARTWORK")
+    sep:SetSize(1, 14)
+    sep:SetPoint("LEFT", bar, "LEFT", x + 1, 0)
+    sep:SetColorTexture(T.BORDER.GOLD_SOFT[1], T.BORDER.GOLD_SOFT[2], T.BORDER.GOLD_SOFT[3], 0.55)
+    x = x + 5
+
+    local wBtn = W.MiniButton(bar, "귓", 42, 20, function()
         if bar._fsJustDragged then bar._fsJustDragged = false; return end
         if ns.Features.ChatDrawer then
             ns.Features.ChatDrawer:Toggle("whisper")
         end
     end, "귓속말 스레드 서랍 열기 (/fs chat)")
-    wBtn:SetPoint("LEFT", bar, "LEFT", x + 2, 0)
+    wBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
     self.whisperBadgeBtn = wBtn
     barBtns[#barBtns + 1] = wBtn
-    x = x + 49
+    x = x + 45
 
-    local lBtn = W.MiniButton(bar, "로그", 42, 18, function()
+    local lBtn = W.MiniButton(bar, "로그", 38, 20, function()
         if bar._fsJustDragged then bar._fsJustDragged = false; return end
         if ns.Features.ChatDrawer then
             ns.Features.ChatDrawer:Toggle("log")
@@ -160,9 +211,9 @@ function ChatToolsModule:EnsureChannelBar()
     lBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
     self.logBadgeBtn = lBtn
     barBtns[#barBtns + 1] = lBtn
-    x = x + 45
+    x = x + 41
 
-    local sBtn = W.MiniButton(bar, "격리", 46, 18, function()
+    local sBtn = W.MiniButton(bar, "격리", 44, 20, function()
         if bar._fsJustDragged then bar._fsJustDragged = false; return end
         if ns.Features.ChatDrawer then
             ns.Features.ChatDrawer:Toggle("spam")
@@ -171,6 +222,18 @@ function ChatToolsModule:EnsureChannelBar()
     sBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
     self.spamBadgeBtn = sBtn
     barBtns[#barBtns + 1] = sBtn
+    x = x + 47
+
+    local hideBtn = W.MiniButton(bar, "×", 20, 20, function()
+        if bar._fsJustDragged then bar._fsJustDragged = false; return end
+        if ns.Api.ProfileStore then
+            ns.Api.ProfileStore:Set("social", "showChatButtons", false)
+        end
+        bar:Hide()
+        ns.Api.SafeAPI.Print("채팅 빠른 바를 숨겼습니다. (/fs 설정 -> 소셜에서 다시 켤 수 있습니다)")
+    end, "채팅 빠른 바 숨기기")
+    hideBtn:SetPoint("LEFT", bar, "LEFT", x, 0)
+    self.hideBarBtn = hideBtn
 
     ns.UI.HudLayout:Register("chatQuickBar", bar, {
         point = "BOTTOMLEFT",
@@ -179,6 +242,7 @@ function ChatToolsModule:EnsureChannelBar()
         y = 224,
     }, "채팅 빠른 채널 바")
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
+        ns.UI.HudLayout:EnableDirectDrag("chatQuickBar", dragBtn, { requireShift = false, moveTarget = bar })
         ns.UI.HudLayout:EnableDirectDrag("chatQuickBar", bar, { requireShift = true })
         for i = 1, #barBtns do
             ns.UI.HudLayout:EnableDirectDrag("chatQuickBar", barBtns[i], { requireShift = true, moveTarget = bar })
@@ -204,6 +268,14 @@ end
 function ChatToolsModule:RefreshChannelBar()
     local bar = self:EnsureChannelBar()
     if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then return end
+    local savedPos = ns.Api.ProfileStore and ns.Api.ProfileStore:GetLayout("chatQuickBar")
+    if not (type(savedPos) == "table" and type(savedPos.point) == "string") then
+        local safeX, safeY = ComputeSafeChatBarAnchor()
+        if safeX and safeY then
+            bar:ClearAllPoints()
+            bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", safeX, safeY)
+        end
+    end
     if ns.Api.ProfileStore:Get("social", "showChatButtons") == true then
         bar:Show()
     else
@@ -429,6 +501,9 @@ end
 function ChatToolsModule:OnCombatEnter()
     if ns.Features.ChatDrawer then
         ns.Features.ChatDrawer:OnCombatEnter()
+    end
+    if ns.Features.ChatCopyModal then
+        ns.Features.ChatCopyModal:Hide()
     end
     if ns.Features.ChatCopyModal then
         ns.Features.ChatCopyModal:Hide()
@@ -672,6 +747,11 @@ function ChatToolsModule:Init()
         ns.Api.ProfileStore:SetState("chatQuickBarV68Defaulted", true)
     end
     self:RefreshChannelBar()
+    if ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
+        ns.Api.GameAdapters.RunAfter(0.5, function()
+            ChatToolsModule:RefreshChannelBar()
+        end)
+    end
 
     -- Wire Blizzard/ChatFrameAdapter (0 hooks when Chattynator yields, AC-4)
     if ns.Blizzard and ns.Blizzard.ChatFrameAdapter and ns.Api.ProfileStore:Get("social", "chatEnhanceFrame") ~= false then

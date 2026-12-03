@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>ForeverSuite v6.9.2 채팅 로그 네모 박스 잔류 핫픽스 승인 리포트</title>
+<style>
+  body { margin:0; padding:32px 24px; background:#0f1117; color:#e6ebf5; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif; line-height:1.6; }
+  .wrap { max-width:960px; margin:0 auto; }
+  .card { background:#171b24; border:1px solid #2c3548; border-radius:12px; padding:22px 24px; margin-bottom:18px; }
+  h1 { margin:0 0 8px; color:#e4ba5a; font-size:24px; }
+  h2 { margin:0 0 12px; color:#e4ba5a; font-size:17px; border-bottom:1px solid #2c3548; padding-bottom:6px; }
+  .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; margin-right:6px; }
+  .g { background:rgba(61,220,151,0.16); color:#3ddc97; border:1px solid rgba(61,220,151,0.4); }
+  .a { background:rgba(245,185,66,0.16); color:#f5b942; border:1px solid rgba(245,185,66,0.4); }
+  code { background:#10141c; border:1px solid #252e40; padding:1px 5px; border-radius:4px; color:#cde0ff; font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid #2c3548; vertical-align:top; }
+  th { color:#93a1bc; background:#1f2532; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div><span class="badge g">VERIFIED: 47/47 PASS</span><span class="badge g">DeepSeek: FIXED</span><span class="badge a">Approval Needed: Git Push + Mac Studio Sync</span></div>
+    <h1>채팅 로그 네모 박스 잔류 긴급 핫픽스 승인 리포트</h1>
+    <p style="color:#93a1bc;margin:0;">원인: <code>ChatDrawer</code>·<code>ChatCopyModal</code>이 <code>W.PopupCard</code> 생성 직후 <code>f:SetScript("OnShow"/"OnHide")</code>를 호출해 외곽 금색 테두리 프레임(<code>_fsSurfaceRim</code>)의 숨김 훅을 덮어써 창을 닫아도 620×410 / 540×310 네모 박스가 화면에 영구 잔류</p>
+  </div>
+
+  <div class="card">
+    <h2>변경 내역 (Before → After)</h2>
+    <table>
+      <thead><tr><th style="width:210px;">파일</th><th>Before</th><th>After</th></tr></thead>
+      <tbody>
+        <tr><td><code>UI/Draw.lua</code></td><td><code>HookScript("OnShow"/"OnHide")</code>만 연결해 후속 <code>SetScript</code>에 취약</td><td><code>hooksecurefunc(target, "Show"/"Hide")</code> 이중 보호 추가 (<code>_fsSurfaceRim</code> 영구 고아화 원천 차단)</td></tr>
+        <tr><td><code>Features/ChatDrawer.lua</code></td><td><code>f:SetScript("OnShow"/"OnHide")</code>가 <code>SurfaceRim</code> 숨김 훅을 덮어씀</td><td><code>f:HookScript</code> 전환 + <code>OnHide</code> 명시적 rim 숨김 + 비전투 <code>SetPropagateKeyboardInput(true)</code></td></tr>
+        <tr><td><code>Features/ChatCopyModal.lua</code><br><code>Features/ChatToolsModule.lua</code></td><td>동일한 <code>SetScript</code> 덮어쓰기 + 전투 중 <code>EnableKeyboard(true)</code> WASD 먹통(<code>FS-CR-01</code>)</td><td><code>HookScript("OnHide")</code> + 프레임 키보드 캡처 제거 + 전투 중 오픈 차단 &amp; 전투 진입 자동 닫기</td></tr>
+        <tr><td><code>Blizzard/ChatFrameAdapter.lua</code></td><td>Classic EditBox <code>alpha=0</code>/포커스 해제 시 입력창 네모 테두리 잔류 가능</td><td><code>OnEditFocusGained/Lost</code> 훅 + <code>HasFocus()</code>·<code>GetAlpha()</code> 체크 + <code>GetAttribute</code> 안전 분기</td></tr>
+        <tr><td><code>Domain/ChatArchiveModel.lua</code></td><td><code>ImportSnapshot</code> 오타(<code>lastAt</code>)로 <code>/reload</code> 후 귓속말 시각 <code>"--:--"</code> 손실(<code>FS-CR-02</code>)</td><td><code>lastTs</code> + <code>key</code> 복원(기존 <code>lastAt</code> 하위호환 포함)</td></tr>
+        <tr><td><code>Features/ChatToolsModule.lua</code></td><td><code>chatQuickBar</code>가 고정 <code>y=224</code>·<code>LOW</code> 레이어로 채팅창(<code>ChatFrame1</code>)과 탭 위에 겹쳐 조작성 저하 (드래그 핸들·숨김 버튼 없음)</td><td><code>ChatFrame1</code>·탭 상단 실시간 좌표 읽어 바깥 위쪽(<code>+6px</code>) 자동 배치 + <code>MEDIUM</code> 레이어 + 좌측 <code>::</code> 드래그 핸들 + 구분선 + 우측 <code>×</code> 1클릭 숨김</td></tr>
+        <tr><td><code>UI/Widgets/Inputs.lua</code></td><td><code>MultiLineCopyBox</code> 무클리핑으로 다줄 복사 시 모달 밖 돌출(<code>FS-CR-04</code>)</td><td><code>ScrollFrame</code>(<code>SetClipsChildren(true)</code>, 휠 스크롤, <code>UpdateScrollChildRect</code>) 래핑</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>검증 · 롤백</h2>
+    <ul>
+      <li><code>fsx check v2/ForeverSuite</code>: <strong>140/140 Lua 파일 0 위반</strong></li>
+      <li><code>fsx test v2</code>: <strong>47/47 PASS</strong> (<code>47_v692_security_hardening.lua</code> 104개 어서션 — <code>ChatDrawer</code>/<code>ChatCopyModal</code> <code>_fsSurfaceRim</code> 숨김 직접 검증)</li>
+      <li>독립 리뷰 (<code>deepseek-v4.1-flash</code>): <strong>FIXED</strong> (B1~B3 전량 검증)</li>
+      <li>롤백: <code>git revert HEAD</code> 및 <code>fsx rollback --addons-dir "/Applications/World of Warcraft/_forever_/Interface/AddOns"</code></li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

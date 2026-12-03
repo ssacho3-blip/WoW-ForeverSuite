@@ -603,10 +603,17 @@ function Widgets.SearchBox(parent, width, placeholder, onChange)
     return box
 end
 
--- 12. MultiLineCopyBox (non-StaticPopup selectable multi-line EditBox for URL & chat log copy)
+-- 12. MultiLineCopyBox (non-StaticPopup selectable clipped ScrollFrame + multi-line EditBox for URL & chat log copy)
 function Widgets.MultiLineCopyBox(parent, width, height, onEscape)
-    local box = CreateFrame("EditBox", nil, parent)
-    box:SetSize(width or 480, height or 210)
+    local w = width or 480
+    local h = height or 210
+    local scroll = CreateFrame("ScrollFrame", nil, parent)
+    scroll:SetSize(w, h)
+    if type(scroll.SetClipsChildren) == "function" then
+        pcall(scroll.SetClipsChildren, scroll, true)
+    end
+    local box = CreateFrame("EditBox", nil, scroll)
+    box:SetSize(w, h)
     if type(box.SetMultiLine) == "function" then pcall(box.SetMultiLine, box, true) end
     if type(box.SetAutoFocus) == "function" then pcall(box.SetAutoFocus, box, false) end
     if type(box.SetMaxLetters) == "function" then pcall(box.SetMaxLetters, box, 0) end
@@ -616,9 +623,65 @@ function Widgets.MultiLineCopyBox(parent, width, height, onEscape)
     if type(box.SetTextColor) == "function" then
         pcall(box.SetTextColor, box, T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], 1)
     end
+    if type(scroll.SetScrollChild) == "function" then
+        pcall(scroll.SetScrollChild, scroll, box)
+    else
+        box:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
+        box:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 0)
+    end
+    if type(scroll.EnableMouse) == "function" then
+        pcall(scroll.EnableMouse, scroll, true)
+        scroll:SetScript("OnMouseDown", function()
+            if type(box.SetFocus) == "function" then pcall(box.SetFocus, box) end
+        end)
+    end
+    if type(scroll.EnableMouseWheel) == "function" and type(scroll.SetVerticalScroll) == "function" then
+        pcall(scroll.EnableMouseWheel, scroll, true)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local cur = (type(self.GetVerticalScroll) == "function" and self:GetVerticalScroll()) or 0
+            local maxS = (type(self.GetVerticalScrollRange) == "function" and self:GetVerticalScrollRange()) or 0
+            local nxt = cur - (delta * 24)
+            if nxt < 0 then nxt = 0 end
+            if nxt > maxS then nxt = maxS end
+            self:SetVerticalScroll(nxt)
+        end)
+    end
+    box:SetScript("OnTextChanged", function()
+        if type(scroll.UpdateScrollChildRect) == "function" then
+            pcall(scroll.UpdateScrollChildRect, scroll)
+        end
+    end)
+    scroll:SetScript("OnSizeChanged", function(_, sw)
+        if type(sw) == "number" and sw > 0 and type(box.SetWidth) == "function" then
+            pcall(box.SetWidth, box, sw)
+        end
+    end)
     box:SetScript("OnEscapePressed", function(self)
         if type(self.ClearFocus) == "function" then pcall(self.ClearFocus, self) end
         if type(onEscape) == "function" then pcall(onEscape, self) end
     end)
-    return box
+    -- Proxy EditBox API on the ScrollFrame wrapper so existing callers (SetText/GetText/SetFocus/HighlightText) work unchanged
+    scroll._editBox = box
+    function scroll:SetText(txt)
+        if type(box.SetText) == "function" then pcall(box.SetText, box, txt or "") end
+        if type(self.UpdateScrollChildRect) == "function" then pcall(self.UpdateScrollChildRect, self) end
+        if type(self.SetVerticalScroll) == "function" then pcall(self.SetVerticalScroll, self, 0) end
+    end
+    function scroll:GetText()
+        if type(box.GetText) == "function" then
+            local ok, v = pcall(box.GetText, box)
+            if ok then return v end
+        end
+        return ""
+    end
+    function scroll:SetFocus()
+        if type(box.SetFocus) == "function" then pcall(box.SetFocus, box) end
+    end
+    function scroll:ClearFocus()
+        if type(box.ClearFocus) == "function" then pcall(box.ClearFocus, box) end
+    end
+    function scroll:HighlightText(a, b)
+        if type(box.HighlightText) == "function" then pcall(box.HighlightText, box, a, b) end
+    end
+    return scroll
 end

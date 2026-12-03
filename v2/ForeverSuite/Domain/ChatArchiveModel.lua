@@ -615,10 +615,13 @@ function ChatArchiveModel.ImportSnapshot(snap, now)
                 inOrder[k] = true
                 arc.threadOrder[#arc.threadOrder + 1] = k
                 local th = snap.threads[k]
+                local ts = (type(th.lastTs) == "number" and th.lastTs)
+                    or (type(th.lastAt) == "number" and th.lastAt) or 0
                 arc.threads[k] = {
+                    key = k,
                     displayName = type(th.displayName) == "string" and th.displayName or k,
                     unread = type(th.unread) == "number" and th.unread or 0,
-                    lastAt = type(th.lastAt) == "number" and th.lastAt or 0,
+                    lastTs = ts,
                     messages = SanitizeImportedEntries(th.messages),
                 }
             end
@@ -627,10 +630,13 @@ function ChatArchiveModel.ImportSnapshot(snap, now)
             if type(k) == "string" and type(v) == "table" and not inOrder[k] then
                 inOrder[k] = true
                 arc.threadOrder[#arc.threadOrder + 1] = k
+                local ts = (type(v.lastTs) == "number" and v.lastTs)
+                    or (type(v.lastAt) == "number" and v.lastAt) or 0
                 arc.threads[k] = {
+                    key = k,
                     displayName = type(v.displayName) == "string" and v.displayName or k,
                     unread = type(v.unread) == "number" and v.unread or 0,
-                    lastAt = type(v.lastAt) == "number" and v.lastAt or 0,
+                    lastTs = ts,
                     messages = SanitizeImportedEntries(v.messages),
                 }
             end

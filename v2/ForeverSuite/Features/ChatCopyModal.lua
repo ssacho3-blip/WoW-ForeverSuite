@@ -48,21 +48,9 @@ function ChatCopyModal:EnsureFrame()
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(selfFrame) selfFrame:StartMoving() end)
     f:SetScript("OnDragStop", function(selfFrame) selfFrame:StopMovingOrSizing() end)
-    f:SetScript("OnShow", function(selfFrame)
-        if type(selfFrame.EnableKeyboard) == "function" then pcall(selfFrame.EnableKeyboard, selfFrame, true) end
-    end)
-    f:SetScript("OnHide", function(selfFrame)
-        if type(selfFrame.EnableKeyboard) == "function" then pcall(selfFrame.EnableKeyboard, selfFrame, false) end
-    end)
-    f:SetScript("OnKeyDown", function(selfFrame, key)
-        local inCombat = ns.Api.SafeAPI.InCombat()
-        if key == "ESCAPE" then
-            if (not inCombat) and type(selfFrame.SetPropagateKeyboardInput) == "function" then
-                pcall(selfFrame.SetPropagateKeyboardInput, selfFrame, false)
-            end
-            selfFrame:Hide()
-        elseif (not inCombat) and type(selfFrame.SetPropagateKeyboardInput) == "function" then
-            pcall(selfFrame.SetPropagateKeyboardInput, selfFrame, true)
+    f:HookScript("OnHide", function(selfFrame)
+        if selfFrame._fsSurfaceRim and type(selfFrame._fsSurfaceRim.Hide) == "function" then
+            pcall(selfFrame._fsSurfaceRim.Hide, selfFrame._fsSurfaceRim)
         end
     end)
 
@@ -98,6 +86,10 @@ function ChatCopyModal:EnsureFrame()
 end
 
 function ChatCopyModal:ShowText(titleText, rawText)
+    if ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.Print("전투 종료 후 복사 창을 열 수 있습니다.")
+        return false, "IN_COMBAT"
+    end
     local f = self:EnsureFrame()
     local clean = NormalizeViaHiddenFs(rawText)
     self.lastText = clean
