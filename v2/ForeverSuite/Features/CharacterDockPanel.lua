@@ -215,6 +215,15 @@ local function EnsureUI()
     trainerBtn:Hide()
     CharacterDockPanel.trainerArrowBtn = trainerBtn
 
+    local rankBtn = W.Button(card, "★ 낮은 등급 주문 점검 (/fs ranks)", PANEL_WIDTH - 24, 24, function()
+        if ns.Features.SpellRankAuditModule then
+            ns.Features.SpellRankAuditModule:Toggle()
+        end
+    end, false)
+    rankBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -290)
+    rankBtn:Hide()
+    CharacterDockPanel.spellRankBtn = rankBtn
+
     CharacterDockPanel.frame = card
     card:Hide()
     return card
@@ -251,6 +260,9 @@ local function SetTabSectionVisibility(active)
     end
     if CharacterDockPanel.trainerArrowBtn then
         if isSkills then CharacterDockPanel.trainerArrowBtn:Show() else CharacterDockPanel.trainerArrowBtn:Hide() end
+    end
+    if CharacterDockPanel.spellRankBtn then
+        if isSkills then CharacterDockPanel.spellRankBtn:Show() else CharacterDockPanel.spellRankBtn:Hide() end
     end
 end
 

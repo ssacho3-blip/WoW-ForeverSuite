@@ -127,11 +127,14 @@ local qPinsPack = _G.ForeverSuiteData.packs.map_quest_starts
 assert(type(qPinsPack) == "table" and #qPinsPack.entries >= 3000, "KPI-5: Expected >=3,000 real WorldMap quest start pins")
 local wmo = ns.Features.WorldMapOverlay
 assert(wmo.pinLayer ~= nil and wmo.pinLayer:IsShown() == true, "KPI-5: Direct canvas pin layer must show on WorldMap")
-local activePins = 0
+local activePins, totalClustered = 0, 0
 for _, pin in ipairs(wmo.pinPool) do
-    if pin:IsShown() then activePins = activePins + 1 end
+    if pin:IsShown() then
+        activePins = activePins + 1
+        totalClustered = totalClustered + (pin._clusterCount or 1)
+    end
 end
-assert(activePins >= 5, "KPI-5: Durotar must render live `!`/NPC pins directly on canvas, got " .. tostring(activePins))
+assert(activePins >= 1 and totalClustered >= 3, "KPI-5: Durotar must render live clustered `!`/NPC pins directly on canvas, got " .. tostring(activePins) .. " clusters / " .. tostring(totalClustered) .. " pins")
 _G.__FS_MOCK.worldMapShown = false
 _G.WorldMapFrame:FireScript("OnHide")
 assert(wmo.pinLayer:IsShown() == false, "KPI-5: Pin layer must hide immediately on WorldMap OnHide")

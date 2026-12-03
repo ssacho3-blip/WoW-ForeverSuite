@@ -88,6 +88,51 @@ local QUICK_ACTIONS = {
             if ns.Features.SetupWizard then ns.Features.SetupWizard:Open(1) end
         end,
     },
+    {
+        id = "act_ranks",
+        title = "낮은 등급 주문 점검 · 최고 등급 교체 (/fs ranks)",
+        sub = "단축바 구형 등급 스킬 감지 및 비전투 원클릭 교체",
+        keywords = "주문 등급 스킬 교체 낮은 등급 ranks spellrank",
+        run = function()
+            if ns.Features.SpellRankAuditModule then ns.Features.SpellRankAuditModule:Toggle() end
+        end,
+    },
+    {
+        id = "act_item_sets",
+        title = "장비 세트 보너스 도감 열기 (541세트)",
+        sub = "클래식·포에버 장비 세트 구성 및 세트 효과 검색",
+        keywords = "세트 도감 세트효과 방어구 item sets",
+        run = function()
+            if ns.UI and ns.UI.CommandHub then ns.UI.CommandHub:JumpTo("codex", { packId = "item_sets" }) end
+        end,
+    },
+    {
+        id = "act_t05",
+        title = "만렙 직업 세트(T0.5) 업그레이드 가이드",
+        sub = "직업·진영별 던전 세트 업그레이드 퀘스트 체인",
+        keywords = "t0.5 세트 업그레이드 던전세트 직업세트",
+        run = function()
+            if ns.UI and ns.UI.CommandHub then ns.UI.CommandHub:JumpTo("codex", { packId = "class_set_upgrades" }) end
+        end,
+    },
+    {
+        id = "act_prof_specs",
+        title = "전문기술 전문화 선택 가이드",
+        sub = "대장·기공·가세·재봉 전문화 비교 및 NPC 길안내",
+        keywords = "전문기술 전문화 가죽세공 대장기술 기계공학 specs",
+        run = function()
+            if ns.UI and ns.UI.CommandHub then ns.UI.CommandHub:JumpTo("professions", { subTab = "specs" }) end
+        end,
+    },
+    {
+        id = "act_dungeon_entrances",
+        title = "던전 다중 입구·구역 분리 가이드",
+        sub = "스트라솔름 후문 · 놈리건 뒷문 · 울다만 후문 등 /way 안내",
+        keywords = "던전 입구 후문 스트라솔름 놈리건 울다만 entrances",
+        run = function()
+            if ns.UI and ns.UI.CommandHub then ns.UI.CommandHub:JumpTo("dungeons", { subTab = "entrances" }) end
+        end,
+    },
 }
 
 local CommandPalette = {

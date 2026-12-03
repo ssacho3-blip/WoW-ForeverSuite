@@ -132,6 +132,10 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             ns.Features.CommandPalette:Toggle(rest)
         elseif cmd == "mail" then
             ns.Features.MailboxModule:CollectAllSafe()
+        elseif cmd == "ranks" or cmd == "spellrank" or cmd == "rank" then
+            if ns.Features.SpellRankAuditModule then
+                ns.Features.SpellRankAuditModule:HandleCommand(string_lower(rest or ""))
+            end
         elseif cmd == "track" then
             ns.Features.TrackingSwitcher:HandleCommand(rest)
         elseif cmd == "fish" then
@@ -141,7 +145,7 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             ns.Api.SafeAPI.Print(shown and "빠른 도구 바 표시 ON" or "빠른 도구 바 숨김 OFF")
         elseif cmd == "help" then
             ns.Api.SafeAPI.Print("허브 페이지: /fs [dungeons|bis|professions|questguide|codex|partyfinder|utilities|ledger|fonts|settings|move]")
-            ns.Api.SafeAPI.Print("기능 커맨드: /fs [k|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
+            ns.Api.SafeAPI.Print("기능 커맨드: /fs [k|ranks|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
         else
             ns.UI.CommandHub:Toggle()
         end

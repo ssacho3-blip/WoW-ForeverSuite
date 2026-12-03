@@ -18,6 +18,7 @@ local string_lower = string.lower
 local string_find = string.find
 
 local PAGE_SIZE = 13
+local SUBBAR_PAGE_SIZE = 11
 
 local TABS = {
     { value = "fishing",      label = "낚시",     addon = "ForeverSuite_Data",            width = 48, icon = "Interface\\Icons\\Trade_Fishing" },
@@ -31,6 +32,11 @@ local TABS = {
     { value = "class_quests", label = "직업퀘",   addon = "ForeverSuite_Data_Atlas",      width = 56, icon = "Interface\\Icons\\INV_Misc_Book_09" },
     { value = "atlas_npcs",   label = "NPC",      addon = "ForeverSuite_Data_Atlas",      width = 48, icon = "Interface\\Icons\\INV_Misc_Map_01" },
     { value = "quest_tips",   label = "퀵팁·성장", addon = "ForeverSuite_Data_QuestExtra", width = 72, icon = "Interface\\Icons\\INV_Scroll_03" },
+    { value = "item_sets",    label = "세트도감",  addon = "ForeverSuite_Data_Items",      width = 66, icon = "Interface\\Icons\\INV_Chest_Plate06" },
+    { value = "class_set_upgrades", label = "T0.5세트", addon = "ForeverSuite_Data_Atlas", width = 68, icon = "Interface\\Icons\\INV_Helmet_03" },
+    { value = "bag_quest_items", label = "가방·성서", addon = "ForeverSuite_Data_QuestExtra", width = 70, icon = "Interface\\Icons\\INV_Misc_Book_11" },
+    { value = "dungeon_entrances", label = "던전입구", addon = "ForeverSuite_Data_Dungeon", width = 66, icon = "Interface\\Icons\\INV_Misc_Map_01" },
+    { value = "prof_specializations", label = "전문화", addon = "ForeverSuite_Data_Profession", width = 56, icon = "Interface\\Icons\\Trade_BlackSmithing" },
 }
 
 local TAB_BY_ID = {}
@@ -184,8 +190,14 @@ function CodexPage:EnsureRow(idx)
     return row
 end
 
+function CodexPage:GetPageSize()
+    local hasSubBar = (self.activePack == "rewards" or self.activePack == "hunter_pets")
+    return hasSubBar and SUBBAR_PAGE_SIZE or PAGE_SIZE
+end
+
 function CodexPage:StepPage(delta)
-    local maxPage = math_max(1, math_ceil((self.totalMatches or 0) / PAGE_SIZE))
+    local pageSize = self:GetPageSize()
+    local maxPage = math_max(1, math_ceil((self.totalMatches or 0) / pageSize))
     local nextP = math_max(1, math_min(maxPage, (self.pageIndex or 1) + delta))
     if nextP ~= self.pageIndex then
         self.pageIndex = nextP
@@ -303,16 +315,17 @@ function CodexPage:RenderPack(query)
     end
 
     if self.emptyState then self.emptyState:Hide() end
-    local maxPage = math_max(1, math_ceil(self.totalMatches / PAGE_SIZE))
+    local hasSubBar = (self.activePack == "rewards" or self.activePack == "hunter_pets")
+    local pageSize = hasSubBar and SUBBAR_PAGE_SIZE or PAGE_SIZE
+    local maxPage = math_max(1, math_ceil(self.totalMatches / pageSize))
     if self.pageIndex > maxPage then self.pageIndex = maxPage end
     if self.pageIndex < 1 then self.pageIndex = 1 end
 
-    local startIdx = (self.pageIndex - 1) * PAGE_SIZE + 1
-    local endIdx = math_min(self.totalMatches, startIdx + PAGE_SIZE - 1)
-    local hasSubBar = (self.activePack == "rewards" or self.activePack == "hunter_pets")
+    local startIdx = (self.pageIndex - 1) * pageSize + 1
+    local endIdx = math_min(self.totalMatches, startIdx + pageSize - 1)
     local baseTopY = (self.listBaseY or 66)
     local y = hasSubBar and (baseTopY + 28) or baseTopY
-    local rightMargin = (self.totalMatches > PAGE_SIZE) and -14 or 0
+    local rightMargin = (self.totalMatches > pageSize) and -14 or 0
     local shown = 0
     local fallbackIcon = (tab and tab.icon) or T.ICON.FALLBACK
     for idx = startIdx, endIdx do
@@ -396,7 +409,7 @@ function CodexPage:Build(parent)
         end)
     end
 
-    local hdr = W.SectionHeader(parent, "ForeverSuite 통합 도감 (11개 도감 탭 · LoadOnDemand 풀 DB · 내장 아이콘)")
+    local hdr = W.SectionHeader(parent, "ForeverSuite 통합 도감 (16개 도감 탭 · LoadOnDemand 풀 DB · 내장 아이콘)")
     hdr:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
     hdr:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
 

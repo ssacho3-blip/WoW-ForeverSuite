@@ -106,9 +106,10 @@ assert(pill.label._textColor[1] == ns.UI.Tokens.TEXT.PRIMARY[1], "Healthy durabi
 local wmo = ns.Features.WorldMapOverlay
 wmo:EnsureCard()
 wmo:SetCollapsed(true)
-assert(wmo.card:GetHeight() == 50, "WorldMapOverlay collapse must shrink to 1-line 50px coord strip")
+assert(wmo.card:GetHeight() == 32, "WorldMapOverlay collapse must shrink to 1-line 32px slim coord strip")
 wmo:SetCollapsed(false)
-assert(wmo.card:GetHeight() == 240, "WorldMapOverlay expand must restore 240px full panel")
+assert(wmo.card:GetHeight() == 250, "WorldMapOverlay expand must restore 250px drawer panel")
+wmo:SetCollapsed(true)
 
 -- ThreatMeter gauge bar test
 _G.__FS_MOCK.inCombat = true

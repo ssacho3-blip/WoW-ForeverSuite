@@ -108,6 +108,20 @@ function TooltipModel.BuildItemLines(itemID, sellPrice, stackCount, protectedSet
                 tone = "GOLD",
             }
         end
+        if type(opts.bagQuestHint) == "string" and opts.bagQuestHint ~= "" then
+            lines[#lines + 1] = {
+                left = "반납·퀘스트 용도",
+                right = opts.bagQuestHint,
+                tone = "GOLD",
+            }
+        end
+        if type(opts.completedQuestCleanup) == "string" and opts.completedQuestCleanup ~= "" then
+            lines[#lines + 1] = {
+                left = "★ 완료된 퀘스트 아이템",
+                right = opts.completedQuestCleanup,
+                tone = "OK",
+            }
+        end
         if type(opts.altOwnedText) == "string" and opts.altOwnedText ~= "" then
             lines[#lines + 1] = {
                 left = "부캐 보유 (Syndicator)",

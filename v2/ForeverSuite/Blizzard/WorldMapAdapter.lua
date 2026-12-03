@@ -21,6 +21,12 @@ local WorldMapAdapter = {
     _downMapID = nil,
     _downNx = nil,
     _downNy = nil,
+    _revealFrame = nil,
+    _revealTiles = {},
+    _revealMapID = nil,
+    _revealLayerIdx = nil,
+    _revealMask = nil,
+    _revealCount = 0,
 }
 ns.Blizzard.WorldMapAdapter = WorldMapAdapter
 
@@ -304,4 +310,160 @@ function WorldMapAdapter:Init()
         end
     end
     return false
+end
+
+local function IsLeatrixMapsLoaded()
+    if type(_G.C_AddOns) == "table" and type(_G.C_AddOns.IsAddOnLoaded) == "function" then
+        local ok, loaded = pcall(_G.C_AddOns.IsAddOnLoaded, "Leatrix_Maps")
+        if ok and loaded then return true end
+    end
+    return false
+end
+
+function WorldMapAdapter:HideNativeReveal()
+    if self._revealFrame and type(self._revealFrame.Hide) == "function" then
+        pcall(self._revealFrame.Hide, self._revealFrame)
+    end
+    self._revealMapID = nil
+    self._revealCount = 0
+end
+
+-- Zero-Taint native-layer Fog-of-War reveal: draws unexplored map tiles directly at
+-- PIN_FRAME_LEVEL_MAP_EXPLORATION inside WorldMapFrame.ScrollContainer.Child at 100% alpha
+-- (ZERO field writes onto WorldMapFrame, ZERO AddDataProvider/AcquirePin/SetScript,
+--  and strictly BELOW player arrow, flight masters, quest blobs, and RareScanner pins).
+function WorldMapAdapter:RenderNativeReveal(mapID, tiles, exploredSet)
+    if IsLeatrixMapsLoaded() then
+        self:HideNativeReveal()
+        return false, "LEATRIX_ACTIVE"
+    end
+    local wmf = _G.WorldMapFrame
+    local sc = (type(wmf) == "table") and wmf.ScrollContainer or nil
+    local canvas = (type(sc) == "table") and sc.Child or nil
+    if type(canvas) ~= "table" or type(canvas.GetObjectType) ~= "function" or type(_G.CreateFrame) ~= "function" then
+        self:HideNativeReveal()
+        return false, "NO_CANVAS"
+    end
+    if type(mapID) ~= "number" or mapID <= 0 or type(tiles) ~= "table" or #tiles == 0 then
+        self:HideNativeReveal()
+        return true, 0
+    end
+
+    local U = ns.Api.SafeAPI.UNAVAILABLE
+    local layerIdx = 1
+    if type(sc.GetCurrentLayerIndex) == "function" then
+        local idx = ns.Api.SafeAPI.SafeRead(sc.GetCurrentLayerIndex, sc)
+        if idx ~= U and (not ns.Api.SafeAPI.IsSecret(idx)) and type(idx) == "number" and idx >= 1 then
+            layerIdx = idx
+        end
+    end
+
+    local tileW, tileH = 256, 256
+
+    local mask = nil
+    if type(wmf.GetUseMaskTexture) == "function" and type(wmf.GetMaskTexture) == "function" then
+        local useMask = ns.Api.SafeAPI.SafeRead(wmf.GetUseMaskTexture, wmf)
+        if useMask == true then
+            local m = ns.Api.SafeAPI.SafeRead(wmf.GetMaskTexture, wmf)
+            if m ~= U and m ~= nil then mask = m end
+        end
+    end
+
+    local expCount = 0
+    if type(exploredSet) == "table" then
+        for _ in pairs(exploredSet) do expCount = expCount + 1 end
+    end
+
+    if self._revealFrame and self._revealMapID == mapID and self._revealLayerIdx == layerIdx
+        and self._revealMask == mask and self._revealExpCount == expCount
+    then
+        if type(self._revealFrame.Show) == "function" then
+            pcall(self._revealFrame.Show, self._revealFrame)
+        end
+        return true, self._revealCount or 0
+    end
+
+    if not self._revealFrame then
+        local okF, rf = pcall(_G.CreateFrame, "Frame", nil, canvas)
+        if not okF or not rf then
+            return false, "CREATE_FAILED"
+        end
+        pcall(rf.SetAllPoints, rf, canvas)
+        if type(rf.EnableMouse) == "function" then pcall(rf.EnableMouse, rf, false) end
+        -- Inherit parent canvas alpha naturally (never multiply GetGlobalAlpha twice)
+        pcall(rf.SetAlpha, rf, 1)
+        self._revealFrame = rf
+        self._revealTiles = {}
+    end
+
+    local rf = self._revealFrame
+    local targetLevel = nil
+    if type(wmf.GetPinFrameLevelsManager) == "function" then
+        local mgr = ns.Api.SafeAPI.SafeRead(wmf.GetPinFrameLevelsManager, wmf)
+        if mgr ~= U and type(mgr) == "table" and type(mgr.GetValidFrameLevel) == "function" then
+            local lv = ns.Api.SafeAPI.SafeRead(mgr.GetValidFrameLevel, mgr, "PIN_FRAME_LEVEL_MAP_EXPLORATION")
+            if lv ~= U and (not ns.Api.SafeAPI.IsSecret(lv)) and type(lv) == "number" then
+                targetLevel = lv
+            end
+        end
+    end
+    if not targetLevel and type(canvas.GetFrameLevel) == "function" then
+        local clv = ns.Api.SafeAPI.SafeRead(canvas.GetFrameLevel, canvas)
+        if clv ~= U and (not ns.Api.SafeAPI.IsSecret(clv)) and type(clv) == "number" then
+            targetLevel = clv + 2
+        end
+    end
+    if targetLevel and type(rf.SetFrameLevel) == "function" then
+        pcall(rf.SetFrameLevel, rf, targetLevel)
+    end
+
+    local n = 0
+    for _, tile in ipairs(tiles) do
+        local subTiles = ns.Domain.WorldMapModel.ExpandRevealSubTiles(tile, exploredSet, tileW, tileH)
+        for _, sub in ipairs(subTiles) do
+            if n >= 128 then break end
+            n = n + 1
+            local tex = self._revealTiles[n]
+            if not tex then
+                tex = rf:CreateTexture(nil, "ARTWORK", nil, 1)
+                self._revealTiles[n] = tex
+            end
+            if tex._fsMask ~= mask then
+                if tex._fsMask and type(tex.RemoveMaskTexture) == "function" then
+                    pcall(tex.RemoveMaskTexture, tex, tex._fsMask)
+                end
+                if mask and type(tex.AddMaskTexture) == "function" then
+                    pcall(tex.AddMaskTexture, tex, mask)
+                end
+                tex._fsMask = mask
+            end
+            tex:ClearAllPoints()
+            tex:SetPoint("TOPLEFT", rf, "TOPLEFT", sub.x, -sub.y)
+            tex:SetSize(sub.w, sub.h)
+            if type(tex.SetTexCoord) == "function" then
+                pcall(tex.SetTexCoord, tex, 0, sub.u2 or 1, 0, sub.v2 or 1)
+            end
+            if type(tex.SetVertexColor) == "function" then
+                pcall(tex.SetVertexColor, tex, 1, 1, 1, 1)
+            end
+            pcall(tex.SetTexture, tex, sub.fileID, nil, nil, "TRILINEAR")
+            tex:SetAlpha(1)
+            tex:Show()
+        end
+    end
+    for i = n + 1, #self._revealTiles do
+        self._revealTiles[i]:Hide()
+    end
+
+    self._revealMapID = mapID
+    self._revealLayerIdx = layerIdx
+    self._revealMask = mask
+    self._revealExpCount = expCount
+    self._revealCount = n
+    if n > 0 then
+        pcall(rf.Show, rf)
+    else
+        pcall(rf.Hide, rf)
+    end
+    return true, n
 end

@@ -2,6 +2,22 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.6.0] - 2026-12-03
+
+### Clean World Map v2 & Full Fog-of-War Reveal, `/fs ranks`, Tooltip P1 Perf Fix & 6 New GJ 6.8 DB Packs (`Test 41~42` · `fsx data audit` 44,121 rows PASS)
+- **클린 월드맵 v2 & 안개 없는 전체 지도 기본 개방 (`WorldMapOverlay` · `WorldMapAdapter` · `WorldMapModel`, `Test 42`)**:
+  - `Blizzard/WorldMapAdapter.lua`: Zero-Taint 네이티브 탐험 레이어(`PIN_FRAME_LEVEL_MAP_EXPLORATION`)에서 미탐험 45개 구역 타일(최대 128 서브타일)을 `alpha = 1.0` (`TRILINEAR`)로 직접 렌더해 블리자드 플레이어 화살표·비행 조련사·퀘스트·RareScanner 핀을 가리지 않고 전체 지도를 100% 선명 개방(`worldMapReveal` 기본 ON, 기존 프로파일 1회 자동 마이그레이션, `Leatrix_Maps` 감지 시 자동 양보).
+  - `Features/WorldMapOverlay.lua` + `UI/Widgets/Controls.lua` + `Domain/WorldMapModel.lua`: 기본 접힘 `324×32px` 슬림 좌표 바 + `[필터 +]` 접이식 드로어(지도 가림 면적 87% 축소), 4종 1-클릭 프리셋(`퀘스트`[기본] · `던전·교통` · `마을NPC` · `핀숨김`), 배경·테두리 없는 투명 심볼 핀 `Widgets.MapPin`, 화면 반경 클러스터링(`ClusterScreenPins`) + 시각적 위계·포커스 페이드(`GetPinVisualSpec`) 도입.
+- **낮은 등급 주문 점검 & 비전투 원클릭 최고 등급 교체 (`SpellRankAudit`, `/fs ranks`)**:
+  - `Domain/SpellRankModel.lua`: 한국어(`12 레벨`/`4 등급`/`3단계`)·영문(`Rank 7`) 등급 파싱, 최고 등급 매핑, 의도적 다운랭크 제외 목록, 슬롯→바·버튼 라벨 순수 도메인 모델 신설.
+  - `Api/Adapters/Spell.lua` + `tools/fsx/src/manifest.rs`: WoW 1.60.1 검증 `C_SpellBook` / `GetActionInfo` / `C_Spell.PickupSpell` / `PlaceAction` 어댑터 추가(전투 중 100% Fail-Closed `IN_COMBAT` 차단).
+  - `Features/SpellRankAuditModule.lua` + `Features/CharacterDockPanel.lua` + `Features/CommandPalette.lua` + `Features/Boot/Slash.lua`: 독립 `L3_OVERLAY` 점검 창(ESC/`×` 닫기, 개별/일괄 교체, 제외 토글) 및 캐릭터 도크 스킬 탭·명령 팔레트·`/fs ranks` 연동.
+- **툴팁 P1 성능 버그 수정, 프레임 분산 워밍 & 가방 퀘템/완료 정리 뱃지**:
+  - `Features/TooltipEnhanceModule.lua` + `Domain/TooltipModel.lua`: `tooltipItemSources=false` 시 매 호버마다 10,103행 `item_translations`를 재구축하던 `_builtEpoch` 캐시 가드 버그 수정(`_indexesBuiltForEpoch`), 첫 아이템 호버 시 5개 LoD 팩 동기 로드를 `0.00s..0.20s` 프레임 분산 워밍으로 전환, 성서/가방 퀘템 용도(`반납·퀘스트 용도`) 및 모든 연계 퀘스트 완료 시 `★ 완료된 퀘스트 아이템 — 정리 가능` 툴팁 뱃지 자동 표시.
+- **6대 신규 GJ 6.8 DB 팩 컴파일 + `manifest.lua` 자동 동기화 (`compile-gj`: `125` 샤드 · `44,347` 엔트리 = GJ `124` 샤드 `44,079`행 + `media_assets` `268` 에셋 / `fsx data audit`: `129` `Pack_*.lua` 파일 · `44,121`행 = `44,347 - 268 + 42` / DataPack ZIP `134` 파일 = `124` 샤드 + `10` `.toc`)**:
+  - `tools/fsx/src/gj_compiler.rs`: `dungeon_entrances`(37건, 스트라솔름 후문·놈리건 뒷문·울다만 후문 등), `prof_specializations`(11건), `class_set_upgrades`(114건, T0.5), `item_sets`(541세트), `bag_quest_items`(647건), `completed_quest_items`(1,612건) 추출 추가 및 `ForeverSuite_Data/manifest.lua` 39팩 레지스트리 자동 동기화.
+  - `CodexPage`(16탭)·`ProfessionPage`(`전문화` 탭)·`DungeonBrowserPage`(`입구` 탭)·`CommandPalette` 전면 연동 및 `tests/41_v66_spellrank_tooltip_and_new_db_packs.lua` 회귀 테스트 신설.
+
 ## [6.5.9] - 2026-12-02
 
 ### GodJohnson 6.8 Upstream DB Upgrade, +329 Late-Game Class Quests & 10K Korean Item Translations (`Test 40` · `fsx data audit` 41,159 rows PASS)

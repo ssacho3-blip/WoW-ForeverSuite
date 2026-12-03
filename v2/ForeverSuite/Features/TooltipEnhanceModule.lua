@@ -42,33 +42,91 @@ local PROF_KIND_LABELS = {
 
 function TooltipEnhanceModule:EnsureIndexes()
     -- A1: Lazily load LoD tooltip source/translation packs once OOC so tooltips work from first login!
-    if (not self.triedPacksLoad) and not ns.Api.SafeAPI.InCombat() then
-        self.triedPacksLoad = true
-        local wantSources = ns.Api.ProfileStore:Get("ui", "tooltipItemSources") ~= false
-        local wantTrans = ns.Api.ProfileStore:Get("ui", "tooltipTranslation") ~= false
+    local wantSources = ns.Api.ProfileStore:Get("ui", "tooltipItemSources") ~= false
+    local wantTrans = ns.Api.ProfileStore:Get("ui", "tooltipTranslation") ~= false
+    if self.triedPacksLoad == false then
+        self._loadedPackAddons = {}
+        self._warmingInFlight = false
+        self._indexCacheSig = nil
+    end
+    self._loadedPackAddons = self._loadedPackAddons or {}
+    if not ns.Api.SafeAPI.InCombat() and not self._warmingInFlight then
+        local pending = {}
+        local wanted = {}
         if wantSources then
-            ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_Dungeon")
-            ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_BiS")
-            ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_Profession")
-            ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_QuestExtra")
+            wanted[#wanted + 1] = "ForeverSuite_Data_Dungeon"
+            wanted[#wanted + 1] = "ForeverSuite_Data_BiS"
+            wanted[#wanted + 1] = "ForeverSuite_Data_Profession"
+            wanted[#wanted + 1] = "ForeverSuite_Data_QuestExtra"
         end
         if wantTrans then
-            ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_Items")
+            wanted[#wanted + 1] = "ForeverSuite_Data_Items"
+        end
+        for _, packAddon in ipairs(wanted) do
+            if not self._loadedPackAddons[packAddon] then
+                pending[#pending + 1] = packAddon
+            end
+        end
+        -- v6.6.0: Stagger LoD DataPack loads across frames (0.00s..0.20s) with OOC retry on combat skip
+        if #pending > 0 then
+            self.triedPacksLoad = true
+            self._warmingInFlight = true
+            local remaining = #pending
+            local function FinishWarmStep(addonName, okLoad)
+                if okLoad then
+                    self._loadedPackAddons[addonName] = true
+                    self._indexCacheSig = nil
+                end
+                remaining = remaining - 1
+                if remaining <= 0 then
+                    self._warmingInFlight = false
+                end
+            end
+            for idx, packAddon in ipairs(pending) do
+                if idx == 1 or type(ns.Api.SafeAPI.RunAfter) ~= "function" then
+                    local okLoad = ns.Api.SafeAPI.LoadDataPack(packAddon)
+                    FinishWarmStep(packAddon, okLoad == true)
+                else
+                    ns.Api.SafeAPI.RunAfter((idx - 1) * 0.05, function()
+                        if ns.Api.SafeAPI.InCombat() then
+                            FinishWarmStep(packAddon, false)
+                            return
+                        end
+                        local okLoad = ns.Api.SafeAPI.LoadDataPack(packAddon)
+                        FinishWarmStep(packAddon, okLoad == true)
+                    end)
+                end
+            end
         end
     end
     local packs = _G.ForeverSuiteData and _G.ForeverSuiteData.packs
     if type(packs) ~= "table" then return end
     local curEpoch = (ns.Api.DataHub and ns.Api.DataHub:GetEpoch()) or 0
-    if self._builtEpoch == curEpoch and self.sourceIndex ~= nil then
+    local function PackLen(p)
+        return (type(p) == "table" and type(p.entries) == "table") and #p.entries or 0
+    end
+    local cacheSig = tostring(curEpoch)
+        .. "|" .. (wantSources and "1" or "0")
+        .. "|" .. (wantTrans and "1" or "0")
+        .. "|" .. tostring(PackLen(packs.dungeon_loot))
+        .. "|" .. tostring(PackLen(packs.bis))
+        .. "|" .. tostring(PackLen(packs.prof_materials))
+        .. "|" .. tostring(PackLen(packs.item_translations))
+        .. "|" .. tostring(PackLen(packs.bag_quest_items))
+        .. "|" .. tostring(PackLen(packs.completed_quest_items))
+    -- v6.6.0: Cache strictly by epoch + active settings + loaded pack counts (zero per-hover rebuilds, instant invalidation on staggered arrival)
+    if self._indexCacheSig == cacheSig then
         return
     end
+    self._indexCacheSig = cacheSig
     self._builtEpoch = curEpoch
-    -- Reset derived indexes whenever DataHub epoch advances (new LoD shard completed or item cache updated)
     self.sourceIndex = nil
     self.bisIndex = nil
     self.profMatIndex = nil
     self.itemTransMap = nil
     self.clauseTransMap = nil
+    self.bagQuestIndex = nil
+    self.completedQuestItemIndex = nil
 
     if (not self.sourceIndex) and type(packs.dungeon_loot) == "table" and type(packs.dungeon_loot.entries) == "table" then
         local idx = {}
@@ -106,6 +164,35 @@ function TooltipEnhanceModule:EnsureIndexes()
     if (not self.itemTransMap) and type(packs.item_translations) == "table" and type(packs.item_translations.entries) == "table" then
         self.itemTransMap, self.clauseTransMap = ns.Domain.TooltipModel.BuildTranslationLookup(packs.item_translations.entries)
     end
+
+    if (not self.bagQuestIndex) and type(packs.bag_quest_items) == "table" and type(packs.bag_quest_items.entries) == "table" then
+        local idx = {}
+        for _, bq in ipairs(packs.bag_quest_items.entries) do
+            if type(bq.itemID) == "number" and bq.itemID > 0 and not idx[bq.itemID] then
+                local lbl = tostring(bq.title or "")
+                local zn = (type(bq.zone) == "string" and bq.zone ~= "") and (" (" .. bq.zone .. ")") or ""
+                if lbl ~= "" then idx[bq.itemID] = lbl .. zn end
+            end
+        end
+        self.bagQuestIndex = idx
+    end
+
+    if (not self.completedQuestItemIndex) and type(packs.completed_quest_items) == "table" and type(packs.completed_quest_items.entries) == "table" then
+        local idx = {}
+        for _, cq in ipairs(packs.completed_quest_items.entries) do
+            if type(cq.itemID) == "number" and cq.itemID > 0 and type(cq.questsCsv) == "string" and cq.questsCsv ~= "" then
+                local qids = {}
+                for qStr in string.gmatch(cq.questsCsv, "%d+") do
+                    local qn = tonumber(qStr)
+                    if qn and qn > 0 then qids[#qids + 1] = qn end
+                end
+                if #qids > 0 then
+                    idx[cq.itemID] = { questIDs = qids, count = #qids, questNames = tostring(cq.questNames or "") }
+                end
+            end
+        end
+        self.completedQuestItemIndex = idx
+    end
 end
 
 function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
@@ -126,6 +213,25 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
     local koTrans = wantTrans and self.itemTransMap and self.itemTransMap[itemID] or nil
     local starterRec = (wantSources and ns.Features.QuestExtraModule) and ns.Features.QuestExtraModule:GetStarterHintForItem(itemID) or nil
     local starterHint = starterRec and ("퀘스트 #" .. tostring(starterRec.questsCsv or "") .. ((type(starterRec.minLevel) == "number" and starterRec.minLevel > 0) and (" · Lv." .. tostring(starterRec.minLevel) .. "+") or "")) or nil
+    local bagQuestHint = wantSources and self.bagQuestIndex and self.bagQuestIndex[itemID] or nil
+    local completedQuestCleanup = nil
+    if wantSources and self.completedQuestItemIndex and self.completedQuestItemIndex[itemID] then
+        local cqRec = self.completedQuestItemIndex[itemID]
+        local cnt = (type(cqRec) == "table" and type(cqRec.count) == "number" and cqRec.count > 0) and cqRec.count or 0
+        if cnt > 0 and type(cqRec.questIDs) == "table" then
+            local allDone = true
+            for i = 1, cnt do
+                local qid = cqRec.questIDs[i]
+                if type(qid) ~= "number" or qid ~= qid or qid < 1 or math.floor(qid) ~= qid or ns.Api.GameAdapters.IsQuestCompleted(qid) ~= true then
+                    allDone = false
+                    break
+                end
+            end
+            if allDone then
+                completedQuestCleanup = (cqRec.questNames ~= "" and (cqRec.questNames .. " · 정리 가능") or "안전하게 정리 가능")
+            end
+        end
+    end
 
     local yieldVendorPrice = (ns.Bridges and ns.Bridges.BridgeHost
         and type(ns.Bridges.BridgeHost.IsFeatureYielded) == "function"
@@ -154,6 +260,8 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
         profMaterialTag = profMatTag,
         koTranslation = koTrans,
         questStarterHint = starterHint,
+        bagQuestHint = bagQuestHint,
+        completedQuestCleanup = completedQuestCleanup,
         altOwnedText = altOwnedText,
     })
     local added = 0

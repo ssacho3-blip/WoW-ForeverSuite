@@ -374,6 +374,30 @@ function ProfessionPage:RenderRight()
                 }
             end
         end
+    elseif self.activeTab == "specs" then
+        local specs = packs.prof_specializations and packs.prof_specializations.entries or {}
+        local q = string.lower(tostring(self.lastQuery or ""))
+        local matchedAny = false
+        for _, sp in ipairs(specs) do
+            if type(sp) == "table" and (not p or sp.profID == p.profID or sp.profName == p.title) then
+                matchedAny = true
+                break
+            end
+        end
+        for _, sp in ipairs(specs) do
+            if type(sp) == "table" and ((not matchedAny) or (not p) or sp.profID == p.profID or sp.profName == p.title) then
+                local hay = string.lower(tostring(sp.title or "") .. " " .. tostring(sp.short or "") .. " " .. tostring(sp.note or ""))
+                if q == "" or string.find(hay, q, 1, true) then
+                    items[#items + 1] = {
+                        title = tostring(sp.title or "전문화"),
+                        subtitle = tostring(sp.short or sp.zone or ""),
+                        right = "Lv." .. tostring(sp.level or 35) .. " · 숙련 " .. tostring(sp.skill or 200) .. (sp.mapID and " · /way" or ""),
+                        icon = ResolveProfIcon(sp.profName or (p and p.title)),
+                        entry = sp,
+                    }
+                end
+            end
+        end
     end
 
     local total = #items
@@ -446,11 +470,12 @@ function ProfessionPage:Build(parent)
     hdr:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, 0)
 
     local tabBar = W.PillBar(parent, {
-        { value = "guide",     label = "육성 가이드", width = 88 },
-        { value = "recipes",   label = "제조법",      width = 66 },
-        { value = "materials", label = "재료·은행",   width = 76 },
-        { value = "picks",     label = "추천 품목",   width = 76 },
-        { value = "trainers",  label = "교관·길안내", width = 88 },
+        { value = "guide",     label = "육성 가이드", width = 84 },
+        { value = "recipes",   label = "제조법",      width = 62 },
+        { value = "materials", label = "재료·은행",   width = 72 },
+        { value = "picks",     label = "추천 품목",   width = 72 },
+        { value = "trainers",  label = "교관·길안내", width = 82 },
+        { value = "specs",     label = "전문화",      width = 60 },
     }, self.activeTab, function(v)
         ProfessionPage.activeTab = v
         ProfessionPage.rightOffset = 0

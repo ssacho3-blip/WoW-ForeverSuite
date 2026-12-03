@@ -566,6 +566,40 @@ function DungeonBrowserPage:RenderRight()
             rowsToShow[1] = { title = "조건에 맞는 던전 퀘스트가 없습니다.", right = "", color = T.TEXT.MUTED, showIcon = false }
         end
 
+    elseif self.activeTab == "entrances" then
+        local allEnt = packs.dungeon_entrances and packs.dungeon_entrances.entries or {}
+        local matched = {}
+        for _, ent in ipairs(allEnt) do
+            if type(ent) == "table" and ((d.instance and ent.instance == d.instance) or (d.title and ent.dungeon == d.title)) then
+                matched[#matched + 1] = ent
+            end
+        end
+        local list = (#matched > 0) and matched or allEnt
+        self.rightSub:SetText((#matched > 0) and (tostring(d.title) .. " 다중 입구·구역 안내 (" .. tostring(#matched) .. "건)") or ("전체 던전 입구·구역 분리 가이드 (" .. tostring(#list) .. "건)"))
+        for _, ent in ipairs(list) do
+            rowsToShow[#rowsToShow + 1] = {
+                title = tostring(ent.title or ent.dungeon or "던전 입구"),
+                subtitle = tostring(ent.zone or ""),
+                right = ent.mapID and "/way 이동" or "안내",
+                color = T.TEXT.GOLD,
+                glyph = "★",
+                borderCol = T.BORDER.GOLD_SOFT,
+                onClick = function()
+                    if type(ent.mapID) == "number" and type(ent.x) == "number" and type(ent.y) == "number" then
+                        if ns.Features.NavigationHud then
+                            ns.Features.NavigationHud:SetTarget(ent.mapID, ent.x, ent.y, ent.title)
+                        end
+                        ns.Api.SafeAPI.Print("던전 입구 안내: " .. tostring(ent.title) .. ((ent.note and ent.note ~= "") and (" - " .. tostring(ent.note)) or ""))
+                    elseif type(ent.note) == "string" and ent.note ~= "" then
+                        ns.Api.SafeAPI.Print(tostring(ent.title) .. ": " .. ent.note)
+                    end
+                end,
+            }
+        end
+        if #rowsToShow == 0 then
+            rowsToShow[1] = { title = "등록된 던전 입구 정보가 없습니다.", right = "", color = T.TEXT.MUTED, showIcon = false }
+        end
+
     elseif self.activeTab == "steps" then
         local det = ns.Api.GameAdapters.GetPlayerFaction()
         local effFac = (self.questFaction == "Horde" or self.questFaction == "Alliance" or self.questFaction == "All")
@@ -762,12 +796,13 @@ function DungeonBrowserPage:Build(parent)
     filterBar:SetWidth(220)
 
     local tabBar = W.PillBar(parent, {
-        { value = "overview", label = "개요",      width = 56 },
-        { value = "map",      label = "내부 지도",  width = 76 },
-        { value = "bosses",   label = "보스·드랍",  width = 76 },
-        { value = "quests",   label = "퀘스트",    width = 62 },
-        { value = "steps",    label = "진행 단계",  width = 76 },
-        { value = "report",   label = "리포트",    width = 62 },
+        { value = "overview",  label = "개요",      width = 50 },
+        { value = "map",       label = "내부 지도",  width = 70 },
+        { value = "bosses",    label = "보스·드랍",  width = 70 },
+        { value = "quests",    label = "퀘스트",    width = 56 },
+        { value = "steps",     label = "진행 단계",  width = 70 },
+        { value = "entrances", label = "입구",      width = 48 },
+        { value = "report",    label = "리포트",    width = 56 },
     }, self.activeTab, function(v)
         DungeonBrowserPage.activeTab = v
         DungeonBrowserPage.rightOffset = 0

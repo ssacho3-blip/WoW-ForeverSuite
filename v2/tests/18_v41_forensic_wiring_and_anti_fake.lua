@@ -89,11 +89,12 @@ do
     local okPin = ns.Features.WorldMapOverlay:PinCurrentCursorLocation(1429, 0.42, 0.65)
     check(okPin == true, "A3: PinCurrentCursorLocation must accept canvas-click normalized coordinates directly")
 
-    -- Verify collapse/expand restores full 240px height
+    -- Verify collapse/expand restores full 250px drawer height
     ns.Features.WorldMapOverlay:EnsureCard()
     ns.Features.WorldMapOverlay:SetCollapsed(true)
     ns.Features.WorldMapOverlay:SetCollapsed(false)
-    check(ns.Features.WorldMapOverlay.card:GetHeight() == 240, "A3: WorldMapOverlay expand must restore full 240px height")
+    check(ns.Features.WorldMapOverlay.card:GetHeight() == 250, "A3: WorldMapOverlay expand must restore full 250px height")
+    ns.Features.WorldMapOverlay:SetCollapsed(true)
 end
 
 -- 3. A2: QuestExtra collection bag scan + proximity ticker + QuestTracker party/route rendering

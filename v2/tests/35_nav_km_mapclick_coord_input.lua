@@ -187,15 +187,16 @@ assertEq(wmo.pinClickMode, false, "PinClickMode auto-disables after placing 1 pi
 assert(ns.Features.NavigationHud.target ~= nil and math.abs(ns.Features.NavigationHud.target.x - 0.42) < 1e-6,
     "PinCurrentCursorLocation sets NavigationHud target")
 
--- Collapse / expand hides and restores coordinate input bar while keeping 50px / 240px heights
+-- Collapse / expand hides and restores coordinate input bar while keeping 32px / 250px heights
 wmo:SetCollapsed(true)
-assertEq(wmo.card:GetHeight(), 50, "Collapsed WorldMapOverlay remains 50px")
+assertEq(wmo.card:GetHeight(), 32, "Collapsed WorldMapOverlay remains 32px")
 assertEq(wmo.wayInput:IsShown(), false, "wayInput hides on collapse")
 assertEq(wmo.pinModeBtn:IsShown(), false, "pinModeBtn hides on collapse")
 wmo:SetCollapsed(false)
-assertEq(wmo.card:GetHeight(), 240, "Expanded WorldMapOverlay remains 240px")
+assertEq(wmo.card:GetHeight(), 250, "Expanded WorldMapOverlay remains 250px")
 assertEq(wmo.wayInput:IsShown(), true, "wayInput restores on expand")
 assertEq(wmo.pinModeBtn:IsShown(), true, "pinModeBtn restores on expand")
+wmo:SetCollapsed(true)
 
 -- B2 regression: queued pendingWaypoint A while map is open MUST be cancelled when user places native pin B
 _G.__FS_MOCK.worldMapShown = true

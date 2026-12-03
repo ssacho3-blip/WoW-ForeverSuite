@@ -332,8 +332,8 @@ function WorldMapModel.FilterRevealTiles(revealRows, mapID)
     return out
 end
 
--- E6: Decompose multi-file WorldMapOverlay tile (e.g. 512x256 -> 2 x 256x256 sub-tiles) accurately
-function WorldMapModel.ExpandRevealSubTiles(tile, exploredSet)
+-- E6: Decompose multi-file WorldMapOverlay tile (e.g. 512x256 -> 2 x tileWidth x tileHeight sub-tiles) accurately
+function WorldMapModel.ExpandRevealSubTiles(tile, exploredSet, tileW, tileH)
     local out = {}
     if type(tile) ~= "table" or type(tile.filesCsv) ~= "string" then return out end
     local ids = {}
@@ -343,20 +343,22 @@ function WorldMapModel.ExpandRevealSubTiles(tile, exploredSet)
     end
     if #ids == 0 then return out end
     local exp = type(exploredSet) == "table" and exploredSet or {}
-    local tw = (type(tile.w) == "number" and tile.w > 0) and tile.w or 256
-    local th = (type(tile.h) == "number" and tile.h > 0) and tile.h or 256
+    local stepW = (type(tileW) == "number" and tileW > 0) and tileW or 256
+    local stepH = (type(tileH) == "number" and tileH > 0) and tileH or 256
+    local tw = (type(tile.w) == "number" and tile.w > 0) and tile.w or stepW
+    local th = (type(tile.h) == "number" and tile.h > 0) and tile.h or stepH
     local ox = (type(tile.x) == "number") and tile.x or 0
     local oy = (type(tile.y) == "number") and tile.y or 0
-    local cols = math_ceil(tw / 256)
+    local cols = math_ceil(tw / stepW)
     if cols < 1 then cols = 1 end
     for idx, fid in ipairs(ids) do
         if not exp[fid] then
             local c = (idx - 1) % cols
             local r = (idx - 1 - c) / cols
-            local sx = ox + c * 256
-            local sy = oy + r * 256
-            local sw = math_min(256, tw - c * 256)
-            local sh = math_min(256, th - r * 256)
+            local sx = ox + c * stepW
+            local sy = oy + r * stepH
+            local sw = math_min(stepW, tw - c * stepW)
+            local sh = math_min(stepH, th - r * stepH)
             if sw > 0 and sh > 0 then
                 local fw, fh = 16, 16
                 while fw < sw do fw = fw * 2 end
@@ -420,4 +422,157 @@ function WorldMapModel.ResolveArrowTexture(styleId)
         if st.id == styleId then return st.texture end
     end
     return nil
+end
+
+-- Clean World Map v2: 1-click preset taxonomy (MapTidy / The War Within / Questie benchmark)
+WorldMapModel.MAP_PRESETS = {
+    quest  = { id = "quest",  label = "퀘스트",   showQuests = true,  poiCategories = { dungeon = true } },
+    travel = { id = "travel", label = "던전·교통", showQuests = false, poiCategories = { dungeon = true, transport = true } },
+    npc    = { id = "npc",    label = "마을NPC",  showQuests = false, poiCategories = { dungeon = true, trainer = true, service = true, transport = true } },
+    clean  = { id = "clean",  label = "핀숨김",   showQuests = false, poiCategories = {} },
+}
+
+function WorldMapModel.NormalizeMapPreset(preset)
+    if type(preset) == "string" and WorldMapModel.MAP_PRESETS[preset] then
+        return preset
+    end
+    return "quest"
+end
+
+function WorldMapModel.AllowsPinKindForPreset(kind, preset, activeCategory)
+    local pId = WorldMapModel.NormalizeMapPreset(preset)
+    if pId == "clean" then
+        return false
+    end
+    local def = WorldMapModel.MAP_PRESETS[pId]
+    if kind == "quest_turnin" or kind == "quest_active" or kind == "quest" then
+        return def.showQuests == true
+    end
+    if type(activeCategory) == "string" and activeCategory ~= "" and activeCategory ~= "all" then
+        return kind == activeCategory
+    end
+    return def.poiCategories[kind] == true
+end
+
+-- Questie-style visual hierarchy + contextual focus fade + zoom scale
+local PIN_VISUAL_BASE = {
+    quest_turnin = { priority = 100, size = 20, alpha = 1.00, fadeAlpha = 1.00, trim = false },
+    quest_active = { priority = 85,  size = 16, alpha = 0.94, fadeAlpha = 0.55, trim = true },
+    quest        = { priority = 70,  size = 15, alpha = 0.86, fadeAlpha = 0.45, trim = false },
+    dungeon      = { priority = 60,  size = 15, alpha = 0.84, fadeAlpha = 0.50, trim = true },
+    transport    = { priority = 55,  size = 14, alpha = 0.80, fadeAlpha = 0.48, trim = true },
+    trainer      = { priority = 40,  size = 13, alpha = 0.74, fadeAlpha = 0.45, trim = true },
+    service      = { priority = 40,  size = 13, alpha = 0.74, fadeAlpha = 0.45, trim = true },
+}
+
+function WorldMapModel.GetPinVisualSpec(kind, opts)
+    opts = type(opts) == "table" and opts or {}
+    local base = PIN_VISUAL_BASE[kind] or PIN_VISUAL_BASE.service
+    local priority = base.priority
+    local size = base.size
+    local alpha = base.alpha
+    if kind == "quest_active" and opts.isSuperTracked == true then
+        priority = 95
+        size = 19
+        alpha = 1.00
+    elseif opts.hasSuperTrack == true and kind ~= "quest_turnin" then
+        alpha = base.fadeAlpha
+    end
+    local z = (type(opts.zoomFactor) == "number" and opts.zoomFactor > 0) and opts.zoomFactor or 1.0
+    local zMult = 1.0 + ((z - 1.0) * 0.15)
+    if zMult < 0.85 then zMult = 0.85 elseif zMult > 1.15 then zMult = 1.15 end
+    return {
+        priority = priority,
+        size = math_floor(size * zMult + 0.5),
+        alpha = alpha,
+        trim = base.trim,
+    }
+end
+
+-- Google Maps / Questie screen-space radius clustering (replaces 7-way square fan-out clutter)
+function WorldMapModel.ClusterScreenPins(projectedPins, radiusPx)
+    local out = {}
+    if type(projectedPins) ~= "table" or #projectedPins == 0 then
+        return out
+    end
+    local r = (type(radiusPx) == "number" and radiusPx > 0) and radiusPx or 20
+    local r2 = r * r
+
+    local sorted = {}
+    for i = 1, #projectedPins do
+        sorted[i] = projectedPins[i]
+    end
+    table_sort(sorted, function(a, b)
+        local pa = (a.spec and a.spec.priority) or 0
+        local pb = (b.spec and b.spec.priority) or 0
+        if pa ~= pb then return pa > pb end
+        local qa = (a.item and a.item.questID) or 0
+        local qb = (b.item and b.item.questID) or 0
+        if qa ~= qb then return qa < qb end
+        local la = tostring((a.item and a.item.label) or "")
+        local lb = tostring((b.item and b.item.label) or "")
+        if la ~= lb then return la < lb end
+        if a.sx ~= b.sx then return (a.sx or 0) < (b.sx or 0) end
+        return (a.sy or 0) < (b.sy or 0)
+    end)
+
+    for i = 1, #sorted do
+        local entry = sorted[i]
+        local sx, sy = entry.sx, entry.sy
+        if type(sx) == "number" and type(sy) == "number" then
+            local merged = nil
+            for j = 1, #out do
+                local c = out[j]
+                local dx = sx - c.sx
+                local dy = sy - c.sy
+                if (dx * dx + dy * dy) <= r2 then
+                    merged = c
+                    break
+                end
+            end
+            if merged then
+                merged.count = merged.count + 1
+                merged.items[#merged.items + 1] = entry.item
+            else
+                out[#out + 1] = {
+                    rep = entry.item,
+                    sx = sx,
+                    sy = sy,
+                    spec = entry.spec,
+                    count = 1,
+                    items = { entry.item },
+                }
+            end
+        end
+    end
+    return out
+end
+
+function WorldMapModel.FormatClusterTooltip(cluster)
+    if type(cluster) ~= "table" or type(cluster.rep) ~= "table" then
+        return ""
+    end
+    local repLabel = tostring(cluster.rep.label or "목적지")
+    local count = (type(cluster.count) == "number" and cluster.count) or 1
+    if count <= 1 then
+        return repLabel .. " · 클릭 /way"
+    end
+    local lines = { repLabel }
+    local items = type(cluster.items) == "table" and cluster.items or {}
+    local maxExtra = 5
+    local shown = 0
+    for i = 2, #items do
+        if shown >= maxExtra then break end
+        local it = items[i]
+        if type(it) == "table" and type(it.label) == "string" and it.label ~= "" then
+            shown = shown + 1
+            lines[#lines + 1] = "- " .. it.label
+        end
+    end
+    local rem = (count - 1) - shown
+    if rem > 0 then
+        lines[#lines + 1] = "- 외 " .. tostring(rem) .. "건 더..."
+    end
+    lines[#lines + 1] = "클릭: 최우선 목표 /way 안내"
+    return table.concat(lines, "\n")
 end

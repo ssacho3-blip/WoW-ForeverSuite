@@ -1,20 +1,55 @@
 -- Module: ForeverSuite_Data/manifest.lua
--- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and pack registry).
---                 Enables instant LIVE/EMBEDDED fallback when WoW Forever interface updates invalidate static packs.
-_G.ForeverSuiteData = _G.ForeverSuiteData or { version = "6.5.9", epoch = 0, packs = {} }
+-- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).
+--                 Auto-synced by fsx data compile-gj.
+_G.ForeverSuiteData = _G.ForeverSuiteData or { epoch = 0, packs = {} }
+_G.ForeverSuiteData.version = "6.6.0"
 
 _G.ForeverSuiteData.manifest = {
-    schema = 6,
-    builtForInterface = 16001,
-    builtForBuild = "71139",
-    upstreamSource = "GodJohnson-6.8",
-    generatedEpoch = 1796218000,
-    ttlDays = 365,
-    packs = {
-        bis = { shards = 1, ttlDays = 365 },
+schema = 6,
+builtForInterface = 16001,
+builtForBuild = "71139",
+upstreamSource = "GodJohnson-6.8",
+generatedEpoch = 1796221414,
+ttlDays = 365,
+packs = {
+        atlas_npcs = { shards = 2, ttlDays = 365 },
+        bag_quest_items = { shards = 2, ttlDays = 365 },
+        bis = { shards = 2, ttlDays = 365 },
+        bis_evidence = { shards = 1, ttlDays = 365 },
+        class_quests = { shards = 3, ttlDays = 365 },
+        class_set_upgrades = { shards = 1, ttlDays = 365 },
+        completed_quest_items = { shards = 4, ttlDays = 365 },
+        dungeon_bosses = { shards = 1, ttlDays = 365 },
+        dungeon_entrances = { shards = 1, ttlDays = 365 },
+        dungeon_loot = { shards = 12, ttlDays = 365 },
+        dungeon_map_meta = { shards = 1, ttlDays = 365 },
+        dungeon_portraits = { shards = 1, ttlDays = 365 },
+        dungeon_quests = { shards = 2, ttlDays = 365 },
+        dungeon_steps = { shards = 3, ttlDays = 365 },
         dungeons = { shards = 1, ttlDays = 365 },
         fishing = { shards = 1, ttlDays = 365 },
-        professions = { shards = 1, ttlDays = 365 },
-        rewards = { shards = 1, ttlDays = 365 },
+        game_presets = { shards = 1, ttlDays = 365 },
+        gather_heatmap = { shards = 3, ttlDays = 365 },
+        hunter_pets = { shards = 2, ttlDays = 365 },
+        item_catalog = { shards = 16, ttlDays = 365 },
+        item_sets = { shards = 2, ttlDays = 365 },
+        item_translations = { shards = 23, ttlDays = 365 },
+        map_quest_starts = { shards = 9, ttlDays = 365 },
+        map_reveal = { shards = 2, ttlDays = 365 },
+        pet_abilities = { shards = 1, ttlDays = 365 },
+        pet_heatmap = { shards = 2, ttlDays = 365 },
+        prof_guides = { shards = 1, ttlDays = 365 },
+        prof_materials = { shards = 1, ttlDays = 365 },
+        prof_recommendations = { shards = 1, ttlDays = 365 },
+        prof_specializations = { shards = 1, ttlDays = 365 },
+        prof_trainers = { shards = 2, ttlDays = 365 },
+        professions = { shards = 6, ttlDays = 365 },
+        quest_collection = { shards = 1, ttlDays = 365 },
+        quest_routes = { shards = 2, ttlDays = 365 },
+        quest_starters = { shards = 1, ttlDays = 365 },
+        quest_tips = { shards = 1, ttlDays = 365 },
+        rewards = { shards = 4, ttlDays = 365 },
+        special_guides = { shards = 1, ttlDays = 365 },
+        training_spells = { shards = 4, ttlDays = 365 },
     },
 }

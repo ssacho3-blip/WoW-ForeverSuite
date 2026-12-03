@@ -155,6 +155,160 @@ function GameAdapters.GetSpellName(spellID)
     return nil
 end
 
+function GameAdapters.GetSpellSubtextSafe(spellID)
+    if SafeAPI.IsSecret(spellID) or type(spellID) ~= "number" or spellID <= 0 then
+        return nil
+    end
+    if C_Spell and type(C_Spell.GetSpellSubtext) == "function" then
+        local st = SafeAPI.SafeRead(C_Spell.GetSpellSubtext, spellID)
+        if st ~= UNAVAILABLE and type(st) == "string" and not SafeAPI.IsSecret(st) and st ~= "" then
+            return st
+        end
+    end
+    return nil
+end
+
+-- Read-only scan of player's known spellbook spells with rank subtext (WoW 1.60.1 C_SpellBook APIs).
+function GameAdapters.ScanKnownSpellBookSpells()
+    local out = {}
+    if not (C_SpellBook and type(C_SpellBook.GetNumSpellBookSkillLines) == "function"
+        and type(C_SpellBook.GetSpellBookSkillLineInfo) == "function"
+        and type(C_SpellBook.GetSpellBookItemInfo) == "function")
+    then
+        return out
+    end
+    local numLines = SafeAPI.SafeRead(C_SpellBook.GetNumSpellBookSkillLines)
+    if numLines == UNAVAILABLE or type(numLines) ~= "number" or numLines <= 0 then
+        return out
+    end
+    local playerBank = (_G.Enum and _G.Enum.SpellBookSpellBank and _G.Enum.SpellBookSpellBank.Player) or 0
+    local spellType = (_G.Enum and _G.Enum.SpellBookItemType and _G.Enum.SpellBookItemType.Spell) or 1
+    local seen = {}
+    for lineIdx = 1, numLines do
+        local line = SafeAPI.SafeRead(C_SpellBook.GetSpellBookSkillLineInfo, lineIdx)
+        if line ~= UNAVAILABLE and type(line) == "table" and not line.shouldHide then
+            local offset = tonumber(line.itemIndexOffset) or 0
+            local count = tonumber(line.numSpellBookItems) or 0
+            for i = 1, count do
+                local idx = offset + i
+                local info = SafeAPI.SafeRead(C_SpellBook.GetSpellBookItemInfo, idx, playerBank)
+                if info ~= UNAVAILABLE and type(info) == "table" and not info.isPassive then
+                    local sid = tonumber(info.spellID) or tonumber(info.actionID)
+                    local isSpell = (info.itemType == spellType) or (info.itemType == "SPELL") or (info.itemType == nil)
+                    if isSpell and sid and sid > 0 and not seen[sid] then
+                        seen[sid] = true
+                        local sName = GameAdapters.GetSpellName(sid)
+                        local sSub = GameAdapters.GetSpellSubtextSafe(sid)
+                        if (not sName or sName == "" or not sSub or sSub == "") and type(C_SpellBook.GetSpellBookItemName) == "function" then
+                            local okN, bn, bsub = pcall(C_SpellBook.GetSpellBookItemName, idx, playerBank)
+                            if okN then
+                                if (not sName or sName == "") and type(bn) == "string" and not SafeAPI.IsSecret(bn) then sName = bn end
+                                if (not sSub or sSub == "") and type(bsub) == "string" and not SafeAPI.IsSecret(bsub) then sSub = bsub end
+                            end
+                        end
+                        if type(sName) == "string" and sName ~= "" then
+                            out[#out + 1] = {
+                                spellID = sid,
+                                name = sName,
+                                subtext = sSub or "",
+                                skillLine = (type(line.name) == "string" and not SafeAPI.IsSecret(line.name)) and line.name or "",
+                            }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Read-only scan of action bar slots 1..120 for spell actions.
+function GameAdapters.ScanActionBarSpellSlots()
+    local out = {}
+    if type(_G.GetActionInfo) ~= "function" then
+        return out
+    end
+    for slot = 1, 120 do
+        local ok, actType, actID = pcall(_G.GetActionInfo, slot)
+        if ok and not SafeAPI.IsSecret(actType) and not SafeAPI.IsSecret(actID)
+            and actType == "spell" and type(actID) == "number" and actID > 0
+        then
+            local sName = GameAdapters.GetSpellName(actID)
+            if type(sName) == "string" and sName ~= "" then
+                out[#out + 1] = {
+                    slot = slot,
+                    spellID = actID,
+                    name = sName,
+                    subtext = GameAdapters.GetSpellSubtextSafe(actID) or "",
+                }
+            end
+        end
+    end
+    return out
+end
+
+local function IsIntegralPositive(v)
+    return type(v) == "number" and v == v and v >= 1 and math.floor(v) == v
+end
+
+-- Out-of-combat Fail-Closed replacement of an action bar slot with a known higher-rank spell.
+-- Revalidates live slot ownership (expectedCurrentSpellID), empty cursor, pickup confirmation, and post-place state.
+function GameAdapters.UpgradeActionSlotSpellSafe(slot, expectedCurrentSpellID, targetSpellID)
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    if not IsIntegralPositive(slot) or slot > 120 or not IsIntegralPositive(expectedCurrentSpellID) or not IsIntegralPositive(targetSpellID) then
+        return false, "INVALID_ARGS"
+    end
+    if expectedCurrentSpellID == targetSpellID then
+        return false, "ALREADY_CURRENT"
+    end
+    if not (C_Spell and type(C_Spell.PickupSpell) == "function" and type(_G.PlaceAction) == "function" and type(_G.GetActionInfo) == "function") then
+        return false, "API_UNAVAILABLE"
+    end
+    -- Revalidate live action bar slot still holds expectedCurrentSpellID (prevents stale overwrite!)
+    local okCur, curType, curID = pcall(_G.GetActionInfo, slot)
+    if (not okCur) or SafeAPI.IsSecret(curType) or SafeAPI.IsSecret(curID) or curType ~= "spell" or curID ~= expectedCurrentSpellID then
+        return false, "SLOT_CHANGED"
+    end
+    -- Fail-closed if player is currently holding something on cursor
+    if type(_G.GetCursorInfo) == "function" then
+        local okC, cursorType = pcall(_G.GetCursorInfo)
+        if (not okC) or (cursorType ~= nil) then
+            return false, "CURSOR_BUSY"
+        end
+    end
+    if type(C_Spell.IsSpellKnown) == "function" then
+        local known = SafeAPI.SafeRead(C_Spell.IsSpellKnown, targetSpellID)
+        if known == UNAVAILABLE or not IsTruthy(known) then
+            return false, "SPELL_NOT_KNOWN"
+        end
+    end
+    local okPick = pcall(C_Spell.PickupSpell, targetSpellID)
+    if not okPick then
+        if type(_G.ClearCursor) == "function" then pcall(_G.ClearCursor) end
+        return false, "PICKUP_FAILED"
+    end
+    if type(_G.GetCursorInfo) == "function" then
+        local okP, pType = pcall(_G.GetCursorInfo)
+        if (not okP) or pType ~= "spell" then
+            if type(_G.ClearCursor) == "function" then pcall(_G.ClearCursor) end
+            return false, "PICKUP_UNCONFIRMED"
+        end
+    end
+    local okPlace = pcall(_G.PlaceAction, slot)
+    if type(_G.ClearCursor) == "function" then pcall(_G.ClearCursor) end
+    if not okPlace then
+        return false, "PLACE_FAILED"
+    end
+    -- Verify final slot state matches targetSpellID
+    local okPost, postType, postID = pcall(_G.GetActionInfo, slot)
+    if (not okPost) or SafeAPI.IsSecret(postType) or SafeAPI.IsSecret(postID) or postType ~= "spell" or postID ~= targetSpellID then
+        return false, "VERIFY_FAILED"
+    end
+    return true, "UPGRADED"
+end
+
 function GameAdapters.GetSpellIconSafe(spellID)
     if SafeAPI.IsSecret(spellID) or type(spellID) ~= "number" or spellID <= 0 then
         return nil

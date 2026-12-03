@@ -131,7 +131,9 @@ assert(wmo.card ~= nil and wmo.card:IsShown() == true)
 assert(string.find(wmo.coordLabel:GetText(), "50.3, 66.2", 1, true))
 assert(string.find(wmo.coordLabel:GetText(), "50.0, 50.0", 1, true))
 assert(wmo.ticker ~= nil and wmo.ticker._cancelled == false)
-assert(wmo.poiRows[1]:IsShown() == true, "Stormwind POIs must populate")
+wmo:SetCollapsed(false)
+assert(wmo.poiRows[1]:IsShown() == true, "Stormwind POIs must populate when drawer expanded")
+wmo:SetCollapsed(true)
 
 _G.__FS_MOCK.worldMapShown = false
 _G.WorldMapFrame:FireScript("OnHide")

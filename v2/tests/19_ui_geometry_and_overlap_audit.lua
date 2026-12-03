@@ -450,7 +450,10 @@ if ns.Features.WorldMapOverlay and ns.Features.WorldMapOverlay.EnsureCard then
     ns.Features.WorldMapOverlay:EnsureCard()
     if ns.Features.WorldMapOverlay.card then
         ns.Features.WorldMapOverlay.card:Show()
-        AuditSubtree(ns.Features.WorldMapOverlay.card, "WorldMapOverlay", 1920, 1080, allIssues)
+        AuditSubtree(ns.Features.WorldMapOverlay.card, "WorldMapOverlay(Slim)", 1920, 1080, allIssues)
+        ns.Features.WorldMapOverlay:SetCollapsed(false)
+        AuditSubtree(ns.Features.WorldMapOverlay.card, "WorldMapOverlay(Expanded)", 1920, 1080, allIssues)
+        ns.Features.WorldMapOverlay:SetCollapsed(true)
     end
 end
 local modal = ns.UI.Widgets.CopyPasteModal()

@@ -497,6 +497,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 &mut src,
             )?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonEntranceData4110.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua", true, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonLootDetails4201.lua", true, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/Dungeon196Data.lua", true, &mut src)?;
@@ -1129,6 +1130,101 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            let (ent_in, ent_skip, ent_rows) = collect_entries_from_lua(
+                &lua,
+                r#"
+                local C = GJCompanion
+                local rows, inp, skip = {}, 0, 0
+                local dNames = {}
+                for _, d in ipairs(C.DungeonInfo or {}) do
+                    if type(d) == "table" and type(d.instance) == "number" and type(d.name) == "string" then
+                        dNames[d.instance] = d.name
+                    end
+                end
+                local instIds = {}
+                for inst in pairs(C.DungeonEntranceData4110 or {}) do
+                    if type(inst) == "number" then instIds[#instIds+1] = inst end
+                end
+                table.sort(instIds)
+                for _, inst in ipairs(instIds) do
+                    local ed = C.DungeonEntranceData4110[inst]
+                    if type(ed) == "table" then
+                        local dName = dNames[inst] or tostring(ed.name or ("던전 #" .. tostring(inst)))
+                        local routes = type(ed.routes) == "table" and ed.routes or {}
+                        if #routes > 0 then
+                            for _, rt in ipairs(routes) do
+                                inp = inp + 1
+                                local pt = (type(rt.points) == "table" and type(rt.points[1]) == "table") and rt.points[1] or ((type(ed.points) == "table" and ed.points[1]) or nil)
+                                local row = {
+                                    instance = inst,
+                                    key = tostring(rt.key or "main"),
+                                    dungeon = dName,
+                                    title = dName .. " · " .. tostring(rt.title or "입구"),
+                                    zone = tostring((pt and pt.label) or dName),
+                                    note = tostring(rt.instructions or ""),
+                                }
+                                if pt and type(pt.mapID) == "number" and type(pt.x) == "number" and type(pt.y) == "number" then
+                                    local px, py = pt.x, pt.y
+                                    if px > 1 or py > 1 then px, py = px / 100.0, py / 100.0 end
+                                    if px >= 0 and px <= 1 and py >= 0 and py <= 1 then
+                                        row.mapID = pt.mapID; row.x = px; row.y = py
+                                    end
+                                end
+                                rows[#rows+1] = row
+                            end
+                        else
+                            inp = inp + 1
+                            local pt = (type(ed.points) == "table" and ed.points[1]) or nil
+                            if pt and type(pt.mapID) == "number" and type(pt.x) == "number" and type(pt.y) == "number" then
+                                local px, py = pt.x, pt.y
+                                if px > 1 or py > 1 then px, py = px / 100.0, py / 100.0 end
+                                if px >= 0 and px <= 1 and py >= 0 and py <= 1 then
+                                    rows[#rows+1] = {
+                                        instance = inst,
+                                        key = "main",
+                                        dungeon = dName,
+                                        title = dName .. " · 기본 입구",
+                                        zone = tostring(pt.label or dName),
+                                        mapID = pt.mapID,
+                                        x = px,
+                                        y = py,
+                                        note = tostring(ed.instructions or pt.description or ""),
+                                    }
+                                else skip = skip + 1 end
+                            else skip = skip + 1 end
+                        end
+                    end
+                end
+                local aKeys = {}
+                for k in pairs(C.DungeonAnnouncedEntrances351 or {}) do aKeys[#aKeys+1] = k end
+                table.sort(aKeys)
+                for _, k in ipairs(aKeys) do
+                    local ae = C.DungeonAnnouncedEntrances351[k]
+                    if type(ae) == "table" and type(ae.name) == "string" then
+                        inp = inp + 1
+                        local pt = (type(ae.points) == "table" and ae.points[1]) or nil
+                        local row = {
+                            instance = 0,
+                            key = tostring(k),
+                            dungeon = ae.name,
+                            title = ae.name .. " · " .. tostring(ae.routeTitle351 or "예정 입구"),
+                            zone = tostring(ae.availability351 or ae.name),
+                            note = tostring(ae.instructions or ""),
+                        }
+                        if pt and type(pt.mapID) == "number" and type(pt.x) == "number" and type(pt.y) == "number" then
+                            local px, py = pt.x, pt.y
+                            if px > 1 or py > 1 then px, py = px / 100.0, py / 100.0 end
+                            if px >= 0 and px <= 1 and py >= 0 and py <= 1 then
+                                row.mapID = pt.mapID; row.x = px; row.y = py
+                            end
+                        end
+                        rows[#rows+1] = row
+                    end
+                end
+                return { input = inp, skipped = skip, rows = rows }
+                "#,
+            )?;
+
             referenced_item_rows.extend(l_rows.iter().cloned());
             let mut d_packs = vec![
                 ("dungeons".into(), "던전 가이드 전체".into(), "dungeon".into(), src.clone(), d_in, d_skip, d_rows),
@@ -1143,7 +1239,10 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 d_packs.push(("dungeon_portraits".into(), "던전 보스 초상화·모델 매핑".into(), "dungeon".into(), src.clone(), pt_in, pt_skip, pt_rows));
             }
             if !mm_rows.is_empty() {
-                d_packs.push(("dungeon_map_meta".into(), "던전 내부 지도·보스 핀·루트 메타".into(), "dungeon".into(), src, mm_in, mm_skip, mm_rows));
+                d_packs.push(("dungeon_map_meta".into(), "던전 내부 지도·보스 핀·루트 메타".into(), "dungeon".into(), src.clone(), mm_in, mm_skip, mm_rows));
+            }
+            if !ent_rows.is_empty() {
+                d_packs.push(("dungeon_entrances".into(), "던전 다중 입구·구역 분리 가이드".into(), "dungeon".into(), src, ent_in, ent_skip, ent_rows));
             }
 
             let (st, prov) = stage_lod_addon(
@@ -1527,6 +1626,81 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonProfessionData/ProfessionSpecializationData354.lua", false, &mut src)?;
+            let (ps_in, ps_skip, ps_rows) = collect_entries_from_lua(
+                &lua,
+                r#"
+                local C = GJCompanion
+                local rows, inp, skip = {}, 0, 0
+                local pNames = {}
+                for _, p in ipairs((type(C.ProfessionData472) == "table" and C.ProfessionData472.professions) or {}) do
+                    if type(p) == "table" and type(p.id) == "number" then pNames[p.id] = tostring(p.name or "") end
+                end
+                local pids = {}
+                for pid in pairs(C.ProfessionSpecializationData354 or {}) do
+                    if type(pid) == "number" then pids[#pids+1] = pid end
+                end
+                table.sort(pids)
+                for _, pid in ipairs(pids) do
+                    local spec = C.ProfessionSpecializationData354[pid]
+                    local pname = pNames[pid] or ("전문기술 #" .. tostring(pid))
+                    for _, br in ipairs((type(spec) == "table" and spec.branches) or {}) do
+                        inp = inp + 1
+                        if type(br) == "table" and type(br.name) == "string" and br.name ~= "" then
+                            local mats = {}
+                            for _, rm in ipairs(br.rawMaterials or br.turnins or {}) do
+                                if type(rm) == "table" and type(rm.name) == "string" then
+                                    mats[#mats+1] = rm.name .. "x" .. tostring(rm.count or 1)
+                                end
+                            end
+                            local routeLines = {}
+                            local firstMap, firstX, firstY, firstZone = nil, nil, nil, nil
+                            local function scanRoutes(list)
+                                for _, rt in ipairs(list or {}) do
+                                    if type(rt) == "table" and type(rt.name) == "string" then
+                                        local fac = (type(rt.faction) == "string" and rt.faction ~= "") and ("[" .. rt.faction .. "] ") or ""
+                                        routeLines[#routeLines+1] = fac .. rt.name .. (rt.zone and (" (" .. tostring(rt.zone) .. ")") or "") .. (rt.approach and (" - " .. tostring(rt.approach)) or "")
+                                        if not firstMap and type(rt.mapID) == "number" and type(rt.x) == "number" and type(rt.y) == "number" then
+                                            local rx, ry = rt.x, rt.y
+                                            if rx > 1 or ry > 1 then rx, ry = rx / 100.0, ry / 100.0 end
+                                            if rx >= 0 and rx <= 1 and ry >= 0 and ry <= 1 then
+                                                firstMap, firstX, firstY, firstZone = rt.mapID, rx, ry, tostring(rt.zone or "")
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            scanRoutes(br.routes)
+                            for _, st in ipairs(br.steps or {}) do
+                                if type(st) == "table" then scanRoutes(st.routes) end
+                            end
+                            local noteParts = {}
+                            if type(br.benefit) == "string" and br.benefit ~= "" then noteParts[#noteParts+1] = "■ 장점: " .. br.benefit end
+                            if type(br.requirements) == "string" and br.requirements ~= "" then noteParts[#noteParts+1] = "■ 조건: " .. br.requirements end
+                            if #mats > 0 then noteParts[#noteParts+1] = "■ 핵심 재료: " .. table.concat(mats, ", ") end
+                            if #routeLines > 0 then noteParts[#noteParts+1] = "■ NPC·길안내:\n" .. table.concat(routeLines, "\n") end
+                            local row = {
+                                profID = pid,
+                                profName = pname,
+                                key = tostring(br.key or br.name),
+                                title = pname .. " · " .. br.name,
+                                level = type(br.level) == "number" and br.level or 35,
+                                skill = type(br.skill) == "number" and br.skill or 200,
+                                short = tostring(br.short or ""),
+                                zone = firstZone or (pname .. " · 숙련 " .. tostring(br.skill or 200)),
+                                note = table.concat(noteParts, "\n"),
+                            }
+                            if firstMap then row.mapID = firstMap; row.x = firstX; row.y = firstY end
+                            rows[#rows+1] = row
+                        else
+                            skip = skip + 1
+                        end
+                    end
+                end
+                return { input = inp, skipped = skip, rows = rows }
+                "#,
+            )?;
+
             let mut prof_packs = vec![
                 ("prof_guides".into(), "전문기술 구간별 육성 가이드".into(), "profession".into(), src.clone(), g_in, g_skip, g_rows),
                 ("professions".into(), "전문기술 제조법 전체".into(), "profession".into(), src.clone(), r_in, r_skip, r_rows),
@@ -1536,7 +1710,10 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 prof_packs.push(("prof_materials".into(), "전문기술 재료 역추적 인덱스".into(), "profession".into(), src.clone(), m_in, m_skip, m_rows));
             }
             if !pr_rows.is_empty() {
-                prof_packs.push(("prof_recommendations".into(), "전문기술 실전 추천 품목".into(), "profession".into(), src, pr_in, pr_skip, pr_rows));
+                prof_packs.push(("prof_recommendations".into(), "전문기술 실전 추천 품목".into(), "profession".into(), src.clone(), pr_in, pr_skip, pr_rows));
+            }
+            if !ps_rows.is_empty() {
+                prof_packs.push(("prof_specializations".into(), "전문기술 전문화 선택 가이드".into(), "profession".into(), src, ps_in, ps_skip, ps_rows));
             }
 
             let (st, prov) = stage_lod_addon(
@@ -2089,6 +2266,100 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua", false, &mut src)?;
+            let (t05_in, t05_skip, t05_rows) = collect_entries_from_lua(
+                &lua,
+                r#"
+                local C = GJCompanion
+                local rows, inp, skip = {}, 0, 0
+                local d = C.ClassSetUpgradeData348
+                if type(d) ~= "table" then return { input = 0, skipped = 0, rows = {} } end
+                local stages = type(d.stages) == "table" and d.stages or {}
+                local cq = type(C.ClassQuests) == "table" and C.ClassQuests or {}
+                local ashNote = type(C.VolcanicAshGuide370) == "string" and C.VolcanicAshGuide370 or ""
+                local function lookupQuest(qid)
+                    local q = qid and cq[qid] or nil
+                    if type(q) ~= "table" then return nil end
+                    local st = (type(q.starts) == "table" and q.starts[1]) or nil
+                    local mapID, x, y, region = nil, nil, nil, ""
+                    if st and type(st.mapID) == "number" and type(st.x) == "number" and type(st.y) == "number" then
+                        local sx, sy = st.x, st.y
+                        if sx > 1 or sy > 1 then sx, sy = sx / 100.0, sy / 100.0 end
+                        if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
+                            mapID, x, y = st.mapID, sx, sy
+                        end
+                        region = tostring(st.region or "")
+                    end
+                    return tostring(q.name or ""), tostring(q.objective or ""), mapID, x, y, region
+                end
+                for stepIdx, st in ipairs(d.steps or {}) do
+                    if type(st) == "table" then
+                        local stg = tonumber(st.stage) or 1
+                        local stgName = tostring(stages[stg] or ("단계 " .. tostring(stg)))
+                        local hint = tostring(st.hint or "")
+                        if type(st.classPart) == "number" then
+                            local partIdx = st.classPart
+                            for _, cls in ipairs(d.classes or {}) do
+                                local tok = tostring(cls.token or "")
+                                local lbl = tostring(cls.label or tok)
+                                for _, side in ipairs({ "Alliance", "Horde" }) do
+                                    local arr = cls[side]
+                                    local rec = (type(arr) == "table") and arr[partIdx] or nil
+                                    if type(rec) == "table" and type(rec.id) == "number" then
+                                        inp = inp + 1
+                                        local qName, qObj, mid, mx, my, reg = lookupQuest(rec.id)
+                                        local altIds = {}
+                                        for _, aid in ipairs(rec.ids or {}) do altIds[#altIds+1] = tostring(aid) end
+                                        local row = {
+                                            stage = stg,
+                                            stageName = stgName,
+                                            stepIndex = stepIdx,
+                                            classToken = tok,
+                                            classLabel = lbl,
+                                            side = side,
+                                            questID = rec.id,
+                                            altQuestIDsCsv = table.concat(altIds, ","),
+                                            title = (qName and qName ~= "") and ("[" .. lbl .. " · " .. stgName .. "] " .. qName) or ("[" .. lbl .. " · " .. stgName .. "] " .. hint),
+                                            hint = hint,
+                                            zone = ((reg and reg ~= "") and reg or stgName) .. " · " .. side,
+                                            note = ((qObj and qObj ~= "") and (hint .. "\n\n" .. qObj) or hint),
+                                        }
+                                        if mid then row.mapID = mid; row.x = mx; row.y = my end
+                                        rows[#rows+1] = row
+                                    end
+                                end
+                            end
+                        elseif type(st.variants) == "table" then
+                            for _, vr in ipairs(st.variants) do
+                                if type(vr) == "table" and type(vr.id) == "number" then
+                                    inp = inp + 1
+                                    local qName, qObj, mid, mx, my, reg = lookupQuest(vr.id)
+                                    local side = (type(vr.side) == "string" and vr.side ~= "") and vr.side or "Both"
+                                    local extra = (vr.id == 8921 and ashNote ~= "") and ("\n\n■ 화산재 팁: " .. ashNote) or ""
+                                    local row = {
+                                        stage = stg,
+                                        stageName = stgName,
+                                        stepIndex = stepIdx,
+                                        classToken = "ALL",
+                                        classLabel = "공통",
+                                        side = side,
+                                        questID = vr.id,
+                                        title = (qName and qName ~= "") and ("[" .. stgName .. "] " .. qName) or ("[" .. stgName .. "] " .. hint),
+                                        hint = hint,
+                                        zone = ((reg and reg ~= "") and reg or stgName) .. " · " .. side,
+                                        note = ((qObj and qObj ~= "") and (hint .. "\n\n" .. qObj) or hint) .. extra,
+                                    }
+                                    if mid then row.mapID = mid; row.x = mx; row.y = my end
+                                    rows[#rows+1] = row
+                                end
+                            end
+                        end
+                    end
+                end
+                return { input = inp, skipped = skip, rows = rows }
+                "#,
+            )?;
+
             let mut atlas_packs = vec![
                 ("atlas_npcs".into(), "서비스 NPC · 직업 상급자 · 교통편 전체".into(), "atlas".into(), src.clone(), n_in, n_skip, n_rows),
                 ("class_quests".into(), "직업 퀘스트 및 단계별 공략서 전체".into(), "quest".into(), src.clone(), q_in, q_skip, q_rows),
@@ -2096,7 +2367,10 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 ("training_spells".into(), "직업별 스킬 습득 테이블".into(), "character".into(), src.clone(), s_in, s_skip, s_rows),
             ];
             if !gp_rows.is_empty() {
-                atlas_packs.push(("game_presets".into(), "갓존슨 권장 게임 CVar 프리셋 전체".into(), "preset".into(), src, gp_in, gp_skip, gp_rows));
+                atlas_packs.push(("game_presets".into(), "갓존슨 권장 게임 CVar 프리셋 전체".into(), "preset".into(), src.clone(), gp_in, gp_skip, gp_rows));
+            }
+            if !t05_rows.is_empty() {
+                atlas_packs.push(("class_set_upgrades".into(), "만렙 직업 세트(T0.5) 업그레이드 가이드".into(), "quest".into(), src, t05_in, t05_skip, t05_rows));
             }
 
             let (st, prov) = stage_lod_addon(
@@ -2411,7 +2685,56 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
             if !tr_rows.is_empty() {
-                item_packs.push(("item_translations".into(), "아이템·툴팁 영한 번역 사전".into(), "item".into(), src, tr_in, tr_skip, tr_rows));
+                item_packs.push(("item_translations".into(), "아이템·툴팁 영한 번역 사전".into(), "item".into(), src.clone(), tr_in, tr_skip, tr_rows));
+            }
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/ItemSetCatalogData315.lua", false, &mut src)?;
+            let (is_in, is_skip, is_rows) = collect_entries_from_lua(
+                &lua,
+                r#"
+                local C = GJCompanion
+                local rows, inp, skip = {}, 0, 0
+                local sets = (type(C.ItemSetCatalogData315) == "table" and type(C.ItemSetCatalogData315.sets) == "table") and C.ItemSetCatalogData315.sets or {}
+                local sids = {}
+                for sid in pairs(sets) do if type(sid) == "number" then sids[#sids+1] = sid end end
+                table.sort(sids)
+                for _, sid in ipairs(sids) do
+                    inp = inp + 1
+                    local s = sets[sid]
+                    if type(s) == "table" and type(s.name) == "string" and s.name ~= "" then
+                        local itemIds = {}
+                        for _, iid in ipairs(s.items or {}) do
+                            if type(iid) == "number" and iid > 0 then itemIds[#itemIds+1] = tostring(iid) end
+                        end
+                        local bonusList = {}
+                        for _, b in ipairs(s.bonuses or {}) do
+                            if type(b) == "table" then
+                                bonusList[#bonusList+1] = { th = tonumber(b.threshold) or 0, txt = tostring(b.description or b.name or "") }
+                            end
+                        end
+                        table.sort(bonusList, function(a, b) return a.th < b.th end)
+                        local bParts = {}
+                        for _, b in ipairs(bonusList) do
+                            if b.txt ~= "" then
+                                bParts[#bParts+1] = "(" .. tostring(b.th) .. "세트) " .. b.txt
+                            end
+                        end
+                        rows[#rows+1] = {
+                            setID = sid,
+                            title = s.name,
+                            itemCount = #itemIds,
+                            itemIDsCsv = table.concat(itemIds, ","),
+                            zone = "세트 · " .. tostring(#itemIds) .. "부위",
+                            note = table.concat(bParts, "\n"),
+                        }
+                    else
+                        skip = skip + 1
+                    end
+                end
+                return { input = inp, skipped = skip, rows = rows }
+                "#,
+            )?;
+            if !is_rows.is_empty() {
+                item_packs.push(("item_sets".into(), "클래식·포에버 장비 세트 보너스 도감".into(), "item".into(), src, is_in, is_skip, is_rows));
             }
             if !item_packs.is_empty() {
                 let (st, prov) = stage_lod_addon(
@@ -2673,11 +2996,132 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            exec_zip_lua_patched(
+                &lua, &mut archive, "GodJohnsonGoldBorder/BagQuestItemGuide347.lua", false, &mut src,
+                &[
+                    ("local librams={", "GJCompanion.BagLibrams347={"),
+                    ("local quests={", "GJCompanion.BagQuests347={"),
+                    ("local itemUses={", "GJCompanion.BagItemUses347={"),
+                ],
+            )?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/CompletedQuestItemData.lua", false, &mut src)?;
+            let (bq_in, bq_skip, bq_rows) = collect_entries_from_lua(
+                &lua,
+                r#"
+                local C = GJCompanion
+                local rows, inp, skip = {}, 0, 0
+                local lids = {}
+                for iid in pairs(C.BagLibrams347 or {}) do if type(iid) == "number" then lids[#lids+1] = iid end end
+                table.sort(lids)
+                for _, iid in ipairs(lids) do
+                    inp = inp + 1
+                    local lb = C.BagLibrams347[iid]
+                    if type(lb) == "table" and type(lb.effect) == "string" then
+                        local mats = type(lb.materials) == "table" and table.concat(lb.materials, " · ") or ""
+                        rows[#rows+1] = {
+                            kind = "libram",
+                            itemID = iid,
+                            title = "[성서 마부] " .. lb.effect,
+                            zone = tostring(lb.place or "성서 반납"),
+                            npc = tostring(lb.npc or ""),
+                            note = "효과: " .. lb.effect .. "\n재료: " .. mats .. "\n반납: " .. tostring(lb.npc or "") .. " (" .. tostring(lb.place or "") .. ")" .. (lb.condition and ("\n조건: " .. tostring(lb.condition)) or ""),
+                        }
+                    else skip = skip + 1 end
+                end
+                local qMap = type(C.BagQuests347) == "table" and C.BagQuests347 or {}
+                local uids = {}
+                for iid in pairs(C.BagItemUses347 or {}) do if type(iid) == "number" then uids[#uids+1] = iid end end
+                table.sort(uids)
+                for _, iid in ipairs(uids) do
+                    inp = inp + 1
+                    local uses = C.BagItemUses347[iid]
+                    if type(uses) == "table" and #uses > 0 then
+                        local qids, descParts = {}, {}
+                        local firstNpc, firstZone = "", ""
+                        local firstMap, firstX, firstY = nil, nil, nil
+                        for _, u in ipairs(uses) do
+                            local qid = type(u) == "table" and tonumber(u[1]) or nil
+                            if qid then
+                                qids[#qids+1] = tostring(qid)
+                                local q = qMap[qid]
+                                if type(q) == "table" then
+                                    local qn = tostring(q.name or ("퀘스트 #" .. tostring(qid)))
+                                    local ct = type(q.contact) == "table" and q.contact or nil
+                                    local npcStr = ct and tostring(ct[1] or "") or ""
+                                    local zStr = ct and tostring(ct[3] or "") or ""
+                                    if firstNpc == "" and npcStr ~= "" then firstNpc = npcStr end
+                                    if firstZone == "" and zStr ~= "" then firstZone = zStr end
+                                    if not firstMap and ct and type(ct[2]) == "number" and type(ct[4]) == "number" and type(ct[5]) == "number" then
+                                        local cx, cy = ct[4], ct[5]
+                                        if cx > 1 or cy > 1 then cx, cy = cx / 100.0, cy / 100.0 end
+                                        if cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 then
+                                            firstMap, firstX, firstY = ct[2], cx, cy
+                                        end
+                                    end
+                                    descParts[#descParts+1] = qn .. (npcStr ~= "" and (" → " .. npcStr) or "") .. (zStr ~= "" and (" (" .. zStr .. ")") or "")
+                                end
+                            end
+                        end
+                        if #qids > 0 then
+                            local row = {
+                                kind = "quest_use",
+                                itemID = iid,
+                                questsCsv = table.concat(qids, ","),
+                                title = (#descParts > 0) and descParts[1] or ("가방 퀘스트 용도 #" .. tostring(iid)),
+                                zone = (firstZone ~= "" and firstZone or "가방 퀘스트 용도"),
+                                npc = firstNpc,
+                                note = table.concat(descParts, "\n"),
+                            }
+                            if firstMap then row.mapID = firstMap; row.x = firstX; row.y = firstY end
+                            rows[#rows+1] = row
+                        else skip = skip + 1 end
+                    else skip = skip + 1 end
+                end
+                return { input = inp, skipped = skip, rows = rows }
+                "#,
+            )?;
+            let (cq_in, cq_skip, cq_rows) = collect_entries_from_lua(
+                &lua,
+                r#"
+                local C = GJCompanion
+                local rows, inp, skip = {}, 0, 0
+                local qNames = type(C.CompletedQuestItemQuestNames4221) == "table" and C.CompletedQuestItemQuestNames4221 or {}
+                local iids = {}
+                for iid in pairs(C.CompletedQuestItemUses or {}) do if type(iid) == "number" then iids[#iids+1] = iid end end
+                table.sort(iids)
+                for _, iid in ipairs(iids) do
+                    inp = inp + 1
+                    local qlist = C.CompletedQuestItemUses[iid]
+                    if type(qlist) == "table" and #qlist > 0 then
+                        local qids, names = {}, {}
+                        for _, qid in ipairs(qlist) do
+                            if type(qid) == "number" and qid > 0 then
+                                qids[#qids+1] = tostring(qid)
+                                if type(qNames[qid]) == "string" and qNames[qid] ~= "" then
+                                    names[#names+1] = qNames[qid]
+                                end
+                            end
+                        end
+                        if #qids > 0 then
+                            rows[#rows+1] = {
+                                itemID = iid,
+                                questsCsv = table.concat(qids, ","),
+                                questNames = table.concat(names, ", "),
+                            }
+                        else skip = skip + 1 end
+                    else skip = skip + 1 end
+                end
+                return { input = inp, skipped = skip, rows = rows }
+                "#,
+            )?;
+
             let mut qx_packs = Vec::new();
             if !qr_rows.is_empty() { qx_packs.push(("quest_routes".into(), "퀘스트 대화 루트·상호작용 대상".into(), "quest".into(), src.clone(), qr_in, qr_skip, qr_rows)); }
             if !qc_rows.is_empty() { qx_packs.push(("quest_collection".into(), "퀘스트 수집 완료 알림 데이터".into(), "quest".into(), src.clone(), qc_in, qc_skip, qc_rows)); }
             if !qs_rows.is_empty() { qx_packs.push(("quest_starters".into(), "퀘스트 시작 아이템·드랍처 힌트".into(), "quest".into(), src.clone(), qs_in, qs_skip, qs_rows)); }
-            if !qt_rows.is_empty() { qx_packs.push(("quest_tips".into(), "호위 퀘스트·퀵 팁·성장 가이드".into(), "quest".into(), src, qt_in, qt_skip, qt_rows)); }
+            if !qt_rows.is_empty() { qx_packs.push(("quest_tips".into(), "호위 퀘스트·퀵 팁·성장 가이드".into(), "quest".into(), src.clone(), qt_in, qt_skip, qt_rows)); }
+            if !bq_rows.is_empty() { qx_packs.push(("bag_quest_items".into(), "가방 성서·계약서·퀘스트 용도 가이드".into(), "quest".into(), src.clone(), bq_in, bq_skip, bq_rows)); }
+            if !cq_rows.is_empty() { qx_packs.push(("completed_quest_items".into(), "완료된 일회성 퀘스트 아이템 정리 인덱스".into(), "quest".into(), src, cq_in, cq_skip, cq_rows)); }
             if !qx_packs.is_empty() {
                 let (st, prov) = stage_lod_addon(
                     v2_root,
@@ -3022,6 +3466,47 @@ AssetsManifest.lua\n"
         packs: all_prov,
     };
     let manifest_json = serde_json::to_string_pretty(&manifest)? + "\n";
+    // Auto-sync v2/ForeverSuite_Data/manifest.lua with core version, upstream source, epoch, and full sub-pack registry
+    if let Ok(core_ver) = read_core_toc_version(v2_root) {
+        let up_stem = manifest.source_zip.trim_end_matches(".zip");
+        let now_epoch = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(1796218000);
+        let mut pack_lines = String::new();
+        let mut seen_packs = std::collections::BTreeMap::<String, usize>::new();
+        seen_packs.insert("fishing".into(), 1);
+        for p in &manifest.packs {
+            if p.pack_id != "media_assets" {
+                seen_packs.insert(p.pack_id.clone(), p.shards);
+            }
+        }
+        for (pid, shards) in &seen_packs {
+            pack_lines.push_str(&format!("        {pid} = {{ shards = {shards}, ttlDays = 365 }},\n"));
+        }
+        let lua_manifest = format!(
+            "-- Module: ForeverSuite_Data/manifest.lua\n\
+-- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).\n\
+--                 Auto-synced by fsx data compile-gj.\n\
+_G.ForeverSuiteData = _G.ForeverSuiteData or {{ epoch = 0, packs = {{}} }}\n\
+_G.ForeverSuiteData.version = \"{core_ver}\"\n\n\
+_G.ForeverSuiteData.manifest = {{\n\
+    schema = 6,\n\
+    builtForInterface = 16001,\n\
+    builtForBuild = \"71139\",\n\
+    upstreamSource = \"{up_stem}\",\n\
+    generatedEpoch = {now_epoch},\n\
+    ttlDays = 365,\n\
+    packs = {{\n\
+{pack_lines}    }},\n\
+}}\n"
+        );
+        full_moon::parse(&lua_manifest)
+            .map_err(|e| anyhow::anyhow!("Invalid generated manifest.lua: {e:?}"))?;
+        let ml_tmp = data_dir.join("manifest.lua.tmp");
+        fs::write(&ml_tmp, lua_manifest.as_bytes())?;
+        fs::rename(&ml_tmp, data_dir.join("manifest.lua"))?;
+    }
 
     commit_staged_addons(staged_addons)?;
 

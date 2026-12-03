@@ -500,3 +500,113 @@ function Widgets.MakeDraggable(frame, layoutKey, defaultAnchor)
     frame._fsDraggableKey = layoutKey
     return frame
 end
+
+-- 15. MapPin (Borderless, zero-chrome WorldMap symbol pin with subtle hover halo & cluster count badge)
+function Widgets.MapPin(parent, size, onClick, tooltipText)
+    local btn = CreateFrame("Button", nil, parent)
+    local sz = (type(size) == "number" and size > 0) and size or 16
+    btn:SetSize(sz, sz)
+    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    btn._tooltipText = tooltipText
+
+    local glow = btn:CreateTexture(nil, "BACKGROUND", nil, -1)
+    glow:SetPoint("TOPLEFT", btn, "TOPLEFT", -3, 3)
+    glow:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 3, -3)
+    if type(glow.SetTexture) == "function" then
+        pcall(glow.SetTexture, glow, "Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    end
+    if type(glow.SetBlendMode) == "function" then
+        pcall(glow.SetBlendMode, glow, "ADD")
+    end
+    glow:SetAlpha(0)
+    btn._glow = glow
+
+    local tex = btn:CreateTexture(nil, "ARTWORK", nil, 1)
+    tex:SetAllPoints(btn)
+    btn._tex = tex
+
+    local badgeBg = btn:CreateTexture(nil, "OVERLAY", nil, 1)
+    badgeBg:SetSize(13, 11)
+    badgeBg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 4, -3)
+    badgeBg:SetColorTexture(0.06, 0.05, 0.04, 0.88)
+    badgeBg:Hide()
+    btn._badgeBg = badgeBg
+
+    local badge = Widgets.Label(btn, "", "small", T.TEXT.GOLD, { justifyH = "CENTER", wordWrap = false, outline = "OUTLINE", fontSize = 9 })
+    badge:SetPoint("CENTER", badgeBg, "CENTER", 0, 0)
+    badge:Hide()
+    btn._badge = badge
+
+    btn._baseAlpha = 1.0
+    btn._hovered = false
+
+    function btn:Configure(iconPath, pinSize, alpha, trim, clusterCount)
+        local s = (type(pinSize) == "number" and pinSize > 0) and pinSize or 16
+        local a = (type(alpha) == "number") and alpha or 1.0
+        self._baseAlpha = a
+        self:SetSize(s, s)
+        self:SetAlpha(self._hovered and 1.0 or a)
+        if self._tex and type(self._tex.SetTexture) == "function" then
+            pcall(self._tex.SetTexture, self._tex, iconPath)
+            if type(self._tex.SetTexCoord) == "function" then
+                if trim == false then
+                    pcall(self._tex.SetTexCoord, self._tex, 0, 1, 0, 1)
+                else
+                    pcall(self._tex.SetTexCoord, self._tex, 0.08, 0.92, 0.08, 0.92)
+                end
+            end
+        end
+        if type(clusterCount) == "number" and clusterCount > 1 then
+            local badgeTxt = (clusterCount > 99) and "99+" or tostring(clusterCount)
+            self._badge:SetText(badgeTxt)
+            self._badgeBg:SetWidth((clusterCount >= 10) and 18 or 13)
+            self._badgeBg:Show()
+            self._badge:Show()
+        else
+            self._badgeBg:Hide()
+            self._badge:Hide()
+        end
+    end
+
+    -- Compatibility shims for legacy pin callers/tests
+    function btn:SetLabel(_) end
+    function btn:SetActive(_) end
+
+    btn:SetScript("OnHide", function(self)
+        self._hovered = false
+        if self._glow then self._glow:SetAlpha(0) end
+        self:SetAlpha(self._baseAlpha or 1.0)
+    end)
+
+    btn:SetScript("OnEnter", function(self)
+        self._hovered = true
+        if self._glow then self._glow:SetAlpha(0.55) end
+        self:SetAlpha(1.0)
+        if self._tooltipText and _G.GameTooltip then
+            _G.GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            local txt = tostring(self._tooltipText)
+            local first = true
+            for line in string.gmatch(txt .. "\n", "(.-)\n") do
+                if line ~= "" then
+                    if first then
+                        _G.GameTooltip:SetText(line, T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3])
+                        first = false
+                    else
+                        _G.GameTooltip:AddLine(line, T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], true)
+                    end
+                end
+            end
+            _G.GameTooltip:Show()
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        self._hovered = false
+        if self._glow then self._glow:SetAlpha(0) end
+        self:SetAlpha(self._baseAlpha or 1.0)
+        if _G.GameTooltip then _G.GameTooltip:Hide() end
+    end)
+    btn:SetScript("OnClick", function(self, mouseBtn)
+        if onClick then onClick(self, mouseBtn) end
+    end)
+    return btn
+end
