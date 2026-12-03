@@ -1,58 +1,44 @@
-# Windows PC 원클릭 설치 및 macOS 듀얼 OS 동기화 가이드 (`ForeverSuite v6.9.3+`)
+# Windows PC 원클릭 설치 · 자동 업데이트 및 macOS 듀얼 OS 가이드 (`ForeverSuite v6.9.3+`)
 
 `ForeverSuite`는 순수 WoW Lua 5.1 + 표준 TOC(`UTF-8` 무 BOM, `## Interface: 16001, 120105`, 15개 독립 애드온 폴더)로 구성되어 **Windows 10/11 PC와 macOS(MacBook Pro / Mac Studio)에서 100% 동일하게 동작**합니다.
 
 ---
 
-## 1. 운영체제별 설치 요약 (총 15개 애드온 폴더)
+## 1. Windows PC 1줄 자동 설치 (최초 1회만 실행 → 이후 영구 자동 업데이트)
 
-| 운영체제 | 기본 WoW `_forever_` 애드온 경로 | 원클릭 설치 도구 |
-| :--- | :--- | :--- |
-| **Windows 10/11 PC** | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` | **`Install_ForeverSuite_Windows.bat` (더블클릭 · 추가 설치 불필요)** |
-| **macOS** (MacBook Pro / Mac Studio) | `/Applications/World of Warcraft/_forever_/Interface/AddOns/` | `./tools/fsx/target/release/fsx install --source v2 --addons-dir ...` |
-
-설치 시 `Interface\AddOns\`에 아래 **15개 폴더**가 원자적으로 설치됩니다(타사 애드온 `Baganator`, `WeakAuras` 등은 건드리지 않음):
-- 코어 & 미디어(5종): `ForeverSuite`, `ForeverSuite_Data`, `ForeverSuite_Media`, `ForeverSuite_Media_Assets`, `ForeverSuite_Fonts_Global`
-- LoadOnDemand 확장 도감 팩(10종): `ForeverSuite_Data_Atlas`, `ForeverSuite_Data_BiS`, `ForeverSuite_Data_Dungeon`, `ForeverSuite_Data_Items`, `ForeverSuite_Data_MapExtra`, `ForeverSuite_Data_MapPins`, `ForeverSuite_Data_Pet`, `ForeverSuite_Data_Profession`, `ForeverSuite_Data_QuestExtra`, `ForeverSuite_Data_Reward`
-
----
-
-## 2. Windows PC 설치 방법 (2가지 중 선택)
-
-### 방법 A: 올인원 포터블 ZIP 사용 (Git/Python/Rust 일체 불필요 · 가장 간단)
-1. macOS에서 빌드하거나 GitHub Releases에서 받은 **`ForeverSuite-Windows-v6.9.3.zip`** 을 Windows PC로 옮겨 아무 폴더에나 **압축 해제**합니다.
-   - *(macOS에서 즉시 생성: `python3 scripts/build_windows_zip.py` → `dist/ForeverSuite-Windows-v6.9.3.zip`)*
-2. 압축 해제한 폴더 안의 **`Install_ForeverSuite_Windows.bat`** 을 **더블클릭**합니다.
-   - Windows SmartScreen 경고가 표시되면 **`추가 정보` → `실행`** 을 누릅니다.
-3. 설치기가 자동으로 수행하는 작업:
-   - Windows 레지스트리 및 `C:`~`H:` 드라이브를 자동 탐색해 `World of Warcraft\_forever_\Interface\AddOns` 경로를 감지합니다(커스텀 경로이면 Windows 폴더 선택 창이 열립니다).
-   - 설치 전 `WTF` 폴더 ZIP 백업 및 기존 `ForeverSuite*` 폴더 백업을 `%USERPROFILE%\.foreversuite\backups\`(최근 2개 회전)에 저장합니다.
-   - 15개 폴더와 `.toc` 버전을 사전 검증한 뒤 원자적으로 교체하고, 오류 시 이전 버전으로 자동 복원합니다.
-4. WoW 실행 중이면 채팅창에 **`/reload`** 입력 후 `/fs` 로 확인합니다.
-
-### 방법 B: Git 클론 후 1클릭 설치 및 업데이트 (자동 최신 유지 권장)
-Windows PowerShell에서 최초 1회 클론 후, 이후에는 배치 파일만 실행하면 됩니다.
+Windows PowerShell을 열고 아래 **한 줄**만 붙여넣고 Enter를 누르세요 (Git · Rust · Python · 관리자 권한 일체 불필요):
 
 ```powershell
-# 최초 1회
-git clone https://github.com/ssacho3-blip/WoW-ForeverSuite.git C:\workspace\ForeverSuite
-cd C:\workspace\ForeverSuite
-.\scripts\install_windows.ps1
-
-# 이후 업데이트 (Git pull + 자동 설치)
-.\scripts\install_windows.ps1 -Pull
+irm https://raw.githubusercontent.com/ssacho3-blip/WoW-ForeverSuite/main/scripts/bootstrap_windows.ps1 | iex
 ```
 
-### 롤백 및 고급 옵션
-- **1클릭 롤백**: `Rollback_ForeverSuite_Windows.bat` 더블클릭 (또는 `.\scripts\install_windows.ps1 -Rollback`)
-- **수동 경로 지정**: `.\scripts\install_windows.ps1 -WowDir "D:\Games\World of Warcraft\_forever_"`
-- **WTF 백업 생략**: `.\scripts\install_windows.ps1 -NoWtfBackup`
+또는 GitHub [최신 릴리즈](https://github.com/ssacho3-blip/WoW-ForeverSuite/releases/latest)에서 `ForeverSuite-Windows-vX.Y.Z.zip`을 받아 압축 해제 후 **`Install_ForeverSuite_Windows.bat`** 을 더블클릭해도 동일하게 설치 + 자동 업데이트가 활성화됩니다.
 
 ---
 
-## 3. Windows ↔ macOS 듀얼 OS 운영 주의사항 (`WTF` 동기화 금지)
+## 2. 자동 업데이트 동작 방식 (`ForeverSuite_AutoUpdate`)
 
-- **`WTF/` 폴더는 절대 클라우드(OneDrive/iCloud)로 동기화하지 마세요**: macOS(Metal, Retina)와 Windows(DirectX 12)는 화면 해상도·UI 스케일·오디오 출력 장치 CVar가 달라 설정이 깨질 수 있습니다.
-- **ForeverSuite 설정만 동기화하는 정식 방법**:
-  1. 기존 기기 인게임에서 **`/fs`** → 상단 **`프로필 공유`** (또는 `/fs setup export`)로 `FS6|FS2:...` 문자열 복사
-  2. Windows PC 인게임에서 **`/fs`** → **`프로필 공유 → 가져오기`** 에 붙여넣기 (기기별 HUD 좌표는 자동 격리되고 기능·테마·슬라이더 설정만 안전하게 동기화됩니다)
+설치가 끝나면 `%USERPROFILE%\.foreversuite\updater\`에 영구 업데이터가 복사되고, 사용자 권한 Windows 작업 스케줄러(`ForeverSuite_AutoUpdate`)가 자동 등록됩니다(**압축 푼 Downloads 폴더를 지워도 자동 업데이트가 계속 유지**됩니다).
+
+- **실행 주기**: Windows 로그인 1분 후 + **매 30분마다** 완전 숨김 모드(`run_hidden.vbs`, 검은 콘솔 창 깜빡임 0회)
+- **무결성 검증 (Fail-Closed)**: GitHub Releases 최신 버전 SemVer 비교 → 신뢰된 GitHub HTTPS 호스트 검증 → **SHA-256 해시 + 파일명 일치 검증** → Zip-Slip 경로 탈출 검사 → 동일 디렉토리 `Directory::Move` 원자적 스왑
+- **게임 중 간섭 제로**: `WowClassic.exe`가 실행 중이면 NTFS 파일 잠금을 피하기 위해 업데이트를 자동 연기하고, 게임 종료 후 다음 주기(또는 로그인 시)에 자동 적용
+- **백업 & 로그**:
+  - WTF 사전 백업 및 이전 버전 백업: `%USERPROFILE%\.foreversuite\backups\` (최근 2개 자동 회전)
+  - 자동 업데이트 로그: `%USERPROFILE%\.foreversuite\logs\autoupdate.log`
+
+### 수동 제어 배치 파일 / 명령어
+- **지금 즉시 업데이트 확인**: `Update_Now_Windows.bat` 더블클릭 (또는 `powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.foreversuite\updater\auto_update_windows.ps1"`)
+- **자동 업데이트 끄기**: `Disable_AutoUpdate_Windows.bat` 더블클릭 (또는 `...auto_update_windows.ps1 -UnregisterTask`)
+- **직전 버전으로 1클릭 롤백**: `Rollback_ForeverSuite_Windows.bat` 더블클릭
+- **자동 업데이트 없이 설치만**: `.\scripts\install_windows.ps1 -NoAutoUpdate`
+- **수동 WoW 경로 지정**: `.\scripts\install_windows.ps1 -WowDir "D:\Games\World of Warcraft\_forever_"`
+
+---
+
+## 3. macOS ↔ Windows 듀얼 OS 동기화 주의사항
+
+- **`WTF/` 폴더는 절대 클라우드(OneDrive/iCloud)로 동기화하지 마세요**: macOS(Metal, Retina)와 Windows(DirectX 12)는 화면 해상도·UI 스케일·오디오 CVar가 서로 다릅니다.
+- **ForeverSuite 설정만 동기화**:
+  1. 기존 기기 인게임 `/fs` → 상단 **`프로필 공유`**(또는 `/fs setup export`)에서 문자열 복사
+  2. Windows PC 인게임 `/fs` → **`프로필 공유 → 가져오기`** 에 붙여넣기 (기기별 HUD 좌표는 자동 격리되고 기능·테마·슬라이더 설정만 동기화됩니다)

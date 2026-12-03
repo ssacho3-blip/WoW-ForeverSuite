@@ -1,4 +1,4 @@
-"""Tests for Windows 1-click installer scripts and portable ZIP packager."""
+"""Tests for Windows 1-click installer, auto-updater, bootstrap, and portable ZIP packager."""
 
 from __future__ import annotations
 
@@ -17,32 +17,70 @@ import build_windows_zip  # noqa: E402
 
 
 class WindowsPackagingTests(unittest.TestCase):
-    def test_ps1_encoding_bom_crlf_and_safety_markers(self) -> None:
-        ps1 = REPO_ROOT / "scripts" / "install_windows.ps1"
-        raw = ps1.read_bytes()
-        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"), "install_windows.ps1 must have UTF-8 BOM for PowerShell 5.1")
-        self.assertIn(b"\r\n", raw, "install_windows.ps1 must use CRLF line endings")
-        text = raw.decode("utf-8-sig")
+    def test_ps1_scripts_bom_crlf_balanced_braces_and_safety_markers(self) -> None:
+        for rel in ("scripts/install_windows.ps1", "scripts/auto_update_windows.ps1"):
+            p = REPO_ROOT / rel
+            raw = p.read_bytes()
+            self.assertTrue(raw.startswith(b"\xef\xbb\xbf"), f"{rel} must have UTF-8 BOM for PowerShell 5.1")
+            self.assertIn(b"\r\n", raw, f"{rel} must use CRLF line endings")
+            text = raw.decode("utf-8-sig")
+            self.assertEqual(text.count("{"), text.count("}"), f"Unbalanced curly braces in {rel}")
+
+        boot_raw = (REPO_ROOT / "scripts/bootstrap_windows.ps1").read_bytes()
+        self.assertFalse(boot_raw.startswith(b"\xef\xbb\xbf"), "bootstrap_windows.ps1 must be BOM-free for irm | iex on PS 5.1")
+        boot = boot_raw.decode("ascii")
+        self.assertIn("\r\n", boot, "bootstrap_windows.ps1 must use CRLF")
+        self.assertEqual(boot.count("{"), boot.count("}"), "Unbalanced curly braces in bootstrap_windows.ps1")
+
+        inst = (REPO_ROOT / "scripts/install_windows.ps1").read_text(encoding="utf-8-sig")
         for addon in build_windows_zip.EXPECTED_ADDONS:
-            self.assertIn(f'"{addon}"', text, f"Missing addon {addon} in install_windows.ps1")
-        self.assertIn("WOW6432Node\\Blizzard Entertainment\\World of Warcraft", text)
-        self.assertIn("FolderBrowserDialog", text)
-        self.assertIn("prev_backup_", text)
-        self.assertIn("WTF_backup_", text)
-        self.assertIn("ZipFile]::CreateFromDirectory", text)
-        self.assertIn("Invoke-AtomicAddonSwap", text)
-        self.assertIn("installer.lock", text)
-        self.assertIn("backup.complete", text)
-        self.assertIn(".tmp_backup_", text)
-        self.assertIn("$keepOldDir", text)
-        self.assertIn("$promoted", text)
-        self.assertIn("ReparsePoint", text)
-        self.assertEqual(text.count("{"), text.count("}"), "Unbalanced curly braces in install_windows.ps1")
+            self.assertIn(f'"{addon}"', inst, f"Missing addon {addon} in install_windows.ps1")
+        for marker in (
+            "WOW6432Node\\Blizzard Entertainment\\World of Warcraft",
+            "FolderBrowserDialog",
+            "prev_backup_",
+            "WTF_backup_",
+            "ZipFile]::CreateFromDirectory",
+            "Invoke-AtomicAddonSwap",
+            "installer.lock",
+            "backup.complete",
+            ".tmp_backup_",
+            "$keepOldDir",
+            "$promoted",
+            "ReparsePoint",
+            "config.json",
+            "auto_update_windows.ps1",
+        ):
+            self.assertIn(marker, inst, f"Missing marker {marker} in install_windows.ps1")
+
+        auto = (REPO_ROOT / "scripts/auto_update_windows.ps1").read_text(encoding="utf-8-sig")
+        for marker in (
+            "ForeverSuite_AutoUpdate",
+            "autoupdate.lock",
+            "run_hidden.vbs",
+            "Assert-TrustedGitHubUrl",
+            "Expand-ZipSafe",
+            "Test-WowProcessRunning",
+            "Get-FileHash",
+            "SHA256",
+            "Zip-Slip",
+            "RepetitionDuration",
+            "Register-ScheduledTask",
+            "schtasks.exe",
+            "-Encoding Unicode",
+            "1439",
+        ):
+            self.assertIn(marker, auto, f"Missing marker {marker} in auto_update_windows.ps1")
+
+        for marker in ("SecurityProtocolType]::Tls12", "Get-FileHash", "shaFileName -cne $zipName", "install_windows.ps1", "releases/latest"):
+            self.assertIn(marker, boot, f"Missing marker {marker} in bootstrap_windows.ps1")
 
     def test_bat_wrappers_are_pure_ascii_crlf(self) -> None:
-        for name, extra in [
-            ("Install_ForeverSuite_Windows.bat", "-PauseOnExit"),
-            ("Rollback_ForeverSuite_Windows.bat", "-Rollback"),
+        for name, target_ps, extra in [
+            ("Install_ForeverSuite_Windows.bat", "install_windows.ps1", "-PauseOnExit"),
+            ("Rollback_ForeverSuite_Windows.bat", "install_windows.ps1", "-Rollback"),
+            ("Update_Now_Windows.bat", "auto_update_windows.ps1", "-PauseOnExit"),
+            ("Disable_AutoUpdate_Windows.bat", "auto_update_windows.ps1", "-UnregisterTask"),
         ]:
             p = REPO_ROOT / name
             raw = p.read_bytes()
@@ -50,7 +88,7 @@ class WindowsPackagingTests(unittest.TestCase):
             self.assertIn("\r\n", text, f"{name} must use CRLF")
             self.assertIn("pushd", text, f"{name} must use pushd for UNC compatibility")
             self.assertIn("popd", text, f"{name} must pair popd")
-            self.assertIn("install_windows.ps1", text)
+            self.assertIn(target_ps, text)
             self.assertIn(extra, text)
 
     def test_build_windows_zip_complete_and_clean(self) -> None:
@@ -60,7 +98,6 @@ class WindowsPackagingTests(unittest.TestCase):
             self.assertTrue(zip_path.is_file())
             self.assertTrue(sha_path.is_file())
 
-            # Verify SHA-256 matches file contents
             actual_sha = hashlib.sha256(zip_path.read_bytes()).hexdigest()
             self.assertEqual(digest, actual_sha)
             self.assertIn(f"{actual_sha}  {zip_path.name}", sha_path.read_text(encoding="utf-8"))
@@ -70,16 +107,20 @@ class WindowsPackagingTests(unittest.TestCase):
 
             with zipfile.ZipFile(zip_path, "r") as zf:
                 names = set(zf.namelist())
-                self.assertIn(f"{prefix}/Install_ForeverSuite_Windows.bat", names)
-                self.assertIn(f"{prefix}/Rollback_ForeverSuite_Windows.bat", names)
-                self.assertIn(f"{prefix}/scripts/install_windows.ps1", names)
-                self.assertIn(f"{prefix}/README_WINDOWS.txt", names)
+                for req in (
+                    f"{prefix}/Install_ForeverSuite_Windows.bat",
+                    f"{prefix}/Rollback_ForeverSuite_Windows.bat",
+                    f"{prefix}/Update_Now_Windows.bat",
+                    f"{prefix}/Disable_AutoUpdate_Windows.bat",
+                    f"{prefix}/scripts/install_windows.ps1",
+                    f"{prefix}/scripts/auto_update_windows.ps1",
+                    f"{prefix}/README_WINDOWS.txt",
+                ):
+                    self.assertIn(req, names)
 
-                # All 15 addon TOCs present
                 for addon in build_windows_zip.EXPECTED_ADDONS:
                     self.assertIn(f"{prefix}/v2/{addon}/{addon}.toc", names)
 
-                # Zero forbidden files
                 for n in names:
                     self.assertFalse(build_windows_zip.is_forbidden(n), f"Forbidden file in ZIP: {n}")
 

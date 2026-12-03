@@ -70,14 +70,19 @@ def build_readme(version: str) -> bytes:
         "2. 'Install_ForeverSuite_Windows.bat' 파일을 더블클릭합니다.",
         "   (Windows SmartScreen 경고가 뜨면 '추가 정보' -> '실행' 클릭)",
         "3. WoW '_forever_' 설치 경로를 자동 감지하고 WTF 백업 + 15개 애드온 폴더를 자동 설치합니다.",
-        "4. 설치 완료 후 WoW 게임에서 '/reload' (또는 재실행) 후 '/fs' 로 확인합니다.",
+        "4. 설치 완료 시 Windows 작업 스케줄러(ForeverSuite_AutoUpdate)가 자동 등록되어",
+        "   이후 새 버전이 나오면 로그인 시 + 30분마다 백그라운드로 자동 업데이트됩니다(창 깜빡임 없음).",
+        "   (WoW 실행 중이면 파일 잠금을 피해 게임 종료 후 자동으로 적용됩니다.)",
+        "5. 설치 완료 후 WoW 게임에서 '/reload' (또는 재실행) 후 '/fs' 로 확인합니다.",
         "",
-        "[이전 버전으로 되돌리기]",
-        "- 'Rollback_ForeverSuite_Windows.bat' 파일을 더블클릭하면 직전 백업으로 즉시 복원됩니다.",
+        "[수동 즉시 업데이트 / 자동 업데이트 해제 / 롤백]",
+        "- 즉시 업데이트 확인: 'Update_Now_Windows.bat' 더블클릭",
+        "- 자동 업데이트 끄기: 'Disable_AutoUpdate_Windows.bat' 더블클릭",
+        "- 직전 버전으로 롤백: 'Rollback_ForeverSuite_Windows.bat' 더블클릭",
         "",
         "[참고]",
         "- 타사 애드온(Baganator, WeakAuras 등)은 절대 건드리지 않습니다.",
-        "- 백업 경로: %USERPROFILE%\\.foreversuite\\backups\\",
+        "- 백업 및 로그 경로: %USERPROFILE%\\.foreversuite\\",
         "- WTF 폴더는 macOS와 Windows 간 그래픽/해상도 차이 때문에 별도 동기화하지 마세요.",
         "",
     ]
@@ -113,8 +118,11 @@ def build_windows_zip(repo_root: Path, out_dir: Path, tag: str | None = None) ->
 
     install_bat = repo_root / "Install_ForeverSuite_Windows.bat"
     rollback_bat = repo_root / "Rollback_ForeverSuite_Windows.bat"
+    update_bat = repo_root / "Update_Now_Windows.bat"
+    disable_bat = repo_root / "Disable_AutoUpdate_Windows.bat"
     install_ps1 = repo_root / "scripts" / "install_windows.ps1"
-    for req in (install_bat, rollback_bat, install_ps1):
+    auto_ps1 = repo_root / "scripts" / "auto_update_windows.ps1"
+    for req in (install_bat, rollback_bat, update_bat, disable_bat, install_ps1, auto_ps1):
         if not req.is_file():
             raise FileNotFoundError(f"Missing Windows installer file: {req}")
 
@@ -127,7 +135,10 @@ def build_windows_zip(repo_root: Path, out_dir: Path, tag: str | None = None) ->
     entries: dict[str, bytes] = {}
     entries[f"{top_prefix}/Install_ForeverSuite_Windows.bat"] = normalize_crlf_ascii(install_bat.read_bytes())
     entries[f"{top_prefix}/Rollback_ForeverSuite_Windows.bat"] = normalize_crlf_ascii(rollback_bat.read_bytes())
+    entries[f"{top_prefix}/Update_Now_Windows.bat"] = normalize_crlf_ascii(update_bat.read_bytes())
+    entries[f"{top_prefix}/Disable_AutoUpdate_Windows.bat"] = normalize_crlf_ascii(disable_bat.read_bytes())
     entries[f"{top_prefix}/scripts/install_windows.ps1"] = normalize_crlf_utf8_bom(install_ps1.read_bytes())
+    entries[f"{top_prefix}/scripts/auto_update_windows.ps1"] = normalize_crlf_utf8_bom(auto_ps1.read_bytes())
     entries[f"{top_prefix}/README_WINDOWS.txt"] = build_readme(version)
 
     for addon in EXPECTED_ADDONS:

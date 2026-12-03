@@ -18,6 +18,9 @@ param(
     [int]$KeepBackups = 2,
     [switch]$Pull,
     [switch]$NoWtfBackup,
+    [switch]$NoAutoUpdate,
+    [switch]$SkipTaskRegister,
+    [int]$AutoUpdateIntervalMinutes = 30,
     [switch]$Rollback,
     [switch]$Quiet,
     [switch]$PauseOnExit
@@ -502,6 +505,56 @@ try {
     }
 
     Write-Ok "설치 검증 완료: $verified / $($ExpectedAddOns.Count) 폴더 (ForeverSuite v$coreVersion)"
+
+    # 5. Persist config & self-install permanent updater + register silent scheduled task
+    try {
+        $updaterDir = Join-Path $stateBase "updater"
+        $null = New-Item -ItemType Directory -Path $updaterDir -Force
+        $cfgObj = [ordered]@{
+            addOnsDir = $AddOnsDir
+            wtfDir    = $WtfDir
+            repo      = "ssacho3-blip/WoW-ForeverSuite"
+            version   = $coreVersion
+            updatedAt = [DateTimeOffset]::UtcNow.ToString("o")
+        }
+        $cfgPath = Join-Path $stateBase "config.json"
+        $cfgTmp = "$cfgPath.tmp"
+        ($cfgObj | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath $cfgTmp -Encoding UTF8
+        if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
+            [System.IO.File]::Replace($cfgTmp, $cfgPath, $null)
+        } else {
+            [System.IO.File]::Move($cfgTmp, $cfgPath)
+        }
+
+        $selfPs = Join-Path $scriptDir "install_windows.ps1"
+        $autoPs = Join-Path $scriptDir "auto_update_windows.ps1"
+        $dstSelf = Join-Path $updaterDir "install_windows.ps1"
+        $dstAuto = Join-Path $updaterDir "auto_update_windows.ps1"
+        foreach ($pair in @(@($selfPs, $dstSelf), @($autoPs, $dstAuto))) {
+            $sFile = $pair[0]
+            $dFile = $pair[1]
+            if ((Test-Path -LiteralPath $sFile -PathType Leaf) -and ((Resolve-Path -LiteralPath $sFile).Path -ine $dFile)) {
+                $tmpDst = "$dFile.tmp"
+                Copy-Item -LiteralPath $sFile -Destination $tmpDst -Force
+                if (Test-Path -LiteralPath $dFile -PathType Leaf) {
+                    [System.IO.File]::Replace($tmpDst, $dFile, $null)
+                } else {
+                    [System.IO.File]::Move($tmpDst, $dFile)
+                }
+            }
+        }
+        if ((-not $NoAutoUpdate) -and (-not $SkipTaskRegister) -and (Test-Path -LiteralPath $dstAuto -PathType Leaf)) {
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $dstAuto -RegisterTask -IntervalMinutes $AutoUpdateIntervalMinutes
+            if ($LASTEXITCODE -ne 0) {
+                Write-WarnMsg "자동 업데이트 작업 등록에 실패했습니다 (수동 실행은 Update_Now_Windows.bat 사용 가능)."
+            } else {
+                Write-Ok "자동 업데이트 활성화 완료 (Windows 로그인 시 + 매 ${AutoUpdateIntervalMinutes}분 자동 확인 · 해제: Disable_AutoUpdate_Windows.bat)"
+            }
+        }
+    } catch {
+        Write-WarnMsg "자동 업데이트 구성 건너뜀 (애드온 설치 자체는 정상 완료): $_"
+    }
+
     Write-Info "WoW 클라이언트에서 '/reload' (또는 게임 재실행) 후 '/fs' 를 입력해 확인하세요."
     Finish-Exit -Code 0 -Summary "ForeverSuite v$coreVersion Windows 설치가 완료되었습니다!" -IsError $false
 } catch {
