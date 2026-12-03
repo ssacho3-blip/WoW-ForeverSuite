@@ -85,7 +85,31 @@ Coexistence.DEFAULT_POLICIES = {
         id = "what_the_whisper",
         target = "WhatTheWhisper",
         mode = "yield",
-        yields = { "whisper_tabs" },
+        yields = { "whisper_tabs", "whisper_drawer", "whisper_toast" },
+    },
+    chattynator = {
+        id = "chattynator",
+        target = "Chattynator",
+        mode = "yield",
+        yields = { "chat_frame_skin", "chat_text_filter", "chat_url_link", "chat_wheel_scroll", "chat_tab_copy", "chat_editbox_style" },
+    },
+    prat_3_0 = {
+        id = "prat_3_0",
+        target = "Prat-3.0",
+        mode = "yield",
+        yields = { "chat_text_filter", "chat_editbox_style" },
+    },
+    basic_chat_mods = {
+        id = "basic_chat_mods",
+        target = "BasicChatMods",
+        mode = "yield",
+        yields = { "chat_wheel_scroll", "chat_tab_copy" },
+    },
+    ls_glass = {
+        id = "ls_glass",
+        target = "ls_Glass",
+        mode = "yield",
+        yields = { "chat_frame_skin", "chat_wheel_scroll" },
     },
 }
 

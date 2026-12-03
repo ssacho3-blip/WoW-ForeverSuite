@@ -323,6 +323,12 @@ function Bootstrap:Init()
         if ns.Features.FishingCardHud.card then ns.UI.Director:RegisterChannel("fishingCard", ns.Features.FishingCardHud.card) end
         if ns.Features.StatusPillHud.card then ns.UI.Director:RegisterChannel("statusPill", ns.Features.StatusPillHud.card) end
         if ns.Features.CombatAssistHud.strip then ns.UI.Director:RegisterChannel("combatAssist", ns.Features.CombatAssistHud.strip) end
+        if ns.Features.ChatToolsModule and ns.Features.ChatToolsModule.channelBar then
+            ns.UI.Director:RegisterChannel("chatQuickBar", ns.Features.ChatToolsModule.channelBar)
+        end
+        if ns.Blizzard and ns.Blizzard.ChatFrameAdapter and ns.Blizzard.ChatFrameAdapter.primaryBackdrop then
+            ns.UI.Director:RegisterChannel("chatBackdrop", ns.Blizzard.ChatFrameAdapter.primaryBackdrop)
+        end
         SyncDirectorState(nil, true)
     end
 

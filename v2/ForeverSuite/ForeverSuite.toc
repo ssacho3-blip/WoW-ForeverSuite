@@ -5,7 +5,7 @@
 ## Version: 6.7.1
 ## SavedVariables: ForeverSuiteV2DB, ForeverSuiteDB
 ## SavedVariablesPerCharacter: ForeverSuiteV2CharDB, ForeverSuiteCharDB
-## OptionalDeps: Baganator, Syndicator, Auctionator, DialogueUI, Spoken, Platynator, ForeverTotems, RareScanner, LibSharedMedia-3.0, ForeverSuite_Media, ForeverSuite_Media_Assets, ForeverSuite_Fonts_Global, ForeverSuite_Data
+## OptionalDeps: Baganator, Syndicator, Auctionator, DialogueUI, Spoken, Platynator, ForeverTotems, RareScanner, WhatTheWhisper, Chattynator, Prat-3.0, BasicChatMods, ls_Glass, LibSharedMedia-3.0, ForeverSuite_Media, ForeverSuite_Media_Assets, ForeverSuite_Fonts_Global, ForeverSuite_Data
 
 Domain/Coexistence.lua
 Domain/DataResolver.lua
@@ -25,6 +25,8 @@ Domain/ThreatModel.lua
 Domain/CharacterGuideModel.lua
 Domain/AutoGreetingModel.lua
 Domain/ChatToolsModel.lua
+Domain/ChatFilterModel.lua
+Domain/ChatArchiveModel.lua
 Domain/AltInventoryModel.lua
 Domain/GdkpModel.lua
 Domain/FontModel.lua
@@ -64,6 +66,7 @@ Blizzard/ObjectiveTrackerAdapter.lua
 Blizzard/WorldMapAdapter.lua
 Blizzard/TooltipAdapter.lua
 Blizzard/CharacterDockAdapter.lua
+Blizzard/ChatFrameAdapter.lua
 Bridges/BridgeHost.lua
 Bridges/Baganator.lua
 Bridges/Syndicator.lua
@@ -110,6 +113,8 @@ Features/QuestAutomation.lua
 Features/QoLModule.lua
 Features/CharacterAssistModule.lua
 Features/AutoGreetingModule.lua
+Features/ChatCopyModal.lua
+Features/ChatDrawer.lua
 Features/ChatToolsModule.lua
 Features/LedgerPage.lua
 Features/SettingsPage.lua

@@ -131,6 +131,9 @@ function ns.Features.Boot.WireEvents(ctx)
                 ns.Features.FishingCardHud:ToggleOneKeyInteract(false)
             end
         end
+        if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.SaveArchive) == "function" then
+            pcall(ns.Features.ChatToolsModule.SaveArchive, ns.Features.ChatToolsModule)
+        end
     end)
     ns.Api.EventBus:OnEvent("v4:bankOpen", "BANKFRAME_OPENED", function()
         ns.Features.ProfessionPage:RecordBagBankMaterials(true)
@@ -404,6 +407,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.SpellRankAuditModule and type(ns.Features.SpellRankAuditModule.OnCombatStart) == "function" then
             ns.Features.SpellRankAuditModule:OnCombatStart()
         end
+        if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.OnCombatEnter) == "function" then
+            ns.Features.ChatToolsModule:OnCombatEnter()
+        end
         SyncDirectorState(true, true)
     end)
     ns.Api.EventBus:OnEvent("v67:actionBarSlotChanged", "ACTIONBAR_SLOT_CHANGED", function(_, slot)
@@ -436,6 +442,9 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.TrackingSwitcher:SyncAutoCycle()
         if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
             ns.Features.FishingCardHud:Refresh()
+        end
+        if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.OnCombatLeave) == "function" then
+            ns.Features.ChatToolsModule:OnCombatLeave()
         end
         SyncDirectorState(false, false)
     end)

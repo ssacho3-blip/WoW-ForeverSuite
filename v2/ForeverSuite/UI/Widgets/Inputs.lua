@@ -521,3 +521,23 @@ function Widgets.SearchBox(parent, width, placeholder, onChange)
     box._clearBtn = clearBtn
     return box
 end
+
+-- 12. MultiLineCopyBox (non-StaticPopup selectable multi-line EditBox for URL & chat log copy)
+function Widgets.MultiLineCopyBox(parent, width, height, onEscape)
+    local box = CreateFrame("EditBox", nil, parent)
+    box:SetSize(width or 480, height or 210)
+    if type(box.SetMultiLine) == "function" then pcall(box.SetMultiLine, box, true) end
+    if type(box.SetAutoFocus) == "function" then pcall(box.SetAutoFocus, box, false) end
+    if type(box.SetMaxLetters) == "function" then pcall(box.SetMaxLetters, box, 0) end
+    if type(box.SetFontObject) == "function" then
+        pcall(box.SetFontObject, box, T.GetFont("mono"))
+    end
+    if type(box.SetTextColor) == "function" then
+        pcall(box.SetTextColor, box, T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], 1)
+    end
+    box:SetScript("OnEscapePressed", function(self)
+        if type(self.ClearFocus) == "function" then pcall(self.ClearFocus, self) end
+        if type(onEscape) == "function" then pcall(onEscape, self) end
+    end)
+    return box
+end

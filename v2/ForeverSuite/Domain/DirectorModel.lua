@@ -27,6 +27,8 @@ DirectorModel.ALPHA_MATRIX = {
         statusPill   = 1.00,
         combatAssist = 1.00,
         toast        = 1.00,
+        chatQuickBar = 1.00,
+        chatBackdrop = 1.00,
     },
     EXPLORATION = {
         questTracker = 1.00,
@@ -35,6 +37,8 @@ DirectorModel.ALPHA_MATRIX = {
         statusPill   = 0.88,
         combatAssist = 0.85,
         toast        = 1.00,
+        chatQuickBar = 0.92,
+        chatBackdrop = 0.85,
     },
     FISHING = {
         questTracker = 0.45,
@@ -43,6 +47,8 @@ DirectorModel.ALPHA_MATRIX = {
         statusPill   = 0.55,
         combatAssist = 0.00,
         toast        = 0.85,
+        chatQuickBar = 0.65,
+        chatBackdrop = 0.55,
     },
     DIALOGUE = {
         questTracker = 0.35,
@@ -51,6 +57,8 @@ DirectorModel.ALPHA_MATRIX = {
         statusPill   = 0.40,
         combatAssist = 0.00,
         toast        = 0.00,
+        chatQuickBar = 0.25,
+        chatBackdrop = 0.28,
     },
     COMBAT = {
         questTracker = 0.48,
@@ -59,6 +67,8 @@ DirectorModel.ALPHA_MATRIX = {
         statusPill   = 0.95,
         combatAssist = 1.00,
         toast        = 0.90,
+        chatQuickBar = 0.55,
+        chatBackdrop = 0.72,
     },
     DEAD = {
         questTracker = 0.25,
@@ -67,6 +77,8 @@ DirectorModel.ALPHA_MATRIX = {
         statusPill   = 0.50,
         combatAssist = 0.00,
         toast        = 0.85,
+        chatQuickBar = 0.50,
+        chatBackdrop = 0.55,
     },
 }
 

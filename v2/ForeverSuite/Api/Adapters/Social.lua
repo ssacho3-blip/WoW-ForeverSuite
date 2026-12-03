@@ -347,3 +347,176 @@ function GameAdapters.SetChatFontSizeSafe(size)
     end
     return applied > 0, applied
 end
+
+-- v6.8 ChatSuite Safe 1.60.1 Social / Chat APIs (Fail-Closed & Zero-Taint)
+function GameAdapters.IsEventValidSafe(eventName)
+    if type(eventName) ~= "string" or eventName == "" then
+        return false
+    end
+    if C_EventUtils and type(C_EventUtils.IsEventValid) == "function" then
+        local ok, valid = pcall(C_EventUtils.IsEventValid, eventName)
+        if not ok or SafeAPI.IsSecret(valid) then
+            return false
+        end
+        return valid == true
+    end
+    return true
+end
+
+function GameAdapters.AddChatEventFilterSafe(eventName, filterFn)
+    if type(eventName) ~= "string" or eventName == "" or type(filterFn) ~= "function" then
+        return false
+    end
+    local util = _G.ChatFrameUtil
+    if type(util) == "table" and type(util.AddMessageEventFilter) == "function" then
+        local ok = pcall(util.AddMessageEventFilter, eventName, filterFn)
+        return ok and true or false
+    end
+    if type(_G.ChatFrame_AddMessageEventFilter) == "function" then
+        local ok = pcall(_G.ChatFrame_AddMessageEventFilter, eventName, filterFn)
+        return ok and true or false
+    end
+    return false
+end
+
+function GameAdapters.RegisterAddonHyperlinkSafe(prefix, onClick)
+    if type(prefix) ~= "string" or prefix == "" or type(onClick) ~= "function" then
+        return false
+    end
+    local reg = _G.EventRegistry
+    if type(reg) == "table" and type(reg.RegisterCallback) == "function" then
+        local needle = "^addon:" .. prefix .. ":(.*)$"
+        local ok = pcall(reg.RegisterCallback, reg, "SetItemRef", function(_, link)
+            if SafeAPI.IsSecret(link) or type(link) ~= "string" then
+                return
+            end
+            local payload = string_match(link, needle)
+            if type(payload) == "string" and payload ~= "" then
+                pcall(onClick, payload)
+            end
+        end)
+        return ok and true or false
+    end
+    return false
+end
+
+function GameAdapters.IsValidChatLineSafe(lineID)
+    if type(lineID) ~= "number" or lineID <= 0 then
+        return false
+    end
+    if C_ChatInfo and type(C_ChatInfo.IsValidChatLine) == "function" then
+        local ok, valid = pcall(C_ChatInfo.IsValidChatLine, lineID)
+        if not ok or SafeAPI.IsSecret(valid) then
+            return nil
+        end
+        return valid == true
+    end
+    return nil
+end
+
+function GameAdapters.IsChatLineCensoredSafe(lineID)
+    if type(lineID) ~= "number" or lineID <= 0 then
+        return false
+    end
+    if C_ChatInfo and type(C_ChatInfo.IsChatLineCensored) == "function" then
+        local ok, cens = pcall(C_ChatInfo.IsChatLineCensored, lineID)
+        if not ok or SafeAPI.IsSecret(cens) then
+            return false
+        end
+        return cens == true
+    end
+    return false
+end
+
+function GameAdapters.GetChatLineByIDSafe(lineID)
+    if type(lineID) ~= "number" or lineID <= 0 then
+        return nil, nil, nil, false
+    end
+    if not C_ChatInfo then
+        return nil, nil, nil, false
+    end
+    local function readField(fn)
+        if type(fn) ~= "function" then return nil end
+        local ok, v = pcall(fn, lineID)
+        if (not ok) or SafeAPI.IsSecret(v) or type(v) ~= "string" or v == "" then
+            return nil
+        end
+        return v
+    end
+    local text = readField(C_ChatInfo.GetChatLineText)
+    local sender = readField(C_ChatInfo.GetChatLineSenderName)
+    local guid = readField(C_ChatInfo.GetChatLineSenderGUID)
+    local censored = GameAdapters.IsChatLineCensoredSafe(lineID)
+    return text, sender, guid, censored
+end
+
+function GameAdapters.IsFriendlyGuidSafe(guid, flag)
+    if (not SafeAPI.IsSecret(flag)) and (flag == "GM" or flag == "DEV") then
+        return true
+    end
+    if SafeAPI.IsSecret(guid) or type(guid) ~= "string" or guid == "" then
+        return false
+    end
+    if C_BattleNet and type(C_BattleNet.GetGameAccountInfoByGUID) == "function" then
+        local ok, info = pcall(C_BattleNet.GetGameAccountInfoByGUID, guid)
+        if ok and (not SafeAPI.IsSecret(info)) and info ~= nil then
+            return true
+        end
+    end
+    if C_FriendList and type(C_FriendList.IsFriend) == "function" then
+        local ok, res = pcall(C_FriendList.IsFriend, guid)
+        if ok and (not SafeAPI.IsSecret(res)) and IsTruthy(res) then
+            return true
+        end
+    end
+    if type(_G.IsGuildMember) == "function" then
+        local ok, res = pcall(_G.IsGuildMember, guid)
+        if ok and (not SafeAPI.IsSecret(res)) and IsTruthy(res) then
+            return true
+        end
+    end
+    if C_PartyInfo and type(C_PartyInfo.IsGUIDInGroup) == "function" then
+        local ok, res = pcall(C_PartyInfo.IsGUIDInGroup, guid)
+        if ok and (not SafeAPI.IsSecret(res)) and IsTruthy(res) then
+            return true
+        end
+    end
+    return false
+end
+
+function GameAdapters.SetEditBoxAltArrowsSafe(enableDirectArrows)
+    if SafeAPI.InCombat() then
+        return false
+    end
+    local maxW = _G.NUM_CHAT_WINDOWS or 10
+    local applied = 0
+    for i = 1, maxW do
+        local eb = _G["ChatFrame" .. tostring(i) .. "EditBox"]
+        if type(eb) == "table" and type(eb.SetAltArrowKeyMode) == "function" then
+            if pcall(eb.SetAltArrowKeyMode, eb, not (enableDirectArrows == true)) then
+                applied = applied + 1
+            end
+        end
+    end
+    return applied > 0
+end
+
+function GameAdapters.GetChatTypeColorSafe(chatType)
+    if SafeAPI.IsSecret(chatType) or type(chatType) ~= "string" or chatType == "" then
+        return nil
+    end
+    local tbl = _G.ChatTypeInfo
+    local info = (type(tbl) == "table") and tbl[chatType] or nil
+    if type(info) == "table" and type(info.r) == "number" and type(info.g) == "number" and type(info.b) == "number" then
+        return { info.r, info.g, info.b }
+    end
+    return nil
+end
+
+function GameAdapters.GetPlayerNotFoundTemplateSafe()
+    local tmpl = _G.ERR_CHAT_PLAYER_NOT_FOUND_S
+    if (not SafeAPI.IsSecret(tmpl)) and type(tmpl) == "string" and tmpl ~= "" then
+        return tmpl
+    end
+    return "'%s'"
+end

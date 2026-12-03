@@ -98,6 +98,15 @@ local QUICK_ACTIONS = {
         end,
     },
     {
+        id = "act_chat",
+        title = "통합 채팅 서랍 열기 (귓속말·영구로그·스팸격리 /fs chat)",
+        sub = "/fs chat · 비침습 귓속말 스레드 · 로그 검색 · 1클릭 격리 복구",
+        keywords = "채팅 귓속말 로그 스팸 격리 복사 chat whisper log spam",
+        run = function()
+            if ns.Features.ChatToolsModule then ns.Features.ChatToolsModule:HandleChatCommand("") end
+        end,
+    },
+    {
         id = "act_item_sets",
         title = "장비 세트 보너스 도감 열기 (541세트)",
         sub = "클래식·포에버 장비 세트 구성 및 세트 효과 검색",
