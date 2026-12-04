@@ -149,7 +149,8 @@ function Bootstrap:Init()
     local mode = ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide"
     ApplyTrackerModeSafely(mode)
 
-    ns.Api.EventBus:Subscribe("hud:layout_locked", function()
+    local function RefreshAllHuds()
+        ns.Features.QuestTrackerView:RefreshLive()
         ns.Features.CombatHudPack:RefreshAll()
         ns.Features.ThreatMeterHud:Refresh()
         ns.Features.FishingCardHud:Refresh()
@@ -157,6 +158,9 @@ function Bootstrap:Init()
         ns.Features.CombatAssistHud:Refresh()
         ns.Features.EncounterTimerHud:Refresh()
         ns.Features.StatusPillHud:ApplyVisibility()
+        if ns.Features.CursorTrailHud then
+            ns.Features.CursorTrailHud:ApplyVisibility()
+        end
         if ns.Features.ProcCooldownHud then
             ns.Features.ProcCooldownHud:RefreshProcs()
             ns.Features.ProcCooldownHud:RefreshCooldowns()
@@ -176,7 +180,11 @@ function Bootstrap:Init()
         if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.SyncTargetQuestPillAnchor) == "function" then
             ns.Features.TooltipEnhanceModule:SyncTargetQuestPillAnchor()
         end
-    end)
+        ns.UI.HudLayout:ApplyAllVisibilityOverrides()
+    end
+
+    ns.Api.EventBus:Subscribe("hud:layout_locked", RefreshAllHuds)
+    ns.Api.EventBus:Subscribe("hud:visibility_changed", RefreshAllHuds)
 
     ns.Api.EventBus:Subscribe("hud:layout_unlocked", function()
         if ns.Secure and ns.Secure.FishingCastButton and type(ns.Secure.FishingCastButton.SyncDock) == "function" then
@@ -207,6 +215,19 @@ function Bootstrap:Init()
         elseif sec == "ui" and key == "reducedMotion" then
             if ns.UI and ns.UI.Motion and type(ns.UI.Motion.SetReducedMotion) == "function" then
                 ns.UI.Motion.SetReducedMotion(val == true)
+            end
+        elseif sec == "ui" and key == "showHuds" then
+            if val == false then
+                ns.UI.HudLayout:ApplyAllVisibilityOverrides()
+            else
+                RefreshAllHuds()
+            end
+        elseif sec == "ui" and key == "hudScale" then
+            ns.UI.HudLayout:ApplyAllScales()
+        elseif sec == "ui" and key == "hubScale" then
+            if ns.UI and ns.UI.CommandHub then
+                ns.Api.ProfileStore:SetState("hubScale", val)
+                ns.UI.CommandHub:FitScaleToViewport(ns.UI.CommandHub.window)
             end
         elseif sec == "ui" and key == "showStatusPill" then
             ns.Features.StatusPillHud:ApplyVisibility()

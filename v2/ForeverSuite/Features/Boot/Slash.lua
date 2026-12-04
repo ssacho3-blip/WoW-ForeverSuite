@@ -26,7 +26,45 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
                 if type(syncDirectorState) == "function" then
                     syncDirectorState(nil, true)
                 end
-                ns.Api.SafeAPI.Print(unlocked and "HUD 이동 모드 활성화 (/fs move)" or "HUD 위치 잠금")
+                ns.Api.SafeAPI.Print(unlocked and "HUD 이동·크기·숨김 편집 모드 활성화 (/fs move)" or "HUD 위치 잠금")
+            end
+        elseif cmd == "hud" then
+            local hSub, hArg = string_match(rest or "", "^(%S+)%s*(.*)$")
+            hSub = hSub and string_lower(hSub) or ""
+            if hSub == "on" or hSub == "show" then
+                local ok, reason = ns.UI.HudLayout:SetAllHudsEnabled(true)
+                if ok then
+                    ns.Api.SafeAPI.Print("ForeverSuite 전체 HUD 표시 ON")
+                else
+                    ns.Api.SafeAPI.Print("HUD 표시 변경 불가 (" .. tostring(reason) .. ")")
+                end
+            elseif hSub == "off" or hSub == "hide" then
+                local ok, reason = ns.UI.HudLayout:SetAllHudsEnabled(false)
+                if ok then
+                    ns.Api.SafeAPI.Print("ForeverSuite 전체 HUD 숨김 OFF (/fs hud on 으로 복구)")
+                else
+                    ns.Api.SafeAPI.Print("HUD 숨김 변경 불가 (" .. tostring(reason) .. ")")
+                end
+            elseif hSub == "scale" then
+                local sc = tonumber(hArg)
+                if sc and sc >= 0.60 and sc <= 1.50 then
+                    local ok, reason = ns.Api.ProfileStore:Set("ui", "hudScale", math.floor(sc * 100 + 0.5) / 100)
+                    if ok then
+                        ns.Api.SafeAPI.Print("전체 HUD 크기 배율 적용: " .. tostring(math.floor(sc * 100 + 0.5)) .. "%")
+                    else
+                        ns.Api.SafeAPI.Print("HUD 크기 변경 불가 (" .. tostring(reason) .. ") - 비전투 상태에서 시도하세요.")
+                    end
+                else
+                    ns.Api.SafeAPI.Print("사용법: /fs hud scale <0.60~1.50> (예: /fs hud scale 0.85)")
+                end
+            else
+                local nextOn = not ns.UI.HudLayout:IsAllHudsEnabled()
+                local ok, reason = ns.UI.HudLayout:SetAllHudsEnabled(nextOn)
+                if ok then
+                    ns.Api.SafeAPI.Print(nextOn and "ForeverSuite 전체 HUD 표시 ON" or "ForeverSuite 전체 HUD 숨김 OFF (/fs hud 로 다시 켜기)")
+                else
+                    ns.Api.SafeAPI.Print("HUD 상태 변경 불가 (" .. tostring(reason) .. ")")
+                end
             end
         elseif cmd == "home" or cmd == "codex" or cmd == "ledger" or cmd == "settings" or cmd == "utilities" or cmd == "fonts"
             or cmd == "dungeons" or cmd == "bis" or cmd == "professions" or cmd == "questguide" or cmd == "partyfinder"
@@ -160,8 +198,8 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             local shown = ns.Features.QuickDockHud:Toggle()
             ns.Api.SafeAPI.Print(shown and "빠른 도구 바 표시 ON" or "빠른 도구 바 숨김 OFF")
         elseif cmd == "help" then
-            ns.Api.SafeAPI.Print("허브 페이지: /fs [home|dungeons|bis|professions|questguide|codex|partyfinder|utilities|ledger|fonts|settings|diagnostics|move]")
-            ns.Api.SafeAPI.Print("기능 커맨드: /fs [k|chat|spam|raid|clickcast|quickloot|watch|channel|greet|preset|cd|party|ranks|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
+            ns.Api.SafeAPI.Print("허브 페이지: /fs [home|dungeons|bis|professions|questguide|codex|partyfinder|utilities|ledger|fonts|settings|diagnostics|move|hud]")
+            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud [on|off|scale 0.6~1.5]|k|chat|spam|raid|clickcast|quickloot|watch|channel|greet|preset|cd|party|ranks|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
         else
             ns.UI.CommandHub:Toggle()
         end

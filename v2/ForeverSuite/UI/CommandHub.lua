@@ -643,7 +643,10 @@ function CommandHub:SelectPage(pageId, skipSearchSync)
 end
 
 function CommandHub:GetUserScale()
-    local saved = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("hubScale")
+    local saved = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "hubScale")
+    if saved == nil and ns.Api and ns.Api.ProfileStore then
+        saved = ns.Api.ProfileStore:GetState("hubScale")
+    end
     local n = tonumber(saved) or 1.0
     if n < 0.75 then n = 0.75 end
     if n > 1.25 then n = 1.25 end
@@ -656,7 +659,10 @@ function CommandHub:SetUserScale(scale)
     if n > 1.25 then n = 1.25 end
     n = math.floor(n * 100 + 0.5) / 100
     if ns.Api and ns.Api.ProfileStore then
-        ns.Api.ProfileStore:SetState("hubScale", n)
+        local ok = ns.Api.ProfileStore:Set("ui", "hubScale", n)
+        if ok then
+            ns.Api.ProfileStore:SetState("hubScale", n)
+        end
     end
     return self:FitScaleToViewport(self.window)
 end
@@ -681,6 +687,7 @@ end
 function CommandHub:ResetWindowTransform()
     if ns.Api and ns.Api.ProfileStore then
         ns.Api.ProfileStore:SetState("hubScale", 1.0)
+        ns.Api.ProfileStore:Set("ui", "hubScale", 1.0)
         ns.Api.ProfileStore:SetLayout("commandHub", { point = "CENTER", relPoint = "CENTER", x = 0, y = 12 })
     end
     if self.window then

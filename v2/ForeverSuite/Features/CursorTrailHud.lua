@@ -100,7 +100,9 @@ function CursorTrailHud:ApplyVisibility(inCombatOverride)
     if not self.ring then
         return
     end
-    local enabled = ns.Api.ProfileStore:Get("ui", "showCursorRing") == true
+    local allHudsEnabled = (not (ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsAllHudsEnabled) == "function"))
+        or ns.UI.HudLayout:IsAllHudsEnabled()
+    local enabled = allHudsEnabled and (ns.Api.ProfileStore:Get("ui", "showCursorRing") == true)
     local combatOnly = ns.Api.ProfileStore:Get("ui", "cursorCombatOnly") == true
     local style = ns.Api.ProfileStore:Get("ui", "cursorStyle") or "ring"
     local colorKey = ns.Api.ProfileStore:Get("ui", "cursorColor") or "gold"

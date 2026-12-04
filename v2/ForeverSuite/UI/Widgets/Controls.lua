@@ -497,11 +497,42 @@ function Widgets.MinimapButton(name, initialAngle, onClick, onTooltip, onAngleCh
     btn._glyph = glyph
     btn._angle = ns.Domain.MinimapModel.NormalizeAngle(initialAngle)
 
+    local function ResolveOuterRadius()
+        local mw, mh = nil, nil
+        if anchorParent and type(anchorParent.GetWidth) == "function" and type(anchorParent.GetHeight) == "function" then
+            local okW, w = pcall(anchorParent.GetWidth, anchorParent)
+            local okH, h = pcall(anchorParent.GetHeight, anchorParent)
+            local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+            if okW and okH and type(w) == "number" and type(h) == "number"
+                and (not (isSec and (isSec(w) or isSec(h))))
+            then
+                mw, mh = w, h
+            end
+        end
+        local okR, radius = pcall(ns.Domain.MinimapModel.ComputeOuterRadius, mw, mh)
+        return (okR and type(radius) == "number") and radius or ns.Domain.MinimapModel.DEFAULT_RADIUS
+    end
+
     function btn:SetAngle(deg)
+        if self._updatingAngle then
+            return
+        end
+        self._updatingAngle = true
         self._angle = ns.Domain.MinimapModel.NormalizeAngle(deg)
-        local dx, dy = ns.Domain.MinimapModel.AngleToOffset(self._angle)
+        local radius = ResolveOuterRadius()
+        self._radius = radius
+        local dx, dy = ns.Domain.MinimapModel.AngleToOffset(self._angle, radius)
         self:ClearAllPoints()
         self:SetPoint("CENTER", anchorParent, "CENTER", dx, dy)
+        self._updatingAngle = false
+    end
+
+    if anchorParent and type(anchorParent.HookScript) == "function" then
+        pcall(anchorParent.HookScript, anchorParent, "OnSizeChanged", function()
+            if btn and (not btn._updatingAngle) and type(btn.SetAngle) == "function" then
+                btn:SetAngle(btn._angle)
+            end
+        end)
     end
 
     btn:SetScript("OnEnter", function(self)

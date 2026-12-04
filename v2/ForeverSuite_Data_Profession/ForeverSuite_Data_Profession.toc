@@ -2,7 +2,7 @@
 ## Title: |cffd4af37Forever|rSuite · Profession DB (LoD)
 ## Notes: ForeverSuite LoadOnDemand 12대 전문기술(독 제조 포함) 육성 가이드·제조법·재료·추천·교관 전체 DB
 ## Author: Youngseo Cho (Derived from local personal archive)
-## Version: 6.9.4
+## Version: 6.9.5
 ## LoadOnDemand: 1
 ## Dependencies: ForeverSuite
 

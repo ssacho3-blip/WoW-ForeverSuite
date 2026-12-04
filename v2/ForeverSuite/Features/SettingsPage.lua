@@ -28,6 +28,7 @@ local PRESETS = {
     standard = {
         label = "표준 추천",
         values = {
+            { "ui", "showHuds", true },
             { "ui", "showStatusPill", true },
             { "ui", "showMinimapButton", true },
             { "ui", "showWorldMapOverlay", true },
@@ -65,6 +66,7 @@ local PRESETS = {
     raid = {
         label = "레이드 집중",
         values = {
+            { "ui", "showHuds", true },
             { "ui", "showStatusPill", true },
             { "ui", "showWorldMapOverlay", true },
             { "ui", "showWorldMapPins", false },

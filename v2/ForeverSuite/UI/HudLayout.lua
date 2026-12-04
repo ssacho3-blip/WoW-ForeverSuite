@@ -15,8 +15,12 @@ local math_max = math.max
 local math_min = math.min
 
 local GRID_STEP = 4
-local SCALE_MIN = 0.70
+local SCALE_MIN = 0.60
 local SCALE_MAX = 1.50
+local GLOBAL_SCALE_MIN = 0.60
+local GLOBAL_SCALE_MAX = 1.50
+local EFFECTIVE_SCALE_MIN = 0.50
+local EFFECTIVE_SCALE_MAX = 1.80
 
 local HudLayout = {
     unlocked = false,
@@ -36,6 +40,53 @@ local function ClampScale(s)
     if n < SCALE_MIN then n = SCALE_MIN end
     if n > SCALE_MAX then n = SCALE_MAX end
     return math_floor(n * 100 + 0.5) / 100
+end
+
+local function ClampGlobalScale(s)
+    local n = tonumber(s) or 1.0
+    if n < GLOBAL_SCALE_MIN then n = GLOBAL_SCALE_MIN end
+    if n > GLOBAL_SCALE_MAX then n = GLOBAL_SCALE_MAX end
+    return math_floor(n * 100 + 0.5) / 100
+end
+
+local function ClampEffectiveScale(s)
+    local n = tonumber(s) or 1.0
+    if n < EFFECTIVE_SCALE_MIN then n = EFFECTIVE_SCALE_MIN end
+    if n > EFFECTIVE_SCALE_MAX then n = EFFECTIVE_SCALE_MAX end
+    return math_floor(n * 100 + 0.5) / 100
+end
+
+function HudLayout:GetGlobalScale()
+    local raw = ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "hudScale")
+    return ClampGlobalScale(raw or 1.0)
+end
+
+local function GetEffectiveScaleForAnchor(anchor)
+    local perHud = (type(anchor) == "table" and tonumber(anchor.scale)) or 1.0
+    return ClampEffectiveScale(ClampScale(perHud) * HudLayout:GetGlobalScale())
+end
+
+function HudLayout:IsAllHudsEnabled()
+    if ns.Api and ns.Api.ProfileStore then
+        return ns.Api.ProfileStore:Get("ui", "showHuds") ~= false
+    end
+    return true
+end
+
+function HudLayout:IsHudHidden(id)
+    if self.unlocked then
+        return false
+    end
+    if not self:IsAllHudsEnabled() then
+        return true
+    end
+    local a = self:GetEffectiveAnchor(id)
+    return (a and a.hidden == true) and true or false
+end
+
+function HudLayout:IsHudIndividuallyHidden(id)
+    local a = self:GetEffectiveAnchor(id)
+    return (a and a.hidden == true) and true or false
 end
 
 local function GetViewportSize()
@@ -70,7 +121,7 @@ local function ResolveAnchorRect(frame, anchor, useFallbackOnly)
             return { left = l * liveScale, right = r * liveScale, bottom = b * liveScale, top = t * liveScale }
         end
     end
-    local scale = (type(anchor) == "table" and tonumber(anchor.scale)) or liveScale
+    local scale = GetEffectiveScaleForAnchor(anchor)
     local sw, sh = GetViewportSize()
     local w = ((type(frame.GetWidth) == "function" and frame:GetWidth()) or 120) * scale
     local h = ((type(frame.GetHeight) == "function" and frame:GetHeight()) or 26) * scale
@@ -138,6 +189,7 @@ function HudLayout:GetEffectiveAnchor(id)
         x = Snap(rawX),
         y = Snap(rawY),
         scale = ClampScale(src.scale or 1.0),
+        hidden = (type(src) == "table" and src.hidden == true) and true or false,
     }
 end
 
@@ -323,17 +375,17 @@ function HudLayout:ResolveOverlaps()
                     dirs[#dirs + 1] = { math_max(stepX, Snap(blockerRect.right - curR.left + 8)), 0 }
                 end
                 for _, d in ipairs(dirs) do
-                    local scale = (a.scale and a.scale > 0) and a.scale or 1.0
+                    local perScale = (a.scale and a.scale > 0) and a.scale or 1.0
+                    local effScale = GetEffectiveScaleForAnchor(a)
                     local cand = {
                         point = a.point,
                         relPoint = a.relPoint,
-                        x = Snap((a.x or 0) + (d[1] / scale)),
-                        y = Snap((a.y or 0) + (d[2] / scale)),
-                        scale = scale,
+                        x = Snap((a.x or 0) + (d[1] / effScale)),
+                        y = Snap((a.y or 0) + (d[2] / effScale)),
+                        scale = perScale,
+                        hidden = a.hidden == true,
                     }
                     -- Reject candidates that would push raw anchor outside screen bounds
-                    local rawW = ((type(rec.frame.GetWidth) == "function" and rec.frame:GetWidth()) or 120) * scale
-                    local rawH = ((type(rec.frame.GetHeight) == "function" and rec.frame:GetHeight()) or 26) * scale
                     local ax, ay = sw * 0.5, sh * 0.5
                     if cand.relPoint == "TOPLEFT" then ax, ay = 0, sh
                     elseif cand.relPoint == "TOP" then ax, ay = sw * 0.5, sh
@@ -344,7 +396,7 @@ function HudLayout:ResolveOverlaps()
                     elseif cand.relPoint == "BOTTOM" then ax, ay = sw * 0.5, 0
                     elseif cand.relPoint == "BOTTOMRIGHT" then ax, ay = sw, 0
                     end
-                    local tx, ty = ax + cand.x * scale, ay + cand.y * scale
+                    local tx, ty = ax + cand.x * effScale, ay + cand.y * effScale
                     local inBounds = (tx >= 0 and tx <= sw and ty >= 0 and ty <= sh)
                     if inBounds then
                         local cCount, cArea = CountOverlapsWithOverride(candId, cand)
@@ -374,16 +426,20 @@ end
 
 local function UpdateOverlayStyle(rec)
     if not rec or not rec.overlay then return end
+    local isHidden = HudLayout:IsHudIndividuallyHidden(rec.id)
     local isOver = HudLayout.overlapMap[rec.id] == true
     local isSel = (HudLayout.selectedId == rec.id)
-    local bg = isOver and { 0.55, 0.10, 0.10, 0.72 }
-        or (isSel and { 0.34, 0.27, 0.08, 0.75 } or { T.SURFACE.GOLD_TINT[1], T.SURFACE.GOLD_TINT[2], T.SURFACE.GOLD_TINT[3], 0.55 })
-    local tc = isOver and T.SEMANTIC.DANGER or (isSel and T.TEXT.PRIMARY or T.TEXT.GOLD)
+    local bg = isHidden and { 0.14, 0.16, 0.22, 0.78 }
+        or (isOver and { 0.55, 0.10, 0.10, 0.72 }
+        or (isSel and { 0.34, 0.27, 0.08, 0.75 } or { T.SURFACE.GOLD_TINT[1], T.SURFACE.GOLD_TINT[2], T.SURFACE.GOLD_TINT[3], 0.55 }))
+    local tc = isHidden and T.TEXT.MUTED
+        or (isOver and T.SEMANTIC.DANGER or (isSel and T.TEXT.PRIMARY or T.TEXT.GOLD))
     if rec.overlay._bg then
         rec.overlay._bg:SetColorTexture(bg[1], bg[2], bg[3], bg[4])
     end
     if rec.overlay._lbl then
-        rec.overlay._lbl:SetText((isOver and "[!] 겹침: " or (isSel and "★ " or "이동: ")) .. rec.label)
+        local prefix = isHidden and "[숨김] " or (isOver and "[!] 겹침: " or (isSel and "★ " or "이동: "))
+        rec.overlay._lbl:SetText(prefix .. rec.label)
         rec.overlay._lbl:SetTextColor(tc[1], tc[2], tc[3], 1)
     end
 end
@@ -395,23 +451,42 @@ function HudLayout:RefreshEditUI()
     end
     local bar = self.controlBar
     if not bar then return end
+    local allOn = self:IsAllHudsEnabled()
+    if bar._allHudBtn and type(bar._allHudBtn.SetLabel) == "function" then
+        bar._allHudBtn:SetLabel(allOn and "HUD 전체 끄기" or "HUD 전체 켜기")
+    end
     local sel = self.selectedId and self.registry[self.selectedId] or nil
     if sel then
         local a = self:GetEffectiveAnchor(sel.id)
+        local gScale = self:GetGlobalScale()
         local pct = math_floor(((a and a.scale or 1.0) * 100) + 0.5)
+        local effPct = math_floor((GetEffectiveScaleForAnchor(a) * 100) + 0.5)
+        local scaleTag = (math.abs(gScale - 1.0) > 0.001)
+            and (tostring(pct) .. "%/실효" .. tostring(effPct) .. "%")
+            or (tostring(pct) .. "%")
+        local hideTag = (a and a.hidden == true) and " · 숨김" or ""
         bar._selLbl:SetText(
-            "선택: " .. sel.label .. " (" .. tostring(a.x) .. ", " .. tostring(a.y) .. " · " .. tostring(pct) .. "%)"
+            "선택: " .. sel.label .. " (" .. tostring(a.x) .. ", " .. tostring(a.y) .. " · " .. scaleTag .. hideTag .. ")"
         )
         bar._scaleLbl:SetText(tostring(pct) .. "%")
+        if bar._toggleHideBtn and type(bar._toggleHideBtn.SetLabel) == "function" then
+            bar._toggleHideBtn:SetLabel((a and a.hidden == true) and "표시" or "숨기기")
+        end
     else
-        bar._selLbl:SetText("HUD를 클릭/드래그해 선택하세요 (화살표 4px · Shift+20px)")
+        bar._selLbl:SetText("HUD 클릭 선택 · 드래그 이동 · 휠/모서리 크기 조절")
         bar._scaleLbl:SetText("100%")
+        if bar._toggleHideBtn and type(bar._toggleHideBtn.SetLabel) == "function" then
+            bar._toggleHideBtn:SetLabel("숨기기")
+        end
     end
-    if #overlaps > 0 then
+    if not allOn then
+        bar._label:SetText("[OFF] 전체 HUD 숨김 상태 · 저장 시 모든 HUD가 숨겨집니다")
+        bar._label:SetTextColor(T.SEMANTIC.WARN[1], T.SEMANTIC.WARN[2], T.SEMANTIC.WARN[3], 1)
+    elseif #overlaps > 0 then
         bar._label:SetText("[!] HUD 겹침 " .. tostring(#overlaps) .. "건 감지 · 드래그 또는 [겹침 자동정렬]")
         bar._label:SetTextColor(T.SEMANTIC.DANGER[1], T.SEMANTIC.DANGER[2], T.SEMANTIC.DANGER[3], 1)
     else
-        bar._label:SetText("★ HUD 배치 편집 모드 · 겹침 0건 · 드래그 4px 스냅")
+        bar._label:SetText("★ HUD 편집 모드 · 겹침 0건 · 휠·모서리로 크기 조절")
         bar._label:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
     end
 end
@@ -431,7 +506,7 @@ local function EnsureControlBar()
         return HudLayout.controlBar
     end
     local W = ns.UI.Widgets
-    local bar = W.Card(_G.UIParent, 640, 72, "ForeverSuiteV3HudEditBar", T.ELEVATION.L3_OVERLAY)
+    local bar = W.Card(_G.UIParent, 740, 72, "ForeverSuiteV3HudEditBar", T.ELEVATION.L3_OVERLAY)
     bar:SetPoint("TOP", _G.UIParent, "TOP", 0, -14)
     W.SetBorderColor(bar, T.BORDER.GOLD)
     if T and type(T.RegisterSurface) == "function" then
@@ -448,14 +523,14 @@ local function EnsureControlBar()
         W.MakeDraggable(bar, "hudEditBar", { point = "TOP", relPoint = "TOP", x = 0, y = -14 })
     end
 
-    -- Row 1: status + Auto-Separate + Reset All + Save & Lock
-    local lbl = W.Label(bar, "★ HUD 배치 편집 모드 · 겹침 0건 · 드래그 4px 스냅", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
+    -- Row 1: status + Master HUD Toggle + Auto-Separate + Reset All + Save & Lock
+    local lbl = W.Label(bar, "★ HUD 편집 모드 · 겹침 0건 · 휠·모서리로 크기 조절", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     lbl:SetPoint("TOPLEFT", bar, "TOPLEFT", 12, -10)
-    lbl:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -294, -10)
+    lbl:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -406, -10)
 
     local doneBtn = W.Button(bar, "V 저장 및 잠금", 96, 22, function()
         HudLayout:SetUnlocked(false)
-        ns.Api.SafeAPI.Print("HUD 위치와 크기를 저장하고 잠갔습니다.")
+        ns.Api.SafeAPI.Print("HUD 위치와 크기, 표시 설정을 저장하고 잠갔습니다.")
     end, true)
     doneBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -8, -6)
 
@@ -475,10 +550,18 @@ local function EnsureControlBar()
     end)
     sepBtn:SetPoint("RIGHT", resetBtn, "LEFT", -6, 0)
 
-    -- Row 2: Selected HUD indicator + 4-way nudge + per-HUD scale + individual reset
-    local selLbl = W.Label(bar, "HUD를 클릭/드래그해 선택하세요", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = false })
+    local allHudBtn = W.Button(bar, "HUD 전체 끄기", 104, 22, function()
+        local nextOn = not HudLayout:IsAllHudsEnabled()
+        HudLayout:SetAllHudsEnabled(nextOn)
+        HudLayout:RefreshEditUI()
+        ns.Api.SafeAPI.Print(nextOn and "ForeverSuite 전체 HUD 표시 ON" or "ForeverSuite 전체 HUD 숨김 OFF (저장 시 모두 숨김)")
+    end)
+    allHudBtn:SetPoint("RIGHT", sepBtn, "LEFT", -6, 0)
+
+    -- Row 2: Selected HUD indicator + 4-way nudge + per-HUD scale + hide/show + individual reset
+    local selLbl = W.Label(bar, "HUD 클릭 선택 · 드래그 이동 · 휠/모서리 크기 조절", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = false })
     selLbl:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 12, 12)
-    selLbl:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -286, 12)
+    selLbl:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -330, 12)
 
     local function NudgeStep()
         return (ns.Api.GameAdapters and ns.Api.GameAdapters.IsShiftDown()) and 20 or GRID_STEP
@@ -488,8 +571,19 @@ local function EnsureControlBar()
         if HudLayout.selectedId then
             HudLayout:ResetOne(HudLayout.selectedId)
         end
-    end, "선택한 HUD만 기본 위치/크기로 복원")
+    end, "선택한 HUD만 기본 위치/크기/표시로 복원")
     resetOneBtn:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -8, 8)
+
+    local toggleHideBtn = W.MiniButton(bar, "숨기기", 52, 20, function()
+        if HudLayout.selectedId then
+            local ok, isHid = HudLayout:ToggleHidden(HudLayout.selectedId)
+            if ok then
+                local rec = HudLayout.registry[HudLayout.selectedId]
+                ns.Api.SafeAPI.Print((rec and rec.label or HudLayout.selectedId) .. (isHid and " 숨김 설정 (저장 시 숨겨짐)" or " 표시 설정"))
+            end
+        end
+    end, "선택한 HUD만 숨기거나 다시 표시")
+    toggleHideBtn:SetPoint("RIGHT", resetOneBtn, "LEFT", -6, 0)
 
     local scalePlusBtn = W.MiniButton(bar, "+", 22, 20, function()
         if HudLayout.selectedId then
@@ -497,7 +591,7 @@ local function EnsureControlBar()
             HudLayout:SetScale(HudLayout.selectedId, (a and a.scale or 1.0) + 0.10)
         end
     end, "선택 HUD 크기 +10%")
-    scalePlusBtn:SetPoint("RIGHT", resetOneBtn, "LEFT", -6, 0)
+    scalePlusBtn:SetPoint("RIGHT", toggleHideBtn, "LEFT", -6, 0)
 
     local scaleLbl = W.MiniButton(bar, "100%", 42, 20, function()
         if HudLayout.selectedId then
@@ -540,6 +634,8 @@ local function EnsureControlBar()
     bar._doneBtn = doneBtn
     bar._resetBtn = resetBtn
     bar._sepBtn = sepBtn
+    bar._allHudBtn = allHudBtn
+    bar._toggleHideBtn = toggleHideBtn
     bar._nudgeBtns = { left = leftBtn, up = upBtn, down = downBtn, right = rightBtn }
     bar._scaleBtns = { minus = scaleMinusBtn, reset = scaleLbl, plus = scalePlusBtn }
     bar._resetOneBtn = resetOneBtn
@@ -583,7 +679,7 @@ local function EnsureDragOverlay(rec)
     bg:SetColorTexture(T.SURFACE.GOLD_TINT[1], T.SURFACE.GOLD_TINT[2], T.SURFACE.GOLD_TINT[3], 0.55)
     local lbl = ov:CreateFontString(nil, "OVERLAY", T.GetFont("small"))
     lbl:SetPoint("LEFT", ov, "LEFT", 4, 0)
-    lbl:SetPoint("RIGHT", ov, "RIGHT", -4, 0)
+    lbl:SetPoint("RIGHT", ov, "RIGHT", -16, 0)
     if type(lbl.SetJustifyH) == "function" then lbl:SetJustifyH("CENTER") end
     if type(lbl.SetWordWrap) == "function" then lbl:SetWordWrap(false) end
     lbl:SetText("이동: " .. rec.label)
@@ -592,6 +688,17 @@ local function EnsureDragOverlay(rec)
     ov._lbl = lbl
 
     ov:EnableMouse(true)
+    if type(ov.EnableMouseWheel) == "function" then
+        ov:EnableMouseWheel(true)
+        ov:SetScript("OnMouseWheel", function(_, delta)
+            if not delta or delta == 0 then return end
+            HudLayout:Select(rec.id)
+            local a = HudLayout:GetEffectiveAnchor(rec.id)
+            local cur = (a and a.scale) or 1.0
+            local step = (delta > 0) and 0.05 or -0.05
+            HudLayout:SetScale(rec.id, cur + step)
+        end)
+    end
     ov:RegisterForDrag("LeftButton")
     ov:SetScript("OnMouseDown", function()
         HudLayout:Select(rec.id)
@@ -607,6 +714,60 @@ local function EnsureDragOverlay(rec)
         HudLayout:SaveCurrentPosition(rec.id)
         HudLayout:RefreshEditUI()
     end)
+
+    -- Bottom-right corner resize grip (drag right/down to scale up, left/up to scale down)
+    local grip = CreateFrame("Frame", nil, ov)
+    grip:SetSize(14, 14)
+    grip:SetPoint("BOTTOMRIGHT", ov, "BOTTOMRIGHT", 0, 0)
+    grip:EnableMouse(true)
+    local barH = grip:CreateTexture(nil, "OVERLAY")
+    barH:SetSize(10, 2)
+    barH:SetPoint("BOTTOMRIGHT", grip, "BOTTOMRIGHT", -2, 2)
+    barH:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.95)
+    local barV = grip:CreateTexture(nil, "OVERLAY")
+    barV:SetSize(2, 10)
+    barV:SetPoint("BOTTOMRIGHT", grip, "BOTTOMRIGHT", -2, 2)
+    barV:SetColorTexture(T.BORDER.GOLD[1], T.BORDER.GOLD[2], T.BORDER.GOLD[3], 0.95)
+    grip:SetScript("OnMouseDown", function(g)
+        HudLayout:Select(rec.id)
+        if type(_G.GetCursorPosition) ~= "function" then return end
+        local okC, sx, sy = pcall(_G.GetCursorPosition)
+        if not (okC and type(sx) == "number" and type(sy) == "number") then return end
+        local a = HudLayout:GetEffectiveAnchor(rec.id)
+        g._resizing = true
+        g._startX = sx
+        g._startY = sy
+        g._startScale = (a and a.scale) or 1.0
+        g._lastScale = g._startScale
+        g:SetScript("OnUpdate", function(selfG)
+            if not selfG._resizing then
+                selfG:SetScript("OnUpdate", nil)
+                return
+            end
+            local okN, cx, cy = pcall(_G.GetCursorPosition)
+            if not (okN and type(cx) == "number" and type(cy) == "number") then return end
+            local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" and _G.UIParent:GetEffectiveScale()) or 1.0
+            if type(uiScale) ~= "number" or uiScale <= 0 then uiScale = 1.0 end
+            local deltaPx = ((cx - selfG._startX) - (cy - selfG._startY)) / (2 * uiScale)
+            local rawScale = selfG._startScale + (deltaPx / 120.0)
+            local stepped = ClampScale(math_floor((rawScale / 0.05) + 0.5) * 0.05)
+            if math.abs(stepped - (selfG._lastScale or 1.0)) >= 0.01 then
+                selfG._lastScale = stepped
+                HudLayout:SetScale(rec.id, stepped)
+            end
+        end)
+    end)
+    local function stopResize(g)
+        g._resizing = false
+        g:SetScript("OnUpdate", nil)
+    end
+    grip:SetScript("OnMouseUp", stopResize)
+    if type(grip.HookScript) == "function" then
+        pcall(grip.HookScript, grip, "OnHide", stopResize)
+    else
+        grip:SetScript("OnHide", stopResize)
+    end
+    ov._resizeGrip = grip
     if type(ov.HookScript) == "function" then
         pcall(ov.HookScript, ov, "OnHide", function()
             if ov._isDragging then
@@ -638,27 +799,30 @@ local function NormalizeAnchorToTop(rec, rawAnchor, preferLiveRect)
         return rawAnchor
     end
     local sw, sh = GetViewportSize()
-    local scale = ClampScale(rawAnchor.scale or 1.0)
+    local perScale = ClampScale(rawAnchor.scale or 1.0)
+    local effScale = GetEffectiveScaleForAnchor(rawAnchor)
     local rect = ResolveAnchorRect(rec.frame, rawAnchor, not preferLiveRect)
     local cx = (rect.left + rect.right) * 0.5
-    local topY = math_min(0, Snap((rect.top - sh) / scale))
+    local topY = math_min(0, Snap((rect.top - sh) / effScale))
     if cx >= sw * 0.5 then
-        local rightX = math_min(0, Snap((rect.right - sw) / scale))
+        local rightX = math_min(0, Snap((rect.right - sw) / effScale))
         return {
             point = "TOPRIGHT",
             relPoint = "TOPRIGHT",
             x = rightX,
             y = topY,
-            scale = scale,
+            scale = perScale,
+            hidden = rawAnchor.hidden == true,
         }
     end
-    local leftX = math_max(0, Snap(rect.left / scale))
+    local leftX = math_max(0, Snap(rect.left / effScale))
     return {
         point = "TOPLEFT",
         relPoint = "TOPLEFT",
         x = leftX,
         y = topY,
-        scale = scale,
+        scale = perScale,
+        hidden = rawAnchor.hidden == true,
     }
 end
 
@@ -673,7 +837,7 @@ function HudLayout:Register(id, frame, defaultAnchor, label, onMoved, opts)
     if type(frame.SetClampedToScreen) == "function" then
         frame:SetClampedToScreen(true)
     end
-    self.registry[id] = {
+    local rec = {
         id = id,
         frame = frame,
         defaultAnchor = defaultAnchor,
@@ -684,7 +848,17 @@ function HudLayout:Register(id, frame, defaultAnchor, label, onMoved, opts)
         directDrag = false,
         pinTop = (type(opts) == "table" and opts.pinTop == true) and true or false,
     }
+    self.registry[id] = rec
+    if not frame._fsHudVisHooked and type(frame.HookScript) == "function" then
+        frame._fsHudVisHooked = true
+        pcall(frame.HookScript, frame, "OnShow", function()
+            if (not HudLayout.unlocked) and HudLayout:IsHudHidden(id) then
+                HudLayout:ApplyVisibilityOverride(id)
+            end
+        end)
+    end
     self:ApplySavedAnchor(id)
+    self:ApplyVisibilityOverride(id)
     return true
 end
 
@@ -778,22 +952,125 @@ function HudLayout:ApplySavedAnchor(id)
     end
     rec.frame:ClearAllPoints()
     rec.frame:SetPoint(snapped.point, _G.UIParent, snapped.relPoint, snapped.x, snapped.y)
+    local effScale = ClampEffectiveScale((snapped.scale or 1.0) * self:GetGlobalScale())
     local scaleApplied = true
     if type(rec.frame.SetScale) == "function" then
         if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
             scaleApplied = false
         else
-            local ok = pcall(rec.frame.SetScale, rec.frame, snapped.scale)
+            local ok = pcall(rec.frame.SetScale, rec.frame, effScale)
             scaleApplied = (ok == true)
         end
     end
     if scaleApplied then
-        rec.frame._fsHudScale = snapped.scale
+        rec.frame._fsHudScale = effScale
     end
     if type(rec.onMoved) == "function" then
         rec.onMoved(snapped)
     end
     return scaleApplied
+end
+
+function HudLayout:ApplyVisibilityOverride(id)
+    local rec = self.registry[id]
+    if not (rec and rec.frame) then
+        return false
+    end
+    if self.unlocked then
+        return true
+    end
+    if self:IsHudHidden(id) then
+        local f = rec.frame
+        if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() and type(f.IsProtected) == "function" and f:IsProtected() then
+            if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+                ns.Secure.CombatQueue:RunOrDefer("hudHide:" .. tostring(id), function()
+                    HudLayout:ApplyVisibilityOverride(id)
+                end)
+            end
+            return false, "IN_COMBAT"
+        end
+        if type(f.Hide) == "function" then
+            pcall(f.Hide, f)
+        end
+    end
+    return true
+end
+
+function HudLayout:ApplyAllVisibilityOverrides()
+    for id in pairs(self.registry) do
+        self:ApplyVisibilityOverride(id)
+    end
+    if ns.Features and ns.Features.CursorTrailHud and type(ns.Features.CursorTrailHud.ApplyVisibility) == "function" then
+        ns.Features.CursorTrailHud:ApplyVisibility()
+    end
+    if self.unlocked then
+        self:RefreshEditUI()
+    end
+    return true
+end
+
+function HudLayout:ApplyAllScales()
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("hudGlobalScale", function()
+                HudLayout:ApplyAllScales()
+            end)
+        end
+        return false, "IN_COMBAT"
+    end
+    for id in pairs(self.registry) do
+        self:ApplySavedAnchor(id)
+    end
+    if self.unlocked then
+        self:RefreshEditUI()
+    end
+    return true
+end
+
+function HudLayout:SetHidden(id, hidden)
+    local rec = self.registry[id]
+    if not rec then
+        return false, "NOT_FOUND"
+    end
+    local saved = self:GetEffectiveAnchor(id)
+    saved.hidden = (hidden == true)
+    if ns.Api.ProfileStore then
+        local wrote = ns.Api.ProfileStore:SetLayout(id, saved)
+        if wrote == false then
+            return false, "READ_ONLY"
+        end
+    end
+    if saved.hidden then
+        self:ApplyVisibilityOverride(id)
+    elseif (not self.unlocked) and self:IsAllHudsEnabled() then
+        if ns.Api and ns.Api.EventBus then
+            ns.Api.EventBus:Publish("hud:visibility_changed", id, false)
+        end
+    end
+    if self.unlocked then
+        self:RefreshEditUI()
+    end
+    return true, saved.hidden
+end
+
+function HudLayout:ToggleHidden(id)
+    local rec = self.registry[id]
+    if not rec then
+        return false, "NOT_FOUND"
+    end
+    local a = self:GetEffectiveAnchor(id)
+    return self:SetHidden(id, not (a and a.hidden == true))
+end
+
+function HudLayout:SetAllHudsEnabled(flag)
+    local nextVal = (flag == true)
+    if ns.Api and ns.Api.ProfileStore then
+        local ok, reason = ns.Api.ProfileStore:Set("ui", "showHuds", nextVal)
+        if not ok then
+            return false, reason
+        end
+    end
+    return true, nextVal
 end
 
 function HudLayout:SaveCurrentPosition(id)
@@ -809,6 +1086,7 @@ function HudLayout:SaveCurrentPosition(id)
         x = Snap(x),
         y = Snap(y),
         scale = prev and prev.scale or 1.0,
+        hidden = (prev and prev.hidden == true) and true or false,
     }
     if rec.pinTop == true then
         anchor = NormalizeAnchorToTop(rec, anchor, true)
@@ -826,12 +1104,13 @@ function HudLayout:Nudge(id, dx, dy)
         return false
     end
     local saved = self:GetEffectiveAnchor(id)
-    local scale = (type(saved.scale) == "number" and saved.scale > 0) and saved.scale or 1.0
+    local perScale = (type(saved.scale) == "number" and saved.scale > 0) and saved.scale or 1.0
+    local effScale = GetEffectiveScaleForAnchor(saved)
     local sw, sh = GetViewportSize()
-    local nextX = Snap((saved.x or 0) + ((dx or 0) / scale))
-    local nextY = Snap((saved.y or 0) + ((dy or 0) / scale))
-    local maxX = math_floor((sw / scale) + 0.5)
-    local maxY = math_floor((sh / scale) + 0.5)
+    local nextX = Snap((saved.x or 0) + ((dx or 0) / effScale))
+    local nextY = Snap((saved.y or 0) + ((dy or 0) / effScale))
+    local maxX = math_floor((sw / effScale) + 0.5)
+    local maxY = math_floor((sh / effScale) + 0.5)
     if nextX < -maxX then nextX = -maxX elseif nextX > maxX then nextX = maxX end
     if nextY < -maxY then nextY = -maxY elseif nextY > maxY then nextY = maxY end
     local nextAnchor = {
@@ -839,7 +1118,8 @@ function HudLayout:Nudge(id, dx, dy)
         relPoint = saved.relPoint or rec.defaultAnchor.relPoint,
         x = nextX,
         y = nextY,
-        scale = scale,
+        scale = perScale,
+        hidden = saved.hidden == true,
     }
     if ns.Api.ProfileStore then
         ns.Api.ProfileStore:SetLayout(id, nextAnchor)
@@ -881,7 +1161,17 @@ function HudLayout:ResetOne(id)
     local rec = self.registry[id]
     if not rec then return false end
     if type(rec.onReset) == "function" then
+        if ns.Api.ProfileStore then
+            local saved = self:GetEffectiveAnchor(id)
+            if type(saved) == "table" and saved.hidden == true then
+                saved.hidden = false
+                ns.Api.ProfileStore:SetLayout(id, saved)
+            end
+        end
         pcall(rec.onReset)
+        if (not self.unlocked) and self:IsAllHudsEnabled() and ns.Api and ns.Api.EventBus then
+            ns.Api.EventBus:Publish("hud:visibility_changed", id, false)
+        end
         if self.unlocked then self:RefreshEditUI() end
         return true
     end
@@ -892,9 +1182,13 @@ function HudLayout:ResetOne(id)
             x = rec.defaultAnchor.x,
             y = rec.defaultAnchor.y,
             scale = 1.0,
+            hidden = false,
         })
     end
     self:ApplySavedAnchor(id)
+    if (not self.unlocked) and self:IsAllHudsEnabled() and ns.Api and ns.Api.EventBus then
+        ns.Api.EventBus:Publish("hud:visibility_changed", id, false)
+    end
     if self.unlocked then
         self:RefreshEditUI()
     end
@@ -933,8 +1227,22 @@ function HudLayout:SetUnlocked(flag)
         else
             if type(f.StopMovingOrSizing) == "function" then f:StopMovingOrSizing() end
             ov:Hide()
-            if wasUnlocked and rec._wasShownBeforeUnlock == false then
-                f:Hide()
+            if self:IsHudHidden(rec.id) then
+                self:ApplyVisibilityOverride(rec.id)
+            elseif wasUnlocked and rec._wasShownBeforeUnlock == false then
+                if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() and type(f.IsProtected) == "function" and f:IsProtected() then
+                    if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+                        local hideId = rec.id
+                        ns.Secure.CombatQueue:RunOrDefer("hudUnlockRestoreHide:" .. tostring(hideId), function()
+                            local r = HudLayout.registry[hideId]
+                            if r and r.frame and (not HudLayout.unlocked) and type(r.frame.Hide) == "function" then
+                                pcall(r.frame.Hide, r.frame)
+                            end
+                        end)
+                    end
+                else
+                    pcall(f.Hide, f)
+                end
             end
             rec._wasShownBeforeUnlock = nil
         end
@@ -961,6 +1269,13 @@ end
 function HudLayout:ResetAll()
     for id, rec in pairs(self.registry) do
         if type(rec.onReset) == "function" then
+            if ns.Api.ProfileStore then
+                local saved = self:GetEffectiveAnchor(id)
+                if type(saved) == "table" and saved.hidden == true then
+                    saved.hidden = false
+                    ns.Api.ProfileStore:SetLayout(id, saved)
+                end
+            end
             pcall(rec.onReset)
         else
             if ns.Api.ProfileStore then
@@ -970,12 +1285,15 @@ function HudLayout:ResetAll()
                     x = rec.defaultAnchor.x,
                     y = rec.defaultAnchor.y,
                     scale = 1.0,
+                    hidden = false,
                 })
             end
             self:ApplySavedAnchor(id)
         end
     end
     if ns.Api.ProfileStore then
+        ns.Api.ProfileStore:Set("ui", "showHuds", true)
+        ns.Api.ProfileStore:Set("ui", "hudScale", 1.0)
         ns.Api.ProfileStore:SetLayout("hudEditBar", { point = "TOP", relPoint = "TOP", x = 0, y = -14 })
     end
     if self.controlBar then
