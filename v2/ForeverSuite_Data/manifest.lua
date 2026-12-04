@@ -2,14 +2,14 @@
 -- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).
 --                 Auto-synced by fsx data compile-gj.
 _G.ForeverSuiteData = _G.ForeverSuiteData or { epoch = 0, packs = {} }
-_G.ForeverSuiteData.version = "6.9.3"
+_G.ForeverSuiteData.version = "6.9.4"
 
 _G.ForeverSuiteData.manifest = {
 schema = 6,
 builtForInterface = 16001,
 builtForBuild = "71139",
 upstreamSource = "GodJohnson-6.12",
-generatedEpoch = 1796396292,
+generatedEpoch = 1796397027,
 ttlDays = 365,
 packs = {
         atlas_npcs = { shards = 2, ttlDays = 365 },
