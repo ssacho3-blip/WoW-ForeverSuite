@@ -27,12 +27,11 @@ if ($null -eq $zipAsset -or $null -eq $shaAsset) {
     throw "Release v$ver is missing $zipName or $shaName."
 }
 
-$allowedHosts = @("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
-foreach ($u in @([string]$zipAsset.browser_download_url, [string]$shaAsset.browser_download_url)) {
-    $uri = [Uri]$u
-    if ($uri.Scheme -ne "https" -or (-not ($allowedHosts -contains $uri.Host.ToLowerInvariant()))) {
-        throw "Blocked untrusted download URL: $u"
-    }
+$tag = [string]$rel.tag_name
+$expectedZipUrl = "https://github.com/$repo/releases/download/$tag/$zipName"
+$expectedShaUrl = "https://github.com/$repo/releases/download/$tag/$shaName"
+if (([string]$zipAsset.browser_download_url -ine $expectedZipUrl) -or ([string]$shaAsset.browser_download_url -ine $expectedShaUrl)) {
+    throw "Blocked non-canonical release asset download URL."
 }
 
 $tmpRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("foreversuite_bootstrap_" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
@@ -59,12 +58,19 @@ try {
     }
     Write-Host "[OK] SHA-256 verified ($actualHash)" -ForegroundColor Green
 
+    $maxEntries = 5000
+    $maxTotalBytes = 512L * 1024L * 1024L
     $extractDir = Join-Path $tmpRoot "pkg"
     $destNoSep = [System.IO.Path]::GetFullPath($extractDir).TrimEnd('\', '/')
     $destFull = $destNoSep + [System.IO.Path]::DirectorySeparatorChar
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $arc = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
+        if ($arc.Entries.Count -gt $maxEntries) {
+            throw "Blocked ZIP exceeding entry limit ($($arc.Entries.Count) > $maxEntries)"
+        }
+        $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        [long]$totalBytes = 0
         foreach ($entry in $arc.Entries) {
             if ([string]::IsNullOrEmpty($entry.FullName)) { continue }
             $outPath = [System.IO.Path]::GetFullPath((Join-Path $extractDir $entry.FullName))
@@ -74,6 +80,13 @@ try {
             if ($entry.FullName.EndsWith("/") -or $entry.FullName.EndsWith("\")) {
                 $null = New-Item -ItemType Directory -Path $outPath -Force
             } else {
+                if (-not $seen.Add($outPath)) {
+                    throw "Blocked duplicate case-colliding ZIP entry: $($entry.FullName)"
+                }
+                $totalBytes += [long]$entry.Length
+                if ($totalBytes -gt $maxTotalBytes) {
+                    throw "Blocked ZIP exceeding 512MB uncompressed limit"
+                }
                 $parent = Split-Path -Parent $outPath
                 if (-not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent -Force }
                 [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $outPath, $true)
@@ -83,8 +96,9 @@ try {
         $arc.Dispose()
     }
 
+    $psExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
     $installer = Join-Path (Join-Path (Join-Path $extractDir "ForeverSuite-Windows-v$ver") "scripts") "install_windows.ps1"
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer
+    & $psExe -NoProfile -ExecutionPolicy Bypass -File $installer
     if ($LASTEXITCODE -ne 0) {
         throw "Installer failed (exit=$LASTEXITCODE)"
     }

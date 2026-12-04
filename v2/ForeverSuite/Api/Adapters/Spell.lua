@@ -302,7 +302,7 @@ function GameAdapters.UpgradeActionSlotSpellSafe(slot, expectedCurrentSpellID, t
     -- Fail-closed if player is currently holding something on cursor
     if type(_G.GetCursorInfo) == "function" then
         local okC, cursorType = pcall(_G.GetCursorInfo)
-        if (not okC) or (cursorType ~= nil) then
+        if (not okC) or SafeAPI.IsSecret(cursorType) or (cursorType ~= nil) then
             return false, "CURSOR_BUSY"
         end
     end
@@ -334,7 +334,9 @@ function GameAdapters.UpgradeActionSlotSpellSafe(slot, expectedCurrentSpellID, t
             local playerBank = (_G.Enum and _G.Enum.SpellBookSpellBank and _G.Enum.SpellBookSpellBank.Player) or 0
             local sbInfo = SafeAPI.SafeRead(C_SpellBook.GetSpellBookItemInfo, pSlotIdx, playerBank)
             if sbInfo ~= UNAVAILABLE and type(sbInfo) == "table" then
-                local sid = tonumber(sbInfo.spellID) or tonumber(sbInfo.actionID)
+                local rawSid = (not SafeAPI.IsSecret(sbInfo.spellID)) and tonumber(sbInfo.spellID) or nil
+                local rawAid = (not SafeAPI.IsSecret(sbInfo.actionID)) and tonumber(sbInfo.actionID) or nil
+                local sid = rawSid or rawAid
                 if sid and sid > 0 then resolvedCursorSpellID = sid end
             end
         end

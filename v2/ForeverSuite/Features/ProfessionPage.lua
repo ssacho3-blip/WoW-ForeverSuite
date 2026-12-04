@@ -36,20 +36,70 @@ local ProfessionPage = {
 ns.Features.ProfessionPage = ProfessionPage
 
 -- F5: Read-only bag & bank material cross-character ledger (zero Baganator/Syndicator UI conflict!)
+-- Stores separate { bags = { [itemID]=qty }, bank = { [itemID]=qty } } buckets so consumed bag items drop cleanly
+-- without overwriting known bank inventory, preserves legacy flat snapshots until a complete split scan succeeds,
+-- and refuses to overwrite a bucket when a scan is partial/unavailable.
 function ProfessionPage:RecordBagBankMaterials(includeBank)
     if not (ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite()) then return false end
     local pName = ns.Api.GameAdapters.GetPlayerName()
     if not pName then return false end
-    local counts = ns.Api.GameAdapters.ScanBagsAndBankCounts(includeBank == true)
     local store = ns.Api.ProfileStore:GetState("altMaterials")
     if type(store) ~= "table" then store = {} end
-    local charRec = type(store[pName]) == "table" and store[pName] or {}
-    if includeBank then
-        charRec = counts
+    local prev = type(store[pName]) == "table" and store[pName] or {}
+    local charRec
+    if type(prev.bags) == "table" or type(prev.bank) == "table" or type(prev.legacy) == "table" then
+        charRec = {
+            bags = type(prev.bags) == "table" and prev.bags or {},
+            bank = type(prev.bank) == "table" and prev.bank or {},
+            legacy = type(prev.legacy) == "table" and prev.legacy or nil,
+        }
     else
-        for iid, qty in pairs(counts) do
-            charRec[iid] = qty
+        local legacyCopy = {}
+        local hasLegacy = false
+        for k, v in pairs(prev) do
+            if type(k) == "number" and type(v) == "number" and v > 0 then
+                legacyCopy[k] = v
+                hasLegacy = true
+            end
         end
+        charRec = {
+            bags = {},
+            bank = {},
+            legacy = hasLegacy and legacyCopy or nil,
+        }
+    end
+    local bagCounts, bagOk = ns.Api.GameAdapters.ScanBagsAndBankCounts(false)
+    local updatedAny = false
+    if type(bagCounts) == "table" and bagOk ~= false then
+        charRec.bags = bagCounts
+        updatedAny = true
+    end
+    if includeBank == true then
+        if type(ns.Api.GameAdapters.ScanBankOnlyCounts) == "function" then
+            local bankCounts, bankOk = ns.Api.GameAdapters.ScanBankOnlyCounts()
+            if type(bankCounts) == "table" and bankOk ~= false then
+                charRec.bank = bankCounts
+                charRec.legacy = nil
+                updatedAny = true
+            end
+        else
+            local combined, combOk = ns.Api.GameAdapters.ScanBagsAndBankCounts(true)
+            if type(combined) == "table" and combOk ~= false and bagOk ~= false then
+                local bankOnly = {}
+                for iid, tot in pairs(combined) do
+                    local bq = (type(charRec.bags[iid]) == "number") and charRec.bags[iid] or 0
+                    if type(tot) == "number" and tot > bq then
+                        bankOnly[iid] = tot - bq
+                    end
+                end
+                charRec.bank = bankOnly
+                charRec.legacy = nil
+                updatedAny = true
+            end
+        end
+    end
+    if not updatedAny then
+        return false
     end
     store[pName] = charRec
     return ns.Api.ProfileStore:SetState("altMaterials", store) == true
@@ -100,9 +150,22 @@ function ProfessionPage:GetOwnedCountSummary(itemID)
     local total = 0
     local parts = {}
     for charName, bagMap in pairs(store) do
-        if type(bagMap) == "table" and type(bagMap[itemID]) == "number" and bagMap[itemID] > 0 then
-            total = total + bagMap[itemID]
-            parts[#parts + 1] = tostring(charName) .. ":" .. tostring(bagMap[itemID])
+        if type(bagMap) == "table" then
+            local qty = 0
+            if type(bagMap.bags) == "table" or type(bagMap.bank) == "table" or type(bagMap.legacy) == "table" then
+                local bq = (type(bagMap.bags) == "table" and type(bagMap.bags[itemID]) == "number") and bagMap.bags[itemID] or 0
+                local bk = (type(bagMap.bank) == "table" and type(bagMap.bank[itemID]) == "number") and bagMap.bank[itemID] or 0
+                qty = bq + bk
+                if type(bagMap.legacy) == "table" and type(bagMap.legacy[itemID]) == "number" and bagMap.legacy[itemID] > qty then
+                    qty = bagMap.legacy[itemID]
+                end
+            elseif type(bagMap[itemID]) == "number" then
+                qty = bagMap[itemID]
+            end
+            if qty > 0 then
+                total = total + qty
+                parts[#parts + 1] = tostring(charName) .. ":" .. tostring(qty)
+            end
         end
     end
     return total, table.concat(parts, ", "), "LOCAL"
@@ -204,13 +267,13 @@ function ProfessionPage:SyncAltCooldowns(announceReady, forceFlush)
             end
             local readOk = (type(st) == "number" and st == st and type(dur) == "number" and dur == dur)
             if readOk and en ~= false then
-                local rem = 0
-                if dur > 60 then
-                    local r = (st + dur) - mono
-                    if r == r and r > 0 then rem = r end
-                end
-                if recipeRemaining[recipeId] == nil or rem > recipeRemaining[recipeId] then
-                    recipeRemaining[recipeId] = rem
+                local spec = cdModel.RECIPES and cdModel.RECIPES[recipeId]
+                local maxDur = spec and spec.durationSec or nil
+                local rem = cdModel.ComputeRemainingFromCooldown(st, dur, mono, maxDur)
+                if rem ~= nil then
+                    if recipeRemaining[recipeId] == nil or rem > recipeRemaining[recipeId] then
+                        recipeRemaining[recipeId] = rem
+                    end
                 end
             end
         end
@@ -230,12 +293,10 @@ function ProfessionPage:SyncAltCooldowns(announceReady, forceFlush)
         end
         local readOk = (type(st) == "number" and st == st and type(dur) == "number" and dur == dur)
         if readOk and en ~= false then
-            local rem = 0
-            if dur > 60 then
-                local r = (st + dur) - mono
-                if r == r and r > 0 then rem = r end
-            end
-            if cdModel.RecordRemaining(store, charKey, "salt_shaker", rem, nowUnix) then
+            local spec = cdModel.RECIPES and cdModel.RECIPES.salt_shaker
+            local maxDur = spec and spec.durationSec or nil
+            local rem = cdModel.ComputeRemainingFromCooldown(st, dur, mono, maxDur)
+            if rem ~= nil and cdModel.RecordRemaining(store, charKey, "salt_shaker", rem, nowUnix) then
                 updated = true
             end
         end

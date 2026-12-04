@@ -27,6 +27,7 @@ ns.Features.TooltipEnhanceModule = TooltipEnhanceModule
 local function ToneColor(tone)
     if tone == "GOLD" then return T.TEXT.GOLD end
     if tone == "WARN" then return T.SEMANTIC.WARN end
+    if tone == "OK" then return T.SEMANTIC.SUCCESS end
     return T.TEXT.MUTED
 end
 
@@ -72,10 +73,12 @@ function TooltipEnhanceModule:EnsureIndexes()
             self.triedPacksLoad = true
             self._warmingInFlight = true
             local remaining = #pending
-            local function FinishWarmStep(addonName, okLoad)
+            local function FinishWarmStep(addonName, okLoad, loadStatus)
                 if okLoad then
                     self._loadedPackAddons[addonName] = true
                     self._indexCacheSig = nil
+                elseif loadStatus == "NOT_INSTALLED" or loadStatus == "DISABLED" or loadStatus == "LOAD_FAILED" then
+                    self._loadedPackAddons[addonName] = loadStatus
                 end
                 remaining = remaining - 1
                 if remaining <= 0 then
@@ -84,16 +87,16 @@ function TooltipEnhanceModule:EnsureIndexes()
             end
             for idx, packAddon in ipairs(pending) do
                 if idx == 1 or type(ns.Api.SafeAPI.RunAfter) ~= "function" then
-                    local okLoad = ns.Api.SafeAPI.LoadDataPack(packAddon)
-                    FinishWarmStep(packAddon, okLoad == true)
+                    local okLoad, loadStatus = ns.Api.SafeAPI.LoadDataPack(packAddon)
+                    FinishWarmStep(packAddon, okLoad == true, loadStatus)
                 else
                     ns.Api.SafeAPI.RunAfter((idx - 1) * 0.05, function()
                         if ns.Api.SafeAPI.InCombat() then
-                            FinishWarmStep(packAddon, false)
+                            FinishWarmStep(packAddon, false, "IN_COMBAT")
                             return
                         end
-                        local okLoad = ns.Api.SafeAPI.LoadDataPack(packAddon)
-                        FinishWarmStep(packAddon, okLoad == true)
+                        local okLoad, loadStatus = ns.Api.SafeAPI.LoadDataPack(packAddon)
+                        FinishWarmStep(packAddon, okLoad == true, loadStatus)
                     end)
                 end
             end

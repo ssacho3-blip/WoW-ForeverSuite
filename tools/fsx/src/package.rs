@@ -12,6 +12,7 @@ use zip::ZipWriter;
 const CURATED_FONTS: &[&str] = &[
     "GmarketSansTTFBold.ttf",
     "GothicA1-Black.ttf",
+    "GyeonggiTitle-Bold.ttf",
     "font03.ttf",
     "font10.ttf",
 ];

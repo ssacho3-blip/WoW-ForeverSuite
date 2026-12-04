@@ -66,11 +66,41 @@ function AltCooldownModel.RecordRemaining(store, charKey, recipeId, remainingSec
         return false, "INVALID_REMAINING"
     end
     local rem = (remainingSec > 0) and math_floor(remainingSec) or 0
+    if rem > spec.durationSec then
+        rem = spec.durationSec
+    end
     if type(store[charKey]) ~= "table" then
         store[charKey] = {}
     end
     store[charKey][recipeId] = now + rem
     return true, store[charKey][recipeId]
+end
+
+-- WoW 32-bit GetTime() millisecond counter wraps every 2^32 / 1000 = 4294967.296 seconds (~49.7 days).
+local GETTIME_WRAP_SEC = 4294967.296
+
+function AltCooldownModel.ComputeRemainingFromCooldown(startTime, durationSec, monoNow, maxDurationSec)
+    if type(startTime) ~= "number" or startTime ~= startTime
+        or type(durationSec) ~= "number" or durationSec ~= durationSec
+        or type(monoNow) ~= "number" or monoNow ~= monoNow
+    then
+        return nil
+    end
+    if durationSec <= 60 then
+        return 0
+    end
+    local adjStart = startTime
+    if adjStart > (monoNow + 60) then
+        adjStart = adjStart - GETTIME_WRAP_SEC
+    end
+    local rem = (adjStart + durationSec) - monoNow
+    if rem ~= rem or rem <= 0 then
+        return 0
+    end
+    if type(maxDurationSec) == "number" and maxDurationSec > 0 and rem > maxDurationSec then
+        rem = maxDurationSec
+    end
+    return math_floor(rem)
 end
 
 function AltCooldownModel.CountReady(store, nowUnix)

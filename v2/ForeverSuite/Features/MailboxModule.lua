@@ -29,7 +29,8 @@ local function IsBlizzMailFrameHidden()
     local mf = _G.MailFrame
     if mf and type(mf.IsShown) == "function" then
         local ok, shown = pcall(mf.IsShown, mf)
-        if ok and not shown then
+        local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+        if ok and (not (isSec and isSec(shown))) and shown == false then
             return true
         end
     end
@@ -124,12 +125,17 @@ function MailboxModule:ScanInbox()
     for i = 1, numItems do
         local okH, _, _, sender, subject, money, cod, _, hasItem = pcall(_G.GetInboxHeaderInfo, i)
         if okH then
-            -- Fail-closed COD check: secret or non-number CODAmount is treated as unknown COD and skipped
+            -- Fail-closed COD & identity check: secret or non-number CODAmount is treated as unknown COD and skipped;
+            -- unreadable sender/subject marks identity unknown so batch collect refuses TOCTOU-unsafe slots.
             local codUnknown = ns.Api.SafeAPI.IsSecret(cod) or (type(cod) ~= "number")
+            local senderKnown = (not ns.Api.SafeAPI.IsSecret(sender)) and (type(sender) == "string")
+            local subjectKnown = (not ns.Api.SafeAPI.IsSecret(subject)) and (type(subject) == "string")
             items[#items + 1] = {
                 index = i,
-                sender = (not ns.Api.SafeAPI.IsSecret(sender) and type(sender) == "string") and sender or "",
-                subject = (not ns.Api.SafeAPI.IsSecret(subject) and type(subject) == "string") and subject or "",
+                sender = senderKnown and sender or "",
+                subject = subjectKnown and subject or "",
+                senderKnown = senderKnown,
+                subjectKnown = subjectKnown,
                 money = (not ns.Api.SafeAPI.IsSecret(money) and type(money) == "number") and money or 0,
                 cod = (not codUnknown) and cod or 0,
                 codUnknown = codUnknown,
@@ -140,6 +146,8 @@ function MailboxModule:ScanInbox()
                 index = i,
                 sender = "",
                 subject = "",
+                senderKnown = false,
+                subjectKnown = false,
                 money = 0,
                 cod = 0,
                 codUnknown = true,
@@ -260,12 +268,22 @@ local function VerifyMailSlotStillSafe(entry)
     if ns.Api.SafeAPI.IsSecret(cod) or type(cod) ~= "number" or cod ~= 0 then
         return false
     end
-    local liveSender = (not ns.Api.SafeAPI.IsSecret(sender) and type(sender) == "string") and sender or ""
-    local liveSubject = (not ns.Api.SafeAPI.IsSecret(subject) and type(subject) == "string") and subject or ""
-    if entry.sender ~= nil and liveSender ~= entry.sender then
+    if entry.senderKnown ~= true or entry.subjectKnown ~= true then
         return false
     end
-    if entry.subject ~= nil and liveSubject ~= entry.subject then
+    if ns.Api.SafeAPI.IsSecret(sender) or type(sender) ~= "string" then
+        return false
+    end
+    if ns.Api.SafeAPI.IsSecret(subject) or type(subject) ~= "string" then
+        return false
+    end
+    if type(entry.sender) ~= "string" or type(entry.subject) ~= "string" then
+        return false
+    end
+    if sender ~= entry.sender then
+        return false
+    end
+    if subject ~= entry.subject then
         return false
     end
     local liveMoney = (not ns.Api.SafeAPI.IsSecret(money) and type(money) == "number") and money or 0

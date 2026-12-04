@@ -15,6 +15,7 @@ param(
     [switch]$RegisterTask,
     [switch]$UnregisterTask,
     [switch]$ForceWhileRunning,
+    [switch]$ForceUpdate,
     [switch]$Quiet,
     [switch]$PauseOnExit
 )
@@ -22,10 +23,13 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+$PinnedRepo = "ssacho3-blip/WoW-ForeverSuite"
+$SystemPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 $TaskName = "ForeverSuite_AutoUpdate"
 $StateBase = Join-Path $env:USERPROFILE ".foreversuite"
 $UpdaterDir = Join-Path $StateBase "updater"
 $ConfigPath = Join-Path $StateBase "config.json"
+$RollbackHoldPath = Join-Path $StateBase "rollback_hold.json"
 $LogDir = Join-Path $StateBase "logs"
 $LogPath = Join-Path $LogDir "autoupdate.log"
 
@@ -65,17 +69,18 @@ function Finish-Exit([int]$Code, [string]$Summary, [bool]$IsError) {
 function Ensure-HiddenVbs([string]$ScriptPath) {
     $vbsPath = Join-Path $UpdaterDir "run_hidden.vbs"
     $safePs = $ScriptPath.Replace('"', '""')
+    $safeExe = $SystemPowerShell.Replace('"', '""')
     $vbsContent = @(
         'Option Explicit',
         'Dim sh, cmd',
         'Set sh = CreateObject("WScript.Shell")',
-        ("cmd = ""powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File """"" + $safePs + """"" -Quiet"""),
+        ("cmd = """"""" + $safeExe + """"" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File """"" + $safePs + """"" -Quiet"""),
         'sh.Run cmd, 0, False'
     ) -join "`r`n"
     $tmpVbs = "$vbsPath.tmp"
     Set-Content -LiteralPath $tmpVbs -Value $vbsContent -Encoding Unicode
     if (Test-Path -LiteralPath $vbsPath -PathType Leaf) {
-        [System.IO.File]::Replace($tmpVbs, $vbsPath, $null)
+        [System.IO.File]::Replace($tmpVbs, $vbsPath, [NullString]::Value)
     } else {
         [System.IO.File]::Move($tmpVbs, $vbsPath)
     }
@@ -86,8 +91,20 @@ function Register-AutoUpdateTask([int]$Minutes) {
     if ($Minutes -lt 5) { $Minutes = 5 }
     if ($Minutes -gt 1439) { $Minutes = 1439 }
     $installedAutoScript = Join-Path $UpdaterDir "auto_update_windows.ps1"
-    if (-not (Test-Path -LiteralPath $installedAutoScript -PathType Leaf)) {
-        Copy-Item -LiteralPath $MyInvocation.PSCommandPath -Destination $installedAutoScript -Force
+    $srcPath = $MyInvocation.PSCommandPath
+    if ([string]::IsNullOrWhiteSpace($srcPath)) { $srcPath = $PSCommandPath }
+    if (-not [string]::IsNullOrWhiteSpace($srcPath) -and (Test-Path -LiteralPath $srcPath -PathType Leaf)) {
+        $resolvedSrc = (Resolve-Path -LiteralPath $srcPath).Path
+        $resolvedDst = [System.IO.Path]::GetFullPath($installedAutoScript)
+        if ($resolvedSrc -ine $resolvedDst) {
+            $tmpAuto = "$installedAutoScript.tmp"
+            Copy-Item -LiteralPath $resolvedSrc -Destination $tmpAuto -Force
+            if (Test-Path -LiteralPath $installedAutoScript -PathType Leaf) {
+                [System.IO.File]::Replace($tmpAuto, $installedAutoScript, [NullString]::Value)
+            } else {
+                [System.IO.File]::Move($tmpAuto, $installedAutoScript)
+            }
+        }
     }
     $vbsPath = Ensure-HiddenVbs -ScriptPath $installedAutoScript
 
@@ -119,22 +136,29 @@ function Register-AutoUpdateTask([int]$Minutes) {
 
 function Unregister-AutoUpdateTask {
     $removed = $false
-    try {
-        if (Get-Command Unregister-ScheduledTask -ErrorAction SilentlyContinue) {
-            $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-            if ($null -ne $existing) {
-                Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-                $removed = $true
-            }
+    $found = $false
+    if (Get-Command Unregister-ScheduledTask -ErrorAction SilentlyContinue) {
+        $existing = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        if ($null -ne $existing) {
+            $found = $true
+            Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop
+            $removed = $true
         }
-    } catch { }
+    }
     if (-not $removed) {
-        & schtasks.exe /Delete /F /TN $TaskName 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { $removed = $true }
+        & schtasks.exe /Query /TN $TaskName 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            $found = $true
+            & schtasks.exe /Delete /F /TN $TaskName | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "예약 작업 '$TaskName' 삭제 실패 (exit=$LASTEXITCODE)"
+            }
+            $removed = $true
+        }
     }
     if ($removed) {
         Write-Log "OK" "자동 업데이트 예약 작업 '$TaskName' 해제 완료."
-    } else {
+    } elseif (-not $found) {
         Write-Log "INFO" "등록된 자동 업데이트 예약 작업 '$TaskName'이 없습니다."
     }
 }
@@ -160,24 +184,43 @@ function Get-LocalInstalledVersion([string]$TargetAddOnsDir) {
     return $null
 }
 
-function Assert-TrustedGitHubUrl([string]$Url) {
+function Assert-TrustedGitHubUrl([string]$Url, [string]$ExpectedRepo = $PinnedRepo) {
     $uri = [Uri]$Url
     if ($uri.Scheme -ne "https") {
         throw "보안 차단: HTTPS가 아닌 다운로드 URL ($Url)"
     }
-    $allowedHosts = @("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "api.github.com")
-    if (-not ($allowedHosts -contains $uri.Host.ToLowerInvariant())) {
-        throw "보안 차단: 허용되지 않은 다운로드 호스트 ($($uri.Host))"
+    $hostLower = $uri.Host.ToLowerInvariant()
+    $pathLower = $uri.AbsolutePath.ToLowerInvariant()
+    $repoLower = $ExpectedRepo.ToLowerInvariant()
+    if ($hostLower -eq "api.github.com") {
+        if (-not $pathLower.StartsWith("/repos/$repoLower/")) {
+            throw "보안 차단: 허용되지 않은 GitHub API 저장소 경로 ($($uri.AbsolutePath))"
+        }
+        return
     }
+    if ($hostLower -eq "github.com") {
+        if (-not $pathLower.StartsWith("/$repoLower/releases/download/")) {
+            throw "보안 차단: 허용되지 않은 GitHub 다운로드 저장소 경로 ($($uri.AbsolutePath))"
+        }
+        return
+    }
+    throw "보안 차단: 고정 저장소 URL이 아닌 호스트 ($($uri.Host))"
 }
 
 function Expand-ZipSafe([string]$ZipPath, [string]$DestDir) {
+    $maxEntries = 5000
+    $maxTotalBytes = 512L * 1024L * 1024L
     $null = New-Item -ItemType Directory -Path $DestDir -Force
     $destNoSep = [System.IO.Path]::GetFullPath($DestDir).TrimEnd('\', '/')
     $destFull = $destNoSep + [System.IO.Path]::DirectorySeparatorChar
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
     try {
+        if ($archive.Entries.Count -gt $maxEntries) {
+            throw "보안 차단: ZIP 엔트리 수 상한 초과 ($($archive.Entries.Count) > $maxEntries)"
+        }
+        $seenPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        [long]$totalBytes = 0
         foreach ($entry in $archive.Entries) {
             if ([string]::IsNullOrEmpty($entry.FullName)) { continue }
             $targetPath = [System.IO.Path]::GetFullPath((Join-Path $DestDir $entry.FullName))
@@ -187,6 +230,13 @@ function Expand-ZipSafe([string]$ZipPath, [string]$DestDir) {
             if ($entry.FullName.EndsWith("/") -or $entry.FullName.EndsWith("\")) {
                 $null = New-Item -ItemType Directory -Path $targetPath -Force
             } else {
+                if (-not $seenPaths.Add($targetPath)) {
+                    throw "보안 차단: 대소문자 충돌 중복 파일 감지 ($($entry.FullName))"
+                }
+                $totalBytes += [long]$entry.Length
+                if ($totalBytes -gt $maxTotalBytes) {
+                    throw "보안 차단: ZIP 압축 해제 크기 상한 초과 (> 512MB)"
+                }
                 $parent = Split-Path -Parent $targetPath
                 if (-not (Test-Path -LiteralPath $parent)) {
                     $null = New-Item -ItemType Directory -Path $parent -Force
@@ -196,6 +246,19 @@ function Expand-ZipSafe([string]$ZipPath, [string]$DestDir) {
         }
     } finally {
         $archive.Dispose()
+    }
+}
+
+function Assert-SafeAddonTree([string]$AddonV2Dir) {
+    $allowedExts = @(".toc", ".lua", ".xml", ".ttf", ".otf", ".tga", ".blp", ".ogg", ".wav", ".mp3", ".txt", ".md", ".json")
+    foreach ($f in Get-ChildItem -LiteralPath $AddonV2Dir -Recurse -File -Force) {
+        if (($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "보안 차단: 애드온 트리 내 심볼릭 링크 감지 ($($f.FullName))"
+        }
+        $ext = $f.Extension.ToLowerInvariant()
+        if (-not ($allowedExts -contains $ext)) {
+            throw "보안 차단: 애드온 패키지 내 허용되지 않은 파일 확장자 ($($f.Name))"
+        }
     }
 }
 
@@ -239,9 +302,10 @@ try {
     if ([string]::IsNullOrWhiteSpace($WtfDir) -and $null -ne $cfg -and $cfg.PSObject.Properties["wtfDir"]) {
         $WtfDir = [string]$cfg.wtfDir
     }
-    if ($null -ne $cfg -and $cfg.PSObject.Properties["repo"] -and -not [string]::IsNullOrWhiteSpace([string]$cfg.repo)) {
-        $Repo = [string]$cfg.repo
+    if ($Repo -ine $PinnedRepo) {
+        throw "보안 차단: 허용되지 않은 업데이트 저장소 ($Repo != $PinnedRepo)"
     }
+    $Repo = $PinnedRepo
     if ([string]::IsNullOrWhiteSpace($AddOnsDir)) {
         throw "설치된 WoW AddOns 경로가 config.json에 없습니다. Install_ForeverSuite_Windows.bat을 먼저 1회 실행하세요."
     }
@@ -251,7 +315,7 @@ try {
     Write-Log "INFO" "업데이트 확인 시작 (현재: $(if ($localVer) { "v$localVer" } else { "미설치" }) · 저장소: $Repo)"
 
     $apiUrl = "https://api.github.com/repos/$Repo/releases/latest"
-    Assert-TrustedGitHubUrl $apiUrl
+    Assert-TrustedGitHubUrl -Url $apiUrl -ExpectedRepo $PinnedRepo
     $headers = @{
         "User-Agent" = "ForeverSuite-Windows-AutoUpdater/1.0"
         "Accept"     = "application/vnd.github+json"
@@ -270,6 +334,25 @@ try {
         Finish-Exit -Code 0 -Summary "이미 최신 버전입니다 (현재 v$localVer · 최신 v$remoteVer)." -IsError $false
     }
 
+    if ((-not $ForceUpdate) -and (Test-Path -LiteralPath $RollbackHoldPath -PathType Leaf)) {
+        $hold = $null
+        try {
+            $hold = Get-Content -LiteralPath $RollbackHoldPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch {
+            Finish-Exit -Code 0 -Summary "보안/롤백 보호: rollback_hold.json이 손상되어 자동 업데이트를 안전하게 중단합니다 (수동 설치로 복구 가능)." -IsError $false
+        }
+        $heldVer = $null
+        if ($null -ne $hold -and $hold.PSObject.Properties["rolledBackFrom"]) {
+            $heldVer = Parse-SemVer ([string]$hold.rolledBackFrom)
+        }
+        if ($null -eq $heldVer) {
+            Finish-Exit -Code 0 -Summary "보안/롤백 보호: rollback_hold.json 버전 정보가 유효하지 않아 자동 업데이트를 건너뜁니다." -IsError $false
+        }
+        if ($remoteVer -le $heldVer) {
+            Finish-Exit -Code 0 -Summary "사용자 롤백 보호가 활성화되어 v$remoteVer 자동 재설치를 건너뜁니다 (수동 설치 시 해제됨)." -IsError $false
+        }
+    }
+
     Write-Log "INFO" "새 버전 발견: v$remoteVer (현재: $(if ($localVer) { "v$localVer" } else { "없음" }))"
 
     # Avoid NTFS file lock conflicts if WoW is actively running (defer silently until WoW closes)
@@ -277,7 +360,7 @@ try {
         Finish-Exit -Code 0 -Summary "WoW 클라이언트가 실행 중이어서 v$remoteVer 업데이트를 게임 종료 후로 연기합니다." -IsError $false
     }
 
-    # Locate paired Windows ZIP and SHA-256 assets
+    # Locate paired Windows ZIP and SHA-256 assets & require exact canonical pinned-repo URLs
     $expectedZipName = "ForeverSuite-Windows-v$($remoteVer.ToString()).zip"
     $expectedShaName = "$expectedZipName.sha256"
     $zipAsset = @($release.assets | Where-Object { $_.name -eq $expectedZipName }) | Select-Object -First 1
@@ -286,10 +369,15 @@ try {
         throw "릴리즈 $remoteTag 에 필수 에셋($expectedZipName / $expectedShaName)이 아직 준비되지 않았습니다."
     }
 
+    $canonicalZipUrl = "https://github.com/$PinnedRepo/releases/download/$remoteTag/$expectedZipName"
+    $canonicalShaUrl = "https://github.com/$PinnedRepo/releases/download/$remoteTag/$expectedShaName"
     $zipUrl = [string]$zipAsset.browser_download_url
     $shaUrl = [string]$shaAsset.browser_download_url
-    Assert-TrustedGitHubUrl $zipUrl
-    Assert-TrustedGitHubUrl $shaUrl
+    if ($zipUrl -ine $canonicalZipUrl -or $shaUrl -ine $canonicalShaUrl) {
+        throw "보안 차단: 릴리즈 에셋 URL이 고정 저장소 정본 경로와 일치하지 않습니다."
+    }
+    Assert-TrustedGitHubUrl -Url $zipUrl -ExpectedRepo $PinnedRepo
+    Assert-TrustedGitHubUrl -Url $shaUrl -ExpectedRepo $PinnedRepo
 
     $runId = "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())_${PID}_$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
     $workDir = Join-Path $StateBase "dl_${runId}"
@@ -322,30 +410,48 @@ try {
         Expand-ZipSafe -ZipPath $zipFile -DestDir $extractDir
 
         $pkgRoot = Join-Path $extractDir "ForeverSuite-Windows-v$($remoteVer.ToString())"
-        $pkgInstaller = Join-Path (Join-Path $pkgRoot "scripts") "install_windows.ps1"
         $pkgSourceV2 = Join-Path $pkgRoot "v2"
-        if (-not (Test-Path -LiteralPath $pkgInstaller -PathType Leaf)) {
-            throw "압축 해제된 패키지에서 install_windows.ps1을 찾을 수 없습니다."
+        if (-not (Test-Path -LiteralPath $pkgSourceV2 -PathType Container)) {
+            throw "압축 해제된 패키지에서 v2 애드온 폴더를 찾을 수 없습니다."
+        }
+        Assert-SafeAddonTree -AddonV2Dir $pkgSourceV2
+
+        # Always execute the locally trusted installer rather than untrusted script code from the downloaded archive
+        $localInstaller = Join-Path $UpdaterDir "install_windows.ps1"
+        if (-not (Test-Path -LiteralPath $localInstaller -PathType Leaf)) {
+            $selfDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+            $siblingInstaller = Join-Path $selfDir "install_windows.ps1"
+            if (Test-Path -LiteralPath $siblingInstaller -PathType Leaf) {
+                $localInstaller = $siblingInstaller
+            } else {
+                throw "로컬 설치기(install_windows.ps1)를 찾을 수 없습니다. Install_ForeverSuite_Windows.bat을 먼저 실행하세요."
+            }
         }
 
-        # Execute atomic installation using the new package's verified installer
-        Write-Log "INFO" "ForeverSuite v$remoteVer 원자적 설치 실행 중..."
+        Write-Log "INFO" "ForeverSuite v$remoteVer 원자적 설치 실행 중 (로컬 신뢰 설치기 사용)..."
         $cleanAddOns = $AddOnsDir.TrimEnd('\', '/')
         $cleanPkgV2 = $pkgSourceV2.TrimEnd('\', '/')
         $installArgs = @(
             "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-            "-File", $pkgInstaller,
+            "-File", $localInstaller,
             "-SourceDir", $cleanPkgV2,
             "-AddOnsDir", $cleanAddOns,
             "-Quiet",
             "-SkipTaskRegister"
         )
+        if ($ForceWhileRunning) {
+            $installArgs += "-ForceWhileRunning"
+        }
         if (-not [string]::IsNullOrWhiteSpace($WtfDir)) {
             $installArgs += @("-WtfDir", $WtfDir.TrimEnd('\', '/'))
         }
-        & powershell.exe @installArgs
+        & $SystemPowerShell @installArgs
         if ($LASTEXITCODE -ne 0) {
             throw "설치기 실행 실패 (exit=$LASTEXITCODE)"
+        }
+
+        if (Test-Path -LiteralPath $RollbackHoldPath -PathType Leaf) {
+            Remove-Item -LiteralPath $RollbackHoldPath -Force -ErrorAction SilentlyContinue
         }
 
         Finish-Exit -Code 0 -Summary "ForeverSuite v$remoteVer 자동 업데이트 완료!" -IsError $false

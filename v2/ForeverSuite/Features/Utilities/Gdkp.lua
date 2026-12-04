@@ -342,11 +342,12 @@ function UtilitiesPage:HandleGdkpCommand(raw)
         end
         return ok
     elseif sub == "reset" then
-        if not self:SaveGdkp({}, self.gdkpMembers, self.gdkpCutPct) then
+        if not self:SaveGdkp({}, self.gdkpMembers, self.gdkpCutPct, {}) then
             ns.Api.SafeAPI.Print("골팟 장부 초기화 실패: 프로필이 읽기 전용입니다.")
             return false
         end
         self.gdkpSales = {}
+        self.gdkpPayouts = {}
         self.activeAuction = nil
         ns.Api.SafeAPI.Print("골팟 장부를 초기화했습니다.")
         self:Render(self.lastQuery)

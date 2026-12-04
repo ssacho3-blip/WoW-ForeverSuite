@@ -22,6 +22,8 @@ local editBorderMap = {}
 local editMethodHooked = {}
 local tempHooked = false
 local headerHooked = false
+local dockSelectHooked = false
+local dockSelectCallbacks = {}
 
 local ChatFrameAdapter = {
     primaryBackdrop = nil,
@@ -291,8 +293,16 @@ function ChatFrameAdapter:AttachFrame(cf, tab, editBox, opts)
                     pcall(cf.HookScript, cf, "OnEnter", syncVis)
                     pcall(cf.HookScript, cf, "OnLeave", syncVis)
                 end
-                if type(_G.hooksecurefunc) == "function" and type(_G.FCF_SelectDockFrame) == "function" then
-                    pcall(_G.hooksecurefunc, "FCF_SelectDockFrame", syncVis)
+                dockSelectCallbacks[#dockSelectCallbacks + 1] = syncVis
+                if (not dockSelectHooked) and type(_G.hooksecurefunc) == "function" and type(_G.FCF_SelectDockFrame) == "function" then
+                    local okHook = pcall(_G.hooksecurefunc, "FCF_SelectDockFrame", function()
+                        for i = 1, #dockSelectCallbacks do
+                            pcall(dockSelectCallbacks[i])
+                        end
+                    end)
+                    if okHook then
+                        dockSelectHooked = true
+                    end
                 end
                 pcall(cf.HookScript, cf, "OnSizeChanged", function()
                     local tok = (resizeTokens[cf] or 0) + 1

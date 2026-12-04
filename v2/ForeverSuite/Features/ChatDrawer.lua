@@ -3,7 +3,7 @@
 --                 (1) Whisper threads + honest delivery status + reply draft,
 --                 (2) Persistent channel log keyword search + range copy,
 --                 (3) Soft Quarantine spam review + 1-click restore.
---                 Auto-hides on COMBAT (AC-6) and handles ESC via own OnKeyDown (zero UISpecialFrames write).
+--                 Auto-hides on COMBAT (AC-6) and closes on ESC via UISpecialFrames (no OnKeyDown WASD capture).
 -- Layer: Features (uses UI/Widgets + UI/Tokens + Domain/ChatArchiveModel + Domain/ChatFilterModel).
 local _, ns = ...
 ns.Features = ns.Features or {}

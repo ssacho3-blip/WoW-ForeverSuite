@@ -705,6 +705,13 @@ function CommandHub:FitScaleToViewport(win)
         return 1.0
     end
     if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("commandHub:fitScale", function()
+                if CommandHub.window then
+                    CommandHub:FitScaleToViewport(CommandHub.window)
+                end
+            end)
+        end
         return win._fsAppliedScale or 1.0
     end
     local pw = (type(_G.UIParent.GetWidth) == "function") and _G.UIParent:GetWidth() or nil

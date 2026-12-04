@@ -195,8 +195,12 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
         elseif cmd == "fish" then
             ns.Features.FishingCardHud:HandleCommand(rest)
         elseif cmd == "dock" then
-            local shown = ns.Features.QuickDockHud:Toggle()
-            ns.Api.SafeAPI.Print(shown and "빠른 도구 바 표시 ON" or "빠른 도구 바 숨김 OFF")
+            local ok, shown, reason = ns.Features.QuickDockHud:Toggle()
+            if not ok then
+                ns.Api.SafeAPI.Print("빠른 도구 바 설정을 변경할 수 없습니다 (" .. tostring(reason or "READ_ONLY") .. ").")
+            else
+                ns.Api.SafeAPI.Print(shown and "빠른 도구 바 표시 ON" or "빠른 도구 바 숨김 OFF")
+            end
         elseif cmd == "help" then
             ns.Api.SafeAPI.Print("허브 페이지: /fs [home|dungeons|bis|professions|questguide|codex|partyfinder|utilities|ledger|fonts|settings|diagnostics|move|hud]")
             ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud [on|off|scale 0.6~1.5]|k|chat|spam|raid|clickcast|quickloot|watch|channel|greet|preset|cd|party|ranks|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")

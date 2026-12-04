@@ -313,8 +313,19 @@ function ChatToolsModule:RefreshChannelBar()
     if not (type(savedPos) == "table" and type(savedPos.point) == "string") then
         local safeX, safeY = ComputeSafeChatBarAnchor()
         if safeX and safeY then
+            local barScale = 1.0
+            local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+            if type(bar.GetScale) == "function" then
+                local okBS, bs = pcall(bar.GetScale, bar)
+                if okBS and (not (isSec and isSec(bs))) and type(bs) == "number" and bs > 0 then
+                    barScale = bs
+                end
+            end
+            if barScale == 1.0 and type(bar._fsHudScale) == "number" and bar._fsHudScale > 0 then
+                barScale = bar._fsHudScale
+            end
             bar:ClearAllPoints()
-            bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", safeX, safeY)
+            bar:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", safeX / barScale, safeY / barScale)
         end
     end
     if ns.Api.ProfileStore:Get("social", "showChatButtons") == true then

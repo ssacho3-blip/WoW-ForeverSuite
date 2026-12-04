@@ -160,17 +160,28 @@ function QuickDockHud:SyncPartyAvoidance()
     end
     local partyFrames = { _G.CompactPartyFrame, _G.PartyFrame, _G.PartyMemberFrame1 }
     local maxRight = nil
-    local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" and _G.UIParent:GetEffectiveScale()) or 1.0
-    if type(uiScale) ~= "number" or uiScale <= 0 then uiScale = 1.0 end
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    local uiScale = 1.0
+    if _G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" then
+        local okU, u = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+        if okU and (not (isSec and isSec(u))) and type(u) == "number" and u > 0 then
+            uiScale = u
+        end
+    end
     for i = 1, #partyFrames do
         local pf = partyFrames[i]
         if type(pf) == "table" and type(pf.IsVisible) == "function" and type(pf.GetRight) == "function" then
             local okV, vis = pcall(pf.IsVisible, pf)
-            if okV and vis == true then
+            if okV and (not (isSec and isSec(vis))) and vis == true then
                 local okR, pr = pcall(pf.GetRight, pf)
-                local pfScale = (type(pf.GetEffectiveScale) == "function" and pf:GetEffectiveScale()) or uiScale
-                if type(pfScale) ~= "number" or pfScale <= 0 then pfScale = uiScale end
-                if okR and type(pr) == "number" and (not ns.Api.SafeAPI.IsSecret(pr)) and pr > 0 then
+                local pfScale = uiScale
+                if type(pf.GetEffectiveScale) == "function" then
+                    local okS, s = pcall(pf.GetEffectiveScale, pf)
+                    if okS and (not (isSec and isSec(s))) and type(s) == "number" and s > 0 then
+                        pfScale = s
+                    end
+                end
+                if okR and type(pr) == "number" and (not (isSec and isSec(pr))) and pr > 0 then
                     local scaledRight = pr * (pfScale / uiScale)
                     if (not maxRight) or scaledRight > maxRight then
                         maxRight = scaledRight
@@ -179,12 +190,23 @@ function QuickDockHud:SyncPartyAvoidance()
             end
         end
     end
+    local barScale = 1.0
+    if type(self.bar.GetScale) == "function" then
+        local okBS, bs = pcall(self.bar.GetScale, self.bar)
+        if okBS and (not (isSec and isSec(bs))) and type(bs) == "number" and bs > 0 then
+            barScale = bs
+        end
+    end
+    if barScale == 1.0 and type(self.bar._fsHudScale) == "number" and self.bar._fsHudScale > 0 then
+        barScale = self.bar._fsHudScale
+    end
     self.bar:ClearAllPoints()
     if maxRight and maxRight > 24 then
-        self.bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", math.floor(maxRight + 10 + 0.5), -188)
+        local xUi = math.floor(maxRight + 10 + 0.5)
+        self.bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", xUi / barScale, -188 / barScale)
         return true
     end
-    self.bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24, -188)
+    self.bar:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", 24 / barScale, -188 / barScale)
     return false
 end
 
@@ -229,8 +251,17 @@ function QuickDockHud:ApplyVisibility()
         self.bar:Show()
         return
     end
-    local show = ns.Api.ProfileStore:Get("ui", "showQuickDock")
-    if show == false then
+    local shouldHide = (ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function" and ns.UI.HudLayout:IsHudHidden("quickDock"))
+        or (ns.Api.ProfileStore:Get("ui", "showQuickDock") == false)
+    if shouldHide then
+        if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() and type(self.bar.IsProtected) == "function" and self.bar:IsProtected() then
+            if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+                ns.Secure.CombatQueue:RunOrDefer("quickDock:hide", function()
+                    QuickDockHud:ApplyVisibility()
+                end)
+            end
+            return
+        end
         self.bar:Hide()
     else
         self.bar:Show()
@@ -241,7 +272,10 @@ function QuickDockHud:Toggle()
     self:Init()
     local cur = ns.Api.ProfileStore:Get("ui", "showQuickDock")
     local nextVal = (cur == false)
-    ns.Api.ProfileStore:Set("ui", "showQuickDock", nextVal)
+    local ok, reason = ns.Api.ProfileStore:Set("ui", "showQuickDock", nextVal)
+    if not ok then
+        return false, (cur ~= false), reason
+    end
     self:ApplyVisibility()
-    return nextVal
+    return true, nextVal
 end

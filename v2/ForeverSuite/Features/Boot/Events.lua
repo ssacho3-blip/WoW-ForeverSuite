@@ -340,12 +340,6 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.RaidFrameSuite:OnThreatUpdate()
         end
     end)
-    ns.Api.EventBus:OnEvent("v69:unitFlags", "UNIT_FLAGS", function(_, unit)
-        if ns.Api.SafeAPI.IsSecret(unit) then return end
-        if (unit == "target" or unit == "focus") and ns.Features.RaidFrameSuite then
-            ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()
-        end
-    end)
     local function HandleDisplayOrScaleChanged()
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnScaleChanged()

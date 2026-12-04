@@ -85,14 +85,18 @@ function EventBus:OnEvent(ownerKey, eventName, handler)
         return false
     end
     local f = EnsureFrame()
+    if not (f and f.RegisterEvent) then
+        return false
+    end
+    if not self.registeredEvents[eventName] then
+        local ok = pcall(f.RegisterEvent, f, eventName)
+        if not ok then
+            return false
+        end
+        self.registeredEvents[eventName] = true
+    end
     self.wowHandlers[eventName] = self.wowHandlers[eventName] or {}
     self.wowHandlers[eventName][ownerKey] = handler
-    if (not self.registeredEvents[eventName]) and f and f.RegisterEvent then
-        local ok = pcall(f.RegisterEvent, f, eventName)
-        if ok then
-            self.registeredEvents[eventName] = true
-        end
-    end
     return true
 end
 

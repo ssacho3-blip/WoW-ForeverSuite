@@ -173,14 +173,65 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
         return true, "HIDDEN"
     end
 
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    local function SafeNum(fn, obj)
+        if type(fn) ~= "function" then return nil end
+        local ok, v = pcall(fn, obj)
+        if ok and (not (isSec and isSec(v))) and type(v) == "number" and v == v then
+            return v
+        end
+        return nil
+    end
+
     local spellName = ResolveFishingSpellName()
-    local strata = (type(self.dockAnchor.GetFrameStrata) == "function" and self.dockAnchor:GetFrameStrata()) or "LOW"
-    local lvl = ((type(self.dockAnchor.GetFrameLevel) == "function" and self.dockAnchor:GetFrameLevel()) or 10) + 5
+    local strata = "LOW"
+    if type(self.dockAnchor.GetFrameStrata) == "function" then
+        local okS, st = pcall(self.dockAnchor.GetFrameStrata, self.dockAnchor)
+        if okS and (not (isSec and isSec(st))) and type(st) == "string" and st ~= "" then
+            strata = st
+        end
+    end
+    local rawLvl = SafeNum(self.dockAnchor.GetFrameLevel, self.dockAnchor)
+    local lvl = (rawLvl or 10) + 5
     local lureMacro = (type(lureInfo) == "table" and type(lureInfo.itemID) == "number")
         and ("/use item:" .. tostring(lureInfo.itemID) .. "\n/use 16") or ""
 
+    -- Resolve dockAnchor geometry into UIParent coordinates so protected SecureActionButtons
+    -- NEVER anchor directly to an insecure frame (prevents WoW anchor-family combat lockdown propagation!).
+    local uiScale = (_G.UIParent and SafeNum(_G.UIParent.GetEffectiveScale, _G.UIParent)) or 1.0
+    if uiScale <= 0 then uiScale = 1.0 end
+    local aScale = SafeNum(self.dockAnchor.GetEffectiveScale, self.dockAnchor) or uiScale
+    if aScale <= 0 then aScale = uiScale end
+    local ratio = aScale / uiScale
+    local aLeft = SafeNum(self.dockAnchor.GetLeft, self.dockAnchor)
+    local aRight = SafeNum(self.dockAnchor.GetRight, self.dockAnchor)
+    local aBottom = SafeNum(self.dockAnchor.GetBottom, self.dockAnchor)
+    local uiLeft, uiRight, uiBottom
+    if aLeft and aRight and aBottom and aRight > aLeft then
+        uiLeft, uiRight, uiBottom = aLeft * ratio, aRight * ratio, aBottom * ratio
+    else
+        local eff = (ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.GetEffectiveAnchor) == "function")
+            and ns.UI.HudLayout:GetEffectiveAnchor("fishingCard") or nil
+        if type(eff) ~= "table" or type(eff.x) ~= "number" or type(eff.y) ~= "number" then
+            if type(cbtn.Hide) == "function" then pcall(cbtn.Hide, cbtn) end
+            if type(lbtn.Hide) == "function" then pcall(lbtn.Hide, lbtn) end
+            return false, "GEOMETRY_UNAVAILABLE"
+        end
+        local fScale = (type(self.dockAnchor._fsHudScale) == "number" and self.dockAnchor._fsHudScale > 0)
+            and self.dockAnchor._fsHudScale or (eff.scale or 1.0)
+        local w = (SafeNum(self.dockAnchor.GetWidth, self.dockAnchor) or 264) * fScale
+        uiLeft = eff.x * fScale
+        uiRight = uiLeft + w
+        uiBottom = eff.y * fScale
+    end
+    local btnScale = (type(self.dockAnchor._fsHudScale) == "number" and self.dockAnchor._fsHudScale > 0)
+        and self.dockAnchor._fsHudScale or ratio
+    if type(btnScale) ~= "number" or btnScale <= 0 then btnScale = 1.0 end
+    if type(cbtn.SetScale) == "function" then pcall(cbtn.SetScale, cbtn, btnScale) end
+    if type(lbtn.SetScale) == "function" then pcall(lbtn.SetScale, lbtn, btnScale) end
+
     cbtn:ClearAllPoints()
-    cbtn:SetPoint("BOTTOMLEFT", self.dockAnchor, "BOTTOMLEFT", 8, 8)
+    cbtn:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", (uiLeft / btnScale) + 8, (uiBottom / btnScale) + 8)
     if type(cbtn.SetFrameStrata) == "function" then cbtn:SetFrameStrata(strata) end
     if type(cbtn.SetFrameLevel) == "function" then cbtn:SetFrameLevel(lvl) end
     if type(cbtn.SetAttribute) == "function" then
@@ -196,7 +247,7 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
     cbtn:Show()
 
     lbtn:ClearAllPoints()
-    lbtn:SetPoint("BOTTOMRIGHT", self.dockAnchor, "BOTTOMRIGHT", -8, 8)
+    lbtn:SetPoint("BOTTOMRIGHT", _G.UIParent, "BOTTOMLEFT", (uiRight / btnScale) - 8, (uiBottom / btnScale) + 8)
     if type(lbtn.SetFrameStrata) == "function" then lbtn:SetFrameStrata(strata) end
     if type(lbtn.SetFrameLevel) == "function" then lbtn:SetFrameLevel(lvl) end
     if type(lbtn.SetAttribute) == "function" then

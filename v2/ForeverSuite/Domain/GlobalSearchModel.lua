@@ -105,14 +105,20 @@ function GlobalSearchModel.Search(query, schemas, loadedPacks, limits)
                         local zone = tostring(e.zone or e.source or e.boss or "")
                         if ContainsCI(title, q) or ContainsCI(zone, q) then
                             local targetPage = "codex"
+                            local targetSubTab = nil
                             if packId == "dungeons" or packId == "dungeon_bosses" then
                                 targetPage = "dungeons"
                             elseif packId == "bis" then
                                 targetPage = "bis"
                             elseif packId == "professions" then
                                 targetPage = "professions"
-                            elseif packId == "quest_guides" or packId == "special_guides" then
+                            elseif packId == "class_quests" or packId == "quest_guides" or packId == "special_guides" then
                                 targetPage = "questguide"
+                                if packId == "class_quests" then
+                                    targetSubTab = "class"
+                                elseif packId == "special_guides" then
+                                    targetSubTab = "special"
+                                end
                             end
                             codex[#codex + 1] = {
                                 kind = "codex",
@@ -121,6 +127,7 @@ function GlobalSearchModel.Search(query, schemas, loadedPacks, limits)
                                 title = title,
                                 sub = (zone ~= "" and (zone .. " · ") or "") .. tostring(pack.title or packId),
                                 pageId = targetPage,
+                                subTab = targetSubTab,
                                 query = title,
                                 itemID = e.itemID,
                             }

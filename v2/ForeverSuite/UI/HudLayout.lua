@@ -98,8 +98,21 @@ local function GetViewportSize()
 end
 
 local function GetScaleRatioToUIParent(frame)
-    local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
-    local fScale = (frame and type(frame.GetEffectiveScale) == "function") and frame:GetEffectiveScale() or nil
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    local uiScale = 1.0
+    if _G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" then
+        local okU, u = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+        if okU and (not (isSec and isSec(u))) and type(u) == "number" and u > 0 then
+            uiScale = u
+        end
+    end
+    local fScale = nil
+    if frame and type(frame.GetEffectiveScale) == "function" then
+        local okF, s = pcall(frame.GetEffectiveScale, frame)
+        if okF and (not (isSec and isSec(s))) and type(s) == "number" and s > 0 then
+            fScale = s
+        end
+    end
     if type(uiScale) == "number" and uiScale > 0 and type(fScale) == "number" and fScale > 0 then
         local ratio = fScale / uiScale
         -- In headless mock where GetEffectiveScale always returns 1.0, respect applied _fsHudScale
@@ -249,13 +262,14 @@ local function GetBlizzardProtectedRects()
         { id = "BlizzCompactParty",     frame = _G.CompactPartyFrame },
         { id = "BlizzObjectiveTracker", frame = _G.ObjectiveTrackerFrame or _G.QuestWatchFrame },
     }
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
     for i = 1, #liveExtras do
         local ex = liveExtras[i]
         local f = ex.frame
         local vis = true
         if type(f) == "table" and type(f.IsVisible) == "function" then
             local okV, v = pcall(f.IsVisible, f)
-            if okV and v == false then vis = false end
+            if okV and (not (isSec and isSec(v))) and v == false then vis = false end
         end
         if vis then
             local lr = ReadLiveBlizzRect(f)
@@ -882,6 +896,9 @@ function HudLayout:EnableDirectDrag(id, handleFrame, opts)
     local requireShift = (opts.requireShift ~= false)
     local allowInCombat = (opts.allowInCombat == true)
     rec.directDrag = true
+    if allowInCombat then
+        rec.allowInCombat = true
+    end
     if type(target.SetMovable) == "function" then target:SetMovable(true) end
     if type(target.SetClampedToScreen) == "function" then target:SetClampedToScreen(true) end
     if type(handle.EnableMouse) == "function" then handle:EnableMouse(true) end
@@ -943,6 +960,16 @@ function HudLayout:ApplySavedAnchor(id)
     if not rec then
         return false
     end
+    local inCombat = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat()
+    local isProtected = type(rec.frame.IsProtected) == "function" and rec.frame:IsProtected()
+    if inCombat and (isProtected or rec.allowInCombat ~= true) then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("hudlayout:anchor:" .. tostring(id), function()
+                HudLayout:ApplySavedAnchor(id)
+            end)
+        end
+        return false
+    end
     local snapped = self:GetEffectiveAnchor(id)
     if rec.pinTop == true and not IsTopPinnedAnchor(snapped) then
         snapped = NormalizeAnchorToTop(rec, snapped, false)
@@ -955,8 +982,13 @@ function HudLayout:ApplySavedAnchor(id)
     local effScale = ClampEffectiveScale((snapped.scale or 1.0) * self:GetGlobalScale())
     local scaleApplied = true
     if type(rec.frame.SetScale) == "function" then
-        if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if inCombat then
             scaleApplied = false
+            if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+                ns.Secure.CombatQueue:RunOrDefer("hudlayout:scale:" .. tostring(id), function()
+                    HudLayout:ApplySavedAnchor(id)
+                end)
+            end
         else
             local ok = pcall(rec.frame.SetScale, rec.frame, effScale)
             scaleApplied = (ok == true)
@@ -992,8 +1024,19 @@ function HudLayout:ApplyVisibilityOverride(id)
         if type(f.Hide) == "function" then
             pcall(f.Hide, f)
         end
+        if id == "questTracker" and ns.Secure and ns.Secure.QuestItemDock and type(ns.Secure.QuestItemDock.ApplySlots) == "function" then
+            ns.Secure.QuestItemDock:ApplySlots({})
+        elseif id == "fishingCard" and ns.Secure and ns.Secure.FishingCastButton and type(ns.Secure.FishingCastButton.SyncDock) == "function" then
+            ns.Secure.FishingCastButton:SyncDock(nil, false, nil)
+        end
     end
     return true
+end
+
+function HudLayout:ApplyAll()
+    local ok, reason = self:ApplyAllScales()
+    self:ApplyAllVisibilityOverrides()
+    return ok, reason
 end
 
 function HudLayout:ApplyAllVisibilityOverrides()

@@ -246,11 +246,19 @@ function FishingCardHud:Open()
 end
 
 function FishingCardHud:RestoreSessionOverrides()
+    local needsDefer = false
     if self.soundBoost then
-        self:ToggleSoundBoost(false)
+        local ok = self:ToggleSoundBoost(false)
+        if not ok then needsDefer = true end
     end
     if self.oneKeyInteract then
-        self:ToggleOneKeyInteract(false)
+        local ok = self:ToggleOneKeyInteract(false)
+        if not ok then needsDefer = true end
+    end
+    if needsDefer and ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+        ns.Secure.CombatQueue:RunOrDefer("fishing:restoreOverrides", function()
+            FishingCardHud:RestoreSessionOverrides()
+        end)
     end
 end
 
@@ -402,7 +410,11 @@ function FishingCardHud:OnCombatEntered()
     -- Hide insecure card immediately & stop 1s ticker so combat burns 0 CPU and never swallows mouse clicks
     StopTicker()
     if self.card and type(self.card.Hide) == "function" then
-        self.card:Hide()
+        if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() and type(self.card.IsProtected) == "function" and self.card:IsProtected() then
+            if type(self.card.SetAlpha) == "function" then pcall(self.card.SetAlpha, self.card, 0) end
+        else
+            pcall(self.card.Hide, self.card)
+        end
     end
 end
 
@@ -483,19 +495,28 @@ function FishingCardHud:Refresh()
         end
     end
 
-    local shouldShow = self.pinned or (enabled ~= false and poleEquipped and not self.dismissedForPole)
+    local hudHidden = (ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function" and ns.UI.HudLayout:IsHudHidden("fishingCard"))
+    local shouldShow = (not hudHidden) and (self.pinned or (enabled ~= false and poleEquipped and not self.dismissedForPole))
     if not shouldShow then
-        self:RestoreSessionOverrides()
+        if not hudHidden then
+            self:RestoreSessionOverrides()
+        end
         StopTicker()
         self.visible = false
-        self.card:Hide()
+        if not (ns.Api.SafeAPI.InCombat() and type(self.card.IsProtected) == "function" and self.card:IsProtected()) then
+            pcall(self.card.Hide, self.card)
+        end
         SyncSecureDock(false)
         return false
     end
     if ns.Api.SafeAPI.InCombat() then
         StopTicker()
         self.visible = true
-        self.card:Hide()
+        if not (type(self.card.IsProtected) == "function" and self.card:IsProtected()) then
+            pcall(self.card.Hide, self.card)
+        elseif type(self.card.SetAlpha) == "function" then
+            pcall(self.card.SetAlpha, self.card, 0)
+        end
         return false
     end
 

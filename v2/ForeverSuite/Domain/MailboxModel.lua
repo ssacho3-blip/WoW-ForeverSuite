@@ -46,10 +46,16 @@ function MailboxModel.SummarizeInbox(items)
                     itemCount = itemCount + attach
                 end
                 if money > 0 or attach > 0 then
+                    local senderKnown = (it.senderKnown ~= false) and (type(it.sender) == "string")
+                    local subjectKnown = (it.subjectKnown ~= false) and (type(it.subject) == "string")
                     lootableIndices[#lootableIndices + 1] = {
                         index = mailIdx,
                         money = money,
                         hasItem = attach,
+                        sender = senderKnown and it.sender or nil,
+                        subject = subjectKnown and it.subject or nil,
+                        senderKnown = senderKnown,
+                        subjectKnown = subjectKnown,
                     }
                 end
             end

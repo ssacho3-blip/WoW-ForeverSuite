@@ -238,7 +238,7 @@ function SafeAPI.GetAddonVersion()
             return v
         end
     end
-    return "6.9.5"
+    return "6.9.6"
 end
 
 function SafeAPI.IsAddOnLoadedByName(name)

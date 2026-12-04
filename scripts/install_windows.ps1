@@ -20,6 +20,7 @@ param(
     [switch]$NoWtfBackup,
     [switch]$NoAutoUpdate,
     [switch]$SkipTaskRegister,
+    [switch]$ForceWhileRunning,
     [int]$AutoUpdateIntervalMinutes = 30,
     [switch]$Rollback,
     [switch]$Quiet,
@@ -28,6 +29,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+$SystemPowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 
 $ExpectedAddOns = @(
     "ForeverSuite",
@@ -249,6 +252,11 @@ function Copy-FolderSafe([string]$Src, [string]$Dst) {
     }
 }
 
+function Test-WowProcessRunning {
+    $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(Wow|WowClassic|WowClassicT|WowB|WowT)$' })
+    return ($procs.Count -gt 0)
+}
+
 function Invoke-AtomicAddonSwap {
     param(
         [string]$TargetAddOnsDir,
@@ -261,6 +269,12 @@ function Invoke-AtomicAddonSwap {
     $promoted = New-Object System.Collections.Generic.List[string]
     $keepOldDir = $false
 
+    # Promote satellite Data/Media/Font folders FIRST and ForeverSuite Core LAST so a crash never leaves new Core with stale data
+    $orderedNames = @($AddonNames | Where-Object { $_ -ne "ForeverSuite" })
+    if ($AddonNames -contains "ForeverSuite") {
+        $orderedNames += "ForeverSuite"
+    }
+
     try {
         $null = New-Item -ItemType Directory -Path $oldDir -Force
         # Phase 1: Move existing managed folders aside (-Force includes hidden dirs; Directory::Move never nests)
@@ -271,7 +285,7 @@ function Invoke-AtomicAddonSwap {
             }
         }
         # Phase 2: Promote staged folders via strict same-directory rename (throws if target exists; never nests)
-        foreach ($addon in $AddonNames) {
+        foreach ($addon in $orderedNames) {
             [System.IO.Directory]::Move((Join-Path $StagingDir $addon), (Join-Path $TargetAddOnsDir $addon))
             $promoted.Add($addon)
         }
@@ -350,10 +364,20 @@ try {
     if (-not (Test-Path -LiteralPath $AddOnsDir -PathType Container)) {
         $null = New-Item -ItemType Directory -Path $AddOnsDir -Force
     }
-    Write-Info "대상 애드온 폴더: $AddOnsDir"
+    $canonicalAddOnsDir = [System.IO.Path]::GetFullPath($AddOnsDir).TrimEnd('\', '/')
+    Write-Info "대상 애드온 폴더: $canonicalAddOnsDir"
 
-    # Rollback mode (selects only committed backups whose manifest-listed folders & TOCs are 100% intact)
+    if ((-not $ForceWhileRunning) -and (Test-WowProcessRunning)) {
+        throw "WoW 클라이언트가 실행 중입니다. NTFS 파일 잠금 및 WTF 손상을 방지하기 위해 WoW를 종료한 뒤 다시 실행하세요 (강제 진행: -ForceWhileRunning)."
+    }
+
+    # Rollback mode (selects only committed backups whose manifest-listed folders, allowlist, target & TOCs are 100% intact)
     if ($Rollback) {
+        $currentInstalledVer = $null
+        $liveCoreToc = Join-Path (Join-Path $canonicalAddOnsDir "ForeverSuite") "ForeverSuite.toc"
+        if (Test-Path -LiteralPath $liveCoreToc -PathType Leaf) {
+            $currentInstalledVer = Get-TocVersion $liveCoreToc
+        }
         $candidates = @(Get-ChildItem -LiteralPath $backupBase -Directory -Filter "prev_backup_*" | Sort-Object LastWriteTimeUtc -Descending)
         $latest = $null
         $expectedBackupFolders = @()
@@ -362,14 +386,26 @@ try {
             if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) { continue }
             $listed = @()
             $expectedCount = 0
+            $backupTarget = ""
             foreach ($ml in Get-Content -LiteralPath $markerPath -Encoding UTF8) {
                 if ($ml -match '^count=(\d+)$') {
                     $expectedCount = [int]$Matches[1]
                 } elseif ($ml -match '^folders=(.+)$') {
                     $listed = @($Matches[1].Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+                } elseif ($ml -match '^target=(.+)$') {
+                    $backupTarget = [System.IO.Path]::GetFullPath($Matches[1].Trim()).TrimEnd('\', '/')
                 }
             }
+            if (([string]::IsNullOrWhiteSpace($backupTarget)) -or ($backupTarget -ine $canonicalAddOnsDir)) { continue }
             if ($expectedCount -le 0 -or $listed.Count -ne $expectedCount -or (-not ($listed -contains "ForeverSuite"))) { continue }
+            $allAllowed = $true
+            foreach ($fn in $listed) {
+                if (-not ($ExpectedAddOns -contains $fn)) {
+                    $allAllowed = $false
+                    break
+                }
+            }
+            if (-not $allAllowed) { continue }
             $allIntact = $true
             foreach ($fn in $listed) {
                 if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $cand.FullName $fn) "$fn.toc") -PathType Leaf)) {
@@ -386,7 +422,7 @@ try {
         if ($null -eq $latest) {
             throw "복원 가능한 완전한 백업(prev_backup_* + backup.complete 매니페스트 일치)이 없습니다: $backupBase"
         }
-        $rbStage = Join-Path $AddOnsDir ".foreversuite_rb_stage_${runId}"
+        $rbStage = Join-Path $canonicalAddOnsDir ".foreversuite_rb_stage_${runId}"
         $null = New-Item -ItemType Directory -Path $rbStage -Force
         try {
             Write-Info "매니페스트 검증된 최근 백업을 스테이징 중: $($latest.FullName)"
@@ -396,8 +432,32 @@ try {
                     throw "백업 스테이징 무결성 오류: $fn.toc 누락"
                 }
             }
-            Invoke-AtomicAddonSwap -TargetAddOnsDir $AddOnsDir -StagingDir $rbStage -AddonNames $expectedBackupFolders -RunId $runId
-            Finish-Exit -Code 0 -Summary "롤백 완료 ($($expectedBackupFolders.Count)개 폴더 복원됨). WoW에서 /reload 를 실행하세요." -IsError $false
+            $holdPath = Join-Path $stateBase "rollback_hold.json"
+            $wroteHold = $false
+            if (-not [string]::IsNullOrWhiteSpace($currentInstalledVer) -and $currentInstalledVer -ne "unknown") {
+                $holdTmp = "$holdPath.tmp"
+                $holdObj = [ordered]@{
+                    rolledBackFrom = $currentInstalledVer
+                    target         = $canonicalAddOnsDir
+                    createdAt      = [DateTimeOffset]::UtcNow.ToString("o")
+                }
+                ($holdObj | ConvertTo-Json -Depth 2) | Set-Content -LiteralPath $holdTmp -Encoding UTF8
+                if (Test-Path -LiteralPath $holdPath -PathType Leaf) {
+                    [System.IO.File]::Replace($holdTmp, $holdPath, [NullString]::Value)
+                } else {
+                    [System.IO.File]::Move($holdTmp, $holdPath)
+                }
+                $wroteHold = $true
+            }
+            try {
+                Invoke-AtomicAddonSwap -TargetAddOnsDir $canonicalAddOnsDir -StagingDir $rbStage -AddonNames $expectedBackupFolders -RunId $runId
+            } catch {
+                if ($wroteHold -and (Test-Path -LiteralPath $holdPath -PathType Leaf)) {
+                    Remove-Item -LiteralPath $holdPath -Force -ErrorAction SilentlyContinue
+                }
+                throw
+            }
+            Finish-Exit -Code 0 -Summary "롤백 완료 ($($expectedBackupFolders.Count)개 폴더 복원됨). 자동 업데이트는 새 버전 출시 또는 수동 설치 전까지 대기합니다." -IsError $false
         } finally {
             if (Test-Path -LiteralPath $rbStage) {
                 Remove-Item -LiteralPath $rbStage -Recurse -Force -ErrorAction SilentlyContinue
@@ -431,18 +491,24 @@ try {
     }
     Write-Ok "15개 애드온 폴더 및 TOC 무결성 검증 완료 (v$coreVersion)"
 
-    # 1. Pre-deploy WTF backup (external, keep=2, includes hidden files via .NET ZipFile)
+    # 1. Pre-deploy WTF backup (Fail-Closed: writes to .tmp then atomically renames; fails install unless -NoWtfBackup)
     if ((-not $NoWtfBackup) -and (-not [string]::IsNullOrWhiteSpace($WtfDir)) -and (Test-Path -LiteralPath $WtfDir -PathType Container)) {
         $wtfZip = Join-Path $wtfBackupBase "WTF_backup_${runId}.zip"
+        $wtfTmp = "$wtfZip.tmp"
         Write-Info "WTF 설정 사전 백업 생성 중..."
         try {
+            if (Test-Path -LiteralPath $wtfTmp) { Remove-Item -LiteralPath $wtfTmp -Force }
             if (Test-Path -LiteralPath $wtfZip) { Remove-Item -LiteralPath $wtfZip -Force }
             Add-Type -AssemblyName System.IO.Compression.FileSystem
-            [System.IO.Compression.ZipFile]::CreateFromDirectory($WtfDir, $wtfZip, [System.IO.Compression.CompressionLevel]::Fastest, $false)
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($WtfDir, $wtfTmp, [System.IO.Compression.CompressionLevel]::Fastest, $false)
+            [System.IO.File]::Move($wtfTmp, $wtfZip)
             Write-Ok "WTF 백업 완료: $wtfZip"
             Rotate-Backups -DirPath $wtfBackupBase -FilterPattern "WTF_backup_*.zip" -Keep $KeepBackups
         } catch {
-            Write-WarnMsg "WTF 백업 건너뜀 (게임 실행 중 잠긴 파일 가능): $_"
+            if (Test-Path -LiteralPath $wtfTmp) {
+                Remove-Item -LiteralPath $wtfTmp -Force -ErrorAction SilentlyContinue
+            }
+            throw "WTF 백업 실패로 설치를 중단합니다 (WoW 종료 후 재시도하거나 -NoWtfBackup으로 명시적 생략 가능): $_"
         }
     }
 
@@ -451,8 +517,8 @@ try {
     $prevBackupDir = Join-Path $backupBase "prev_backup_${runId}"
     $backedUpNames = New-Object System.Collections.Generic.List[string]
     try {
-        foreach ($existing in Get-ChildItem -LiteralPath $AddOnsDir -Directory -Force -ErrorAction SilentlyContinue) {
-            if ($existing.Name -eq "ForeverSuite" -or $existing.Name -like "ForeverSuite_*") {
+        foreach ($existing in Get-ChildItem -LiteralPath $canonicalAddOnsDir -Directory -Force -ErrorAction SilentlyContinue) {
+            if ($ExpectedAddOns -contains $existing.Name) {
                 if ($backedUpNames.Count -eq 0) {
                     $null = New-Item -ItemType Directory -Path $tmpBackupDir -Force
                 }
@@ -462,7 +528,7 @@ try {
         }
         if ($backedUpNames.Count -gt 0) {
             $folderManifest = ($backedUpNames -join ",")
-            Set-Content -LiteralPath (Join-Path $tmpBackupDir "backup.complete") -Value "version=$coreVersion`ncount=$($backedUpNames.Count)`nrun=$runId`nfolders=$folderManifest" -Encoding UTF8
+            Set-Content -LiteralPath (Join-Path $tmpBackupDir "backup.complete") -Value "version=$coreVersion`ncount=$($backedUpNames.Count)`nrun=$runId`ntarget=$canonicalAddOnsDir`nfolders=$folderManifest" -Encoding UTF8
             [System.IO.Directory]::Move($tmpBackupDir, $prevBackupDir)
             Write-Ok "기존 ForeverSuite $($backedUpNames.Count)개 폴더 백업 완료: $prevBackupDir"
             Rotate-Backups -DirPath $backupBase -FilterPattern "prev_backup_*" -Keep $KeepBackups
@@ -521,7 +587,7 @@ try {
         $cfgTmp = "$cfgPath.tmp"
         ($cfgObj | ConvertTo-Json -Depth 4) | Set-Content -LiteralPath $cfgTmp -Encoding UTF8
         if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
-            [System.IO.File]::Replace($cfgTmp, $cfgPath, $null)
+            [System.IO.File]::Replace($cfgTmp, $cfgPath, [NullString]::Value)
         } else {
             [System.IO.File]::Move($cfgTmp, $cfgPath)
         }
@@ -537,18 +603,24 @@ try {
                 $tmpDst = "$dFile.tmp"
                 Copy-Item -LiteralPath $sFile -Destination $tmpDst -Force
                 if (Test-Path -LiteralPath $dFile -PathType Leaf) {
-                    [System.IO.File]::Replace($tmpDst, $dFile, $null)
+                    [System.IO.File]::Replace($tmpDst, $dFile, [NullString]::Value)
                 } else {
                     [System.IO.File]::Move($tmpDst, $dFile)
                 }
             }
         }
         if ((-not $NoAutoUpdate) -and (-not $SkipTaskRegister) -and (Test-Path -LiteralPath $dstAuto -PathType Leaf)) {
-            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $dstAuto -RegisterTask -IntervalMinutes $AutoUpdateIntervalMinutes
+            & $SystemPowerShell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $dstAuto -RegisterTask -IntervalMinutes $AutoUpdateIntervalMinutes
             if ($LASTEXITCODE -ne 0) {
                 Write-WarnMsg "자동 업데이트 작업 등록에 실패했습니다 (수동 실행은 Update_Now_Windows.bat 사용 가능)."
             } else {
                 Write-Ok "자동 업데이트 활성화 완료 (Windows 로그인 시 + 매 ${AutoUpdateIntervalMinutes}분 자동 확인 · 해제: Disable_AutoUpdate_Windows.bat)"
+            }
+        }
+        if (-not $SkipTaskRegister) {
+            $holdPath = Join-Path $stateBase "rollback_hold.json"
+            if (Test-Path -LiteralPath $holdPath -PathType Leaf) {
+                Remove-Item -LiteralPath $holdPath -Force -ErrorAction SilentlyContinue
             }
         }
     } catch {

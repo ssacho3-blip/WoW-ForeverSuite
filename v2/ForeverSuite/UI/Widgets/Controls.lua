@@ -420,7 +420,14 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
     local toastY = -18
     local editUnlocked = ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsUnlocked) == "function" and ns.UI.HudLayout:IsUnlocked()
     local topWidget = _G.UIWidgetTopCenterContainerFrame
-    local topWidgetVis = type(topWidget) == "table" and type(topWidget.IsVisible) == "function" and select(2, pcall(topWidget.IsVisible, topWidget)) == true
+    local topWidgetVis = false
+    if type(topWidget) == "table" and type(topWidget.IsVisible) == "function" then
+        local okW, visW = pcall(topWidget.IsVisible, topWidget)
+        local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+        if okW and (not (isSec and isSec(visW))) and visW == true then
+            topWidgetVis = true
+        end
+    end
     if editUnlocked or topWidgetVis then
         toastY = -68
     end

@@ -364,6 +364,66 @@ fn resolve_backup_root(explicit: Option<&Path>) -> Result<PathBuf> {
     }
 }
 
+fn fallback_copy_and_commit_dir(src: &Path, dst: &Path) -> Result<()> {
+    let expected_sha = compute_dir_sha256(src)?;
+    let parent = dst.parent().unwrap_or_else(|| Path::new("."));
+    let dst_name = dst
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("target");
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let tmp_dst = parent.join(format!(
+        ".{dst_name}.copy_tmp_{}_{}",
+        std::process::id(),
+        nanos
+    ));
+    if tmp_dst.exists() {
+        let _ = fs::remove_dir_all(&tmp_dst);
+    }
+    if let Err(err) = copy_dir_recursive(src, &tmp_dst) {
+        let _ = fs::remove_dir_all(&tmp_dst);
+        return Err(err);
+    }
+    let actual_sha = match compute_dir_sha256(&tmp_dst) {
+        Ok(s) => s,
+        Err(err) => {
+            let _ = fs::remove_dir_all(&tmp_dst);
+            return Err(err);
+        }
+    };
+    if actual_sha != expected_sha {
+        let _ = fs::remove_dir_all(&tmp_dst);
+        bail!(
+            "Cross-device move SHA-256 mismatch from {} to {}",
+            src.display(),
+            dst.display()
+        );
+    }
+    if let Err(err) = fs::rename(&tmp_dst, dst) {
+        let _ = fs::remove_dir_all(&tmp_dst);
+        return Err(err).with_context(|| {
+            format!(
+                "Failed to atomically commit staged copy {} to {}",
+                tmp_dst.display(),
+                dst.display()
+            )
+        });
+    }
+    // Destination is already atomically promoted; log and ignore non-fatal source cleanup failure so callers know commit succeeded.
+    if let Err(err) = fs::remove_dir_all(src) {
+        eprintln!(
+            "[WARN] Committed {} successfully, but failed to clean source {}: {}",
+            dst.display(),
+            src.display(),
+            err
+        );
+    }
+    Ok(())
+}
+
 fn move_dir_with_fallback(src: &Path, dst: &Path) -> Result<()> {
     if let Some(parent) = dst.parent() {
         fs::create_dir_all(parent)?;
@@ -371,19 +431,7 @@ fn move_dir_with_fallback(src: &Path, dst: &Path) -> Result<()> {
     if fs::rename(src, dst).is_ok() {
         return Ok(());
     }
-    let expected_sha = compute_dir_sha256(src)?;
-    copy_dir_recursive(src, dst)?;
-    let actual_sha = compute_dir_sha256(dst)?;
-    if actual_sha != expected_sha {
-        let _ = fs::remove_dir_all(dst);
-        bail!(
-            "Cross-device move SHA-256 mismatch from {} to {}",
-            src.display(),
-            dst.display()
-        );
-    }
-    fs::remove_dir_all(src)?;
-    Ok(())
+    fallback_copy_and_commit_dir(src, dst)
 }
 
 fn parse_numeric_suffix_key(name: &str, prefix: &str) -> (u64, u64, String) {
@@ -1297,6 +1345,24 @@ mod tests {
             let file_mode = fs::metadata(&zip_path)?.permissions().mode() & 0o777;
             assert_eq!(dir_mode, 0o700, "FS-SEC-14: backup dir must be 0700");
             assert_eq!(file_mode, 0o600, "FS-SEC-14: WTF backup zip must be 0600");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn move_dir_with_fallback_leaves_no_tmp_and_preserves_integrity() -> Result<()> {
+        let dir = tempdir()?;
+        let src = dir.path().join("src_mod");
+        let dst = dir.path().join("dst_mod");
+        fs::create_dir_all(&src)?;
+        fs::write(src.join("mod.lua"), "-- hello\n")?;
+        // Directly exercise the cross-device staged copy + SHA-256 verify + atomic commit path
+        fallback_copy_and_commit_dir(&src, &dst)?;
+        assert!(!src.exists(), "src must be removed after fallback commit");
+        assert!(dst.join("mod.lua").is_file(), "dst must contain promoted file");
+        for entry in fs::read_dir(dir.path())? {
+            let name = entry?.file_name().to_string_lossy().to_string();
+            assert!(!name.contains(".copy_tmp_"), "no leftover copy_tmp dir: {name}");
         }
         Ok(())
     }

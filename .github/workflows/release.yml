@@ -12,21 +12,28 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  release:
+  build-and-test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      target_sha: ${{ steps.meta.outputs.target_sha }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Resolve and validate semver tag
         id: meta
@@ -45,8 +52,10 @@ jobs:
             echo "::error::Invalid semver tag format: $TAG"
             exit 1
           fi
+          TARGET_SHA=$(git rev-parse HEAD)
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
@@ -63,6 +72,7 @@ jobs:
           ./tools/fsx/target/release/fsx check v2/ForeverSuite_Data
           ./tools/fsx/target/release/fsx check v2/ForeverSuite_Media
           ./tools/fsx/target/release/fsx test v2
+          python3 -m unittest tests/test_windows_packaging.py
 
       - name: Build verified Core (<= 18 MB) & separate DataPack (<= 30 MB) release ZIPs & SHA-256
         env:
@@ -85,11 +95,60 @@ jobs:
           test -s "dist/ForeverSuite-Windows-v${VER}.zip.sha256"
           (cd dist && sha256sum -c "ForeverSuite-v${VER}.zip.sha256" && sha256sum -c "ForeverSuite-DataPack-v${VER}.zip.sha256" && sha256sum -c "ForeverSuite-Windows-v${VER}.zip.sha256")
 
+      - name: Upload verified release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: foreversuite-release-dist
+          path: |
+            dist/ForeverSuite-v*.zip
+            dist/ForeverSuite-v*.zip.sha256
+            dist/ForeverSuite-DataPack-v*.zip
+            dist/ForeverSuite-DataPack-v*.zip.sha256
+            dist/ForeverSuite-Windows-v*.zip
+            dist/ForeverSuite-Windows-v*.zip.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: foreversuite-release-dist
+          path: dist
+
+      - name: Re-verify SHA-256 digests before publishing
+        env:
+          VER: ${{ needs.build-and-test.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          for ZIP in "ForeverSuite-v${VER}.zip" "ForeverSuite-DataPack-v${VER}.zip" "ForeverSuite-Windows-v${VER}.zip"; do
+            SHA_FILE="${ZIP}.sha256"
+            test -s "$ZIP"
+            test -s "$SHA_FILE"
+            LINE_COUNT=$(wc -l < "$SHA_FILE" | tr -d ' ')
+            [ "$LINE_COUNT" -eq 1 ]
+            LINE=$(cat "$SHA_FILE")
+            if ! printf '%s\n' "$LINE" | grep -Eq "^[0-9a-f]{64}  ${ZIP}$"; then
+              echo "::error::Malformed sidecar checksum line in ${SHA_FILE}: ${LINE}"
+              exit 1
+            fi
+            EXPECTED="${LINE%% *}"
+            ACTUAL=$(sha256sum "$ZIP" | awk '{print $1}')
+            [ "$ACTUAL" = "$EXPECTED" ]
+          done
+
       - name: Publish or update GitHub Release atomically (Draft -> Upload -> Verify Assets -> Publish)
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          VER: ${{ steps.meta.outputs.version }}
+          TAG: ${{ needs.build-and-test.outputs.tag }}
+          VER: ${{ needs.build-and-test.outputs.version }}
+          TARGET_SHA: ${{ needs.build-and-test.outputs.target_sha }}
           REPO_SLUG: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -105,7 +164,6 @@ jobs:
           DP_SHA_PATH="dist/${DP_SHA_NAME}"
           WIN_ZIP_PATH="dist/${WIN_ZIP_NAME}"
           WIN_SHA_PATH="dist/${WIN_SHA_NAME}"
-          TARGET_SHA=$(git rev-parse HEAD)
           if gh release view "$TAG" --repo "$REPO_SLUG" >/dev/null 2>&1; then
             # Move existing release to draft while replacing paired assets so partial failure never exposes mismatched ZIP/SHA
             gh release edit "$TAG" --repo "$REPO_SLUG" --draft=true

@@ -128,13 +128,22 @@ function QuestTrackerView:SyncDockAnchor(anchor)
         return
     end
     self._pendingDockAnchor = nil
-    local screenW = (_G.UIParent and _G.UIParent.GetWidth and _G.UIParent:GetWidth()) or 1920
-    local screenH = (_G.UIParent and _G.UIParent.GetHeight and _G.UIParent:GetHeight()) or 1080
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    local function SafeNum(fn, obj, fallback)
+        if type(fn) ~= "function" then return fallback end
+        local ok, v = pcall(fn, obj)
+        if ok and (not (isSec and isSec(v))) and type(v) == "number" and v == v and v > 0 then
+            return v
+        end
+        return fallback
+    end
+    local screenW = (_G.UIParent and SafeNum(_G.UIParent.GetWidth, _G.UIParent, 1920)) or 1920
+    local screenH = (_G.UIParent and SafeNum(_G.UIParent.GetHeight, _G.UIParent, 1080)) or 1080
     local scaleRatio = 1.0
     if self.container then
-        local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
-        local cScale = (type(self.container.GetEffectiveScale) == "function") and self.container:GetEffectiveScale() or 1.0
-        if type(uiScale) == "number" and uiScale > 0 and type(cScale) == "number" and cScale > 0 then
+        local uiScale = (_G.UIParent and SafeNum(_G.UIParent.GetEffectiveScale, _G.UIParent, 1.0)) or 1.0
+        local cScale = SafeNum(self.container.GetEffectiveScale, self.container, 1.0)
+        if uiScale > 0 and cScale > 0 then
             scaleRatio = cScale / uiScale
         end
         if scaleRatio == 1.0 and type(self.container._fsHudScale) == "number" and self.container._fsHudScale > 0 then
@@ -207,18 +216,6 @@ function QuestTrackerView:ShowDetailCard(item)
         card._title = title
         card._meta = meta
         card._body = body
-        if type(_G.UISpecialFrames) == "table" then
-            local found = false
-            for i = 1, #_G.UISpecialFrames do
-                if _G.UISpecialFrames[i] == "ForeverSuiteQuestDetailCard" then
-                    found = true
-                    break
-                end
-            end
-            if not found then
-                _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteQuestDetailCard"
-            end
-        end
         self.detailCard = card
     end
 
@@ -275,7 +272,9 @@ function QuestTrackerView:UpdateCombatVisuals(inCombatOverride)
         and ns.Domain.DirectorModel.ALPHA_MATRIX.COMBAT and ns.Domain.DirectorModel.ALPHA_MATRIX.COMBAT.questTracker) or 0.48
     if inCombat and fadeEnabled then
         self.container:SetAlpha(combatAlpha)
-    elseif ns.UI and ns.UI.Director and type(ns.UI.Director.GetCurrentAlpha) == "function" then
+    elseif ns.UI and ns.UI.Director and type(ns.UI.Director.GetCurrentAlpha) == "function"
+        and ns.UI.Director.state ~= "COMBAT"
+    then
         local dirAlpha = ns.UI.Director:GetCurrentAlpha("questTracker")
         self.container:SetAlpha((type(dirAlpha) == "number" and dirAlpha > 0) and dirAlpha or 1.0)
     else
@@ -915,15 +914,17 @@ function QuestTrackerView:Render(quests, opts)
             self:SyncDockAnchor(type(pending) == "table" and pending or nil)
         end
         if self.container and type(self.container.GetScale) == "function"
-            and ns.Secure.QuestItemDock and ns.Secure.QuestItemDock.holder
-            and type(ns.Secure.QuestItemDock.holder.SetScale) == "function"
+            and ns.Secure.QuestItemDock and type(ns.Secure.QuestItemDock.SetScale) == "function"
         then
-            local sc = self.container:GetScale()
+            local sc = (type(self.container._fsHudScale) == "number" and self.container._fsHudScale > 0)
+                and self.container._fsHudScale or self.container:GetScale()
             if type(sc) == "number" and sc > 0 then
-                pcall(ns.Secure.QuestItemDock.holder.SetScale, ns.Secure.QuestItemDock.holder, sc)
+                ns.Secure.QuestItemDock:SetScale(sc)
             end
         end
-        dockApplied = ns.Secure.QuestItemDock:ApplySlots(snap.minimized and {} or snap.dockSlots)
+        local hudHidden = ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function"
+            and ns.UI.HudLayout:IsHudHidden("questTracker")
+        dockApplied = ns.Secure.QuestItemDock:ApplySlots((snap.minimized or hudHidden) and {} or snap.dockSlots)
     end
     self._needsPostCombatReRender = (not dockApplied) or (self._pendingDockAnchor ~= nil)
 
@@ -1040,6 +1041,11 @@ function QuestTrackerView:Render(quests, opts)
     end
     self.currentHeight = totalHeight
     self.container:SetHeight(totalHeight)
+    if ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function" and ns.UI.HudLayout:IsHudHidden("questTracker") then
+        self.container:Hide()
+    elseif type(self.container.Show) == "function" then
+        self.container:Show()
+    end
     self:UpdateCombatVisuals()
 
     return snap

@@ -207,6 +207,14 @@ end
 -- KPI-12: Read-only active trade snapshot (zero auto-trade taint)
 function GameAdapters.GetTradeSnapshot()
     local partner, pSt = GameAdapters.GetUnitNameSafe("npc")
+    if pSt == "OK" and type(partner) == "string" and not string.find(partner, "-", 1, true)
+        and type(_G.UnitName) == "function"
+    then
+        local okN, _, realm = pcall(_G.UnitName, "npc")
+        if okN and (not SafeAPI.IsSecret(realm)) and type(realm) == "string" and realm ~= "" then
+            partner = partner .. "-" .. realm
+        end
+    end
     local givenCopper = 0
     if type(_G.GetPlayerTradeMoney) == "function" then
         local v = SafeAPI.SafeRead(_G.GetPlayerTradeMoney)
@@ -402,19 +410,31 @@ end
 GameAdapters.audioDuckPredicate = nil
 
 -- F5: Read-only Bag + Bank item count scan (zero bag UI conflict with Baganator/Syndicator!)
+-- Returns (counts, completeOk): skips unreadable stack counts rather than fabricating 1.
 function GameAdapters.ScanBagsAndBankCounts(includeBank)
     local counts = {}
     if not (C_Container and type(C_Container.GetContainerNumSlots) == "function" and type(C_Container.GetContainerItemInfo) == "function") then
-        return counts
+        return counts, false
     end
+    local completeOk = true
     local function ScanBag(bag)
         local n = SafeAPI.SafeRead(C_Container.GetContainerNumSlots, bag)
-        if n == UNAVAILABLE or type(n) ~= "number" or n <= 0 then return end
+        if n == UNAVAILABLE then
+            completeOk = false
+            return
+        end
+        if type(n) ~= "number" or n <= 0 then return end
         for slot = 1, n do
             local info = SafeAPI.SafeRead(C_Container.GetContainerItemInfo, bag, slot)
-            if info ~= UNAVAILABLE and type(info) == "table" and not SafeAPI.IsSecret(info.itemID) and type(info.itemID) == "number" and info.itemID > 0 then
-                local qty = (not SafeAPI.IsSecret(info.stackCount) and type(info.stackCount) == "number" and info.stackCount > 0) and info.stackCount or 1
-                counts[info.itemID] = (counts[info.itemID] or 0) + qty
+            if info == UNAVAILABLE then
+                completeOk = false
+            elseif type(info) == "table" and not SafeAPI.IsSecret(info.itemID) and type(info.itemID) == "number" and info.itemID > 0 then
+                if SafeAPI.IsSecret(info.stackCount) or (info.stackCount ~= nil and type(info.stackCount) ~= "number") then
+                    completeOk = false
+                else
+                    local qty = (type(info.stackCount) == "number" and info.stackCount > 0) and info.stackCount or 1
+                    counts[info.itemID] = (counts[info.itemID] or 0) + qty
+                end
             end
         end
     end
@@ -423,7 +443,45 @@ function GameAdapters.ScanBagsAndBankCounts(includeBank)
         ScanBag(-1)
         for bag = 5, 11 do ScanBag(bag) end
     end
-    return counts
+    return counts, completeOk
+end
+
+-- Read-only Bank-only item count scan (main bank -1 and bank bags 5..11).
+-- Returns (counts, completeOk): completeOk is false if bank container API or main bank (-1) is unavailable/closed.
+function GameAdapters.ScanBankOnlyCounts()
+    local counts = {}
+    if not (C_Container and type(C_Container.GetContainerNumSlots) == "function" and type(C_Container.GetContainerItemInfo) == "function") then
+        return counts, false
+    end
+    local mainSlots = SafeAPI.SafeRead(C_Container.GetContainerNumSlots, -1)
+    if mainSlots == UNAVAILABLE or type(mainSlots) ~= "number" or mainSlots <= 0 then
+        return counts, false
+    end
+    local completeOk = true
+    local function ScanBag(bag)
+        local n = SafeAPI.SafeRead(C_Container.GetContainerNumSlots, bag)
+        if n == UNAVAILABLE then
+            completeOk = false
+            return
+        end
+        if type(n) ~= "number" or n <= 0 then return end
+        for slot = 1, n do
+            local info = SafeAPI.SafeRead(C_Container.GetContainerItemInfo, bag, slot)
+            if info == UNAVAILABLE then
+                completeOk = false
+            elseif type(info) == "table" and not SafeAPI.IsSecret(info.itemID) and type(info.itemID) == "number" and info.itemID > 0 then
+                if SafeAPI.IsSecret(info.stackCount) or (info.stackCount ~= nil and type(info.stackCount) ~= "number") then
+                    completeOk = false
+                else
+                    local qty = (type(info.stackCount) == "number" and info.stackCount > 0) and info.stackCount or 1
+                    counts[info.itemID] = (counts[info.itemID] or 0) + qty
+                end
+            end
+        end
+    end
+    ScanBag(-1)
+    for bag = 5, 11 do ScanBag(bag) end
+    return counts, completeOk
 end
 
 function GameAdapters.GetItemCooldownSafe(itemID)

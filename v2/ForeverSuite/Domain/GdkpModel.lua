@@ -45,14 +45,19 @@ function GdkpModel.AddSale(sales, itemName, buyer, copperPrice)
     return true, "ADDED"
 end
 
-local function NormalizeBuyerKey(name)
-    if type(name) ~= "string" then return "" end
+local function SplitNameRealm(name)
+    if type(name) ~= "string" then return "", nil end
     local low = string.lower(name)
-    return string.match(low, "^([^%-]+)") or low
+    local base, realm = string.match(low, "^([^%-]+)%-(.+)$")
+    if base and realm and realm ~= "" then
+        return base, realm
+    end
+    return low, nil
 end
 
 -- H2: Auto-match completed trade gold against unpaid GDKP sales for a buyer
--- FS-SEC-18: Normalize realm suffix & prioritize exact-amount lot before FIFO settlement.
+-- FS-SEC-18: Preserve explicit realm comparison (refuse cross-realm collision when both specify distinct realms)
+--            & prioritize exact-amount lot before FIFO settlement.
 function GdkpModel.MatchBuyerTradePayment(sales, partnerName, receivedCopper)
     if type(sales) ~= "table" or type(partnerName) ~= "string" or partnerName == "" then return 0, 0 end
     if type(receivedCopper) ~= "number" or receivedCopper <= 0 then return 0, 0 end
@@ -60,11 +65,41 @@ function GdkpModel.MatchBuyerTradePayment(sales, partnerName, receivedCopper)
     local settledCount = 0
     local settledCopper = 0
     local pLow = string.lower(partnerName)
-    local pBase = NormalizeBuyerKey(partnerName)
+    local pBase, pRealm = SplitNameRealm(partnerName)
+    local hasExactRealmMatch = false
+    local distinctBuyerRealms = {}
+    local distinctRealmCount = 0
+    for _, s in ipairs(sales) do
+        if type(s) == "table" and not s.paid and type(s.buyer) == "string" and s.buyer ~= "" then
+            local bLow = string.lower(s.buyer)
+            local bBase, bRealm = SplitNameRealm(s.buyer)
+            if pRealm and bRealm and bLow == pLow then
+                hasExactRealmMatch = true
+            end
+            if (not pRealm) and bBase == pBase and bRealm and not distinctBuyerRealms[bRealm] then
+                distinctBuyerRealms[bRealm] = true
+                distinctRealmCount = distinctRealmCount + 1
+            end
+        end
+    end
+    -- Fail-closed on ambiguous identity: partner has no realm, but multiple distinct-realm buyers share the same base name
+    if (not pRealm) and distinctRealmCount > 1 then
+        return 0, 0
+    end
     local function matchesBuyer(buyer)
         if type(buyer) ~= "string" or buyer == "" then return false end
         local bLow = string.lower(buyer)
-        return bLow == pLow or NormalizeBuyerKey(buyer) == pBase
+        if bLow == pLow then return true end
+        local bBase, bRealm = SplitNameRealm(buyer)
+        if bBase ~= pBase then return false end
+        if pRealm and bRealm and pRealm ~= bRealm then
+            return false
+        end
+        -- When an exact name-realm buyer exists in the ledger, do not let an unqualified buyer steal settlement
+        if hasExactRealmMatch and (not bRealm) then
+            return false
+        end
+        return true
     end
     -- Pass 1: Exact-amount lot priority
     for _, s in ipairs(sales) do

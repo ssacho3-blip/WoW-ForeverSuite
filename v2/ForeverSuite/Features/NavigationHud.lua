@@ -45,7 +45,10 @@ local function ShortestAngleDelta(fromRad, toRad)
 end
 
 local function SmoothArrowOnUpdate(_, elapsed)
-    if not (NavigationHud.target and NavigationHud.rounded3D and NavigationHud.rounded3D:IsShown()) then
+    if not (NavigationHud.target and NavigationHud.card and NavigationHud.card:IsShown()
+        and NavigationHud.rounded3D and NavigationHud.rounded3D:IsShown())
+    then
+        NavigationHud:StopSmoothUpdater()
         return
     end
     local dt = (type(elapsed) == "number" and elapsed > 0 and elapsed < 0.25) and elapsed or 0.016
@@ -56,7 +59,19 @@ local function SmoothArrowOnUpdate(_, elapsed)
         local delta = ShortestAngleDelta(NavigationHud.smoothAngle, tgt)
         NavigationHud.smoothAngle = NavigationHud.smoothAngle + delta * math.min(1, dt * 14)
     end
+    if NavigationHud._lastAppliedAngle ~= nil and math.abs(NavigationHud.smoothAngle - NavigationHud._lastAppliedAngle) < 5e-4 then
+        return
+    end
+    NavigationHud._lastAppliedAngle = NavigationHud.smoothAngle
     NavigationHud.rounded3D:SetDirection(NavigationHud.smoothAngle)
+end
+
+function NavigationHud:StopSmoothUpdater()
+    self._smoothActive = false
+    self._lastAppliedAngle = nil
+    if self.card and type(self.card.SetScript) == "function" then
+        self.card:SetScript("OnUpdate", nil)
+    end
 end
 
 function NavigationHud:StartSmoothUpdater()
@@ -377,8 +392,19 @@ function NavigationHud:Refresh()
         return nil
     end
     self:Init()
+    local hudHidden = ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function"
+        and ns.UI.HudLayout:IsHudHidden("navArrow")
+    if hudHidden then
+        self:StopSmoothUpdater()
+        if self.card then self.card:Hide() end
+        return nil
+    end
+    if self.card and not self.card:IsShown() then
+        self.card:Show()
+    end
     local pos = ns.Api.GameAdapters.GetPlayerPosition()
     if not pos then
+        self:StopSmoothUpdater()
         self.arrowLbl:SetText("·")
         if self.arrowTex then self.arrowTex:Hide() end
         if self.goldArrow then self.goldArrow:Hide() end
@@ -389,6 +415,7 @@ function NavigationHud:Refresh()
         return nil
     end
     if pos.mapID ~= self.target.mapID then
+        self:StopSmoothUpdater()
         self.arrowLbl:SetText("↗")
         if self.arrowTex then self.arrowTex:Hide() end
         if self.goldArrow then self.goldArrow:Hide() end
@@ -416,6 +443,7 @@ function NavigationHud:Refresh()
         return nil
     end
     if g.arrived then
+        self:StopSmoothUpdater()
         if self.target.source == "quest" then
             self.arrowLbl:SetText("★")
             if self.arrowTex then self.arrowTex:Hide() end
@@ -447,9 +475,16 @@ function NavigationHud:Refresh()
     else
         ar, ag, ab = 0.36, 0.84, 1.00
     end
-    self.targetAngle = -(g.relAngle or 0)
-    self.arrowLbl:SetText(g.arrow)
-    if is3DStyle and self.rounded3D then
+    local hasBearing = (type(g.relAngle) == "number")
+    self.arrowLbl:SetText(g.arrow or "·")
+    if not hasBearing then
+        self:StopSmoothUpdater()
+        if self.arrowTex then self.arrowTex:Hide() end
+        if self.goldArrow then self.goldArrow:Hide() end
+        if self.rounded3D then self.rounded3D:Hide() end
+        self.arrowLbl:Show()
+    elseif is3DStyle and self.rounded3D then
+        self.targetAngle = -g.relAngle
         if self.arrowTex then self.arrowTex:Hide() end
         if self.goldArrow then self.goldArrow:Hide() end
         if self.rounded3D._design ~= styleId then
@@ -459,11 +494,14 @@ function NavigationHud:Refresh()
         if self.smoothAngle == nil then
             self.smoothAngle = self.targetAngle
         end
+        self._lastAppliedAngle = self.smoothAngle
         self.rounded3D:SetDirection(self.smoothAngle)
         self.rounded3D:Show()
         self.arrowLbl:Hide()
         self:StartSmoothUpdater()
     elseif styleId == "gold_classic" and self.goldArrow then
+        self:StopSmoothUpdater()
+        self.targetAngle = -g.relAngle
         if self.arrowTex then self.arrowTex:Hide() end
         if self.rounded3D then self.rounded3D:Hide() end
         self.goldArrow:SetFillColor(ar, ag, ab)
@@ -471,18 +509,20 @@ function NavigationHud:Refresh()
         self.goldArrow:Show()
         self.arrowLbl:Hide()
     elseif styleId == "minimal" then
+        self:StopSmoothUpdater()
         if self.arrowTex then self.arrowTex:Hide() end
         if self.goldArrow then self.goldArrow:Hide() end
         if self.rounded3D then self.rounded3D:Hide() end
         self.arrowLbl:Show()
     else
+        self:StopSmoothUpdater()
         local rawTexPath = ns.Domain.WorldMapModel and ns.Domain.WorldMapModel.ResolveArrowTexture(styleId) or nil
         local texPath = (rawTexPath and T.ResolveMediaPath) and T.ResolveMediaPath(rawTexPath) or rawTexPath
         if self.arrowTex and texPath then
             if self.goldArrow then self.goldArrow:Hide() end
             if self.rounded3D then self.rounded3D:Hide() end
             self.arrowTex:SetTexture(texPath)
-            if type(self.arrowTex.SetRotation) == "function" and type(g.relAngle) == "number" then
+            if type(self.arrowTex.SetRotation) == "function" then
                 self.arrowTex:SetRotation(-g.relAngle)
             end
             self.arrowTex:Show()

@@ -111,7 +111,7 @@ end
 local function EnsureUI()
     if CharacterDockPanel.frame then return CharacterDockPanel.frame end
 
-    local card = W.PopupCard(_G.UIParent, PANEL_WIDTH, PANEL_HEIGHT, "ForeverSuiteCharacterDock", T.ELEVATION.L2_WORKSPACE)
+    local card = W.PopupCard(_G.UIParent, PANEL_WIDTH, PANEL_HEIGHT, "ForeverSuiteCharacterDock", T.ELEVATION.L2_WORKSPACE, { specialFrame = false })
     local title = W.Label(card, "★ 캐릭터 확장 브리핑", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     title:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10)
     title:SetPoint("TOPRIGHT", card, "TOPRIGHT", -34, -10)

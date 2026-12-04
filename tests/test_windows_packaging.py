@@ -33,6 +33,8 @@ class WindowsPackagingTests(unittest.TestCase):
         self.assertEqual(boot.count("{"), boot.count("}"), "Unbalanced curly braces in bootstrap_windows.ps1")
 
         inst = (REPO_ROOT / "scripts/install_windows.ps1").read_text(encoding="utf-8-sig")
+        self.assertNotIn(", $null)", inst, "install_windows.ps1 must use [NullString]::Value instead of $null in File::Replace for PS 5.1")
+        self.assertIn("[NullString]::Value", inst)
         for addon in build_windows_zip.EXPECTED_ADDONS:
             self.assertIn(f'"{addon}"', inst, f"Missing addon {addon} in install_windows.ps1")
         for marker in (
@@ -50,16 +52,29 @@ class WindowsPackagingTests(unittest.TestCase):
             "ReparsePoint",
             "config.json",
             "auto_update_windows.ps1",
+            "Test-WowProcessRunning",
+            "$orderedNames",
+            "rollback_hold.json",
+            "$wtfTmp",
+            "WindowsPowerShell\\v1.0\\powershell.exe",
         ):
             self.assertIn(marker, inst, f"Missing marker {marker} in install_windows.ps1")
 
         auto = (REPO_ROOT / "scripts/auto_update_windows.ps1").read_text(encoding="utf-8-sig")
+        self.assertNotIn('$Repo = [string]$cfg.repo', auto, "auto_update_windows.ps1 must NOT allow config.json repo hijack")
+        self.assertNotIn(", $null)", auto, "auto_update_windows.ps1 must use [NullString]::Value instead of $null in File::Replace for PS 5.1")
+        self.assertIn("[NullString]::Value", auto)
         for marker in (
             "ForeverSuite_AutoUpdate",
             "autoupdate.lock",
             "run_hidden.vbs",
             "Assert-TrustedGitHubUrl",
+            "Assert-SafeAddonTree",
+            "$PinnedRepo",
+            "rollback_hold.json",
+            "$remoteVer -le $heldVer",
             "Expand-ZipSafe",
+            "512L * 1024L * 1024L",
             "Test-WowProcessRunning",
             "Get-FileHash",
             "SHA256",
@@ -69,10 +84,19 @@ class WindowsPackagingTests(unittest.TestCase):
             "schtasks.exe",
             "-Encoding Unicode",
             "1439",
+            "WindowsPowerShell\\v1.0\\powershell.exe",
         ):
             self.assertIn(marker, auto, f"Missing marker {marker} in auto_update_windows.ps1")
 
-        for marker in ("SecurityProtocolType]::Tls12", "Get-FileHash", "shaFileName -cne $zipName", "install_windows.ps1", "releases/latest"):
+        for marker in (
+            "SecurityProtocolType]::Tls12",
+            "Get-FileHash",
+            "shaFileName -cne $zipName",
+            "install_windows.ps1",
+            "releases/latest",
+            "512L * 1024L * 1024L",
+            "WindowsPowerShell\\v1.0\\powershell.exe",
+        ):
             self.assertIn(marker, boot, f"Missing marker {marker} in bootstrap_windows.ps1")
 
     def test_bat_wrappers_are_pure_ascii_crlf(self) -> None:
@@ -86,6 +110,12 @@ class WindowsPackagingTests(unittest.TestCase):
             raw = p.read_bytes()
             text = raw.decode("ascii")
             self.assertIn("\r\n", text, f"{name} must use CRLF")
+            self.assertIn("setlocal DisableDelayedExpansion", text, f"{name} must disable delayed expansion")
+            self.assertIn(
+                "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+                text,
+                f"{name} must invoke absolute WindowsPowerShell path",
+            )
             self.assertIn("pushd", text, f"{name} must use pushd for UNC compatibility")
             self.assertIn("popd", text, f"{name} must pair popd")
             self.assertIn(target_ps, text)

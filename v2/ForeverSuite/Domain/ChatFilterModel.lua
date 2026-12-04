@@ -85,6 +85,8 @@ function ChatFilterModel.NormalizeForDedup(raw)
         return ""
     end
     local s = string_gsub(raw, "|c%x%x%x%x%x%x%x%x", "")
+    s = string_gsub(s, "|cn[^:]+:", "")
+    s = string_gsub(s, "|T.-|t", "")
     s = string_gsub(s, "|r", "")
     s = string_gsub(s, "|H[^|]*|h([^|]*)|h", "%1")
     s = string_lower(s)

@@ -13,6 +13,7 @@ local SLOT_GAP = 6
 local QuestItemDock = {
     buttons = {},
     anchor = { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -348, y = -220 },
+    scale = 1.0,
     lastSlots = {},
     activeSlotByQuest = {},
 }
@@ -127,15 +128,39 @@ function QuestItemDock:EnsureButtons()
     return self.buttons
 end
 
+function QuestItemDock:SetScale(effScale)
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    if isSec and isSec(effScale) then
+        return false, "SECRET"
+    end
+    local sc = (type(effScale) == "number" and effScale == effScale and effScale >= 0.50 and effScale <= 1.80) and effScale or 1.0
+    self.scale = sc
+    return ns.Secure.CombatQueue:RunOrDefer("secure:questItemDockScale", function()
+        local buttons = QuestItemDock:EnsureButtons()
+        for i = 1, MAX_SLOTS do
+            local btn = buttons[i]
+            if btn and type(btn.SetScale) == "function" then
+                pcall(btn.SetScale, btn, QuestItemDock.scale or 1.0)
+            end
+        end
+    end)
+end
+
 function QuestItemDock:ApplySlots(dockSlots)
     self.lastSlots = dockSlots or {}
     return ns.Secure.CombatQueue:RunOrDefer("secure:questItemDock", function()
         local buttons = QuestItemDock:EnsureButtons()
         local a = QuestItemDock.anchor
+        local sc = (type(QuestItemDock.scale) == "number" and QuestItemDock.scale > 0) and QuestItemDock.scale or 1.0
+        local hudHidden = ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function"
+            and ns.UI.HudLayout:IsHudHidden("questTracker")
         local nextActive = {}
         for i = 1, MAX_SLOTS do
             local btn = buttons[i]
-            local slotData = QuestItemDock.lastSlots[i]
+            if type(btn.SetScale) == "function" then
+                pcall(btn.SetScale, btn, sc)
+            end
+            local slotData = (not hudHidden) and QuestItemDock.lastSlots[i] or nil
             if slotData and slotData.itemLink then
                 btn:ClearAllPoints()
                 btn:SetPoint(a.point, _G.UIParent, a.relPoint, a.x, a.y - ((i - 1) * (SLOT_SIZE + SLOT_GAP)))

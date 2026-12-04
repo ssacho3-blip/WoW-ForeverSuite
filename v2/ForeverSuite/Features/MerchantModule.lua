@@ -21,7 +21,8 @@ local function IsBlizzMerchantFrameHidden()
     local mf = _G.MerchantFrame
     if mf and type(mf.IsShown) == "function" then
         local ok, shown = pcall(mf.IsShown, mf)
-        if ok and not shown then
+        local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+        if ok and (not (isSec and isSec(shown))) and shown == false then
             return true
         end
     end
@@ -62,9 +63,21 @@ local function SyncMerchantStripAnchor(bar)
             end
         end
         if okL and type(ml) == "number" and (not ns.Api.SafeAPI.IsSecret(ml)) and ml >= 0 then
-            local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
-            local mfScale = (type(mf.GetEffectiveScale) == "function") and mf:GetEffectiveScale() or uiScale
-            local ratio = (type(uiScale) == "number" and uiScale > 0 and type(mfScale) == "number" and mfScale > 0) and (mfScale / uiScale) or 1.0
+            local uiScale = 1.0
+            if _G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" then
+                local okU, u = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+                if okU and (not ns.Api.SafeAPI.IsSecret(u)) and type(u) == "number" and u > 0 then
+                    uiScale = u
+                end
+            end
+            local mfScale = uiScale
+            if type(mf.GetEffectiveScale) == "function" then
+                local okM, ms = pcall(mf.GetEffectiveScale, mf)
+                if okM and (not ns.Api.SafeAPI.IsSecret(ms)) and type(ms) == "number" and ms > 0 then
+                    mfScale = ms
+                end
+            end
+            local ratio = mfScale / uiScale
             if okB and type(mb) == "number" and (not ns.Api.SafeAPI.IsSecret(mb)) and (mb * ratio) >= 38 then
                 bar:ClearAllPoints()
                 bar:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", ml * ratio, mb * ratio - 4)

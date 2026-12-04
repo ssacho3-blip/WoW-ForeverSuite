@@ -497,11 +497,34 @@ function WorldMapOverlay:SyncMapStrata(metrics)
                     and (not ns.Api.SafeAPI.IsSecret(hl)) and (not ns.Api.SafeAPI.IsSecret(ht))
                     and hl >= 0 and ht > 0
                 then
-                    local uiScale = (_G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function") and _G.UIParent:GetEffectiveScale() or 1.0
-                    local hScale = (type(host.GetEffectiveScale) == "function") and host:GetEffectiveScale() or uiScale
-                    local ratio = (type(uiScale) == "number" and uiScale > 0 and type(hScale) == "number" and hScale > 0) and (hScale / uiScale) or 1.0
+                    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+                    local uiScale = 1.0
+                    if _G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" then
+                        local okU, u = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+                        if okU and (not (isSec and isSec(u))) and type(u) == "number" and u > 0 then
+                            uiScale = u
+                        end
+                    end
+                    local hScale = uiScale
+                    if type(host.GetEffectiveScale) == "function" then
+                        local okH, hs = pcall(host.GetEffectiveScale, host)
+                        if okH and (not (isSec and isSec(hs))) and type(hs) == "number" and hs > 0 then
+                            hScale = hs
+                        end
+                    end
+                    local ratio = hScale / uiScale
+                    local cardScale = 1.0
+                    if type(self.card.GetScale) == "function" then
+                        local okCS, cs = pcall(self.card.GetScale, self.card)
+                        if okCS and (not (isSec and isSec(cs))) and type(cs) == "number" and cs > 0 then
+                            cardScale = cs
+                        end
+                    end
+                    if cardScale == 1.0 and type(self.card._fsHudScale) == "number" and self.card._fsHudScale > 0 then
+                        cardScale = self.card._fsHudScale
+                    end
                     self.card:ClearAllPoints()
-                    self.card:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", hl * ratio + 12, ht * ratio - 12)
+                    self.card:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", (hl * ratio + 12) / cardScale, (ht * ratio - 12) / cardScale)
                 end
             end
         end

@@ -157,6 +157,22 @@ function Director:_applyStateImmediate(nextState, instant)
     return nextState
 end
 
+function Director:GetCurrentAlpha(channelId)
+    if type(channelId) ~= "string" or channelId == "" then
+        return 1.0
+    end
+    if type(self.targets) == "table" and type(self.targets[channelId]) == "number" then
+        return self.targets[channelId]
+    end
+    if ns.Domain and ns.Domain.DirectorModel and type(ns.Domain.DirectorModel.GetAlphaMatrix) == "function" then
+        local m = ns.Domain.DirectorModel.GetAlphaMatrix(self.state or "EXPLORATION")
+        if type(m) == "table" and type(m[channelId]) == "number" then
+            return m[channelId]
+        end
+    end
+    return 1.0
+end
+
 function Director:ApplySignals(signals, forceImmediate)
     local desired = ns.Domain.DirectorModel.ResolveState(signals)
     -- Real COMBAT or explicit forceImmediate ALWAYS preempts and cancels setup preview!

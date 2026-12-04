@@ -60,6 +60,7 @@ struct AstRuleChecker {
     layer: Layer,
     scope_stack: Vec<HashSet<String>>,
     aliases: HashMap<String, String>,
+    child_region_parents: HashMap<String, String>,
     violations: Vec<String>,
 }
 
@@ -70,6 +71,7 @@ impl AstRuleChecker {
             layer,
             scope_stack: vec![HashSet::new()],
             aliases: HashMap::new(),
+            child_region_parents: HashMap::new(),
             violations: Vec::new(),
         }
     }
@@ -409,6 +411,32 @@ impl AstRuleChecker {
                         "Domain/ layer must not call frame method ':{method}'"
                     ));
                 }
+                if self.layer == Layer::Secure && method == "SetPoint" {
+                    if let FunctionArgs::Parentheses { arguments, .. } = mc.args() {
+                        let args: Vec<String> = arguments
+                            .iter()
+                            .map(|e| e.to_string().trim().to_string())
+                            .collect();
+                        if args.len() >= 2 {
+                            let rel_to = args[1].as_str();
+                            let is_numeric = rel_to.parse::<f64>().is_ok();
+                            let receiver = parts.join(".");
+                            let is_proven_child_of_rel = self
+                                .child_region_parents
+                                .get(&receiver)
+                                .map(|parent| parent.as_str() == rel_to)
+                                .unwrap_or(false);
+                            let rel_ok = is_numeric
+                                || matches!(rel_to, "UIParent" | "_G.UIParent")
+                                || is_proven_child_of_rel;
+                            if !rel_ok {
+                                self.push_violation(format!(
+                                    "Secure/ layer :SetPoint relativeTo MUST be UIParent or _G.UIParent (or proven child region->parent), never frame '{rel_to}'"
+                                ));
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -478,6 +506,7 @@ impl Visitor for AstRuleChecker {
             layer: self.layer,
             scope_stack: self.scope_stack.clone(),
             aliases: self.aliases.clone(),
+            child_region_parents: self.child_region_parents.clone(),
             violations: Vec::new(),
         };
         for rhs_expr in node.expressions() {
@@ -494,6 +523,16 @@ impl Visitor for AstRuleChecker {
         for (i, name) in names.iter().enumerate() {
             self.define_local(name.clone());
             if let Some(rhs) = exprs.get(i) {
+                if let Some((parent_expr, rest)) = rhs.split_once(':') {
+                    let parent_clean = parent_expr.trim();
+                    let rest_clean = rest.trim_start();
+                    if rest_clean.starts_with("CreateTexture(")
+                        || rest_clean.starts_with("CreateFontString(")
+                    {
+                        self.child_region_parents
+                            .insert(name.clone(), parent_clean.to_string());
+                    }
+                }
                 let clean = rhs.trim_start_matches("_G.").to_string();
                 if clean
                     .chars()
@@ -953,24 +992,43 @@ pub fn check_unwired_feature_methods(addon_dir: &Path, prod_sources: &str) -> Ve
     if !features_dir.is_dir() {
         return violations;
     }
-    let Ok(entries) = fs::read_dir(&features_dir) else {
-        return violations;
-    };
     let lifecycle_allow: HashSet<&str> = HashSet::from([
         "Init", "Build", "OnShow", "OnSearch", "Refresh", "Show", "Hide", "Toggle", "Render",
     ]);
-    for entry in entries.flatten() {
+    for entry_res in WalkDir::new(&features_dir) {
+        let entry = match entry_res {
+            Ok(e) => e,
+            Err(err) => {
+                violations.push(format!(
+                    "[A0-WIRING] Features/ directory traversal error: {err}"
+                ));
+                continue;
+            }
+        };
         let path = entry.path();
-        if path.extension().and_then(|s| s.to_str()) != Some("lua") {
+        if !path.is_file() || path.extension().and_then(|s| s.to_str()) != Some("lua") {
             continue;
         }
-        let Ok(src) = fs::read_to_string(&path) else {
-            continue;
+        let src = match fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(err) => {
+                violations.push(format!(
+                    "[A0-WIRING] Failed to read {}: {err}",
+                    path.display()
+                ));
+                continue;
+            }
         };
-        let fname = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("Features.lua");
+        let rel_fname = path
+            .strip_prefix(&features_dir)
+            .ok()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|| {
+                path.file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Features.lua")
+                    .to_string()
+            });
         for line in src.lines() {
             let trimmed = line.trim_start();
             let Some(rest) = trimmed.strip_prefix("function ") else {
@@ -996,7 +1054,7 @@ pub fn check_unwired_feature_methods(addon_dir: &Path, prod_sources: &str) -> Ve
             }
             if count_member_refs(prod_sources, m) <= 1 {
                 violations.push(format!(
-                    "[A0-WIRING] Features/{fname}: method '{sig}' has 0 production callers (dead/test-only method)"
+                    "[A0-WIRING] Features/{rel_fname}: method '{sig}' has 0 production callers (dead/test-only method)"
                 ));
             }
         }
@@ -1290,5 +1348,19 @@ end
         let good = "--[[ block comment with ✦ and ARIALN.TTF ]]\nlocal f = \"Fonts\\\\2002.TTF\"\nlocal t = \"★ 완료 V - ▶ ▼ · ○ ◈\"\n";
         let ok_errs = check_lua_source(Path::new("UI/GoodGlyph.lua"), good);
         assert!(ok_errs.is_empty(), "KS X 1001 safe glyphs and block comments must pass: {ok_errs:?}");
+    }
+
+    #[test]
+    fn secure_layer_blocks_setpoint_to_insecure_anchor_frame() {
+        let bad = "local cbtn = CreateFrame('Button', 'B1', _G.UIParent, 'SecureActionButtonTemplate')\ncbtn:SetPoint('BOTTOMLEFT', anchor, 'BOTTOMLEFT', 8, 8)\n";
+        let errs = check_lua_source(Path::new("Secure/BadAnchor.lua"), bad);
+        assert!(
+            errs.iter().any(|e| e.contains("relativeTo MUST be UIParent")),
+            "must reject Secure/ :SetPoint to insecure anchor frame: {errs:?}"
+        );
+
+        let good = "local btn = CreateFrame('Button', 'B1', _G.UIParent, 'SecureActionButtonTemplate')\nbtn:SetPoint('BOTTOMLEFT', _G.UIParent, 'BOTTOMLEFT', 8, 8)\nlocal lbl = btn:CreateFontString(nil, 'OVERLAY')\nlbl:SetPoint('CENTER', btn, 'CENTER', 0, 0)\n";
+        let ok_errs = check_lua_source(Path::new("Secure/GoodAnchor.lua"), good);
+        assert!(ok_errs.is_empty(), "Secure/ UIParent anchor and child->btn must pass: {ok_errs:?}");
     }
 }
