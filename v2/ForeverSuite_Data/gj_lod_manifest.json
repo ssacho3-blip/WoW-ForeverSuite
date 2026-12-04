@@ -40,6 +40,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -89,6 +90,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -138,6 +140,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -148,7 +151,7 @@
       "output_count": 529,
       "skipped_count": 0,
       "shards": 2,
-      "output_sha256": "115efb9654f24dac5bd4c493ffaf26315fc1aa0b5467a0438c3a8f512a69fc16"
+      "output_sha256": "3348e494b60c6cac8b1d937659c610baf797037a9b1e1c9af505b67deca4489d"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -187,6 +190,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -236,6 +240,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -285,6 +290,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -334,6 +340,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -383,6 +390,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -432,6 +440,7 @@
         "GodJohnsonGoldBorder/DungeonKrolSteps259.lua",
         "GodJohnsonGoldBorder/DungeonOtherSteps259.lua",
         "GodJohnsonGoldBorder/DungeonPortrait221.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ItemReferenceData5089.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonBiSData/ItemCatalogData315.lua",
@@ -488,6 +497,8 @@
         "GodJohnsonProfessionData/CookingDirections205.lua",
         "GodJohnsonProfessionData/ProfessionMasters279.lua",
         "GodJohnsonGoldBorder/ProfessionMaterialData.lua",
+        "GodJohnsonGoldBorder/MapServiceNPCData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ProfessionRecommendations419.lua",
         "GodJohnsonProfessionData/ProfessionSpecializationData354.lua"
       ],
@@ -495,7 +506,7 @@
       "output_count": 13,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "3a19e3bce8fea787971abd2ffab60f808937d03635e6aa68f99c802fe13054c7"
+      "output_sha256": "e2f4ea516cca23f56e0bedf89bd7e1577a41f434fed398c77225ff9ed7867524"
     },
     {
       "addon_name": "ForeverSuite_Data_Profession",
@@ -509,6 +520,8 @@
         "GodJohnsonProfessionData/CookingDirections205.lua",
         "GodJohnsonProfessionData/ProfessionMasters279.lua",
         "GodJohnsonGoldBorder/ProfessionMaterialData.lua",
+        "GodJohnsonGoldBorder/MapServiceNPCData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ProfessionRecommendations419.lua",
         "GodJohnsonProfessionData/ProfessionSpecializationData354.lua"
       ],
@@ -530,14 +543,16 @@
         "GodJohnsonProfessionData/CookingDirections205.lua",
         "GodJohnsonProfessionData/ProfessionMasters279.lua",
         "GodJohnsonGoldBorder/ProfessionMaterialData.lua",
+        "GodJohnsonGoldBorder/MapServiceNPCData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ProfessionRecommendations419.lua",
         "GodJohnsonProfessionData/ProfessionSpecializationData354.lua"
       ],
       "input_count": 586,
-      "output_count": 582,
-      "skipped_count": 4,
-      "shards": 2,
-      "output_sha256": "486ba6f8cd0710ddc412ef88b4ec66c475e9f1eebea1ab9555e85659da002afa"
+      "output_count": 237,
+      "skipped_count": 349,
+      "shards": 1,
+      "output_sha256": "491353760e6d270d91c76eb0b37e05453e83b9952784cd2085079282878213ce"
     },
     {
       "addon_name": "ForeverSuite_Data_Profession",
@@ -551,6 +566,8 @@
         "GodJohnsonProfessionData/CookingDirections205.lua",
         "GodJohnsonProfessionData/ProfessionMasters279.lua",
         "GodJohnsonGoldBorder/ProfessionMaterialData.lua",
+        "GodJohnsonGoldBorder/MapServiceNPCData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ProfessionRecommendations419.lua",
         "GodJohnsonProfessionData/ProfessionSpecializationData354.lua"
       ],
@@ -572,6 +589,8 @@
         "GodJohnsonProfessionData/CookingDirections205.lua",
         "GodJohnsonProfessionData/ProfessionMasters279.lua",
         "GodJohnsonGoldBorder/ProfessionMaterialData.lua",
+        "GodJohnsonGoldBorder/MapServiceNPCData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ProfessionRecommendations419.lua",
         "GodJohnsonProfessionData/ProfessionSpecializationData354.lua"
       ],
@@ -593,6 +612,8 @@
         "GodJohnsonProfessionData/CookingDirections205.lua",
         "GodJohnsonProfessionData/ProfessionMasters279.lua",
         "GodJohnsonGoldBorder/ProfessionMaterialData.lua",
+        "GodJohnsonGoldBorder/MapServiceNPCData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/ProfessionRecommendations419.lua",
         "GodJohnsonProfessionData/ProfessionSpecializationData354.lua"
       ],
@@ -661,6 +682,7 @@
         "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua",
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
@@ -669,7 +691,7 @@
       "output_count": 599,
       "skipped_count": 0,
       "shards": 2,
-      "output_sha256": "a902b5ce38f08c9e27c9cb65986b50ce1759a0135aae8822d60798f5365a3905"
+      "output_sha256": "dea6a23e84ccd4cca544c435cf0c5d9010429ccafbf1d056cc081f649ac27d3b"
     },
     {
       "addon_name": "ForeverSuite_Data_Atlas",
@@ -689,6 +711,7 @@
         "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua",
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
@@ -697,7 +720,7 @@
       "output_count": 954,
       "skipped_count": 13,
       "shards": 3,
-      "output_sha256": "8ce5ac70e40e835bd1b104fff24943153bf0fb206fa8f763c7889f7369b57f98"
+      "output_sha256": "f25b30528f4cf8e51e83929b1b47dd313ded5bd48a1f409ddeb06b47a9131a3a"
     },
     {
       "addon_name": "ForeverSuite_Data_Atlas",
@@ -717,6 +740,7 @@
         "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua",
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
@@ -745,6 +769,7 @@
         "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua",
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
@@ -773,6 +798,7 @@
         "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua",
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
@@ -801,6 +827,7 @@
         "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua",
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
@@ -829,6 +856,7 @@
         "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua",
         "GodJohnsonGoldBorder/QuestChainData270.lua",
         "GodJohnsonGoldBorder/TrainingData.lua",
+        "GodJohnsonGoldBorder/MapQuestStartData.lua",
         "GodJohnsonGoldBorder/GameSettingsPresetData5139.lua",
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
@@ -996,7 +1024,7 @@
       "output_count": 647,
       "skipped_count": 0,
       "shards": 2,
-      "output_sha256": "372056504c98d6c7e01de82dd75b5c3d42cb85dd736a5b56d3224543b18fd19b"
+      "output_sha256": "88db39f4ccf6ab6d7ec124049b1c8ff5b45feb7057ba85bb7f960d3d7a7d71cb"
     },
     {
       "addon_name": "ForeverSuite_Data_QuestExtra",

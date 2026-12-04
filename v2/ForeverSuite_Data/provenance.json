@@ -16,40 +16,40 @@
       "category": "dungeon",
       "license": "MIT-Personal",
       "source": "ForeverSuite v2 Curated",
-      "source_sha256": "dd1d3aa9214541084b08f860cde77f0df6d88446c127393fc446e98f615cc11a",
+      "source_sha256": "9c18722a2570303c812bcf6b6cc7319477349d0eb29a166d226be56d7edc60e9",
       "entry_count": 12,
       "output_file": "Pack_dungeons.lua",
-      "output_sha256": "3808e0724ab84d9e4cd3c7094216a11fc15cee2c514a394e36325b8f6da0fa8c"
+      "output_sha256": "a9c3592fcc44778fc074d7fefc0db7d0f21a1df4c0d49ffa841286ccdc3dfa1b"
     },
     {
       "id": "fishing",
       "category": "profession",
       "license": "MIT-Personal",
       "source": "ForeverSuite v6.1 Curated Azeroth Fishing DB",
-      "source_sha256": "12e92cec0d5e897cf130ab6a512886170535e38bbe6a00addaa61accdda6419a",
+      "source_sha256": "092b5df2264fd26d241286fef545877328f63f9a0d159be405d45958d59880b9",
       "entry_count": 42,
       "output_file": "Pack_fishing.lua",
-      "output_sha256": "80edc32655c59682bd41a0c0c352e21864a7b38146430cafaa6773ee12549405"
+      "output_sha256": "33845f830ff5dec07637ce84c957d5c92bd2db5d23e7e1967394073ee625952e"
     },
     {
       "id": "professions",
       "category": "profession",
       "license": "MIT-Personal",
       "source": "ForeverSuite v2 Curated",
-      "source_sha256": "60ecf70956efd217b646950015eb27c10b7f1846b4d56c52e0114ffb575be2d6",
+      "source_sha256": "2cb3f07c1ff162ab3a772187b377655a63762a58b78725c4c144ff1fa8d04eff",
       "entry_count": 8,
       "output_file": "Pack_professions.lua",
-      "output_sha256": "a446aba70b76154e7036c0853f5ee536acfe44b292578f1a8d1fcc41471a7c27"
+      "output_sha256": "c58c8c0d720fa898e7a6f063c2e6d9a4a55ae029ea4bdb10e329508b8d39190d"
     },
     {
       "id": "rewards",
       "category": "rewards",
       "license": "MIT-Personal",
       "source": "ForeverSuite v2 Curated",
-      "source_sha256": "67369dd8ed7112361c8d42ec6ec06ee96fb029ca71cde9d221d700cc9abbb0a5",
+      "source_sha256": "f0b12fcba2fbefa54401ce69c78a6fbf7225c61b07446984866c6b513ce5aaea",
       "entry_count": 7,
       "output_file": "Pack_rewards.lua",
-      "output_sha256": "3b685bdfe9df2f853c1154367cf4dd9f06dc9217152e3ca9c4e93e4d83a6be9b"
+      "output_sha256": "6cfea9ab4f10207c21413f5ff492ecb78c658478d2bfe5ea7dc6bbac74831ba3"
     }
   ]
 }

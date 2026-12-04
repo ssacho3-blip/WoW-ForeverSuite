@@ -14,7 +14,6 @@ Pack_professions_04.lua
 Pack_professions_05.lua
 Pack_professions_06.lua
 Pack_prof_trainers_01.lua
-Pack_prof_trainers_02.lua
 Pack_prof_materials_01.lua
 Pack_prof_recommendations_01.lua
 Pack_prof_specializations_01.lua

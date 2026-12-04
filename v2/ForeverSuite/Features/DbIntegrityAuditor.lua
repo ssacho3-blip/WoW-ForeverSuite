@@ -49,6 +49,15 @@ local DbIntegrityAuditor = {
 }
 ns.Features.DbIntegrityAuditor = DbIntegrityAuditor
 
+local VALID_UIMAP_IDS = { [947] = true, [2482] = true, [2521] = true, [2548] = true, [2652] = true, [2665] = true }
+for mid = 1411, 1459 do
+    VALID_UIMAP_IDS[mid] = true
+end
+
+local function IsValidUiMapID(mid)
+    return type(mid) == "number" and VALID_UIMAP_IDS[mid] == true
+end
+
 local function IsPlaceholderTitle(s)
     return type(s) == "string" and string_match(s, "^아이템 #%d+$") ~= nil
 end
@@ -114,9 +123,11 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
     local packCount = 0
     local totalRows = 0
     local badCoords = 0
+    local badMapIDs = 0
     local placeholderTitles = 0
     local dummyQuestTitles = 0
     local badCoordSamples = {}
+    local badMapSamples = {}
     local placeholderSamples = {}
     local dummyQuestSamples = {}
     local uniqueMaps = {}
@@ -127,8 +138,16 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
             for _, row in ipairs(p.entries) do
                 totalRows = totalRows + 1
                 if type(row) == "table" then
-                    if type(row.mapID) == "number" and row.mapID > 0 then
-                        uniqueMaps[row.mapID] = true
+                    if row.mapID ~= nil then
+                        if not IsValidUiMapID(row.mapID) then
+                            badMapIDs = badMapIDs + 1
+                            PushSample(badMapSamples, tostring(pid) .. "=" .. tostring(row.mapID))
+                        else
+                            uniqueMaps[row.mapID] = true
+                        end
+                    elseif row.x ~= nil or row.y ~= nil then
+                        badMapIDs = badMapIDs + 1
+                        PushSample(badMapSamples, tostring(pid) .. "=nil_mapID")
                     end
                     if row.x ~= nil or row.y ~= nil then
                         if type(row.x) ~= "number" or type(row.y) ~= "number" or row.x ~= row.x or row.y ~= row.y then
@@ -310,7 +329,7 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
 
     local incomplete = (#missingRequiredPacks > 0) or (#incompletePacks > 0) or (#failedAddons > 0) or (packCount == 0) or (totalRows == 0)
     local mapPinsLowTitleCoverage = (mpTotal == 0) or (mpWithTitle < math.floor(mpTotal * 0.98))
-    local hardIssues = badCoords + placeholderTitles + dummyQuestTitles + missingCatalogItems + mpLevelInversions + mpExactDups + dupRouteNotes + (mapPinsLowTitleCoverage and 1 or 0)
+    local hardIssues = badCoords + badMapIDs + placeholderTitles + dummyQuestTitles + missingCatalogItems + mpLevelInversions + mpExactDups + dupRouteNotes + (mapPinsLowTitleCoverage and 1 or 0)
     local liveTotalChecked = liveMapsChecked + liveItemsChecked + liveSpellsChecked + liveQuestsChecked
     local liveIssues = liveMapsUnknown + liveItemsUnknown + liveSpellsUnknown + liveQuestTitleMismatches
     local liveMissingCategories = {}
@@ -338,6 +357,8 @@ function DbIntegrityAuditor:RunLiveAudit(opts)
         hardIssues = hardIssues,
         badCoords = badCoords,
         badCoordSamples = badCoordSamples,
+        badMapIDs = badMapIDs,
+        badMapSamples = badMapSamples,
         placeholderTitles = placeholderTitles,
         placeholderSamples = placeholderSamples,
         dummyQuestTitles = dummyQuestTitles,

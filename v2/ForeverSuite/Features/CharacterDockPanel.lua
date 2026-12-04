@@ -266,6 +266,9 @@ local function SetTabSectionVisibility(active)
     end
 end
 
+local CAPITAL_PRIORITY_ALLIANCE = { [1453] = 3, [1455] = 2, [1457] = 1, [1450] = 1 }
+local CAPITAL_PRIORITY_HORDE = { [1454] = 3, [1456] = 2, [1458] = 1, [1450] = 1 }
+
 function CharacterDockPanel:NavigateToNearestClassTrainer()
     local cls = ns.Api.GameAdapters.GetPlayerClass()
     local kw = cls and CLASS_TRAINER_KEYWORDS[cls] or nil
@@ -281,30 +284,58 @@ function CharacterDockPanel:NavigateToNearestClassTrainer()
     local px = type(pPos) == "table" and pPos.x or nil
     local py = type(pPos) == "table" and pPos.y or nil
     local faction = ns.Api.GameAdapters.GetPlayerFaction()
-    local wantFacShort = (faction == "Horde") and "H" or ((faction == "Alliance") and "A" or nil)
-    local best, bestSameMap, bestDistSq = nil, false, 1e18
+    local normPlayerFac = (ns.Domain and ns.Domain.WorldMapModel and ns.Domain.WorldMapModel.NormalizeFaction)
+        and ns.Domain.WorldMapModel.NormalizeFaction(faction) or nil
+    local hasExplicitNeutral = (type(faction) == "string" and (faction == "Neutral" or faction == "Both" or faction == "AH"))
+    if normPlayerFac == "Both" then normPlayerFac = nil end
+    local capRankTbl = (normPlayerFac == "Horde") and CAPITAL_PRIORITY_HORDE
+        or ((normPlayerFac == "Alliance") and CAPITAL_PRIORITY_ALLIANCE or nil)
+    local best, bestSameMap, bestCapRank, bestDistSq = nil, false, -1, 1e18
     for i = 1, #npcs do
         local n = npcs[i]
         if type(n) == "table" and type(n.mapID) == "number" and type(n.x) == "number" and type(n.y) == "number" then
             local isTrainer = (n.category == "trainer" and n.class == cls)
-            if not isTrainer then
+            if not isTrainer and (not n.class or n.class == "") then
                 local title = tostring(n.title or "")
                 local note = tostring(n.note or n.service or "")
                 local hay = title .. " " .. note
                 isTrainer = (string.find(hay, kw, 1, true) ~= nil and string.find(hay, "상급", 1, true) ~= nil)
             end
-            local nf = n.faction
-            local factionOk = (not wantFacShort) or (not nf) or (nf == "N") or (nf == "Neutral") or (nf == wantFacShort) or (nf == faction)
+            local nf = (ns.Domain and ns.Domain.WorldMapModel and ns.Domain.WorldMapModel.NormalizeFaction)
+                and ns.Domain.WorldMapModel.NormalizeFaction(n.faction) or "Both"
+            local factionOk
+            if hasExplicitNeutral then
+                factionOk = (nf == "Both")
+            elseif normPlayerFac then
+                factionOk = (nf == "Both") or (nf == normPlayerFac)
+            else
+                factionOk = true
+            end
             if isTrainer and factionOk then
                 local sameMap = (type(pMap) == "number" and n.mapID == pMap)
+                local capRank = (capRankTbl and capRankTbl[n.mapID]) or 0
+                if cls == "DRUID" and n.mapID == 1450 and capRank < 2 then
+                    capRank = 2
+                end
                 local distSq = 1e18
                 if sameMap and type(px) == "number" and type(py) == "number" then
                     local dx, dy = n.x - px, n.y - py
                     distSq = dx * dx + dy * dy
                 end
-                if (best == nil) or (sameMap and not bestSameMap) or (sameMap == bestSameMap and distSq < bestDistSq) then
+                local better = (best == nil)
+                    or (sameMap and not bestSameMap)
+                    or (sameMap == bestSameMap and sameMap and distSq < bestDistSq)
+                    or (sameMap == bestSameMap and (not sameMap) and (
+                        capRank > bestCapRank
+                        or (capRank == bestCapRank and (
+                            n.mapID < best.mapID
+                            or (n.mapID == best.mapID and tostring(n.title or "") < tostring(best.title or ""))
+                        ))
+                    ))
+                if better then
                     best = n
                     bestSameMap = sameMap
+                    bestCapRank = capRank
                     bestDistSq = distSq
                 end
             end

@@ -14,7 +14,7 @@ local OVERLAY_WIDTH = 324
 local COLLAPSED_HEIGHT = 32
 local EXPANDED_HEIGHT = 250
 local MAX_POI_ROWS = 5
-local MAX_CANVAS_PINS = 48
+local MAX_CANVAS_PINS = 64
 
 local CLICK_HINT_LABELS = {
     alt_left = "Alt+좌클릭",
@@ -908,14 +908,15 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
         end
     end
 
-    -- 2. Service NPC / Trainer / Dungeon Entrance / Transport Dock pins (preset-filtered BEFORE capping to 10 so trainers never crowd out dungeons!)
+    -- 2. Service NPC / Trainer / Dungeon Entrance / Transport Dock pins (preset-filtered BEFORE capping; NPC preset allows up to 40 so capital trainers are never truncated)
     local pois = ns.Domain.WorldMapModel.FilterPOIs(CollectCombinedPOIs(), mapID, self.activeCategory, "", 500, ns.Api.GameAdapters.GetPlayerFaction())
+    local poiLimit = (preset == "npc") and 40 or 16
     local poiAdded = 0
     for _, p in ipairs(pois) do
         local cat = p.category or "service"
         if ns.Domain.WorldMapModel.AllowsPinKindForPreset(cat, preset, self.activeCategory) then
             poiAdded = poiAdded + 1
-            if poiAdded <= 10 then
+            if poiAdded <= poiLimit then
                 local g = (cat == "dungeon") and "D"
                     or ((cat == "trainer") and "T"
                     or ((cat == "transport") and "B" or "S"))

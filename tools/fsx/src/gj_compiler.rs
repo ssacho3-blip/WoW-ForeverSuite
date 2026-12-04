@@ -943,6 +943,11 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 "#,
             )?;
 
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/MapQuestStartData.lua", false, &mut src)?;
+            lua.load("if type(GJCompanion.LoadMapQuestPins) == 'function' then GJCompanion.LoadMapQuestPins() end")
+                .set_mode(ChunkMode::Text)
+                .exec()
+                .map_err(|e| anyhow::anyhow!("LoadMapQuestPins failed in dungeon_quests: {e}"))?;
             let (q_in, q_skip, q_rows) = collect_entries_from_lua(
                 &lua,
                 r#"
@@ -951,6 +956,21 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local seen = {}
                 local prereqs = C.DungeonPrerequisites or {}
                 local insides = C.DungeonInside or {}
+                local qStartById = {}
+                for mid, blob in pairs(C.MapQuestStartZones or {}) do
+                    if type(mid) == "number" and type(blob) == "string" then
+                        for line in string.gmatch(blob, "[^\r\n]+") do
+                            local f1, f2, f3 = string.match(line, "^(%d+)|(%d+)|(%d+)|")
+                            local qid, rx, ry = tonumber(f1), tonumber(f2), tonumber(f3)
+                            if qid and rx and ry and rx >= 0 and rx <= 10000 and ry >= 0 and ry <= 10000 then
+                                qStartById[qid] = qStartById[qid] or {}
+                                local list = qStartById[qid][mid]
+                                if not list then list = {}; qStartById[qid][mid] = list end
+                                list[#list + 1] = { x = rx / 10000.0, y = ry / 10000.0 }
+                            end
+                        end
+                    end
+                end
                 for _, d in ipairs(C.Dungeons or {}) do
                     local dKey = tostring(d.key or d.name or "")
                     local dName = tostring(d.name or dKey)
@@ -977,6 +997,17 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 if type(q.location) == "table" and type(q.location.mapID) == "number" and type(q.location.x) == "number" and type(q.location.y) == "number" then
                                     local lx, ly = q.location.x, q.location.y
                                     if lx > 1 or ly > 1 then lx, ly = lx / 100.0, ly / 100.0 end
+                                    local refs = qStartById[q.id] and qStartById[q.id][q.location.mapID] or nil
+                                    if refs and #refs > 0 then
+                                        local bestRef, minD = nil, 999
+                                        for _, cand in ipairs(refs) do
+                                            local d = math.sqrt((lx - cand.x) ^ 2 + (ly - cand.y) ^ 2)
+                                            if d < minD then minD = d; bestRef = cand end
+                                        end
+                                        if bestRef and minD > 0.02 then
+                                            lx, ly = bestRef.x, bestRef.y
+                                        end
+                                    end
                                     if lx >= 0 and lx <= 1 and ly >= 0 and ly <= 1 then
                                         row.mapID = q.location.mapID; row.x = lx; row.y = ly
                                     end
@@ -1686,6 +1717,12 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             exec_zip_lua(&lua, &mut archive, "GodJohnsonProfessionData/CookingDirections205.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonProfessionData/ProfessionMasters279.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ProfessionMaterialData.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/MapServiceNPCData.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/MapQuestStartData.lua", false, &mut src)?;
+            lua.load("if type(GJCompanion.LoadMapQuestPins) == 'function' then GJCompanion.LoadMapQuestPins() end")
+                .set_mode(ChunkMode::Text)
+                .exec()
+                .map_err(|e| anyhow::anyhow!("LoadMapQuestPins failed in prof_trainers: {e}"))?;
             exec_zip_lua_patched(
                 &lua,
                 &mut archive,
@@ -1702,6 +1739,10 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local rows, inp, skip = {}, 0, 0
                 local profs = (type(C.ProfessionData472) == "table" and C.ProfessionData472.professions) or {}
                 local pract = C.ProfessionPracticalData5165 or {}
+                local function isTrainerRole(role)
+                    if type(role) ~= "string" or role == "" then return true end
+                    return role == "교관" or role == "교본 상인" or role == "숙련 퀘스트"
+                end
                 for _, p in ipairs(profs) do
                     inp = inp + 1
                     local pid = p.id
@@ -1715,6 +1756,12 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 .. " | " .. tostring(rt.action or "") .. " (" .. tostring(rt.where or "") .. ")"
                         end
                     end
+                    local trainerCnt = 0
+                    for _, npc in ipairs(p.npcs or {}) do
+                        if type(npc) == "table" and isTrainerRole(npc.role) then
+                            trainerCnt = trainerCnt + 1
+                        end
+                    end
                     rows[#rows+1] = {
                         profID = type(pid) == "number" and pid or 0,
                         title = pname,
@@ -1725,7 +1772,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         masterGuide = tostring(p.masterGuidance279 or ""),
                         routesText = table.concat(routeParts, "\n"),
                         recipeCount = type(p.recipes) == "table" and #p.recipes or 0,
-                        npcCount = type(p.npcs) == "table" and #p.npcs or 0,
+                        npcCount = trainerCnt,
                     }
                 end
                 table.sort(rows, function(a,b) return a.title < b.title end)
@@ -1776,39 +1823,125 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local C = GJCompanion
                 local rows, inp, skip = {}, 0, 0
                 local seen = {}
+                local function isTrainerRole(role)
+                    if type(role) ~= "string" or role == "" then return true end
+                    return role == "교관" or role == "교본 상인" or role == "숙련 퀘스트"
+                end
+                -- Build Forever 1.60.1 authoritative coordinate index from MapServiceNPCs (primary) & MapQuestStartZones (secondary)
+                -- to reconcile stale Classic 1.12 Stormwind (1453) / Redridge (1433) / EPL (1423) trainer coordinates.
+                local refById, refByName = {}, {}
+                local function recordNameRef(key, pt)
+                    local cur = refByName[key]
+                    if cur == nil then
+                        refByName[key] = pt
+                    elseif type(cur) == "table" then
+                        local d = math.sqrt((cur.x - pt.x) ^ 2 + (cur.y - pt.y) ^ 2)
+                        if d > 0.01 then
+                            refByName[key] = false -- ambiguous duplicate name on same map: require exact npcID
+                        end
+                    end
+                end
+                for mid, list in pairs(C.MapServiceNPCs or {}) do
+                    if type(mid) == "number" and type(list) == "table" then
+                        for _, sn in ipairs(list) do
+                            if type(sn) == "table" and type(sn.x) == "number" and type(sn.y) == "number" then
+                                local sx, sy = sn.x, sn.y
+                                if sx > 1 or sy > 1 then sx, sy = sx / 100.0, sy / 100.0 end
+                                if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
+                                    if type(sn.id) == "number" and sn.id > 0 then
+                                        refById[tostring(mid) .. ":" .. tostring(sn.id)] = { x = sx, y = sy }
+                                    end
+                                    if type(sn.name) == "string" and sn.name ~= "" then
+                                        recordNameRef(tostring(mid) .. ":" .. sn.name, { x = sx, y = sy })
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                for mid, blob in pairs(C.MapQuestStartZones or {}) do
+                    if type(mid) == "number" and type(blob) == "string" then
+                        for line in string.gmatch(blob, "[^\r\n]+") do
+                            local f = {}
+                            local sPos = 1
+                            while true do
+                                local sep = string.find(line, "|", sPos, true)
+                                if sep then
+                                    f[#f+1] = string.sub(line, sPos, sep - 1)
+                                    sPos = sep + 1
+                                else
+                                    f[#f+1] = string.sub(line, sPos)
+                                    break
+                                end
+                            end
+                            local rx, ry = tonumber(f[2]), tonumber(f[3])
+                            local npcName = f[14]
+                            local npcId = tonumber(f[15])
+                            if rx and ry and rx >= 0 and rx <= 10000 and ry >= 0 and ry <= 10000 then
+                                local sx, sy = rx / 10000.0, ry / 10000.0
+                                if npcId and npcId > 0 and not refById[tostring(mid) .. ":" .. tostring(npcId)] then
+                                    refById[tostring(mid) .. ":" .. tostring(npcId)] = { x = sx, y = sy }
+                                end
+                                if type(npcName) == "string" and npcName ~= "" then
+                                    local nk = tostring(mid) .. ":" .. npcName
+                                    if refByName[nk] == nil then
+                                        refByName[nk] = { x = sx, y = sy }
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
                 local profs = (type(C.ProfessionData472) == "table" and C.ProfessionData472.professions) or {}
                 for _, p in ipairs(profs) do
                     local pname = tostring(p.name or ("전문기술 #" .. tostring(p.id or 0)))
                     for _, npc in ipairs(p.npcs or {}) do
                         inp = inp + 1
-                        local name = type(npc.name) == "string" and npc.name or nil
-                        local mapID = type(npc.mapID) == "number" and npc.mapID or nil
-                        local x = type(npc.x) == "number" and npc.x or nil
-                        local y = type(npc.y) == "number" and npc.y or nil
-                        if name and mapID and x and y then
-                            local nx, ny = x, y
-                            if nx > 1 or ny > 1 then nx, ny = nx / 100.0, ny / 100.0 end
-                            if nx >= 0 and nx <= 1 and ny >= 0 and ny <= 1 then
-                                local key = pname .. ":" .. tostring(npc.npcID or name) .. ":" .. tostring(mapID)
-                                if not seen[key] then
-                                    seen[key] = true
-                                    rows[#rows+1] = {
-                                        title = name .. " (" .. pname .. ")",
-                                        zone = tostring(npc.zone or "") .. (npc.faction and (" · " .. tostring(npc.faction)) or ""),
-                                        mapID = mapID,
-                                        x = nx,
-                                        y = ny,
-                                        profID = type(p.id) == "number" and p.id or 0,
-                                        prof = pname,
-                                        note = tostring(npc.note or npc.role or ""),
-                                        category = "trainer",
-                                    }
+                        if not (type(npc) == "table" and isTrainerRole(npc.role)) then
+                            skip = skip + 1
+                        else
+                            local name = type(npc.name) == "string" and npc.name or nil
+                            local mapID = type(npc.mapID) == "number" and npc.mapID or nil
+                            local x = type(npc.x) == "number" and npc.x or nil
+                            local y = type(npc.y) == "number" and npc.y or nil
+                            if name and mapID and x and y then
+                                local nx, ny = x, y
+                                if nx > 1 or ny > 1 then nx, ny = nx / 100.0, ny / 100.0 end
+                                local byIdRef = type(npc.npcID) == "number" and refById[tostring(mapID) .. ":" .. tostring(npc.npcID)] or nil
+                                local byNameRef = refByName[tostring(mapID) .. ":" .. name]
+                                local ref = (type(byIdRef) == "table" and byIdRef) or (type(byNameRef) == "table" and byNameRef) or nil
+                                if ref then
+                                    local dx, dy = nx - ref.x, ny - ref.y
+                                    if math.sqrt(dx * dx + dy * dy) > 0.02 then
+                                        nx, ny = ref.x, ref.y
+                                    end
+                                end
+                                if nx >= 0 and nx <= 1 and ny >= 0 and ny <= 1 then
+                                    local key = pname .. ":" .. tostring(npc.npcID or name) .. ":" .. tostring(mapID)
+                                    if not seen[key] then
+                                        seen[key] = true
+                                        local row = {
+                                            title = name .. " (" .. pname .. ")",
+                                            zone = tostring(npc.zone or "") .. (npc.faction and (" · " .. tostring(npc.faction)) or ""),
+                                            mapID = mapID,
+                                            x = nx,
+                                            y = ny,
+                                            profID = type(p.id) == "number" and p.id or 0,
+                                            prof = pname,
+                                            note = tostring(npc.note or npc.role or ""),
+                                            category = "trainer",
+                                        }
+                                        if type(npc.role) == "string" and npc.role ~= "" then
+                                            row.role = npc.role
+                                        end
+                                        rows[#rows+1] = row
+                                    end
+                                else
+                                    skip = skip + 1
                                 end
                             else
                                 skip = skip + 1
                             end
-                        else
-                            skip = skip + 1
                         end
                     end
                 end
@@ -2230,6 +2363,11 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/QuestChainData270.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/TrainingData.lua", true, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/MapQuestStartData.lua", false, &mut src)?;
+            lua.load("if type(GJCompanion.LoadMapQuestPins) == 'function' then GJCompanion.LoadMapQuestPins() end")
+                .set_mode(ChunkMode::Text)
+                .exec()
+                .map_err(|e| anyhow::anyhow!("LoadMapQuestPins failed in atlas/class_quests: {e}"))?;
 
             let (n_in, n_skip, n_rows) = collect_entries_from_lua(
                 &lua,
@@ -2250,7 +2388,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 local key = tostring(mid) .. ":" .. tostring(npc.id or npc.name)
                                 if not seen[key] then
                                     seen[key] = true
-                                    local cat = (npc.kind == "classNPC") and "trainer" or "service"
+                                    local cat = (npc.kind == "classNPC" or npc.kind == "professionNPC") and "trainer" or "service"
                                     rows[#rows+1] = {
                                         mapID = mid, x = nx, y = ny,
                                         name = npc.name .. (npc.service and (" (" .. tostring(npc.service) .. ")") or ""),
@@ -2327,6 +2465,30 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local walks = C.ClassQuestWalkthrough434 or {}
                 local chains = C.QuestChainStarts270 or {}
                 local rewards = C.ClassQuestRewardData433 or {}
+                local qStartById = {}
+                for mid, blob in pairs(C.MapQuestStartZones or {}) do
+                    if type(mid) == "number" and type(blob) == "string" then
+                        for line in string.gmatch(blob, "[^\r\n]+") do
+                            local f1, f2, f3 = string.match(line, "^(%d+)|(%d+)|(%d+)|")
+                            local qid, rx, ry = tonumber(f1), tonumber(f2), tonumber(f3)
+                            if qid and rx and ry and rx >= 0 and rx <= 10000 and ry >= 0 and ry <= 10000 then
+                                qStartById[qid] = qStartById[qid] or {}
+                                local list = qStartById[qid][mid]
+                                if not list then list = {}; qStartById[qid][mid] = list end
+                                list[#list + 1] = { x = rx / 10000.0, y = ry / 10000.0 }
+                            end
+                        end
+                    end
+                end
+                local swLaurenaX, swLaurenaY = nil, nil
+                for _, sn in ipairs((C.MapServiceNPCs and C.MapServiceNPCs[1453]) or {}) do
+                    if type(sn) == "table" and sn.id == 376 and type(sn.x) == "number" and type(sn.y) == "number" then
+                        local lx, ly = sn.x, sn.y
+                        if lx > 1 or ly > 1 then lx, ly = lx / 100.0, ly / 100.0 end
+                        swLaurenaX, swLaurenaY = lx, ly
+                        break
+                    end
+                end
                 local ids = {}
                 for id in pairs(C.ClassQuests or {}) do if type(id) == "number" then ids[#ids+1] = id end end
                 table.sort(ids)
@@ -2383,6 +2545,22 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         if st and type(st.mapID) == "number" and type(st.x) == "number" and type(st.y) == "number" then
                             local sx, sy = st.x, st.y
                             if sx > 1 or sy > 1 then sx, sy = sx / 100.0, sy / 100.0 end
+                            local refs = qStartById[id] and qStartById[id][st.mapID] or nil
+                            if refs and #refs > 0 then
+                                local bestRef, minD = nil, 999
+                                for _, cand in ipairs(refs) do
+                                    local d = math.sqrt((sx - cand.x) ^ 2 + (sy - cand.y) ^ 2)
+                                    if d < minD then minD = d; bestRef = cand end
+                                end
+                                if bestRef and minD > 0.02 then
+                                    sx, sy = bestRef.x, bestRef.y
+                                end
+                            elseif st.mapID == 1453 and swLaurenaX and swLaurenaY
+                                and math.abs(sx - 0.388) < 0.005 and math.abs(sy - 0.264) < 0.005
+                            then
+                                -- Quest 94773 (Divine Grace) in ClassQuestData still carries Classic 1.12 Cathedral coords (38.8, 26.4) for High Priestess Laurena (id=376)
+                                sx, sy = swLaurenaX, swLaurenaY
+                            end
                             if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
                                 row.mapID = st.mapID; row.x = sx; row.y = sy
                             end
@@ -3287,6 +3465,18 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         }
                     else skip = skip + 1 end
                 end
+                -- BagQuestItemGuide347 contact[2] is strictly Questie AreaTableID (never uiMapID); map explicitly to Forever 1.60.1 uiMapID.
+                -- Forever 1.60.1 custom AreaID 16593 (Zephras Isle: Sendal Forest / Valanar) -> uiMapID 2521 (verified against MapQuestStartData quest 92466).
+                local AREA_TO_UIMAP = {
+                    [1]=1426, [3]=1418, [4]=1419, [8]=1435, [10]=1431, [11]=1437, [12]=1429,
+                    [14]=1411, [15]=1445, [16]=1447, [17]=1413, [28]=1422, [33]=1434, [36]=1416,
+                    [38]=1432, [40]=1436, [41]=1430, [44]=1433, [45]=1417, [46]=1428, [47]=1425,
+                    [51]=1427, [85]=1420, [130]=1421, [139]=1423, [141]=1438, [148]=1439,
+                    [215]=1412, [267]=1424, [331]=1440, [357]=1444, [361]=1448, [400]=1441,
+                    [405]=1443, [406]=1442, [440]=1446, [490]=1449, [493]=1450, [618]=1452,
+                    [1377]=1451, [1497]=1458, [1519]=1453, [1537]=1455, [1637]=1454,
+                    [1638]=1456, [1657]=1457, [16593]=2521,
+                }
                 local qMap = type(C.BagQuests347) == "table" and C.BagQuests347 or {}
                 local uids = {}
                 for iid in pairs(C.BagItemUses347 or {}) do if type(iid) == "number" then uids[#uids+1] = iid end end
@@ -3308,13 +3498,18 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                     local ct = type(q.contact) == "table" and q.contact or nil
                                     local npcStr = ct and tostring(ct[1] or "") or ""
                                     local zStr = ct and tostring(ct[3] or "") or ""
+                                    if zStr == "" and ct and ct[2] == 16593 then
+                                        zStr = "제프라스 섬"
+                                    end
                                     if firstNpc == "" and npcStr ~= "" then firstNpc = npcStr end
                                     if firstZone == "" and zStr ~= "" then firstZone = zStr end
                                     if not firstMap and ct and type(ct[2]) == "number" and type(ct[4]) == "number" and type(ct[5]) == "number" then
+                                        -- Strictly map AreaTableID via AREA_TO_UIMAP only (never mix AreaTableID & uiMapID namespaces)
+                                        local resolvedMap = AREA_TO_UIMAP[ct[2]]
                                         local cx, cy = ct[4], ct[5]
                                         if cx > 1 or cy > 1 then cx, cy = cx / 100.0, cy / 100.0 end
-                                        if cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 then
-                                            firstMap, firstX, firstY = ct[2], cx, cy
+                                        if type(resolvedMap) == "number" and cx >= 0 and cx <= 1 and cy >= 0 and cy <= 1 then
+                                            firstMap, firstX, firstY = resolvedMap, cx, cy
                                         end
                                     end
                                     descParts[#descParts+1] = qn .. (npcStr ~= "" and (" → " .. npcStr) or "") .. (zStr ~= "" and (" (" .. zStr .. ")") or "")
@@ -3915,7 +4110,9 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
                 issues[#issues + 1] = se
             end
             local packCount, totalRows = 0, 0
-            local badCoords, placeholders, dummyQuests = 0, 0, 0
+            local badCoords, badMaps, placeholders, dummyQuests = 0, 0, 0, 0
+            local VALID_UIMAP = { [947]=true, [2482]=true, [2521]=true, [2548]=true, [2652]=true, [2665]=true }
+            for mid = 1411, 1459 do VALID_UIMAP[mid] = true end
             local REQUIRED_PACKS = {
                 "dungeons", "dungeon_bosses", "dungeon_quests", "dungeon_loot",
                 "bis", "rewards", "atlas_npcs", "map_quest_starts", "item_catalog", "quest_routes",
@@ -3947,6 +4144,15 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
                 for _, r in ipairs(p.entries or {}) do
                     totalRows = totalRows + 1
                     if type(r) == "table" then
+                        if r.mapID ~= nil then
+                            if type(r.mapID) ~= "number" or not VALID_UIMAP[r.mapID] then
+                                badMaps = badMaps + 1
+                                if #issues < 30 then issues[#issues + 1] = "invalid_uimap_id:" .. pid .. "=" .. tostring(r.mapID) end
+                            end
+                        elseif r.x ~= nil or r.y ~= nil then
+                            badMaps = badMaps + 1
+                            if #issues < 30 then issues[#issues + 1] = "missing_uimap_id_with_coords:" .. pid end
+                        end
                         if r.x ~= nil or r.y ~= nil then
                             if type(r.x) ~= "number" or type(r.y) ~= "number" or r.x ~= r.x or r.y ~= r.y then
                                 badCoords = badCoords + 1
@@ -3974,6 +4180,58 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
             end
             if totalRows == 0 then issues[#issues + 1] = "zero_total_rows" end
             if badCoords > 0 then issues[#issues + 1] = "badCoords=" .. tostring(badCoords) end
+            if badMaps > 0 then issues[#issues + 1] = "badMaps=" .. tostring(badMaps) end
+
+            -- Cross-pack NPC coordinate drift gate: prof_trainers must agree with atlas_npcs / map_quest_starts within 3.5 map units
+            local function stripParenName(s)
+                if type(s) ~= "string" then return "" end
+                local trimmed = string.gsub(s, "%s*%([^%)]*%)%s*$", "")
+                return string.gsub(trimmed, "^%s*(.-)%s*$", "%1")
+            end
+            local refCoords = {}
+            for _, r in ipairs((packs.atlas_npcs and packs.atlas_npcs.entries) or {}) do
+                if type(r) == "table" and type(r.mapID) == "number" and type(r.x) == "number" and type(r.y) == "number" then
+                    local bn = stripParenName(r.name or r.title)
+                    if bn ~= "" then
+                        local k = tostring(r.mapID) .. ":" .. bn
+                        refCoords[k] = refCoords[k] or {}
+                        refCoords[k][#refCoords[k] + 1] = { x = r.x, y = r.y }
+                    end
+                end
+            end
+            for _, r in ipairs((packs.map_quest_starts and packs.map_quest_starts.entries) or {}) do
+                if type(r) == "table" and type(r.mapID) == "number" and type(r.x) == "number" and type(r.y) == "number" and type(r.npc) == "string" and r.npc ~= "" then
+                    local k = tostring(r.mapID) .. ":" .. r.npc
+                    refCoords[k] = refCoords[k] or {}
+                    refCoords[k][#refCoords[k] + 1] = { x = r.x, y = r.y }
+                end
+            end
+            local coordDrifts, trainerTotal, trainerVerified = 0, 0, 0
+            for _, r in ipairs((packs.prof_trainers and packs.prof_trainers.entries) or {}) do
+                if type(r) == "table" and type(r.mapID) == "number" and type(r.x) == "number" and type(r.y) == "number" then
+                    trainerTotal = trainerTotal + 1
+                    local bn = stripParenName(r.title or r.name)
+                    local refs = refCoords[tostring(r.mapID) .. ":" .. bn]
+                    if refs then
+                        trainerVerified = trainerVerified + 1
+                        local minD = 999
+                        for _, pt in ipairs(refs) do
+                            local d = math.sqrt((r.x - pt.x) ^ 2 + (r.y - pt.y) ^ 2)
+                            if d < minD then minD = d end
+                        end
+                        if minD > 0.035 then
+                            coordDrifts = coordDrifts + 1
+                            if #issues < 30 then
+                                issues[#issues + 1] = "trainer_coord_drift:" .. tostring(r.mapID) .. ":" .. bn .. "=" .. string.format("%.1f", minD * 100)
+                            end
+                        end
+                    end
+                end
+            end
+            if trainerTotal > 0 and trainerVerified == 0 then
+                issues[#issues + 1] = "trainer_coord_audit_zero_coverage=" .. tostring(trainerTotal)
+            end
+            if coordDrifts > 0 then issues[#issues + 1] = "trainer_coord_drifts=" .. tostring(coordDrifts) end
 
             local cat = {}
             for _, r in ipairs((packs.item_catalog and packs.item_catalog.entries) or {}) do
@@ -4353,6 +4611,121 @@ local rows={
             err_msg.contains("instruction limit exceeded"),
             "expected instruction limit error, got: {err_msg}"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn v694_reconciles_trainer_coords_filters_vendors_maps_area_ids_and_audits_drift() -> Result<()> {
+        let dir = tempdir()?;
+        let zip_path = dir.path().join("GodJohnson-coords.zip");
+        let v2_root = dir.path().join("v2");
+        fs::create_dir_all(v2_root.join("ForeverSuite"))?;
+        fs::write(v2_root.join("ForeverSuite/ForeverSuite.toc"), "## Interface: 16001\n## Version: 6.9.4\n")?;
+        {
+            let file = fs::File::create(&zip_path)?;
+            let mut z = zip::ZipWriter::new(file);
+            let opts = zip::write::SimpleFileOptions::default();
+            let entries: &[(&str, &str)] = &[
+                ("GodJohnsonGoldBorder/DungeonData.lua", "GJCompanion.DungeonInfo = {}\nfor i=1,30 do GJCompanion.DungeonInfo[i]={instance=i,name='던전'..i,bosses={{name='보스'..i,loot={{id=100+i,name='드랍'..i}}}},quests={{id=387+i-1,name='퀘스트'..i,location={mapID=1453,x=41.0,y=58.0}}}} end\nGJCompanion.Dungeons = GJCompanion.DungeonInfo\n"),
+                ("GodJohnsonGoldBorder/DungeonGuideData.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonPublicReference.lua", "GJCompanion.PublicDungeonItems = { [101] = { name = '드랍1', quality = 3 } }\n"),
+                ("GodJohnsonGoldBorder/DungeonLevel60Data4130.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLootDetails4201.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/Dungeon196Data.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLootRelease196.lua", "local C=GJCompanion\nfunction C.DungeonReleaseItem196(id) return nil end\n"),
+                ("GodJohnsonGoldBorder/DungeonBrowser.lua", "-- stub\nlocal function DB() end\n"),
+                ("GodJohnsonGoldBorder/DungeonLootCoverage218.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonSources221.lua", "-- stub\n"),
+                ("GodJohnsonBiSData/BiSData.lua", "GJCompanion.BiSData = { items = { [3001] = { name = '전설의 검', slot = '주장비' } } }\n"),
+                ("GodJohnsonProfessionData/ProfessionData472.lua", "GJCompanion.ProfessionData472 = { professions = { { id = 186, name = '채광', recipes = { { id = 1, name = '구리 제련', skill = 1 } }, npcs = { { npcID = 5513, name = '겔만 스톤핸드', role = '교관', mapID = 1453, x = 51.0, y = 17.2, zone = '스톰윈드', faction = 'Alliance' }, { npcID = 9999, name = '도안 상인', role = '제조법 상인', mapID = 1453, x = 63.3, y = 37.7, zone = '스톰윈드', faction = 'Alliance' } } } } }\n"),
+                ("GodJohnsonRewardData/Data416.lua", "GJCompanion.RewardCatalogData416 = { items = { [5001] = { name = '한글 보상', quality = 3 } }, offers = { { itemID = 5001, mode = 'reward', team = 'Neutral' } } }\n"),
+                ("GodJohnsonHunterPetData/Data4114.lua", "GJCompanion.HunterPetData4114 = { families = {{ id = 1, name = '늑대' }}, beasts = {{ npcID = 10, name = '회색 늑대', familyID = 1, minLevel = 10, maxLevel = 12 }}, abilities = {} }\n"),
+                ("GodJohnsonGoldBorder/MapServiceNPCData.lua", "GJCompanion.MapServiceNPCs = { [1453] = {{ id = 5513, name = '겔만 스톤핸드', service = '채광 상급자', kind = 'professionNPC', faction = 'A', x = 0.5925, y = 0.3783 }, { id = 376, name = '대여사제 로레나', service = '직업 상급자', kind = 'classNPC', class = 'PRIEST', faction = 'A', x = 0.4953, y = 0.4460 }} }\n"),
+                ("GodJohnsonGoldBorder/ClassQuestData.lua", "GJCompanion.ClassQuests = { [94773] = { id = 94773, name = 'Divine Grace', en = 'Divine Grace', level = 10, minLevel = 10, classMask = 16, side = 1, starts = {{ mapID = 1453, x = 38.8, y = 26.4 }} } }\n"),
+                ("GodJohnsonGoldBorder/TrainingData.lua", "GJCompanion.TrainingData = { WARRIOR = {{ id = 78, name = '영웅의 일격', level = 1 }} }\n"),
+                ("GodJohnsonGoldBorder/MapQuestStartData.lua", "GJCompanion.MapQuestStartZones = { [1453] = '387|5149|6938|22|Alliance||||0||||26|교도소장 델워터|1719' }\nfunction GJCompanion.MapQuestLocalTitle(qid) return '폭동 진압' end\n"),
+                ("GodJohnsonGoldBorder/BagQuestItemGuide347.lua", "local librams={}\nlocal quests={ [10]={ name='스톰윈드 반납', contact={'제니아 캐논',1519,'스톰윈드',49.6,85.8} }, [11]={ name='제프라스 반납', contact={'보로',16593,'',42.79,23.58} }, [12]={ name='던전 내부', contact={'리드로스',2557,'혈투의 전장',50.0,50.0} }, [13]={ name='미매핑 네임스페이스 충돌', contact={'테스트',1453,'충돌지역',50.0,50.0} } }\nlocal itemUses={ [9001]={{10}}, [9002]={{11}}, [9003]={{12}}, [9004]={{13}} }\n"),
+            ];
+            for (name, body) in entries {
+                z.start_file(*name, opts)?;
+                z.write_all(body.as_bytes())?;
+            }
+            z.finish()?;
+        }
+
+        compile_gj_lod_packs(&zip_path, &v2_root)?;
+
+        let pt_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Profession/Pack_prof_trainers_01.lua"))?;
+        assert!(pt_lua.contains("x=0.5925") && pt_lua.contains("y=0.3783"), "Stormwind trainer must reconcile to Forever 1.60.1 coords, got: {pt_lua}");
+        assert!(!pt_lua.contains("도안 상인"), "Recipe vendors must be excluded from prof_trainers, got: {pt_lua}");
+        let pg_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Profession/Pack_prof_guides_01.lua"))?;
+        assert!(pg_lua.contains("npcCount=1"), "prof_guides.npcCount must count trainers only, got: {pg_lua}");
+
+        let atlas_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Atlas/Pack_atlas_npcs_01.lua"))?;
+        assert!(atlas_lua.contains("category=\"trainer\"") && atlas_lua.contains("겔만 스톤핸드"), "professionNPC must be categorized as trainer, got: {atlas_lua}");
+
+        let dq_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Dungeon/Pack_dungeon_quests_01.lua"))?;
+        assert!(dq_lua.contains("questID=387") && dq_lua.contains("x=0.5149") && dq_lua.contains("y=0.6938"), "Stormwind dungeon quest must reconcile via MapQuestStartZones, got: {dq_lua}");
+
+        let cq_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Atlas/Pack_class_quests_01.lua"))?;
+        assert!(cq_lua.contains("questID=94773") && cq_lua.contains("x=0.4953") && cq_lua.contains("y=0.4460"), "Divine Grace must reconcile to Forever Cathedral coords, got: {cq_lua}");
+
+        let bq_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_QuestExtra/Pack_bag_quest_items_01.lua"))?;
+        assert!(bq_lua.contains("itemID=9001") && bq_lua.contains("mapID=1453"), "AreaID 1519 must convert to uiMapID 1453, got: {bq_lua}");
+        assert!(bq_lua.contains("itemID=9002") && bq_lua.contains("mapID=2521") && bq_lua.contains("제프라스 섬"), "AreaID 16593 must convert to uiMapID 2521, got: {bq_lua}");
+        assert!(!bq_lua.contains("mapID=1519") && !bq_lua.contains("mapID=16593") && !bq_lua.contains("mapID=2557"), "Raw AreaTableIDs must never leak into Pack_bag_quest_items, got: {bq_lua}");
+        assert!(
+            !bq_lua.lines().any(|l| l.contains("itemID=9004") && l.contains("mapID=1453")),
+            "Unmapped AreaTableID colliding with uiMapID range (1453) must NOT pass through as mapID, got: {bq_lua}"
+        );
+
+        // Verify audit_lod_packs rejects invalid AreaID, missing mapID with coords, and trainer coordinate drift fail-closed
+        let bad_dir = tempdir()?;
+        let adir = bad_dir.path().join("ForeverSuite_Data_All");
+        fs::create_dir_all(&adir)?;
+        let reqs = [
+            "dungeons", "dungeon_bosses", "dungeon_quests", "dungeon_loot",
+            "bis", "rewards", "atlas_npcs", "map_quest_starts", "item_catalog", "quest_routes",
+        ];
+        for req in reqs {
+            let body = if req == "map_quest_starts" {
+                "ForeverSuite_RegisterPack(\"map_quest_starts\", 2, {}, 1, 1, {{mapID=1453,questID=9,x=0.5925,y=0.3783,level=15,minLevel=8,npc=\"겔만 스톤핸드\",title=\"채광\"}})\n".to_string()
+            } else if req == "atlas_npcs" {
+                "ForeverSuite_RegisterPack(\"atlas_npcs\", 2, {}, 1, 1, {{mapID=1453,name=\"겔만 스톤핸드 (채광 상급자)\",x=0.5925,y=0.3783}})\n".to_string()
+            } else {
+                format!("ForeverSuite_RegisterPack(\"{req}\", 2, {{}}, 1, 1, {{{{itemID=100,title=\"정상 아이템\"}}}})\n")
+            };
+            fs::write(adir.join(format!("Pack_{req}_01.lua")), body)?;
+        }
+        fs::write(
+            adir.join("Pack_prof_trainers_01.lua"),
+            "ForeverSuite_RegisterPack(\"prof_trainers\", 2, {}, 1, 1, {{mapID=1453,title=\"겔만 스톤핸드 (채광)\",x=0.5100,y=0.1720}})\n",
+        )?;
+        fs::write(
+            adir.join("Pack_bag_quest_items_01.lua"),
+            "ForeverSuite_RegisterPack(\"bag_quest_items\", 2, {}, 1, 1, {{itemID=9001,mapID=1519,x=0.5,y=0.5,title=\"잘못된 AreaID\"},{itemID=9002,x=0.5,y=0.5,title=\"mapID 누락\"}})\n",
+        )?;
+        let err = audit_lod_packs(bad_dir.path()).unwrap_err().to_string();
+        assert!(err.contains("invalid_uimap_id:bag_quest_items=1519"), "audit must reject AreaTableID 1519, got: {err}");
+        assert!(err.contains("missing_uimap_id_with_coords:bag_quest_items"), "audit must reject coords with nil mapID, got: {err}");
+        assert!(err.contains("trainer_coord_drift:1453:겔만 스톤핸드"), "audit must reject >3.5 unit trainer coord drift, got: {err}");
+
+        // Verify zero-coverage fail-closed guard when prof_trainers has rows but neither atlas_npcs nor map_quest_starts matches
+        fs::write(
+            adir.join("Pack_atlas_npcs_01.lua"),
+            "ForeverSuite_RegisterPack(\"atlas_npcs\", 2, {}, 1, 1, {{mapID=1453,name=\"다른 NPC (안내)\",x=0.5,y=0.5}})\n",
+        )?;
+        fs::write(
+            adir.join("Pack_map_quest_starts_01.lua"),
+            "ForeverSuite_RegisterPack(\"map_quest_starts\", 2, {}, 1, 1, {{mapID=1453,questID=9,x=0.5,y=0.5,level=15,minLevel=8,npc=\"다른 NPC\",title=\"퀘스트\"}})\n",
+        )?;
+        fs::write(
+            adir.join("Pack_bag_quest_items_01.lua"),
+            "ForeverSuite_RegisterPack(\"bag_quest_items\", 2, {}, 1, 1, {{itemID=9001,mapID=1453,x=0.5,y=0.5,title=\"정상\"}})\n",
+        )?;
+        let err_zero = audit_lod_packs(bad_dir.path()).unwrap_err().to_string();
+        assert!(err_zero.contains("trainer_coord_audit_zero_coverage"), "audit must fail-closed on 0 trainer coverage, got: {err_zero}");
         Ok(())
     }
 }

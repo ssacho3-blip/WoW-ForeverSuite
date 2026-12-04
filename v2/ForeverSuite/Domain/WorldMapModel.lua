@@ -17,25 +17,25 @@ ns.Domain.WorldMapModel = WorldMapModel
 
 -- Built-in essential capital / dungeon entrance fallback POIs (augmented automatically by ForeverSuite_Data_Atlas when loaded)
 WorldMapModel.CORE_POIS = {
-    { mapID = 1453, x = 0.5035, y = 0.6618, name = "스톰윈드 지하감옥 입구", category = "dungeon", faction = "A" },
+    { mapID = 1453, x = 0.5160, y = 0.6940, name = "스톰윈드 지하감옥 입구", category = "dungeon", faction = "A" },
     { mapID = 1453, x = 0.4956, y = 0.8580, name = "제니아 캐논 (마법사 상급자)", category = "trainer", class = "MAGE", faction = "A" },
     { mapID = 1453, x = 0.4843, y = 0.5022, name = "그레이슨 섀도브레이커 (성기사 상급자)", category = "trainer", class = "PALADIN", faction = "A" },
     { mapID = 1453, x = 0.4953, y = 0.4460, name = "대여사제 로레나 (사제 상급자)", category = "trainer", class = "PRIEST", faction = "A" },
     { mapID = 1453, x = 0.6735, y = 0.3625, name = "아인리스 브라이트스피어 (사냥꾼 상급자)", category = "trainer", class = "HUNTER", faction = "A" },
-    { mapID = 1453, x = 0.7820, y = 0.5320, name = "스테판 라이백 (요리 상급자)", category = "service", faction = "A" },
-    { mapID = 1454, x = 0.5250, y = 0.4950, name = "성난불길 협곡 입구", category = "dungeon", faction = "H" },
+    { mapID = 1453, x = 0.7820, y = 0.5320, name = "스테판 라이백 (요리 상급자)", category = "trainer", faction = "A" },
+    { mapID = 1454, x = 0.5280, y = 0.4960, name = "성난불길 협곡 입구", category = "dungeon", faction = "H" },
     { mapID = 1454, x = 0.3835, y = 0.8556, name = "페프레도 (마법사 상급자)", category = "trainer", class = "MAGE", faction = "H" },
     { mapID = 1454, x = 0.6605, y = 0.1853, name = "오르막 그림샷 (사냥꾼 상급자)", category = "trainer", class = "HUNTER", faction = "H" },
     { mapID = 1454, x = 0.3601, y = 0.8773, name = "시예라 (사제 상급자)", category = "trainer", class = "PRIEST", faction = "H" },
-    { mapID = 1454, x = 0.5750, y = 0.5390, name = "잠자 (요리 상급자)", category = "service", faction = "H" },
-    { mapID = 1436, x = 0.3816, y = 0.7748, name = "죽음의 폐광 입구", category = "dungeon", faction = "AH" },
-    { mapID = 1413, x = 0.4769, y = 0.3498, name = "통곡의 동굴 입구", category = "dungeon", faction = "AH" },
+    { mapID = 1454, x = 0.5750, y = 0.5390, name = "잠자 (요리 상급자)", category = "trainer", faction = "H" },
+    { mapID = 1436, x = 0.4200, y = 0.7200, name = "죽음의 폐광 입구", category = "dungeon", faction = "AH" },
+    { mapID = 1413, x = 0.4600, y = 0.3630, name = "통곡의 동굴 입구", category = "dungeon", faction = "AH" },
     { mapID = 1421, x = 0.4472, y = 0.6777, name = "그림자송곳니 성채 입구", category = "dungeon", faction = "AH" },
-    { mapID = 1420, x = 0.8508, y = 0.3138, name = "붉은십자군 수도원 입구", category = "dungeon", faction = "AH" },
-    { mapID = 1446, x = 0.3873, y = 0.1990, name = "줄파락 입구", category = "dungeon", faction = "AH" },
-    { mapID = 1427, x = 0.2715, y = 0.7248, name = "검은바위 나락 입구", category = "dungeon", faction = "AH" },
-    { mapID = 1422, x = 0.6905, y = 0.7297, name = "스칼로맨스 입구", category = "dungeon", faction = "AH" },
-    { mapID = 1423, x = 0.2609, y = 0.1044, name = "스트라솔름 입구", category = "dungeon", faction = "AH" },
+    { mapID = 1420, x = 0.8230, y = 0.3340, name = "붉은십자군 수도원 입구", category = "dungeon", faction = "AH" },
+    { mapID = 1446, x = 0.3873, y = 0.2010, name = "줄파락 입구", category = "dungeon", faction = "AH" },
+    { mapID = 1427, x = 0.3480, y = 0.8530, name = "검은바위 나락 입구", category = "dungeon", faction = "AH" },
+    { mapID = 1422, x = 0.6970, y = 0.7320, name = "스칼로맨스 입구", category = "dungeon", faction = "AH" },
+    { mapID = 1423, x = 0.2650, y = 0.1040, name = "스트라솔름 입구", category = "dungeon", faction = "AH" },
 }
 
 -- Computes normalized WoW map coordinates (0..1, top-left origin) from raw screen cursor position and canvas metrics.
