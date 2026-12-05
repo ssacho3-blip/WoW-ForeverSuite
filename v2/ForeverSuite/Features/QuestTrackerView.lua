@@ -775,23 +775,31 @@ local TRUSTED_TURNIN_SOURCES = {
     blizz_map_waypoint = true,
     blizz_map_poi = true,
     fs_pack_quest_routes = true,
+    fs_pack_dungeon_turnin = true,
 }
 
--- Read already-loaded dialogue turn-in route without triggering LoadAddOn during QUEST_LOG_UPDATE.
+-- Read already-loaded dialogue/turnin route without triggering LoadAddOn during QUEST_LOG_UPDATE.
 local function LookupLoadedDialogueRoute(questID)
     local packs = _G.ForeverSuiteData and _G.ForeverSuiteData.packs
     local qr = packs and packs.quest_routes
     if type(qr) ~= "table" or type(qr.entries) ~= "table" then
         return nil
     end
+    local turninFallback = nil
     for _, e in ipairs(qr.entries) do
-        if type(e) == "table" and e.kind == "dialogue" and e.questID == questID
-            and type(e.mapID) == "number" and e.mapID > 0
+        if type(e) == "table" and e.questID == questID
+            and type(e.mapID) == "number" and e.mapID > 0 and e.mapID < 1e9 and e.mapID == e.mapID and math.floor(e.mapID) == e.mapID
+            and type(e.x) == "number" and type(e.y) == "number"
+            and e.x == e.x and e.y == e.y and e.x >= 0 and e.x <= 1 and e.y >= 0 and e.y <= 1
         then
-            return e
+            if e.kind == "dialogue" then
+                return e
+            elseif e.kind == "turnin" and not turninFallback then
+                turninFallback = e
+            end
         end
     end
-    return nil
+    return turninFallback
 end
 
 function QuestTrackerView:ClearTurnInCache(onlyUnresolved)

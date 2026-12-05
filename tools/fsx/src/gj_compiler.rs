@@ -634,6 +634,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
     let mut all_prov: Vec<GjPackProvenance> = Vec::new();
     let mut staged_addons: Vec<StagedAddon> = Vec::new();
     let mut referenced_item_rows: Vec<String> = Vec::new();
+    let mut dungeon_turnin_route_rows: Vec<String> = Vec::new();
 
     let stage_res: Result<()> = (|| {
         // ---------------------------------------------------------------------
@@ -721,6 +722,12 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonBossRouteData223.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonKrolSteps259.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonOtherSteps259.lua", false, &mut src)?;
+            lua.load("GJCompanion.Quests = GJCompanion.Quests or {}; GJCompanion.QuestFinishLocations = GJCompanion.QuestFinishLocations or {}; GJCompanion.DungeonPrerequisites = GJCompanion.DungeonPrerequisites or {}; GJCompanion.DungeonInside = GJCompanion.DungeonInside or {}")
+                .set_mode(ChunkMode::Text)
+                .exec()
+                .map_err(|e| anyhow::anyhow!("Dungeon readiness table init failed: {e}"))?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonQuestReadiness196.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/MapServiceNPCData.lua", false, &mut src)?;
             exec_zip_lua_patched(
                 &lua,
                 &mut archive,
@@ -956,20 +963,193 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local seen = {}
                 local prereqs = C.DungeonPrerequisites or {}
                 local insides = C.DungeonInside or {}
-                local qStartById = {}
-                for mid, blob in pairs(C.MapQuestStartZones or {}) do
-                    if type(mid) == "number" and type(blob) == "string" then
+                local qStartById, qStartList, npcCoordById = {}, {}, {}
+                local function addNpcCoord(nid, mid, x, y)
+                    if type(nid) ~= "number" or nid <= 0 or type(mid) ~= "number" or mid <= 0 then return end
+                    if type(x) ~= "number" or type(y) ~= "number" or x < 0 or x > 1 or y < 0 or y > 1 then return end
+                    if mid == 1453 and y < 0.23 then return end
+                    npcCoordById[nid] = npcCoordById[nid] or {}
+                    local list = npcCoordById[nid][mid]
+                    if not list then list = {}; npcCoordById[nid][mid] = list end
+                    list[#list + 1] = { x = x, y = y }
+                end
+                local mapIdsSorted = {}
+                for mid in pairs(C.MapQuestStartZones or {}) do
+                    if type(mid) == "number" then mapIdsSorted[#mapIdsSorted + 1] = mid end
+                end
+                table.sort(mapIdsSorted)
+                for _, mid in ipairs(mapIdsSorted) do
+                    local blob = C.MapQuestStartZones[mid]
+                    if type(blob) == "string" then
                         for line in string.gmatch(blob, "[^\r\n]+") do
-                            local f1, f2, f3 = string.match(line, "^(%d+)|(%d+)|(%d+)|")
-                            local qid, rx, ry = tonumber(f1), tonumber(f2), tonumber(f3)
+                            local f = {}
+                            local startIdx = 1
+                            while true do
+                                local sep = string.find(line, "|", startIdx, true)
+                                if sep then
+                                    f[#f + 1] = string.sub(line, startIdx, sep - 1)
+                                    startIdx = sep + 1
+                                else
+                                    f[#f + 1] = string.sub(line, startIdx)
+                                    break
+                                end
+                            end
+                            local qid, rx, ry = tonumber(f[1]), tonumber(f[2]), tonumber(f[3])
+                            local npcId = tonumber(f[15])
                             if qid and rx and ry and rx >= 0 and rx <= 10000 and ry >= 0 and ry <= 10000 then
+                                local fx, fy = rx / 10000.0, ry / 10000.0
                                 qStartById[qid] = qStartById[qid] or {}
                                 local list = qStartById[qid][mid]
                                 if not list then list = {}; qStartById[qid][mid] = list end
-                                list[#list + 1] = { x = rx / 10000.0, y = ry / 10000.0 }
+                                list[#list + 1] = { x = fx, y = fy, npcID = npcId }
+                                qStartList[qid] = qStartList[qid] or {}
+                                qStartList[qid][#qStartList[qid] + 1] = { mapID = mid, x = fx, y = fy, npcID = npcId, npc = f[14] or "" }
+                                if npcId and npcId > 0 then
+                                    addNpcCoord(npcId, mid, fx, fy)
+                                end
                             end
                         end
                     end
+                end
+                for mid, npcs in pairs(C.MapServiceNPCs or {}) do
+                    if type(mid) == "number" and type(npcs) == "table" then
+                        for _, sn in ipairs(npcs) do
+                            if type(sn) == "table" and type(sn.id) == "number" and type(sn.x) == "number" and type(sn.y) == "number" then
+                                local sx, sy = sn.x, sn.y
+                                if sx > 1 or sy > 1 then sx, sy = sx / 100.0, sy / 100.0 end
+                                addNpcCoord(sn.id, mid, sx, sy)
+                            end
+                        end
+                    end
+                end
+                local function snapSameMap(refs, lx, ly)
+                    if not (refs and #refs > 0) then return lx, ly, false end
+                    local bestRef, minD = nil, 999
+                    for _, cand in ipairs(refs) do
+                        local d = math.sqrt((lx - cand.x) ^ 2 + (ly - cand.y) ^ 2)
+                        if d < minD then minD = d; bestRef = cand end
+                    end
+                    if bestRef and minD > 0.02 then
+                        return bestRef.x, bestRef.y, true
+                    end
+                    return lx, ly, true
+                end
+                local function pointsAreCompact(list)
+                    if not (type(list) == "table" and #list > 0) then return false end
+                    for i = 1, #list do
+                        local a = list[i]
+                        for j = i + 1, #list do
+                            local b = list[j]
+                            local dx = (b.x or 0) - (a.x or 0)
+                            local dy = (b.y or 0) - (a.y or 0)
+                            if math.sqrt(dx * dx + dy * dy) > 0.02 then
+                                return false
+                            end
+                        end
+                    end
+                    return true
+                end
+                local function pickSingleMapFromList(list, requiredMid)
+                    if not (type(list) == "table" and #list > 0) then return nil end
+                    local filtered = {}
+                    if requiredMid ~= nil then
+                        for _, item in ipairs(list) do
+                            if item.mapID == requiredMid then filtered[#filtered + 1] = item end
+                        end
+                    else
+                        local firstMid = list[1].mapID
+                        for _, item in ipairs(list) do
+                            if item.mapID ~= firstMid then return nil end
+                            filtered[#filtered + 1] = item
+                        end
+                    end
+                    if #filtered == 0 or not pointsAreCompact(filtered) then return nil end
+                    return filtered[1]
+                end
+                local function pickSingleNpcCoord(nid, requiredMid)
+                    local byMap = (type(nid) == "number" and nid > 0) and npcCoordById[nid] or nil
+                    if not byMap then return nil end
+                    if requiredMid ~= nil then
+                        local pts = byMap[requiredMid]
+                        if pts and pointsAreCompact(pts) then
+                            return { mapID = requiredMid, x = pts[1].x, y = pts[1].y }
+                        end
+                        return nil
+                    end
+                    local onlyMid, onlyList = nil, nil
+                    for mid, pts in pairs(byMap) do
+                        if onlyMid ~= nil then return nil end
+                        onlyMid, onlyList = mid, pts
+                    end
+                    if onlyMid and onlyList and pointsAreCompact(onlyList) then
+                        return { mapID = onlyMid, x = onlyList[1].x, y = onlyList[1].y }
+                    end
+                    return nil
+                end
+                local function reconcilePoint(pt, qidHint, npcHint, isStart)
+                    local npcId = (type(pt) == "table" and (tonumber(pt.npcID) or tonumber(pt.npc))) or (isStart and type(npcHint) == "number" and npcHint) or 0
+                    local mid = (type(pt) == "table" and type(pt.mapID) == "number" and pt.mapID > 0) and pt.mapID or nil
+                    local lx = (type(pt) == "table" and type(pt.x) == "number") and pt.x or nil
+                    local ly = (type(pt) == "table" and type(pt.y) == "number") and pt.y or nil
+                    if lx and ly and (lx > 1 or ly > 1) then lx, ly = lx / 100.0, ly / 100.0 end
+                    if mid and lx and ly then
+                        local matched = false
+                        if isStart and qidHint and qStartById[qidHint] and qStartById[qidHint][mid] then
+                            lx, ly, matched = snapSameMap(qStartById[qidHint][mid], lx, ly)
+                        end
+                        if (not matched) and npcId > 0 and npcCoordById[npcId] and npcCoordById[npcId][mid] then
+                            lx, ly, matched = snapSameMap(npcCoordById[npcId][mid], lx, ly)
+                        end
+                        if mid == 1453 and ly < 0.23 then
+                            -- Reject un-reconciled Classic 1.12 Stormwind pre-Harbor coordinate (never snap turn-in to starter!)
+                            return nil, nil, nil
+                        end
+                        if lx >= 0 and lx <= 1 and ly >= 0 and ly <= 1 then
+                            return mid, lx, ly
+                        end
+                        return nil, nil, nil
+                    end
+                    -- Preserve explicit mapID when partial point is provided (never jump to a different map!)
+                    if isStart and qidHint then
+                        local cand = pickSingleMapFromList(qStartList[qidHint], mid)
+                        if cand and not (cand.mapID == 1453 and cand.y < 0.23) then
+                            return cand.mapID, cand.x, cand.y
+                        end
+                    end
+                    if npcId > 0 then
+                        local cand = pickSingleNpcCoord(npcId, mid)
+                        if cand and not (cand.mapID == 1453 and cand.y < 0.23) then
+                            return cand.mapID, cand.x, cand.y
+                        end
+                    end
+                    return nil, nil, nil
+                end
+                local function cleanLandmarkNote(s)
+                    if type(s) ~= "string" then return "" end
+                    local out = string.gsub(s, "%s*·%s*정확한 좌표 확인 중", "")
+                    return string.gsub(out, "^%s*(.-)%s*$", "%1")
+                end
+                C.__FS_ReconcilePoint = reconcilePoint
+                C.__FS_CleanLandmarkNote = cleanLandmarkNote
+                C.__FS_QStartList = qStartList
+                C.__FS_DungeonByQid = {}
+                C.__FS_TurninByQid = {}
+                local function recordTurnin(qid, primaryPt, secondaryPt)
+                    if type(qid) ~= "number" or qid <= 0 then return nil end
+                    for i = 1, 2 do
+                        local tiPt = (i == 1) and primaryPt or secondaryPt
+                        if type(tiPt) == "table" then
+                            local tm, tx, ty = reconcilePoint(tiPt, qid, nil, false)
+                            if tm and tx and ty then
+                                local tNpc = cleanLandmarkNote(tostring(tiPt.note or ""))
+                                if not C.__FS_TurninByQid[qid] then
+                                    C.__FS_TurninByQid[qid] = { mapID = tm, x = tx, y = ty, npc = tNpc }
+                                end
+                                return tm, tx, ty, tNpc
+                            end
+                        end
+                    end
+                    return nil
                 end
                 for _, d in ipairs(C.Dungeons or {}) do
                     local dKey = tostring(d.key or d.name or "")
@@ -980,6 +1160,15 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             local sk = dKey .. ":" .. tostring(q.id)
                             if not seen[sk] then
                                 seen[sk] = true
+                                if not C.__FS_DungeonByQid[q.id] then
+                                    C.__FS_DungeonByQid[q.id] = dName
+                                end
+                                local prereqVal = type(prereqs[q.id]) == "number" and prereqs[q.id] or 0
+                                if prereqVal == 0 and type(q.any196) == "table" and type(q.any196[1]) == "number" then
+                                    prereqVal = q.any196[1]
+                                end
+                                local isInside = (insides[q.id] == true) or (q.inside196 == true)
+                                local npcStr = tostring(q.npc or q.giver196 or "")
                                 local row = {
                                     dungeonKey = dKey,
                                     dungeonName = dName,
@@ -988,29 +1177,23 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                     level = type(q.level) == "number" and q.level or 0,
                                     minLevel = type(q.minLevel) == "number" and q.minLevel or 0,
                                     faction = tostring(q.faction or d.guideFaction or d.faction or "Both"),
-                                    npc = tostring(q.npc or ""),
+                                    npc = npcStr,
                                     objective = tostring(q.objective or ""),
                                     chain = tostring(q.chain or ""),
-                                    prereqID = type(prereqs[q.id]) == "number" and prereqs[q.id] or 0,
-                                    inside = insides[q.id] == true,
+                                    prereqID = prereqVal,
+                                    inside = isInside,
                                 }
-                                if type(q.location) == "table" and type(q.location.mapID) == "number" and type(q.location.x) == "number" and type(q.location.y) == "number" then
-                                    local lx, ly = q.location.x, q.location.y
-                                    if lx > 1 or ly > 1 then lx, ly = lx / 100.0, ly / 100.0 end
-                                    local refs = qStartById[q.id] and qStartById[q.id][q.location.mapID] or nil
-                                    if refs and #refs > 0 then
-                                        local bestRef, minD = nil, 999
-                                        for _, cand in ipairs(refs) do
-                                            local d = math.sqrt((lx - cand.x) ^ 2 + (ly - cand.y) ^ 2)
-                                            if d < minD then minD = d; bestRef = cand end
-                                        end
-                                        if bestRef and minD > 0.02 then
-                                            lx, ly = bestRef.x, bestRef.y
-                                        end
+                                if not isInside then
+                                    local sm, sx, sy = reconcilePoint(q.location or q.startLocation, q.id, q.npcID, true)
+                                    if sm and sx and sy then
+                                        row.mapID = sm; row.x = sx; row.y = sy
+                                        row.npc = cleanLandmarkNote(row.npc)
                                     end
-                                    if lx >= 0 and lx <= 1 and ly >= 0 and ly <= 1 then
-                                        row.mapID = q.location.mapID; row.x = lx; row.y = ly
-                                    end
+                                end
+                                local tm, tx, ty, tNpc = recordTurnin(q.id, q.turninLocation, C.QuestFinishLocations and C.QuestFinishLocations[q.id] or nil)
+                                if tm and tx and ty then
+                                    row.turninMapID = tm; row.turninX = tx; row.turninY = ty
+                                    if tNpc and tNpc ~= "" then row.turninNpc = tNpc end
                                 end
                                 rows[#rows+1] = row
                             end
@@ -1018,6 +1201,15 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             skip = skip + 1
                         end
                     end
+                end
+                -- Also capture turn-in locations for breadcrumb/outdoor chain quests kept in C.Quests / C.QuestFinishLocations
+                local qAllIds = {}
+                for qid in pairs(C.Quests or {}) do if type(qid) == "number" then qAllIds[#qAllIds + 1] = qid end end
+                for qid in pairs(C.QuestFinishLocations or {}) do if type(qid) == "number" and not (C.Quests and C.Quests[qid]) then qAllIds[#qAllIds + 1] = qid end end
+                table.sort(qAllIds)
+                for _, qid in ipairs(qAllIds) do
+                    local q = C.Quests and C.Quests[qid]
+                    recordTurnin(qid, type(q) == "table" and q.turninLocation or nil, C.QuestFinishLocations and C.QuestFinishLocations[qid] or nil)
                 end
                 table.sort(rows, function(a,b)
                     if a.dungeonName ~= b.dungeonName then return a.dungeonName < b.dungeonName end
@@ -1159,6 +1351,10 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 r#"
                 local C = GJCompanion
                 local rows, inp, skip = {}, 0, 0
+                local reconcile = C.__FS_ReconcilePoint
+                local cleanNote = C.__FS_CleanLandmarkNote or function(s) return tostring(s or "") end
+                local dungeonByQid = C.__FS_DungeonByQid or {}
+                local turninByQid = C.__FS_TurninByQid or {}
                 local qids = {}
                 for qid in pairs(C.DungeonVerifiedSteps259 or {}) do
                     if type(qid) == "number" then qids[#qids+1] = qid end
@@ -1172,6 +1368,11 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         for _, r in ipairs(s.requires or {}) do
                             if type(r) == "number" then reqs[#reqs+1] = tostring(r) end
                         end
+                        local excl = {}
+                        for _, e in ipairs(s.exclusiveTo or {}) do
+                            if type(e) == "number" then excl[#excl+1] = tostring(e) end
+                        end
+                        local dName = (type(s.dungeon) == "string" and s.dungeon ~= "") and s.dungeon or (dungeonByQid[qid] or "")
                         local row = {
                             questID = qid,
                             title = s.name,
@@ -1181,16 +1382,33 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             giver = tostring(s.giver or ""),
                             npcID = type(s.npcID) == "number" and s.npcID or 0,
                             source = tostring(s.source or s.note or ""),
-                            dungeon = tostring(s.dungeon or ""),
+                            dungeon = dName,
                             requiresCsv = table.concat(reqs, ","),
                             supersededBy = type(s.supersededBy) == "number" and s.supersededBy or 0,
                         }
-                        if type(s.mapID) == "number" and type(s.x) == "number" and type(s.y) == "number" then
+                        if #excl > 0 then
+                            row.exclusiveCsv = table.concat(excl, ",")
+                        end
+                        local isIndoorOrItem = (s.kind == "instance" or s.kind == "item")
+                        if type(reconcile) == "function" and not isIndoorOrItem then
+                            local hasAnyLoc = (type(s.mapID) == "number" and s.mapID > 0) or type(s.x) == "number" or type(s.y) == "number"
+                            local rawPt = hasAnyLoc and { mapID = s.mapID, x = s.x, y = s.y, npcID = s.npcID } or nil
+                            local sm, sx, sy = reconcile(rawPt, qid, s.npcID, true)
+                            if sm and sx and sy then
+                                row.mapID = sm; row.x = sx; row.y = sy
+                                row.source = cleanNote(row.source)
+                            end
+                        elseif type(s.mapID) == "number" and type(s.x) == "number" and type(s.y) == "number" then
                             local nx, ny = s.x, s.y
                             if nx > 1 or ny > 1 then nx, ny = nx / 100.0, ny / 100.0 end
                             if nx >= 0 and nx <= 1 and ny >= 0 and ny <= 1 then
                                 row.mapID = s.mapID; row.x = nx; row.y = ny
                             end
+                        end
+                        local ti = turninByQid[qid]
+                        if type(ti) == "table" and type(ti.mapID) == "number" and type(ti.x) == "number" and type(ti.y) == "number" then
+                            row.turninMapID = ti.mapID; row.turninX = ti.x; row.turninY = ti.y
+                            if type(ti.npc) == "string" and ti.npc ~= "" then row.turninNpc = ti.npc end
                         end
                         rows[#rows+1] = row
                     else
@@ -1200,6 +1418,36 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 return { input = inp, skipped = skip, rows = rows }
                 "#,
             )?;
+
+            let (_, _, ti_route_rows) = collect_entries_from_lua(
+                &lua,
+                r#"
+                local C = GJCompanion
+                local rows, inp = {}, 0
+                local tMap = C.__FS_TurninByQid or {}
+                local ids = {}
+                for qid in pairs(tMap) do
+                    if type(qid) == "number" and qid > 0 then ids[#ids + 1] = qid end
+                end
+                table.sort(ids)
+                for _, qid in ipairs(ids) do
+                    inp = inp + 1
+                    local ti = tMap[qid]
+                    if type(ti) == "table" and type(ti.mapID) == "number" and type(ti.x) == "number" and type(ti.y) == "number" then
+                        rows[#rows + 1] = {
+                            kind = "turnin",
+                            questID = qid,
+                            mapID = ti.mapID,
+                            x = ti.x,
+                            y = ti.y,
+                            title = (type(ti.npc) == "string" and ti.npc ~= "") and ti.npc or ("완료 보고 #" .. tostring(qid)),
+                        }
+                    end
+                end
+                return { input = inp, skipped = 0, rows = rows }
+                "#,
+            )?;
+            dungeon_turnin_route_rows = ti_route_rows;
 
             let (pt_in, pt_skip, pt_rows) = collect_entries_from_lua(
                 &lua,
@@ -2528,6 +2776,24 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 end
                             end
                         end
+                        local sideVal = type(q.side) == "number" and q.side or 3
+                        if type(q.raceMask) == "number" and q.raceMask > 0 and q.raceMask < 256 and math.floor(q.raceMask) == q.raceMask then
+                            -- Classic race bits: Alliance = 1(Human)+4(Dwarf)+8(NE)+64(Gnome)=77; Horde = 2(Orc)+16(UD)+32(Tauren)+128(Troll)=178
+                            local rem = math.floor(q.raceMask)
+                            local hasA, hasH, hasOther = false, false, false
+                            local bitVal = 1
+                            while rem > 0 do
+                                if (rem % 2) == 1 then
+                                    if bitVal == 1 or bitVal == 4 or bitVal == 8 or bitVal == 64 then hasA = true
+                                    elseif bitVal == 2 or bitVal == 16 or bitVal == 32 or bitVal == 128 then hasH = true
+                                    else hasOther = true end
+                                end
+                                rem = math.floor(rem / 2)
+                                bitVal = bitVal * 2
+                            end
+                            if hasA and (not hasH) and (not hasOther) then sideVal = 1
+                            elseif hasH and (not hasA) and (not hasOther) then sideVal = 2 end
+                        end
                         local row = {
                             questID = id,
                             title = q.name,
@@ -2535,7 +2801,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             level = type(q.level) == "number" and q.level or 0,
                             minLevel = type(q.minLevel) == "number" and q.minLevel or 0,
                             classMask = type(q.classMask) == "number" and q.classMask or 0,
-                            side = type(q.side) == "number" and q.side or 3,
+                            side = sideVal,
                             zone = "Lv." .. tostring(q.level or 0) .. " (최소 " .. tostring(q.minLevel or 0) .. ")",
                             walkthrough = table.concat(stepLines, "\n"),
                             chainCsv = table.concat(nextIds, ","),
@@ -3215,7 +3481,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 &[("local tips={", "GJCompanion.GrowthTips5042={")],
             )?;
 
-            let (qr_in, qr_skip, qr_rows) = collect_entries_from_lua(
+            let (mut qr_in, qr_skip, mut qr_rows) = collect_entries_from_lua(
                 &lua,
                 r#"
                 local C = GJCompanion
@@ -3226,17 +3492,25 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 for _, qid in ipairs(fIds) do
                     inp = inp + 1
                     local f = C.QuestDialogueFinish[qid]
-                    if type(f) == "table" and type(f[1]) == "number" and type(f[2]) == "number" and type(f[3]) == "number" then
+                    if type(f) == "table" and type(f[1]) == "number" and f[1] > 0 and f[1] < 1e9 and f[1] == f[1] and math.floor(f[1]) == f[1]
+                        and type(f[2]) == "number" and type(f[3]) == "number"
+                    then
                         local nx, ny = f[2], f[3]
                         if nx > 1 or ny > 1 then nx, ny = nx / 100.0, ny / 100.0 end
-                        rows[#rows+1] = {
-                            kind = "dialogue",
-                            questID = qid,
-                            mapID = f[1],
-                            x = nx,
-                            y = ny,
-                            title = tostring(f[4] or ("퀘스트 #" .. tostring(qid))),
-                        }
+                        if nx == nx and ny == ny and nx >= 0 and nx <= 1 and ny >= 0 and ny <= 1
+                            and not (f[1] == 1453 and ny < 0.23)
+                        then
+                            rows[#rows+1] = {
+                                kind = "dialogue",
+                                questID = qid,
+                                mapID = f[1],
+                                x = nx,
+                                y = ny,
+                                title = tostring(f[4] or ("퀘스트 #" .. tostring(qid))),
+                            }
+                        else
+                            skip = skip + 1
+                        end
                     else
                         skip = skip + 1
                     end
@@ -3275,6 +3549,29 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 return { input = inp, skipped = skip, rows = rows }
                 "#,
             )?;
+            if !dungeon_turnin_route_rows.is_empty() {
+                let mut seen_turnin_qids = std::collections::HashSet::new();
+                for r in &qr_rows {
+                    if r.contains("kind=\"dialogue\"") && r.contains("mapID=") && r.contains("x=") && r.contains("y=") {
+                        if let Some(pos) = r.find("questID=") {
+                            let rest = &r[pos + 8..];
+                            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            if !digits.is_empty() {
+                                seen_turnin_qids.insert(digits);
+                            }
+                        }
+                    }
+                }
+                for tr in &dungeon_turnin_route_rows {
+                    let qid_key = tr.find("questID=").map(|pos| {
+                        tr[pos + 8..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>()
+                    }).unwrap_or_default();
+                    if !qid_key.is_empty() && seen_turnin_qids.insert(qid_key) {
+                        qr_rows.push(tr.clone());
+                        qr_in += 1;
+                    }
+                }
+            }
 
             let (qc_in, qc_skip, qc_rows) = collect_entries_from_lua(
                 &lua,
@@ -4164,6 +4461,36 @@ pub fn audit_lod_packs(v2_root: &Path) -> Result<()> {
                                 badCoords = badCoords + 1
                             end
                         end
+                        if r.turninMapID ~= nil then
+                            if type(r.turninMapID) ~= "number" or not VALID_UIMAP[r.turninMapID] then
+                                badMaps = badMaps + 1
+                                if #issues < 30 then issues[#issues + 1] = "invalid_turnin_uimap_id:" .. pid .. "=" .. tostring(r.turninMapID) end
+                            elseif r.turninX == nil or r.turninY == nil then
+                                badCoords = badCoords + 1
+                                if #issues < 30 then issues[#issues + 1] = "missing_turnin_coords_with_mapid:" .. pid end
+                            end
+                        elseif r.turninX ~= nil or r.turninY ~= nil then
+                            badMaps = badMaps + 1
+                            if #issues < 30 then issues[#issues + 1] = "missing_turnin_uimap_id_with_coords:" .. pid end
+                        end
+                        if r.turninX ~= nil or r.turninY ~= nil then
+                            if type(r.turninX) ~= "number" or type(r.turninY) ~= "number"
+                                or r.turninX ~= r.turninX or r.turninY ~= r.turninY
+                                or r.turninX < 0 or r.turninX > 1 or r.turninY < 0 or r.turninY > 1
+                            then
+                                badCoords = badCoords + 1
+                            end
+                        end
+                        if pid == "dungeon_quests" or pid == "dungeon_steps" or pid == "quest_routes" then
+                            if r.mapID == 1453 and type(r.y) == "number" and r.y < 0.23 then
+                                badCoords = badCoords + 1
+                                if #issues < 30 then issues[#issues + 1] = "legacy_112_stormwind_start:" .. pid .. "#" .. tostring(r.questID or "?") end
+                            end
+                            if r.turninMapID == 1453 and type(r.turninY) == "number" and r.turninY < 0.23 then
+                                badCoords = badCoords + 1
+                                if #issues < 30 then issues[#issues + 1] = "legacy_112_stormwind_turnin:" .. pid .. "#" .. tostring(r.questID or "?") end
+                            end
+                        end
                         if type(r.title) == "string" and string.match(r.title, "^아이템 #%d+$") then
                             placeholders = placeholders + 1
                             if #issues < 30 then issues[#issues + 1] = "placeholder:" .. pid .. "#" .. tostring(r.itemID or "?") end
@@ -4726,6 +5053,34 @@ local rows={
         )?;
         let err_zero = audit_lod_packs(bad_dir.path()).unwrap_err().to_string();
         assert!(err_zero.contains("trainer_coord_audit_zero_coverage"), "audit must fail-closed on 0 trainer coverage, got: {err_zero}");
+        Ok(())
+    }
+
+    #[test]
+    fn v697_audit_rejects_bad_turnin_and_legacy_112_stormwind_coords() -> Result<()> {
+        let d = tempdir()?;
+        let adir = d.path().join("ForeverSuite_Data_All");
+        fs::create_dir_all(&adir)?;
+        let reqs = [
+            "dungeons", "dungeon_bosses", "dungeon_quests", "dungeon_loot",
+            "bis", "rewards", "atlas_npcs", "map_quest_starts", "item_catalog", "quest_routes",
+        ];
+        for req in reqs {
+            let body = if req == "dungeon_quests" {
+                "ForeverSuite_RegisterPack(\"dungeon_quests\", 2, {}, 1, 1, {{questID=2928,mapID=1453,x=0.554,y=0.124,turninMapID=1453,turninX=0.554,turninY=0.124,title=\"회전천공식 발굴기\"},{questID=2923,turninMapID=9999,turninX=0.5,turninY=0.5,title=\"잘못된 완료 맵\"},{questID=2925,turninX=0.5,turninY=0.5,title=\"완료 맵 누락\"},{questID=2927,turninMapID=1426,title=\"완료 좌표 누락\"}})\n".to_string()
+            } else if req == "map_quest_starts" {
+                "ForeverSuite_RegisterPack(\"map_quest_starts\", 2, {}, 1, 1, {{mapID=1453,questID=2928,x=0.6263,y=0.3411,level=30,minLevel=20,npc=\"소리없는 쇼니\",title=\"회전천공식 발굴기\"}})\n".to_string()
+            } else {
+                format!("ForeverSuite_RegisterPack(\"{req}\", 2, {{}}, 1, 1, {{{{itemID=100,title=\"정상 아이템\"}}}})\n")
+            };
+            fs::write(adir.join(format!("Pack_{req}_01.lua")), body)?;
+        }
+        let err = audit_lod_packs(d.path()).unwrap_err().to_string();
+        assert!(err.contains("legacy_112_stormwind_start:dungeon_quests#2928"), "must catch legacy 1.12 Stormwind start, got: {err}");
+        assert!(err.contains("legacy_112_stormwind_turnin:dungeon_quests#2928"), "must catch legacy 1.12 Stormwind turnin, got: {err}");
+        assert!(err.contains("invalid_turnin_uimap_id:dungeon_quests=9999"), "must catch invalid turninMapID, got: {err}");
+        assert!(err.contains("missing_turnin_uimap_id_with_coords:dungeon_quests"), "must catch turnin coords without turninMapID, got: {err}");
+        assert!(err.contains("missing_turnin_coords_with_mapid:dungeon_quests"), "must catch turninMapID without coords, got: {err}");
         Ok(())
     }
 }

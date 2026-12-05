@@ -258,6 +258,12 @@ function UnitName(u)
     if u == "player" or not u then return _G.__FS_MOCK.playerName end
     return (_G.__FS_MOCK.unitNames or {})[u]
 end
+function UnitIsPlayer(u)
+    local ov = _G.__FS_MOCK.unitIsPlayerFlags
+    if ov and ov[u] ~= nil then return ov[u] end
+    if u == "player" then return true end
+    return (_G.__FS_MOCK.unitNames or {})[u] ~= nil
+end
 function UnitIsUnit(a, b)
     if a == b then return true end
     local map = _G.__FS_MOCK.unitIsPlayer or {}

@@ -360,6 +360,13 @@ end
 
 local CAPITAL_MAP_IDS = { 1453, 1454, 1455, 1456, 1457, 1458 }
 
+function GameAdapters.IsQuestReadyForTurnIn(questID)
+    if SafeAPI.IsSecret(questID) or type(questID) ~= "number" or questID <= 0 then
+        return false
+    end
+    return SafeAPI.IsQuestInLog(questID) and ReadQuestReadyState(questID)
+end
+
 -- 4-Tier Zero-Taint, C_Secrets-safe Quest Waypoint Resolver (WoW Forever 1.60.1 + ForeverSuite LoD DB fallback).
 -- Returns { mapID, x, y, isComplete, title, waypointText, source } or nil.
 function GameAdapters.ResolveQuestWaypoint(questID, allowLoadPacks)
@@ -460,16 +467,81 @@ function GameAdapters.ResolveQuestWaypoint(questID, allowLoadPacks)
     -- Tier 4: ForeverSuite compiled LoD Quest Coordinate DB fallback (OOC lazy-load only when requested)
     if allowLoadPacks and not SafeAPI.InCombat() then
         SafeAPI.LoadDataPack("ForeverSuite_Data_QuestExtra")
+        SafeAPI.LoadDataPack("ForeverSuite_Data_Dungeon")
         SafeAPI.LoadDataPack("ForeverSuite_Data_MapPins")
     end
     local packs = _G.ForeverSuiteData and _G.ForeverSuiteData.packs
     if type(packs) == "table" then
-        local order = { "quest_routes", "class_quests", "dungeon_quests", "map_quest_starts" }
+        -- Pass 1 (Complete / ready to turn in): prioritize verified Turn-In NPC coordinates over Start NPC
+        if isComplete then
+            local qr = packs.quest_routes
+            if type(qr) == "table" and type(qr.entries) == "table" then
+                local turninCand = nil
+                for _, e in ipairs(qr.entries) do
+                    if type(e) == "table" and e.questID == questID and IsValidWaypoint(e.mapID, e.x, e.y) then
+                        if e.kind == "dialogue" then
+                            return {
+                                mapID = e.mapID,
+                                x = e.x,
+                                y = e.y,
+                                isComplete = true,
+                                title = title or e.title,
+                                waypointText = (type(e.title) == "string" and e.title ~= "") and ("완료 보고: " .. e.title) or wpText,
+                                source = "fs_pack_quest_routes",
+                            }
+                        elseif e.kind == "turnin" and not turninCand then
+                            turninCand = e
+                        end
+                    end
+                end
+                if turninCand then
+                    return {
+                        mapID = turninCand.mapID,
+                        x = turninCand.x,
+                        y = turninCand.y,
+                        isComplete = true,
+                        title = title or turninCand.title,
+                        waypointText = (type(turninCand.title) == "string" and turninCand.title ~= "") and ("완료 보고: " .. turninCand.title) or wpText,
+                        source = "fs_pack_dungeon_turnin",
+                    }
+                end
+            end
+            for _, packKey in ipairs({ "dungeon_quests", "dungeon_steps" }) do
+                local pack = packs[packKey]
+                if type(pack) == "table" and type(pack.entries) == "table" then
+                    for _, e in ipairs(pack.entries) do
+                        if type(e) == "table" and e.questID == questID and IsValidWaypoint(e.turninMapID, e.turninX, e.turninY) then
+                            local npcLbl = (type(e.turninNpc) == "string" and e.turninNpc ~= "" and e.turninNpc)
+                                or (type(e.npc) == "string" and e.npc ~= "" and e.npc)
+                                or (type(e.giver) == "string" and e.giver ~= "" and e.giver)
+                                or (type(e.title) == "string" and e.title) or ""
+                            return {
+                                mapID = e.turninMapID,
+                                x = e.turninX,
+                                y = e.turninY,
+                                isComplete = true,
+                                title = title or e.title,
+                                waypointText = (npcLbl ~= "") and ("완료 보고: " .. npcLbl) or wpText,
+                                source = "fs_pack_dungeon_turnin",
+                            }
+                        end
+                    end
+                end
+            end
+            -- Fail-closed for completed quests: never redirect a completed quest back to a Start-NPC pack when no verified turn-in exists
+            return nil
+        end
+
+        -- Pass 2 (In-progress only): start / objective route lookup (strictly exclude turn-in / dialogue finish routes)
+        local order = { "quest_routes", "class_quests", "dungeon_quests", "dungeon_steps", "map_quest_starts" }
         for _, packKey in ipairs(order) do
             local pack = packs[packKey]
             if type(pack) == "table" and type(pack.entries) == "table" then
                 for _, e in ipairs(pack.entries) do
-                    if type(e) == "table" and e.questID == questID and IsValidWaypoint(e.mapID, e.x, e.y) then
+                    if type(e) == "table" and e.questID == questID
+                        and (packKey ~= "quest_routes" or (e.kind ~= "turnin" and e.kind ~= "dialogue"))
+                        and IsValidWaypoint(e.mapID, e.x, e.y)
+                    then
                         local note = (type(e.npc) == "string" and e.npc ~= "" and ("NPC: " .. e.npc))
                             or (type(e.giver) == "string" and e.giver ~= "" and ("NPC: " .. e.giver))
                             or (type(e.title) == "string" and e.title) or wpText

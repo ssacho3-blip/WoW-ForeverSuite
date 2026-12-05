@@ -2,14 +2,14 @@
 -- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).
 --                 Auto-synced by fsx data compile-gj.
 _G.ForeverSuiteData = _G.ForeverSuiteData or { epoch = 0, packs = {} }
-_G.ForeverSuiteData.version = "6.9.6"
+_G.ForeverSuiteData.version = "6.9.7"
 
 _G.ForeverSuiteData.manifest = {
 schema = 6,
 builtForInterface = 16001,
 builtForBuild = "71139",
 upstreamSource = "GodJohnson-6.12",
-generatedEpoch = 1796398426,
+generatedEpoch = 1796430555,
 ttlDays = 365,
 packs = {
         atlas_npcs = { shards = 2, ttlDays = 365 },
@@ -46,7 +46,7 @@ packs = {
         prof_trainers = { shards = 1, ttlDays = 365 },
         professions = { shards = 6, ttlDays = 365 },
         quest_collection = { shards = 1, ttlDays = 365 },
-        quest_routes = { shards = 2, ttlDays = 365 },
+        quest_routes = { shards = 3, ttlDays = 365 },
         quest_starters = { shards = 1, ttlDays = 365 },
         quest_tips = { shards = 1, ttlDays = 365 },
         rewards = { shards = 4, ttlDays = 365 },

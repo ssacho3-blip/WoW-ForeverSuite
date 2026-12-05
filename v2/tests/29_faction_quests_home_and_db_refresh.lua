@@ -422,7 +422,7 @@ do
     _G.__FS_MOCK.unitNames = { player = "영웅", party1 = "힐러사제" }
     _G.__FS_MOCK.sentChats = {}
     _G.__FS_MOCK.auraList = {
-        { spellId = 1243, name = "신의 권능: 인내", sourceUnit = "party1", duration = 1800 },
+        { spellId = 1243, name = "신의 권능: 인내", sourceUnit = "party1", duration = 1800, expirationTime = 6800 },
     }
     __FS_FIRE_EVENT("UNIT_AURA", "player")
     assertEq(#_G.__FS_MOCK.sentChats, 1, "External buff in party must send thank-you chat")
@@ -435,8 +435,8 @@ do
     -- (b) Short combat HoT (<180s) must NOT trigger spammy thank-you
     _G.__FS_MOCK.now = 5100
     _G.__FS_MOCK.auraList = {
-        { spellId = 1243, name = "신의 권능: 인내", sourceUnit = "party1", duration = 1800 },
-        { spellId = 139,  name = "소생",             sourceUnit = "party1", duration = 15 },
+        { spellId = 1243, name = "신의 권능: 인내", sourceUnit = "party1", duration = 1800, expirationTime = 6800 },
+        { spellId = 139,  name = "소생",             sourceUnit = "party1", duration = 15,   expirationTime = 5115 },
     }
     __FS_FIRE_EVENT("UNIT_AURA", "player")
     assertEq(#_G.__FS_MOCK.sentChats, 1, "Short HoT (<180s) must NOT trigger thank-you spam")
@@ -447,7 +447,7 @@ do
     _G.__FS_MOCK.inRaid = false
     _G.__FS_MOCK.unitNames = { player = "영웅", target = "지나가던법사" }
     _G.__FS_MOCK.auraList = {
-        { spellId = 1459, name = "신비한 지능", sourceUnit = "target", duration = 1800 },
+        { spellId = 1459, name = "신비한 지능", sourceUnit = "target", duration = 1800, expirationTime = 7000 },
     }
     __FS_FIRE_EVENT("UNIT_AURA", "player")
     assertEq(#_G.__FS_MOCK.sentChats, 2, "Solo open-world buff must send whisper thank-you")

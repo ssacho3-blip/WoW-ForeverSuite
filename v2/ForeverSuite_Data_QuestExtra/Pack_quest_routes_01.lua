@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (1/2) by fsx data compile-gj
-ForeverSuite_RegisterPack("quest_routes", 2, { title = "퀘스트 대화 루트·상호작용 대상", category = "quest", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 1, 2, {
+-- Auto-generated LoadOnDemand shard (1/3) by fsx data compile-gj
+ForeverSuite_RegisterPack("quest_routes", 2, { title = "퀘스트 대화 루트·상호작용 대상", category = "quest", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 1, 3, {
 {kind="dialogue",mapID=1413,questID=857,title="추방된 피글리 · 달의 눈물을 가지고 건물 옆 천막으로 돌아가세요",x=0.4897,y=0.8631},
 {kind="dialogue",mapID=1456,questID=3369,title="하뮬 룬토템 · 썬더 블러프 장로의 봉우리",x=0.7862,y=0.2856},
 {kind="dialogue",mapID=1457,questID=3370,title="마스렌길 베어워커 · 다르나서스 세나리온 자치령",x=0.3537,y=0.0840},

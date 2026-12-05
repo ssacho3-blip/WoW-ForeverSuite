@@ -39,17 +39,8 @@ function AutoGreetingModule:SetExcludedBuffs(csv)
 end
 
 function AutoGreetingModule:IsBuffExcluded(buffName)
-    if type(buffName) ~= "string" or buffName == "" then return false end
     local csv = ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("autoGreetExcludedBuffs") or ""
-    if csv == "" then return false end
-    local low = string.lower(buffName)
-    for tok in string.gmatch(csv, "[^,]+") do
-        local t = string.match(tok, "^%s*(.-)%s*$") or ""
-        if t ~= "" and string.find(low, string.lower(t), 1, true) then
-            return true
-        end
-    end
-    return false
+    return ns.Domain.AutoGreetingModel.IsBuffExcluded(buffName, csv)
 end
 
 function AutoGreetingModule:SyncInitialRoster()
@@ -185,7 +176,9 @@ end
 
 -- F5: Runtime consumer wired to UNIT_AURA ("player"); only primes when scan status == "OK"
 function AutoGreetingModule:OnPlayerAuraChanged()
-    local caster, buff, status = ns.Api.GameAdapters.ScanNewExternalBuff(self.state.seenAuras)
+    local caster, buff, status = ns.Api.GameAdapters.ScanNewExternalBuff(self.state.seenAuras, function(bName)
+        return self:IsBuffExcluded(bName)
+    end)
     if status ~= "OK" then
         return false, "UNREADABLE"
     end

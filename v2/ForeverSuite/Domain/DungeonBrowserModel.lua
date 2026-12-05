@@ -7,6 +7,7 @@ ns.Domain = ns.Domain or {}
 
 local type = type
 local ipairs = ipairs
+local pairs = pairs
 local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
@@ -15,6 +16,7 @@ local string_find = string.find
 local string_gmatch = string.gmatch
 local string_format = string.format
 local table_insert = table.insert
+local table_sort = table.sort
 
 local DungeonBrowserModel = {}
 ns.Domain.DungeonBrowserModel = DungeonBrowserModel
@@ -235,25 +237,138 @@ function DungeonBrowserModel.ResolveMapTexturePath(page)
     return "Interface\\AddOns\\ForeverSuite_Media_Assets\\Maps\\" .. tex .. "." .. ext
 end
 
--- B6: Filter verified step-by-step dungeon quest checklists for a dungeon
-function DungeonBrowserModel.FilterStepsForDungeon(stepRows, dungeon, dungeonQuestSet, completedSet)
+-- B6: Filter verified step-by-step dungeon quest checklists for a dungeon (faction-safe, exclusive-deduped, chain-ordered)
+function DungeonBrowserModel.FilterStepsForDungeon(stepRows, dungeon, dungeonQuestSet, completedSet, factionFilter)
     local out = {}
     if type(stepRows) ~= "table" or type(dungeon) ~= "table" then return out end
     local dName = tostring(dungeon.title or "")
     local qSet = type(dungeonQuestSet) == "table" and dungeonQuestSet or {}
     local comp = type(completedSet) == "table" and completedSet or {}
-    for _, st in ipairs(stepRows) do
+    local matched = {}
+    local matchedById = {}
+    for idx, st in ipairs(stepRows) do
         if type(st) == "table" and type(st.questID) == "number" then
             local match = qSet[st.questID] == true
                 or (dName ~= "" and type(st.dungeon) == "string" and st.dungeon == dName)
                 or (dName ~= "" and type(st.source) == "string" and string_find(st.source, dName, 1, true) ~= nil)
-            if match then
-                local done = comp[st.questID] == true
-                table_insert(out, {
-                    step = st,
-                    done = done,
-                })
+            if match and DungeonBrowserModel.MatchesQuestFaction(st.faction, factionFilter) then
+                if not matchedById[st.questID] then
+                    local rec = { step = st, done = (comp[st.questID] == true), origIdx = idx }
+                    matched[#matched + 1] = rec
+                    matchedById[st.questID] = rec
+                end
             end
+        end
+    end
+
+    -- Symmetric exclusive-group conflict resolution:
+    -- Treat an exclusiveCsv edge declared on either row as undirected, then retain in deterministic priority order:
+    -- completed quests first (lowest questID first), then pending quests (lowest questID first).
+    local conflicts = {}
+    local function addConflict(a, b)
+        if a == b or not (matchedById[a] and matchedById[b]) then return end
+        conflicts[a] = conflicts[a] or {}
+        conflicts[a][b] = true
+        conflicts[b] = conflicts[b] or {}
+        conflicts[b][a] = true
+    end
+    for _, rec in ipairs(matched) do
+        local qid = rec.step.questID
+        local exclIds = DungeonBrowserModel.ParseIdCsv(rec.step.exclusiveCsv)
+        for _, otherId in ipairs(exclIds) do
+            addConflict(qid, otherId)
+        end
+    end
+    local prio = {}
+    for _, rec in ipairs(matched) do prio[#prio + 1] = rec end
+    table_sort(prio, function(a, b)
+        if a.done ~= b.done then return a.done == true end
+        if a.step.questID ~= b.step.questID then return a.step.questID < b.step.questID end
+        return a.origIdx < b.origIdx
+    end)
+    local keptById, visible = {}, {}
+    for _, rec in ipairs(prio) do
+        local qid = rec.step.questID
+        local blocked = false
+        local nbrs = conflicts[qid]
+        if nbrs then
+            for otherId in pairs(nbrs) do
+                if keptById[otherId] then
+                    blocked = true
+                    break
+                end
+            end
+        end
+        if not blocked then
+            keptById[qid] = rec
+            visible[#visible + 1] = rec
+        end
+    end
+
+    -- Iterative Kahn topological sort over ONLY visible steps (zero recursion depth limit, cycle-safe, deterministic)
+    local function stepLess(a, b)
+        local al = (type(a.step.questLevel) == "number" and a.step.questLevel > 0) and a.step.questLevel or 999
+        local bl = (type(b.step.questLevel) == "number" and b.step.questLevel > 0) and b.step.questLevel or 999
+        if al ~= bl then return al < bl end
+        if a.step.questID ~= b.step.questID then return a.step.questID < b.step.questID end
+        return a.origIdx < b.origIdx
+    end
+    local indeg, dependents = {}, {}
+    for _, rec in ipairs(visible) do
+        local qid = rec.step.questID
+        indeg[qid] = 0
+        dependents[qid] = {}
+    end
+    for _, rec in ipairs(visible) do
+        local qid = rec.step.questID
+        local seenReq = {}
+        local reqs = DungeonBrowserModel.ParseIdCsv(rec.step.requiresCsv)
+        for _, rid in ipairs(reqs) do
+            if rid ~= qid and keptById[rid] and not seenReq[rid] then
+                seenReq[rid] = true
+                indeg[qid] = indeg[qid] + 1
+                dependents[rid][#dependents[rid] + 1] = qid
+            end
+        end
+    end
+    local ready = {}
+    for _, rec in ipairs(visible) do
+        if indeg[rec.step.questID] == 0 then
+            ready[#ready + 1] = rec
+        end
+    end
+    table_sort(ready, stepLess)
+    local emitted = {}
+    while #ready > 0 do
+        local cur = ready[1]
+        for i = 1, #ready - 1 do ready[i] = ready[i + 1] end
+        ready[#ready] = nil
+        local qid = cur.step.questID
+        emitted[qid] = true
+        table_insert(out, cur)
+        local added = false
+        for _, depId in ipairs(dependents[qid]) do
+            indeg[depId] = indeg[depId] - 1
+            if indeg[depId] == 0 then
+                ready[#ready + 1] = keptById[depId]
+                added = true
+            end
+        end
+        if added then
+            table_sort(ready, stepLess)
+        end
+    end
+    -- Append any cyclic remainder in deterministic (questLevel, questID, origIdx) order
+    local cyclic = {}
+    for _, rec in ipairs(visible) do
+        if not emitted[rec.step.questID] then
+            cyclic[#cyclic + 1] = rec
+        end
+    end
+    if #cyclic > 0 then
+        table_sort(cyclic, stepLess)
+        for _, rec in ipairs(cyclic) do
+            table_insert(out, rec)
         end
     end
     return out

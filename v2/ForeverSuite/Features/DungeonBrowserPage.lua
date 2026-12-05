@@ -12,6 +12,13 @@ local tostring = tostring
 local type = type
 local math_max = math.max
 local math_min = math.min
+local math_floor = math.floor
+
+local function IsValidWaypointPoint(mid, x, y)
+    return type(mid) == "number" and mid > 0 and mid < 1e9 and mid == mid and math_floor(mid) == mid
+        and type(x) == "number" and type(y) == "number"
+        and x == x and y == y and x >= 0 and x <= 1 and y >= 0 and y <= 1
+end
 
 local LEFT_ROWS = 15
 local RIGHT_ROWS = 11
@@ -609,10 +616,18 @@ function DungeonBrowserPage:RenderRight()
                         rewBit = " · 최종: " .. dqr.endQuestName
                     end
                 end
+                local readyTurnIn = (qr.state == "IN_LOG") and ns.Api.GameAdapters.IsQuestReadyForTurnIn(q.questID)
+                local hasStart = IsValidWaypointPoint(q.mapID, q.x, q.y)
+                local hasTurnIn = IsValidWaypointPoint(q.turninMapID, q.turninX, q.turninY)
+                local useTurnIn = hasTurnIn and readyTurnIn
+                local navMap = useTurnIn and q.turninMapID or (hasStart and q.mapID or nil)
+                local navX = useTurnIn and q.turninX or (hasStart and q.x or nil)
+                local navY = useTurnIn and q.turninY or (hasStart and q.y or nil)
+                local wayTag = navMap and (useTurnIn and " · 보고 /way" or " · /way") or ""
                 rowsToShow[#rowsToShow + 1] = {
                     title = tag .. tostring(q.title) .. (q.inside and " (내부)" or ""),
                     subtitle = fBadge .. ((q.npc and q.npc ~= "") and (" · NPC: " .. tostring(q.npc)) or "") .. rewBit,
-                    right = (q.level and q.level > 0 and ("Lv." .. tostring(q.level)) or "") .. (q.mapID and " · /way" or ""),
+                    right = (q.level and q.level > 0 and ("Lv." .. tostring(q.level)) or "") .. wayTag,
                     color = col,
                     glyph = glyph,
                     borderCol = col,
@@ -626,11 +641,16 @@ function DungeonBrowserPage:RenderRight()
                                 chainNote = chainNote .. " 보상: " .. dqr.rewardSummary
                             end
                         end
-                        if type(q.mapID) == "number" and type(q.x) == "number" and type(q.y) == "number" then
+                        if navMap and navX and navY then
+                            local targetLabel = useTurnIn and ("[완료 보고] " .. tostring(q.title)) or tostring(q.title)
                             if ns.Features.NavigationHud then
-                                ns.Features.NavigationHud:SetTarget(q.mapID, q.x, q.y, q.title)
+                                ns.Features.NavigationHud:SetTarget(navMap, navX, navY, targetLabel)
                             end
-                            ns.Api.SafeAPI.Print("던전 퀘스트 안내: " .. tostring(q.title) .. " - " .. tostring(q.npc or "") .. chainNote)
+                            local zName = ns.Api.GameAdapters.GetMapName(navMap) or ("Map #" .. tostring(navMap))
+                            local cTxt = (ns.Domain.WorldMapModel and ns.Domain.WorldMapModel.FormatCoordPair(navX, navY)) or ""
+                            local locTxt = (cTxt ~= "" and cTxt ~= "-") and (" [" .. zName .. " " .. cTxt .. "]") or (" [" .. zName .. "]")
+                            local who = useTurnIn and tostring(q.turninNpc or q.npc or "") or tostring(q.npc or "")
+                            ns.Api.SafeAPI.Print("던전 퀘스트 안내: " .. targetLabel .. " - " .. who .. locTxt .. chainNote)
                         else
                             ns.Api.SafeAPI.Print(tostring(q.title) .. " (" .. tostring(q.npc or "") .. "): " .. tostring(q.objective or "") .. chainNote)
                         end
@@ -677,6 +697,7 @@ function DungeonBrowserPage:RenderRight()
         end
 
     elseif self.activeTab == "steps" then
+        if self.questFactionBar then self.questFactionBar:Show() end
         local det = ns.Api.GameAdapters.GetPlayerFaction()
         local effFac = (self.questFaction == "Horde" or self.questFaction == "Alliance" or self.questFaction == "All")
             and self.questFaction or ((det == "Horde" or det == "Alliance") and det or "All")
@@ -692,27 +713,49 @@ function DungeonBrowserPage:RenderRight()
         end
         local allSteps = packs.dungeon_steps and packs.dungeon_steps.entries or {}
         for _, st in ipairs(allSteps) do
-            if qSet[st.questID] then compSet[st.questID] = ns.Api.GameAdapters.IsQuestCompleted(st.questID) end
+            if type(st) == "table" and type(st.questID) == "number"
+                and ns.Domain.DungeonBrowserModel.MatchesQuestFaction(st.faction, effFac)
+            then
+                if qSet[st.questID] or st.dungeon == d.title then
+                    compSet[st.questID] = ns.Api.GameAdapters.IsQuestCompleted(st.questID)
+                end
+            end
         end
-        local stepRows = ns.Domain.DungeonBrowserModel.FilterStepsForDungeon(allSteps, d, qSet, compSet)
+        local stepRows = ns.Domain.DungeonBrowserModel.FilterStepsForDungeon(allSteps, d, qSet, compSet, effFac)
         local doneCnt = 0
         for _, sr in ipairs(stepRows) do if sr.done then doneCnt = doneCnt + 1 end end
-        self.rightSub:SetText("단계별 진행 체크리스트: " .. tostring(doneCnt) .. " / " .. tostring(#stepRows) .. " 완료 (클릭하여 NPC /way)")
+        local facLbl = (effFac == "Horde") and "호드" or ((effFac == "Alliance") and "얼라" or "전체")
+        self.rightSub:SetText("[" .. facLbl .. "] 단계별 진행 체크리스트: " .. tostring(doneCnt) .. " / " .. tostring(#stepRows) .. " 완료 (클릭하여 /way)")
         for idx, sr in ipairs(stepRows) do
             local st = sr.step
+            local readyTurnIn = ns.Api.GameAdapters.IsQuestReadyForTurnIn(st.questID)
+            local hasStart = IsValidWaypointPoint(st.mapID, st.x, st.y)
+            local hasTurnIn = IsValidWaypointPoint(st.turninMapID, st.turninX, st.turninY)
+            local useTurnIn = hasTurnIn and readyTurnIn
+            local navMap = useTurnIn and st.turninMapID or (hasStart and st.mapID or nil)
+            local navX = useTurnIn and st.turninX or (hasStart and st.x or nil)
+            local navY = useTurnIn and st.turninY or (hasStart and st.y or nil)
+            local wayTag = navMap and (useTurnIn and " · 보고 /way" or " · /way") or ""
             rowsToShow[#rowsToShow + 1] = {
                 title = (sr.done and "[V] " or ("[" .. tostring(idx) .. "] ")) .. tostring(st.title),
                 subtitle = tostring(st.giver or "") .. ((st.source and st.source ~= "") and (" · " .. st.source) or ""),
-                right = (st.questLevel and st.questLevel > 0 and ("Lv." .. tostring(st.questLevel)) or "") .. (st.mapID and " · /way" or ""),
+                right = (st.questLevel and st.questLevel > 0 and ("Lv." .. tostring(st.questLevel)) or "") .. wayTag,
                 color = sr.done and T.SEMANTIC.SUCCESS or T.TEXT.PRIMARY,
                 glyph = sr.done and "V" or "▶",
                 borderCol = sr.done and T.SEMANTIC.SUCCESS or T.BORDER.GOLD_SOFT,
                 onClick = function()
-                    if type(st.mapID) == "number" and type(st.x) == "number" and type(st.y) == "number" then
+                    if navMap and navX and navY then
+                        local targetLabel = useTurnIn and ("[완료 보고] " .. tostring(st.title)) or tostring(st.giver or st.title)
                         if ns.Features.NavigationHud then
-                            ns.Features.NavigationHud:SetTarget(st.mapID, st.x, st.y, tostring(st.giver or st.title))
+                            ns.Features.NavigationHud:SetTarget(navMap, navX, navY, targetLabel)
                         end
-                        ns.Api.SafeAPI.Print("단계 안내: " .. tostring(st.title) .. " - " .. tostring(st.source or st.giver or ""))
+                        local zName = ns.Api.GameAdapters.GetMapName(navMap) or ("Map #" .. tostring(navMap))
+                        local cTxt = (ns.Domain.WorldMapModel and ns.Domain.WorldMapModel.FormatCoordPair(navX, navY)) or ""
+                        local locTxt = (cTxt ~= "" and cTxt ~= "-") and (" [" .. zName .. " " .. cTxt .. "]") or (" [" .. zName .. "]")
+                        local who = useTurnIn and tostring(st.turninNpc or st.giver or "") or tostring(st.source or st.giver or "")
+                        ns.Api.SafeAPI.Print("단계 안내: " .. tostring(st.title) .. " - " .. who .. locTxt)
+                    else
+                        ns.Api.SafeAPI.Print("단계 안내: " .. tostring(st.title) .. " - " .. tostring(st.source or st.giver or "내부 진행"))
                     end
                 end,
             }
@@ -774,8 +817,9 @@ function DungeonBrowserPage:RenderRight()
         end
     end
 
-    local visRows = (self.activeTab == "quests") and (RIGHT_ROWS - 1) or RIGHT_ROWS
-    local rowStartY = (self.activeTab == "quests") and 84 or 52
+    local hasFilterRow = (self.activeTab == "quests" or self.activeTab == "steps")
+    local visRows = hasFilterRow and (RIGHT_ROWS - 1) or RIGHT_ROWS
+    local rowStartY = hasFilterRow and 84 or 52
     local total = #rowsToShow
     local maxOff = math_max(0, total - visRows)
     self.rightOffset = math_max(0, math_min(maxOff, self.rightOffset))

@@ -6,8 +6,13 @@ local _, ns = ...
 ns.Domain = ns.Domain or {}
 
 local type = type
+local ipairs = ipairs
 local tostring = tostring
+local string_find = string.find
+local string_gmatch = string.gmatch
 local string_gsub = string.gsub
+local string_lower = string.lower
+local string_match = string.match
 
 local AutoGreetingModel = {
     DEFAULTS = {
@@ -20,8 +25,45 @@ local AutoGreetingModel = {
         welcome = 15,
         buff = 60,
     },
+    -- Passive party auras, totems, pet auras, and hunter aspects repeatedly drop and re-apply
+    -- on range movement; never treat them as single-target cast buffs.
+    DEFAULT_EXCLUDED_BUFFS = {
+        "오라",
+        "토템",
+        "피의 서약",
+        "무리의 우두머리",
+        "치타의 무리",
+        "야생의 상",
+        "aura",
+        "totem",
+        "blood pact",
+        "leader of the pack",
+        "aspect of the pack",
+        "aspect of the wild",
+    },
 }
 ns.Domain.AutoGreetingModel = AutoGreetingModel
+
+function AutoGreetingModel.IsBuffExcluded(buffName, customCsv)
+    if type(buffName) ~= "string" or buffName == "" then
+        return false
+    end
+    local low = string_lower(buffName)
+    for _, pat in ipairs(AutoGreetingModel.DEFAULT_EXCLUDED_BUFFS) do
+        if string_find(low, pat, 1, true) then
+            return true
+        end
+    end
+    if type(customCsv) == "string" and customCsv ~= "" then
+        for tok in string_gmatch(customCsv, "[^,]+") do
+            local t = string_match(tok, "^%s*(.-)%s*$") or ""
+            if t ~= "" and string_find(low, string_lower(t), 1, true) then
+                return true
+            end
+        end
+    end
+    return false
+end
 
 function AutoGreetingModel.FormatTemplate(template, vars)
     local raw = (type(template) == "string" and template ~= "") and template or ""

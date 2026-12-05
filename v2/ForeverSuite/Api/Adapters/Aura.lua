@@ -17,7 +17,8 @@ local string_match = string.match
 -- Scans player's helpful external auras for newly received single-target buffs (F5 runtime consumer, secret-safe).
 -- Returns (casterName, buffName, status) where status is "OK" | "UNREADABLE".
 -- Fail-Closed: if ANY aura or its fields are secret/unreadable, leaves seenAuraIDs untouched and returns "UNREADABLE".
-function GameAdapters.ScanNewExternalBuff(seenAuraIDs)
+-- Passive range auras / totems (duration == 0, expirationTime == 0, or secret/missing duration) are strictly ignored.
+function GameAdapters.ScanNewExternalBuff(seenAuraIDs, isExcludedFn)
     if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then
         return nil, nil, "UNREADABLE"
     end
@@ -39,15 +40,23 @@ function GameAdapters.ScanNewExternalBuff(seenAuraIDs)
         local bName = aura.name
         local src = aura.sourceUnit
         local dur = (not SafeAPI.IsSecret(aura.duration)) and aura.duration or nil
+        local exp = (not SafeAPI.IsSecret(aura.expirationTime)) and aura.expirationTime or nil
+        local fromSelfOrPet = SafeAPI.IsSecret(aura.isFromPlayerOrPlayerPet) or (aura.isFromPlayerOrPlayerPet == true)
         if type(sid) == "number" and sid > 0 then
             current[sid] = true
-            local durOk = (type(dur) ~= "number") or dur <= 0 or dur >= 180
-            if (not foundCaster) and (not seenAuraIDs[sid]) and durOk and type(src) == "string" and src ~= "" and not GameAdapters.IsUnitPlayer(src) then
-                local isPlayerCaster = true
+            -- Require a readable, finite timed buff >= 180s with finite positive expirationTime
+            -- (rejects duration==0 / expirationTime==0 passive auras/totems, short HoTs, math.huge, and secret/missing fields)
+            local durOk = (type(dur) == "number") and (dur == dur) and (dur >= 180) and (dur < 1e9)
+            local expOk = (type(exp) == "number") and (exp == exp) and (exp > 0) and (exp < 1e12)
+            local excluded = (type(isExcludedFn) == "function") and (type(bName) == "string") and (isExcludedFn(bName) == true)
+            if (not foundCaster) and (not seenAuraIDs[sid]) and (not fromSelfOrPet) and (not excluded)
+                and durOk and expOk and type(src) == "string" and src ~= "" and not GameAdapters.IsUnitPlayer(src)
+            then
+                local isPlayerCaster = false
                 if type(_G.UnitIsPlayer) == "function" then
                     local up = SafeAPI.SafeRead(_G.UnitIsPlayer, src)
-                    if up ~= UNAVAILABLE and up == false then
-                        isPlayerCaster = false
+                    if up ~= UNAVAILABLE and up == true then
+                        isPlayerCaster = true
                     end
                 end
                 if isPlayerCaster then
