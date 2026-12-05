@@ -15,7 +15,9 @@ local AutoGreetingModule = {
         wasInGroup = false,
         knownMembers = {},
         seenAuras = {},
+        seenAuraExp = {},
         aurasPrimed = false,
+        enteredWorldAt = nil,
     },
 }
 ns.Features.AutoGreetingModule = AutoGreetingModule
@@ -174,11 +176,28 @@ function AutoGreetingModule:OnGroupRosterUpdate()
     return sent, sStatus
 end
 
+function AutoGreetingModule:OnEnterWorld()
+    local now = ns.Api.GameAdapters.GetMonotonicTime()
+    if type(now) == "number" and now == now then
+        self.state.enteredWorldAt = now
+    end
+    self:SyncInitialRoster()
+    if not self.state.aurasPrimed then
+        self:OnPlayerAuraChanged()
+    end
+end
+
 -- F5: Runtime consumer wired to UNIT_AURA ("player"); only primes when scan status == "OK"
 function AutoGreetingModule:OnPlayerAuraChanged()
-    local caster, buff, status = ns.Api.GameAdapters.ScanNewExternalBuff(self.state.seenAuras, function(bName)
-        return self:IsBuffExcluded(bName)
-    end)
+    self.state.seenAuraExp = self.state.seenAuraExp or {}
+    local caster, buff, status, sourceUnit, anonExternal = ns.Api.GameAdapters.ScanNewExternalBuff(
+        self.state.seenAuras,
+        function(bName)
+            return self:IsBuffExcluded(bName)
+        end,
+        self.state.seenAuraExp,
+        ns.Domain.AutoGreetingModel.IsKnownExternalClassBuff
+    )
     if status ~= "OK" then
         return false, "UNREADABLE"
     end
@@ -186,13 +205,60 @@ function AutoGreetingModule:OnPlayerAuraChanged()
         self.state.aurasPrimed = true
         return false, "PRIMED"
     end
+    -- Relog / loading-screen grace window (3s): absorb persisted buffs arriving right after PEW without thanking
+    local now = ns.Api.GameAdapters.GetMonotonicTime()
+    if type(now) == "number" and type(self.state.enteredWorldAt) == "number" and (now - self.state.enteredWorldAt) < 3.0 then
+        return false, "ENTER_WORLD_GRACE"
+    end
     if caster and buff then
-        return self:OnExternalBuffReceived(caster, buff)
+        return self:OnExternalBuffReceived(caster, buff, sourceUnit)
+    elseif anonExternal and buff then
+        return self:OnAnonymousExternalBuffReceived(buff)
     end
     return false, "NO_NEW_BUFF"
 end
 
-function AutoGreetingModule:OnExternalBuffReceived(casterName, buffName)
+function AutoGreetingModule:OnAnonymousExternalBuffReceived(buffName)
+    if ns.Api.ProfileStore:Get("social", "autoThankBuff") ~= true then
+        return false, "DISABLED"
+    end
+    if ns.Api.SafeAPI.IsSecret(buffName) or type(buffName) ~= "string" or buffName == "" then
+        return false, "SECRET_OR_EMPTY"
+    end
+    if self:IsBuffExcluded(buffName) then
+        return false, "BUFF_EXCLUDED"
+    end
+    local now = ns.Api.GameAdapters.GetMonotonicTime()
+    local ok, reason, key, exp = ns.Domain.AutoGreetingModel.CanSend("buff", {
+        enabled = true,
+        inCombat = ns.Api.SafeAPI.InCombat(),
+        chatLockdown = ns.Api.GameAdapters.IsChatMessagingLocked(),
+        rosterSynced = (self.state.rosterSynced == true) or (self.state.aurasPrimed == true),
+        targetKey = "__anon__",
+        now = now,
+    }, self.state)
+    if not ok then
+        return false, reason
+    end
+    -- Strict Fail-Closed raid suppression: require explicit false (nil/UNAVAILABLE/true all suppressed)
+    if ns.Api.GameAdapters.IsInRaidState() ~= false then
+        return false, "RAID_SUPPRESSED"
+    end
+    local sent, sStatus = false, "SKIPPED"
+    if ns.Api.GameAdapters.IsInGroupState() == true then
+        local cleanBuff = string.gsub(buffName, "|", "")
+        sent, sStatus = ns.Api.GameAdapters.SendChatSafe(cleanBuff .. " 감사합니다!", "PARTY")
+    end
+    if not sent then
+        sent, sStatus = ns.Api.GameAdapters.DoEmoteSafe("THANK")
+    end
+    if sent then
+        self.state.cooldowns[key] = exp
+    end
+    return sent, sStatus
+end
+
+function AutoGreetingModule:OnExternalBuffReceived(casterName, buffName, sourceUnit)
     -- Fail-Closed on disabled, secret caster/buff, combat, chat lockdown, or missing clock
     if ns.Api.ProfileStore:Get("social", "autoThankBuff") ~= true then
         return false, "DISABLED"
@@ -223,13 +289,14 @@ function AutoGreetingModule:OnExternalBuffReceived(casterName, buffName)
         buffName = buffName,
     })
     -- Hardware-event-safe channel routing (zero non-hardware SAY/YELL):
-    -- Suppressed in raids | PARTY for party members | WHISPER directly to caster otherwise (fallback: /thank emote)
-    if ns.Api.GameAdapters.IsInRaidState() == true then
+    -- Strict Fail-Closed raid suppression (nil/UNAVAILABLE/true suppressed) | PARTY for party members | WHISPER otherwise
+    if ns.Api.GameAdapters.IsInRaidState() ~= false then
         return false, "RAID_SUPPRESSED"
     end
     local inGroup = ns.Api.GameAdapters.IsInGroupState()
+    local isPartyToken = (type(sourceUnit) == "string") and (string.match(sourceUnit, "^party%d+$") ~= nil)
     local isPartyMember = (inGroup == true)
-        and (type(self.state.knownMembers) == "table" and self.state.knownMembers[casterName] == true)
+        and (isPartyToken or (type(self.state.knownMembers) == "table" and self.state.knownMembers[casterName] == true))
     local channel, target
     if isPartyMember then
         channel, target = "PARTY", nil

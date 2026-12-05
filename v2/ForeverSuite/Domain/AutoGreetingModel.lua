@@ -41,8 +41,45 @@ local AutoGreetingModel = {
         "aspect of the pack",
         "aspect of the wild",
     },
+    -- v6.11.1: Exact-match player-castable friendly class buffs (used ONLY when sourceUnit == nil;
+    -- exact match prevents substring false positives on NPC/world buffs like "Blessing of Blackfathom").
+    KNOWN_EXTERNAL_CLASS_BUFFS = {
+        ["신의 권능: 인내"] = true, ["인내의 기원"] = true,
+        ["power word: fortitude"] = true, ["prayer of fortitude"] = true,
+        ["신비한 지능"] = true, ["신비한 총명함"] = true,
+        ["arcane intellect"] = true, ["arcane brilliance"] = true,
+        ["야생의 징표"] = true, ["야생의 선물"] = true,
+        ["mark of the wild"] = true, ["gift of the wild"] = true,
+        ["힘의 축복"] = true, ["상급 힘의 축복"] = true,
+        ["지혜의 축복"] = true, ["상급 지혜의 축복"] = true,
+        ["왕의 축복"] = true, ["상급 왕의 축복"] = true,
+        ["구원의 축복"] = true, ["상급 구원의 축복"] = true,
+        ["빛의 축복"] = true, ["상급 빛의 축복"] = true,
+        ["성역의 축복"] = true, ["상급 성역의 축복"] = true,
+        ["blessing of might"] = true, ["greater blessing of might"] = true,
+        ["blessing of wisdom"] = true, ["greater blessing of wisdom"] = true,
+        ["blessing of kings"] = true, ["greater blessing of kings"] = true,
+        ["blessing of salvation"] = true, ["greater blessing of salvation"] = true,
+        ["blessing of light"] = true, ["greater blessing of light"] = true,
+        ["blessing of sanctuary"] = true, ["greater blessing of sanctuary"] = true,
+        ["천상의 정신"] = true, ["정신력의 기원"] = true,
+        ["divine spirit"] = true, ["prayer of spirit"] = true,
+        ["어둠의 보호"] = true, ["암흑 보호의 기원"] = true,
+        ["shadow protection"] = true, ["prayer of shadow protection"] = true,
+        ["가시"] = true, ["thorns"] = true,
+        ["수중 호흡"] = true, ["unending breath"] = true,
+        ["수면 걷기"] = true, ["water walking"] = true,
+    },
 }
 ns.Domain.AutoGreetingModel = AutoGreetingModel
+
+function AutoGreetingModel.IsKnownExternalClassBuff(buffName)
+    if type(buffName) ~= "string" or buffName == "" then
+        return false
+    end
+    local trimmed = string_match(buffName, "^%s*(.-)%s*$") or ""
+    return AutoGreetingModel.KNOWN_EXTERNAL_CLASS_BUFFS[string_lower(trimmed)] == true
+end
 
 function AutoGreetingModel.IsBuffExcluded(buffName, customCsv)
     if type(buffName) ~= "string" or buffName == "" then

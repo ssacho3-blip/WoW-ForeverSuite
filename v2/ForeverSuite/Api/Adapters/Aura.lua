@@ -14,17 +14,18 @@ local tonumber = tonumber
 local tostring = tostring
 local string_match = string.match
 
--- Scans player's helpful external auras for newly received single-target buffs (F5 runtime consumer, secret-safe).
--- Returns (casterName, buffName, status) where status is "OK" | "UNREADABLE".
--- Fail-Closed: if ANY aura or its fields are secret/unreadable, leaves seenAuraIDs untouched and returns "UNREADABLE".
+-- Scans player's helpful external auras for newly received or refreshed buffs (F5 runtime consumer, secret-safe).
+-- Returns (casterName, buffName, status, sourceUnit, anonExternal) where status is "OK" | "UNREADABLE".
+-- Fail-Closed: if ANY aura row or spellId/name is secret/unreadable, leaves seenAuraIDs untouched and returns "UNREADABLE".
 -- Passive range auras / totems (duration == 0, expirationTime == 0, or secret/missing duration) are strictly ignored.
-function GameAdapters.ScanNewExternalBuff(seenAuraIDs, isExcludedFn)
+function GameAdapters.ScanNewExternalBuff(seenAuraIDs, isExcludedFn, seenAuraExp, isKnownExternalBuffFn)
     if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then
         return nil, nil, "UNREADABLE"
     end
     seenAuraIDs = seenAuraIDs or {}
     local current = {}
-    local foundCaster, foundBuff = nil, nil
+    local currentExp = {}
+    local foundCaster, foundBuff, foundSrc, foundAnon = nil, nil, nil, false
     for i = 1, 40 do
         local aura = SafeAPI.SafeRead(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
         if aura == UNAVAILABLE then
@@ -33,44 +34,61 @@ function GameAdapters.ScanNewExternalBuff(seenAuraIDs, isExcludedFn)
         if type(aura) ~= "table" then
             break
         end
-        if SafeAPI.IsSecret(aura.spellId) or SafeAPI.IsSecret(aura.name) or SafeAPI.IsSecret(aura.sourceUnit) then
+        if SafeAPI.IsSecret(aura.spellId) or SafeAPI.IsSecret(aura.name) then
             return nil, nil, "UNREADABLE"
         end
         local sid = aura.spellId
         local bName = aura.name
-        local src = aura.sourceUnit
+        local src = (not SafeAPI.IsSecret(aura.sourceUnit)) and aura.sourceUnit or nil
         local dur = (not SafeAPI.IsSecret(aura.duration)) and aura.duration or nil
         local exp = (not SafeAPI.IsSecret(aura.expirationTime)) and aura.expirationTime or nil
-        local fromSelfOrPet = SafeAPI.IsSecret(aura.isFromPlayerOrPlayerPet) or (aura.isFromPlayerOrPlayerPet == true)
+        local rawFromSelf = aura.isFromPlayerOrPlayerPet
+        local fromSelfSecret = SafeAPI.IsSecret(rawFromSelf)
+        local fromSelfOrPet = fromSelfSecret or (rawFromSelf == true) or (rawFromSelf == 1)
         if type(sid) == "number" and sid > 0 then
             current[sid] = true
-            -- Require a readable, finite timed buff >= 180s with finite positive expirationTime
-            -- (rejects duration==0 / expirationTime==0 passive auras/totems, short HoTs, math.huge, and secret/missing fields)
             local durOk = (type(dur) == "number") and (dur == dur) and (dur >= 180) and (dur < 1e9)
             local expOk = (type(exp) == "number") and (exp == exp) and (exp > 0) and (exp < 1e12)
+            if expOk then
+                currentExp[sid] = exp
+            end
+            local prevExp = (type(seenAuraExp) == "table") and seenAuraExp[sid] or nil
+            local refreshDelta = (durOk and (dur * 0.25 > 60)) and (dur * 0.25) or 60
+            local isNewOrRefreshed = (not seenAuraIDs[sid])
+                or (expOk and type(prevExp) == "number" and exp > (prevExp + refreshDelta))
             local excluded = (type(isExcludedFn) == "function") and (type(bName) == "string") and (isExcludedFn(bName) == true)
-            if (not foundCaster) and (not seenAuraIDs[sid]) and (not fromSelfOrPet) and (not excluded)
-                and durOk and expOk and type(src) == "string" and src ~= "" and not GameAdapters.IsUnitPlayer(src)
-            then
-                local isPlayerCaster = false
-                if type(_G.UnitIsPlayer) == "function" then
-                    local up = SafeAPI.SafeRead(_G.UnitIsPlayer, src)
-                    if up ~= UNAVAILABLE and up == true then
-                        isPlayerCaster = true
+            if (not foundBuff) and isNewOrRefreshed and (not fromSelfOrPet) and (not excluded) and durOk and expOk then
+                if type(src) == "string" and src ~= "" and not GameAdapters.IsUnitPlayer(src) then
+                    local isPlayerCaster = false
+                    if type(_G.UnitIsPlayer) == "function" then
+                        local up = SafeAPI.SafeRead(_G.UnitIsPlayer, src)
+                        if up ~= UNAVAILABLE and up == true then
+                            isPlayerCaster = true
+                        end
                     end
-                end
-                if isPlayerCaster then
-                    local cName, st = GameAdapters.GetUnitNameSafe(src)
-                    if st == "OK" and type(bName) == "string" and bName ~= "" then
-                        foundCaster, foundBuff = cName, bName
+                    if isPlayerCaster then
+                        local cName, st = GameAdapters.GetUnitNameSafe(src)
+                        if st == "OK" and type(bName) == "string" and bName ~= "" then
+                            foundCaster, foundBuff, foundSrc, foundAnon = cName, bName, src, false
+                        end
                     end
+                elseif (src == nil) and (not fromSelfSecret) and (rawFromSelf == false)
+                    and type(isKnownExternalBuffFn) == "function" and type(bName) == "string" and bName ~= ""
+                    and isKnownExternalBuffFn(bName) == true
+                then
+                    -- Open-world passerby or 12.1 masked-source canonical external class buff (strictly non-self)
+                    foundCaster, foundBuff, foundSrc, foundAnon = nil, bName, nil, true
                 end
             end
         end
     end
     for k in pairs(seenAuraIDs) do seenAuraIDs[k] = nil end
     for k, v in pairs(current) do seenAuraIDs[k] = v end
-    return foundCaster, foundBuff, "OK"
+    if type(seenAuraExp) == "table" then
+        for k in pairs(seenAuraExp) do seenAuraExp[k] = nil end
+        for k, v in pairs(currentExp) do seenAuraExp[k] = v end
+    end
+    return foundCaster, foundBuff, "OK", foundSrc, foundAnon
 end
 
 -- Secret-safe scan of all current player HELPFUL auras (Fail-Closed: returns nil, false on ANY unreadable/Secret aura)
