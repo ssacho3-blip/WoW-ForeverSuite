@@ -521,7 +521,8 @@ function FishingCastButton:EnsureInteractFrame()
     if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then return nil end
     if type(_G.CreateFrame) ~= "function" then return nil end
     if type(_G.RegisterStateDriver) ~= "function" then return nil end
-    local f = CreateFrame("Frame", "ForeverSuiteFishingInteractKeyFrame", _G.UIParent, "SecureHandlerStateTemplate")
+    local f = _G.ForeverSuiteFishingInteractKeyFrame
+        or CreateFrame("Frame", "ForeverSuiteFishingInteractKeyFrame", _G.UIParent, "SecureHandlerStateTemplate")
     if not f or type(f.SetAttribute) ~= "function" then
         return nil
     end

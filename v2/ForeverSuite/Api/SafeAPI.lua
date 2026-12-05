@@ -109,7 +109,7 @@ function _G.ForeverSuite_RegisterPack(packId, schemaVer, meta, shardIdx, totalSh
     end
     local idx = shardIdx
     local tot = totalShards
-    _G.ForeverSuiteData = _G.ForeverSuiteData or { version = "6.0.0", epoch = 0, packs = {} }
+    _G.ForeverSuiteData = _G.ForeverSuiteData or { version = SafeAPI.GetAddonVersion(), epoch = 0, packs = {} }
     _G.ForeverSuiteData.packs = _G.ForeverSuiteData.packs or {}
     local pack = _G.ForeverSuiteData.packs[packId]
     if type(pack) ~= "table" or (pack._schema ~= 2 and pack._schema ~= 6) then
@@ -238,7 +238,7 @@ function SafeAPI.GetAddonVersion()
             return v
         end
     end
-    return "6.10.2"
+    return "6.10.3"
 end
 
 function SafeAPI.IsAddOnLoadedByName(name)

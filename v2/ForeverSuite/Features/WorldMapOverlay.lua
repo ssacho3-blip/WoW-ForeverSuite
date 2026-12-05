@@ -808,6 +808,31 @@ local PIN_ICON_BY_KIND = {
     service = T.ICON.CUSTOM.coinGold,
 }
 
+function WorldMapOverlay:GetIndexedQuestEntries(qPack, mapID, dataEpoch)
+    local entries = qPack and qPack.entries
+    if type(entries) ~= "table" then return nil end
+    local count = #entries
+    if self._qIndexRef ~= entries or self._qIndexCount ~= count or self._qIndexEpoch ~= dataEpoch then
+        local byMap = {}
+        for i = 1, count do
+            local qp = entries[i]
+            if type(qp) == "table" and type(qp.mapID) == "number" then
+                local bucket = byMap[qp.mapID]
+                if not bucket then
+                    bucket = {}
+                    byMap[qp.mapID] = bucket
+                end
+                bucket[#bucket + 1] = qp
+            end
+        end
+        self._qIndexRef = entries
+        self._qIndexCount = count
+        self._qIndexEpoch = dataEpoch
+        self._qIndexByMap = byMap
+    end
+    return self._qIndexByMap and self._qIndexByMap[mapID] or {}
+end
+
 function WorldMapOverlay:InvalidatePinCache()
     self.cachedPinKey = nil
     self.cachedPinList = nil
@@ -890,9 +915,10 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
 
     -- 1. Unaccepted Quest Start `!` pins from ForeverSuite_Data_MapPins (filtered by current level band by default)
     if allowQuests and type(qPack) == "table" and type(qPack.entries) == "table" then
+        local mapEntries = self:GetIndexedQuestEntries(qPack, mapID, dataEpoch)
         local compSet, logSet = {}, {}
-        for _, qp in ipairs(qPack.entries) do
-            if qp.mapID == mapID and type(qp.questID) == "number" then
+        for _, qp in ipairs(mapEntries) do
+            if type(qp.questID) == "number" then
                 compSet[qp.questID] = ns.Api.GameAdapters.IsQuestCompleted(qp.questID)
                 logSet[qp.questID] = ns.Api.SafeAPI.IsQuestInLog(qp.questID)
                 if type(qp.prereqID) == "number" and qp.prereqID > 0 then
@@ -900,7 +926,7 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
                 end
             end
         end
-        local qPins = ns.Domain.WorldMapModel.FilterQuestPins(qPack.entries, mapID, {
+        local qPins = ns.Domain.WorldMapModel.FilterQuestPins(mapEntries, mapID, {
             faction = ns.Api.GameAdapters.GetPlayerFaction(),
             completedSet = compSet,
             inLogSet = logSet,

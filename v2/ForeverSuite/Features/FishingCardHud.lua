@@ -117,6 +117,8 @@ local FishingCardHud = {
     sessionCatches = 0,
     sessionLootValueCopper = 0,
     pulsePhase = false,
+    lastRenderedZone = nil,
+    lastRenderedPole = nil,
 }
 ns.Features.FishingCardHud = FishingCardHud
 
@@ -193,6 +195,13 @@ function FishingCardHud:Init()
             if not entry then return end
             if type(entry.x) == "number" and type(entry.y) == "number" and ns.Features.NavigationHud then
                 local pos = ns.Api.GameAdapters.GetPlayerPosition()
+                local isMultiZone = (type(entry.zone) == "string" and string_find(entry.zone, "·", 1, true) ~= nil)
+                local sameMap = (not (pos and type(pos.mapID) == "number" and type(entry.mapID) == "number"))
+                    or (entry.mapID == pos.mapID)
+                if isMultiZone and not sameMap then
+                    ns.Api.SafeAPI.Print("현재 지역 수면에서 낚을 수 있습니다: " .. tostring(entry.title or "?") .. " (권장 숙련 " .. tostring(entry.minSkill or "?") .. ")")
+                    return
+                end
                 local mapID = (type(entry.mapID) == "number" and entry.mapID > 0) and entry.mapID or (pos and pos.mapID)
                 if type(mapID) == "number" and mapID > 0 then
                     ns.Features.NavigationHud:SetTarget(mapID, entry.x, entry.y, entry.title or "낚시 포인트")
@@ -310,7 +319,7 @@ function FishingCardHud:SyncClickMoveGuard(want)
             ns.Secure.CombatQueue:RunOrDefer("fishing:clickMoveGuard", function()
                 local pole = ns.Api.GameAdapters.IsFishingPoleEquipped and ns.Api.GameAdapters.IsFishingPoleEquipped()
                 local dbl = ns.Api.ProfileStore and ns.Api.ProfileStore:Get("profession", "fishingDoubleClick") == true
-                FishingCardHud:SyncClickMoveGuard(pole and dbl and FishingCardHud.visible)
+                FishingCardHud:SyncClickMoveGuard(pole and dbl)
             end)
         end
         return false, reason
@@ -746,6 +755,48 @@ function FishingCardHud:HandleCommand(raw)
     return true
 end
 
+function FishingCardHud:UpdateMetaLine()
+    if not self.metaLbl then return false end
+    local fStat = ns.Api.GameAdapters.GetFishingStatusSafe()
+    local skillTxt = (fStat and fStat.skill) and ("숙련 " .. tostring(fStat.skill) .. "/" .. tostring(fStat.maxSkill or 300)) or "숙련 -"
+    local lureTxt
+    if fStat and fStat.hasLure and type(fStat.lureSec) == "number" and fStat.lureSec > 0 then
+        local totalSec = math_floor(fStat.lureSec)
+        local m = math_floor(totalSec / 60)
+        local s = totalSec - m * 60
+        if totalSec < 60 then
+            self.pulsePhase = not self.pulsePhase
+            lureTxt = string_format("[!] 미끼 %02d:%02d", m, s)
+            local pCol = self.pulsePhase and T.TEXT.GOLD or T.SEMANTIC.DANGER
+            self.metaLbl:SetTextColor(pCol[1], pCol[2], pCol[3], 1)
+        else
+            lureTxt = string_format("미끼 %02d:%02d", m, s)
+            self.metaLbl:SetTextColor(T.SEMANTIC.SUCCESS[1], T.SEMANTIC.SUCCESS[2], T.SEMANTIC.SUCCESS[3], 1)
+        end
+    else
+        lureTxt = "[!] 미끼 없음"
+        self.metaLbl:SetTextColor(T.SEMANTIC.WARN[1], T.SEMANTIC.WARN[2], T.SEMANTIC.WARN[3], 1)
+    end
+    local catchValTxt = ""
+    if type(self.sessionLootValueCopper) == "number" and self.sessionLootValueCopper > 0 and ns.Domain and ns.Domain.LedgerModel then
+        catchValTxt = " (" .. ns.Domain.LedgerModel.FormatCopper(self.sessionLootValueCopper) .. ")"
+    end
+    self.metaLbl:SetText(skillTxt .. " | " .. lureTxt .. " | 어획 " .. tostring(self.sessionCatches or 0) .. catchValTxt)
+    return true
+end
+
+function FishingCardHud:TickTimerOnly()
+    if (not self.visible) or ns.Api.SafeAPI.InCombat() then
+        return false
+    end
+    local zone = ns.Api.GameAdapters.GetPlayerZoneText()
+    local pole = ns.Api.GameAdapters.IsFishingPoleEquipped() == true
+    if zone ~= self.lastRenderedZone or pole ~= self.lastRenderedPole then
+        return self:Refresh()
+    end
+    return self:UpdateMetaLine()
+end
+
 function FishingCardHud:Refresh()
     self:Init()
     if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
@@ -799,32 +850,10 @@ function FishingCardHud:Refresh()
     local loaded = ns.Api.SafeAPI.LoadDataPack()
     local pack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.fishing
     local zone = ns.Api.GameAdapters.GetPlayerZoneText()
-    local fStat = ns.Api.GameAdapters.GetFishingStatusSafe()
-    local skillTxt = (fStat and fStat.skill) and ("숙련 " .. tostring(fStat.skill) .. "/" .. tostring(fStat.maxSkill or 300)) or "숙련 -"
-    local lureTxt
-    if fStat and fStat.hasLure and type(fStat.lureSec) == "number" and fStat.lureSec > 0 then
-        local totalSec = math_floor(fStat.lureSec)
-        local m = math_floor(totalSec / 60)
-        local s = totalSec - m * 60
-        if totalSec < 60 then
-            self.pulsePhase = not self.pulsePhase
-            lureTxt = string_format("[!] 미끼 %02d:%02d", m, s)
-            local pCol = self.pulsePhase and T.TEXT.GOLD or T.SEMANTIC.DANGER
-            self.metaLbl:SetTextColor(pCol[1], pCol[2], pCol[3], 1)
-        else
-            lureTxt = string_format("미끼 %02d:%02d", m, s)
-            self.metaLbl:SetTextColor(T.SEMANTIC.SUCCESS[1], T.SEMANTIC.SUCCESS[2], T.SEMANTIC.SUCCESS[3], 1)
-        end
-    else
-        lureTxt = "[!] 미끼 없음"
-        self.metaLbl:SetTextColor(T.SEMANTIC.WARN[1], T.SEMANTIC.WARN[2], T.SEMANTIC.WARN[3], 1)
-    end
-    local catchValTxt = ""
-    if type(self.sessionLootValueCopper) == "number" and self.sessionLootValueCopper > 0 and ns.Domain and ns.Domain.LedgerModel then
-        catchValTxt = " (" .. ns.Domain.LedgerModel.FormatCopper(self.sessionLootValueCopper) .. ")"
-    end
+    self.lastRenderedZone = zone
+    self.lastRenderedPole = poleEquipped == true
     self.titleLbl:SetText("★ 낚시 도우미" .. (zone ~= "" and (" · " .. zone) or ""))
-    self.metaLbl:SetText(skillTxt .. " | " .. lureTxt .. " | 어획 " .. tostring(self.sessionCatches or 0) .. catchValTxt)
+    self:UpdateMetaLine()
 
     if self.pinBtn and self.pinBtn._label then
         self.pinBtn._label:SetText(self.pinned and "고정*" or "고정")
@@ -936,7 +965,7 @@ function FishingCardHud:Refresh()
     SyncSecureDock(true)
     if not self.ticker then
         self.ticker = ns.Api.GameAdapters.StartTicker(1.0, function()
-            FishingCardHud:Refresh()
+            FishingCardHud:TickTimerOnly()
         end)
     end
     return true

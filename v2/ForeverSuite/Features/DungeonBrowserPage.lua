@@ -360,6 +360,32 @@ local function HideChecklistHover()
     end
 end
 
+function DungeonBrowserPage:SetQuickLootCombatClickThrough(clickThrough)
+    local pop = self.quickLootPopup
+    if not pop then return end
+    local allow = not (clickThrough == true)
+    if type(pop.EnableMouse) == "function" then
+        pcall(pop.EnableMouse, pop, allow)
+    end
+    if type(pop.EnableMouseWheel) == "function" then
+        pcall(pop.EnableMouseWheel, pop, allow)
+    end
+    local function SetBtnMouse(f)
+        if f and type(f.EnableMouse) == "function" then
+            pcall(f.EnableMouse, f, allow)
+        end
+    end
+    SetBtnMouse(self.quickLootCloseBtn)
+    SetBtnMouse(self.quickLootResetBtn)
+    SetBtnMouse(self.quickLootPinBtn)
+    SetBtnMouse(self.quickLootUnkilledBtn)
+    SetBtnMouse(self.quickLootScrollBar)
+    for _, wb in ipairs(self.quickLootWingBtns or {}) do SetBtnMouse(wb) end
+    for _, fb in ipairs(self.quickLootFilterBtns or {}) do SetBtnMouse(fb) end
+    for _, row in ipairs(self.quickLootRows or {}) do SetBtnMouse(row) end
+    self.quickLootClickThrough = (clickThrough == true)
+end
+
 function DungeonBrowserPage:ApplyQuickLootPinStyle(inCombat)
     local pop = self.quickLootPopup
     if not pop then return end
@@ -386,6 +412,8 @@ function DungeonBrowserPage:ApplyQuickLootPinStyle(inCombat)
             pop:SetAlpha(1.0)
         end
     end
+    -- Prevent pinned translucent checklist popup from swallowing combat mouse clicks & camera wheel!
+    self:SetQuickLootCombatClickThrough(pinned and combatNow)
 end
 
 function DungeonBrowserPage:SetQuickLootPinned(flag)
@@ -458,6 +486,7 @@ function DungeonBrowserPage:EnsureQuickLootHud()
 
     local pClose = W.MiniButton(pop, "×", 20, 18, function() pop:Hide() end, "닫기")
     pClose:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -6, -6)
+    self.quickLootCloseBtn = pClose
 
     local pReset = W.MiniButton(pop, "초기화", 42, 18, function()
         DungeonBrowserPage:ResetActiveRunChecklist()
@@ -598,6 +627,14 @@ function DungeonBrowserPage:RefreshQuickLootHud(forceRenderPopup)
     local btn = self.quickLootBtn
     local pop = self.quickLootPopup
     if not btn and not forceRenderPopup then return false end
+    -- Skip heavy ViewModel rebuilds on field UNIT_INVENTORY_CHANGED when no active run & HUD is hidden
+    if (not forceRenderPopup) and (not self.activeRun) then
+        local btnShown = btn and type(btn.IsShown) == "function" and btn:IsShown()
+        local popShown = pop and type(pop.IsShown) == "function" and pop:IsShown()
+        if (not btnShown) and (not popShown) then
+            return false
+        end
+    end
     if not btn then btn = self:EnsureQuickLootHud(); pop = self.quickLootPopup end
 
     local vm = self:BuildCurrentChecklistViewModel(
