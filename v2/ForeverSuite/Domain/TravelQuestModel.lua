@@ -17,23 +17,24 @@ ns.Domain.TravelQuestModel = TravelQuestModel
 -- Compares previous quest progress snapshot against current quest list and returns newly completed messages.
 -- prevState: { [questID] = { isComplete = bool, objDone = { [idx] = bool } } }
 -- Returns (announcements, nextState). When prevState is nil (initial prime), emits ZERO announcements.
-function TravelQuestModel.DiffQuestProgress(prevState, currQuests)
+function TravelQuestModel.DiffQuestProgress(prevState, currQuests, opts)
     local nextState = {}
     local announcements = {}
     if type(currQuests) ~= "table" then
         return announcements, prevState
     end
+    local completeOnly = (type(opts) == "table" and opts.completeOnly == true)
     local isPrimed = (type(prevState) == "table")
     for _, q in ipairs(currQuests) do
         if type(q) == "table" and type(q.questID) == "number" and q.questID > 0 and type(q.title) == "string" then
             local prev = isPrimed and prevState[q.questID] or nil
             local curObj = {}
-            local doneNow = (q.isComplete == true)
+            local doneNow = (q.isComplete == true) and (q.isFailed ~= true)
             for idx, o in ipairs(q.objectives or {}) do
                 if type(o) == "table" then
                     local fin = (o.finished == true)
                     curObj[idx] = fin
-                    if prev and fin and not (prev.objDone and prev.objDone[idx] == true) and not doneNow then
+                    if (not completeOnly) and prev and fin and not (prev.objDone and prev.objDone[idx] == true) and not doneNow then
                         local txt = (type(o.text) == "string" and o.text ~= "") and o.text or ("목표 " .. tostring(idx))
                         table_insert(announcements, "[퀘스트 진행] " .. q.title .. " - " .. txt .. " 완료")
                     end

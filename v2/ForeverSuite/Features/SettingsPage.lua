@@ -70,6 +70,7 @@ local PRESETS = {
             { "social", "autoGreetJoin", false },
             { "social", "autoGreetWelcome", false },
             { "social", "autoThankBuff", true },
+            { "social", "questAnnounceParty", true },
         },
     },
     raid = {

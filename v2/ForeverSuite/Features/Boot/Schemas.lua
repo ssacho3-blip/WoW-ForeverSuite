@@ -477,9 +477,9 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
         section = "social",
         key = "questAnnounceParty",
         type = "boolean",
-        default = false,
-        label = "파티 채널에 퀘스트 목표·완료 자동 알림 (기본 OFF)",
-        desc = "비전투 파티 한정 (공격대·로그인 시 자동 억제)",
+        default = true,
+        label = "파티 채팅(/p)에 퀘스트 완료 자동 표기 (완료 시에만 · 기본 ON)",
+        desc = "파티 상태에서 퀘스트 전체 완료 시 파티창에 자동 알림 (전투 중 완료 시 전투 직후 자동 전송 · 공격대 억제)",
         combatSafe = true,
     },
     {

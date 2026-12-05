@@ -84,6 +84,9 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
     ns.Api.EventBus:OnEvent("v2:groupRoster", "GROUP_ROSTER_UPDATE", function()
         ns.Features.AutoGreetingModule:OnGroupRosterUpdate()
+        if ns.Features.QuestAnnounceModule and type(ns.Features.QuestAnnounceModule.OnGroupRosterUpdate) == "function" then
+            ns.Features.QuestAnnounceModule:OnGroupRosterUpdate()
+        end
         if ns.Features.QuestExtraModule and type(ns.Features.QuestExtraModule.PrunePartyProgress) == "function" then
             ns.Features.QuestExtraModule:PrunePartyProgress()
         end
@@ -113,6 +116,7 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
     ns.Api.EventBus:OnEvent("v6:questWatchUpdate", "QUEST_WATCH_UPDATE", function()
         ns.Features.QuestTrackerView:RefreshLive()
+        ns.Features.QuestAnnounceModule:OnQuestLogUpdate()
         ns.Features.QuestExtraModule:CheckCollectionAlerts()
         if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
             ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
@@ -690,6 +694,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnCombatEnd()
+        end
+        if ns.Features.QuestAnnounceModule and type(ns.Features.QuestAnnounceModule.OnCombatEnd) == "function" then
+            ns.Features.QuestAnnounceModule:OnCombatEnd()
         end
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnCombatChanged) == "function" then
             ns.Features.DungeonBrowserPage:OnCombatChanged(false)

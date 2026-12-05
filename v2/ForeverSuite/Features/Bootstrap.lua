@@ -51,6 +51,22 @@ function Bootstrap:Init()
 
     ns.Api.ProfileStore:RegisterSchema(DEFAULT_SCHEMAS)
     ns.Api.ProfileStore:Init()
+    -- v6.10.5: One-time default migration enabling party quest completion announce.
+    -- Upgrades legacy default (false) to true without clobbering Raid/Minimal silence profiles;
+    -- burns migration flag ONLY after Set succeeds.
+    if ns.Api.ProfileStore:CanWrite() and ns.Api.ProfileStore:GetState("v6105QuestAnnounceDefaultMigrated") ~= true then
+        local cur = ns.Api.ProfileStore:Get("social", "questAnnounceParty")
+        local isSilentPreset = (cur == false)
+            and (ns.Api.ProfileStore:Get("ui", "showWorldMapPins") == false)
+            and (ns.Api.ProfileStore:Get("profession", "showFishingCard") == false)
+        local ok = true
+        if (cur == nil) or (cur == false and not isSilentPreset) then
+            ok = ns.Api.ProfileStore:Set("social", "questAnnounceParty", true)
+        end
+        if ok then
+            ns.Api.ProfileStore:SetState("v6105QuestAnnounceDefaultMigrated", true)
+        end
+    end
     -- Phase 1 (C7): Recover any crash-interrupted CVar mutations before mounting features
     ns.Api.ProfileStore:RestoreCvarJournal(function(k, fn)
         return ns.Secure.CombatQueue:RunOrDefer(k, fn)
