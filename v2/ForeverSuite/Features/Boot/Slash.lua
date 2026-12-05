@@ -91,8 +91,14 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             ns.Features.ChatToolsModule:HandleChatCommand(string_lower(rest or ""))
         elseif cmd == "raid" then
             if ns.Features.RaidFrameSuite then
-                local r = ns.Features.RaidFrameSuite:GetReadinessSummary()
-                ns.Api.SafeAPI.Print("공대 프레임: " .. r.frameSummary .. " | 보스모드: " .. r.bossSummary)
+                local rSub = string_lower(string_match(rest or "", "^(%S+)") or "")
+                if rSub == "preset" or rSub == "cell" then
+                    ns.Features.RaidFrameSuite:ApplyCellGridPreset()
+                else
+                    local r = ns.Features.RaidFrameSuite:GetReadinessSummary()
+                    local tracked = ns.Features.RaidFrameSuite:GetTrackedFrameCount()
+                    ns.Api.SafeAPI.Print("공대·파티 프레임: " .. r.frameSummary .. " (추적 " .. tostring(tracked) .. "개) | 보스모드: " .. r.bossSummary .. " · /fs raid preset 으로 Cell 스타일 적용")
+                end
             end
         elseif cmd == "clickcast" then
             if ns.Features.RaidFrameSuite then

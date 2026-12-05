@@ -729,7 +729,26 @@ function GameAdapters.OpenBlizzardClickCast()
     return false, "UNAVAILABLE"
 end
 
--- v6.9.8 Cell-Lite: Secret-safe party/raid unit status, role, and mana snapshot (Fail-Closed on missing/secret APIs).
+-- v6.10.4: Secret-safe unit health reader for party/raid HP% overlay (returns nil, nil on Secret values).
+function GameAdapters.GetUnitHealthSafe(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return nil, nil
+    end
+    if type(_G.UnitHealth) ~= "function" or type(_G.UnitHealthMax) ~= "function" then
+        return nil, nil
+    end
+    local cur = SafeAPI.SafeRead(_G.UnitHealth, unit)
+    local maxH = SafeAPI.SafeRead(_G.UnitHealthMax, unit)
+    if cur == UNAVAILABLE or maxH == UNAVAILABLE
+        or type(cur) ~= "number" or cur ~= cur
+        or type(maxH) ~= "number" or maxH ~= maxH or maxH <= 0
+    then
+        return nil, nil
+    end
+    return cur, maxH
+end
+
+-- v6.9.8 Cell-Lite: Secret-safe party/raid unit status, role, class, health, and mana snapshot (Fail-Closed on missing/secret APIs).
 function GameAdapters.GetRaidUnitSnapshot(unit)
     if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
         return nil
@@ -738,6 +757,18 @@ function GameAdapters.GetRaidUnitSnapshot(unit)
         local ex = SafeAPI.SafeRead(_G.UnitExists, unit)
         if ex == UNAVAILABLE or not IsTruthy(ex) then
             return nil
+        end
+    end
+    local classFile = nil
+    if type(_G.UnitClass) == "function" then
+        local okC, _, eng = pcall(_G.UnitClass, unit)
+        if okC and (not SafeAPI.IsSecret(eng)) and type(eng) == "string" and eng ~= "" then
+            classFile = eng
+        end
+    elseif type(_G.UnitClassBase) == "function" then
+        local okC, eng = pcall(_G.UnitClassBase, unit)
+        if okC and (not SafeAPI.IsSecret(eng)) and type(eng) == "string" and eng ~= "" then
+            classFile = eng
         end
     end
     local connected = nil
@@ -796,6 +827,7 @@ function GameAdapters.GetRaidUnitSnapshot(unit)
             isLeader = IsTruthy(ld)
         end
     end
+    local hpCur, hpMax = GameAdapters.GetUnitHealthSafe(unit)
     local powerType, powerCur, powerMax = nil, nil, nil
     if type(_G.UnitPowerType) == "function" then
         local okPT, pt = pcall(_G.UnitPowerType, unit)
@@ -820,6 +852,7 @@ function GameAdapters.GetRaidUnitSnapshot(unit)
     end
     return {
         guid = guid,
+        classFile = classFile,
         connected = connected,
         dead = dead,
         ghost = ghost,
@@ -828,6 +861,8 @@ function GameAdapters.GetRaidUnitSnapshot(unit)
         inCombat = inCombat,
         role = role,
         isLeader = isLeader,
+        hpCur = hpCur,
+        hpMax = hpMax,
         powerType = powerType,
         usesMana = usesMana,
         powerCur = powerCur,

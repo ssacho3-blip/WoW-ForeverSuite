@@ -509,6 +509,12 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.DungeonBrowserPage:OnUnitMayHaveDied(unit, true)
         end
     end)
+    ns.Api.EventBus:OnEvent("v2:maxhp", "UNIT_MAXHEALTH", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitHealth(unit)
+        end
+    end)
     ns.Api.EventBus:OnEvent("v2:enchant", "WEAPON_ENCHANT_CHANGED", function()
         ns.Features.CombatAssistHud:Refresh()
     end)

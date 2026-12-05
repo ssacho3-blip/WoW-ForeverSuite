@@ -24,6 +24,8 @@ local dispelGlowContainer = nil
 local hookedUnitSetup = false
 local hookedMiniSetup = false
 local hookedSelection = false
+local hookedPartyUpdate = false
+local hookedLegacyPartyUpdate = false
 
 local UnitRaidFrameAdapter = {
     enabled = false,
@@ -104,23 +106,42 @@ local function SafeFrameUnit(frame, fallbackUnit)
     return nil
 end
 
--- Resolves healthBar and powerBar across all 3 Blizzard party/raid frame variants without touching Blizzard frame fields:
+-- Resolves healthBar, powerBar, and portrait-style flag across all 4 Blizzard party/raid frame variants
+-- without touching Blizzard frame fields:
 --   1) CompactPartyFrameMember1..5 / CompactRaidFrame1..40 (.healthBar / .powerBar)
---   2) Modern 12.1 PartyFrame.MemberFrame1..4 (.HealthBar / .ManaBar)
---   3) Legacy PartyMemberFrame1..4 (_G["PartyMemberFrameNHealthBar"] / _G["PartyMemberFrameNManaBar"])
+--   2) Modern 12.1 PartyFrame.MemberFrame1..4 (.HealthBarContainer.HealthBar / .ManaBar)
+--   3) Classic/Mid PartyFrame.MemberFrame1..4 (.HealthBar / .ManaBar)
+--   4) Legacy PartyMemberFrame1..4 (_G["PartyMemberFrameNHealthBar"] / _G["PartyMemberFrameNManaBar"])
 local function ResolveFrameBars(frame, legacyIndex)
-    if type(frame) ~= "table" then return nil, nil end
-    local okH, hb = pcall(function() return frame.healthBar or frame.HealthBar end)
-    local okP, pb = pcall(function() return frame.powerBar or frame.ManaBar end)
+    if type(frame) ~= "table" then return nil, nil, false end
+    local okH, hb, hasContainer, hasPortrait = pcall(function()
+        local hbc = frame.HealthBarContainer
+        local contHb = (type(hbc) == "table") and hbc.HealthBar or nil
+        local bar = frame.healthBar or frame.HealthBar or contHb
+        local port = (frame.Portrait ~= nil) or (frame.portrait ~= nil) or (type(hbc) == "table")
+        return bar, (type(hbc) == "table"), port
+    end)
+    local okP, pb = pcall(function()
+        local mbc = frame.ManaBarContainer
+        local contPb = (type(mbc) == "table") and mbc.ManaBar or nil
+        return frame.powerBar or frame.ManaBar or contPb
+    end)
     hb = (okH and (not IsSecret(hb)) and type(hb) == "table") and hb or nil
     pb = (okP and (not IsSecret(pb)) and type(pb) == "table") and pb or nil
+    local isPortrait = (okH and (hasContainer == true or hasPortrait == true)) or (type(legacyIndex) == "number")
+    if (not isPortrait) and hb then
+        local okCompact, hasCompactBar = pcall(function() return frame.healthBar ~= nil end)
+        if okCompact and hasCompactBar == false then
+            isPortrait = true
+        end
+    end
     if (not hb) and type(legacyIndex) == "number" then
         local lhb = _G["PartyMemberFrame" .. legacyIndex .. "HealthBar"]
         local lpb = _G["PartyMemberFrame" .. legacyIndex .. "ManaBar"]
         if type(lhb) == "table" then hb = lhb end
         if type(lpb) == "table" then pb = lpb end
     end
-    return hb, pb
+    return hb, pb, isPortrait == true
 end
 
 local function SafeCreateMiniFontString(parent, fontSize, justifyH)
@@ -236,6 +257,10 @@ local function EnsureCurves()
     end
 end
 
+local LayoutCompactOverlay
+local SyncSelectionAndThreatBorder
+local HideAllCellIndicators
+
 local function CreateCompactOverlay(frame)
     if overlayByFrame[frame] then
         return overlayByFrame[frame]
@@ -251,8 +276,25 @@ local function CreateCompactOverlay(frame)
     pcall(holder.EnableMouse, holder, false)
 
     local edges = BuildFourEdges(holder, 0.04, 0.04, 0.05, 0.95, "OVERLAY", 2)
+    local classAccentBar = nil
+    local topHighlight = nil
     local separator = nil
     if type(holder.CreateTexture) == "function" then
+        local okCA, ca = pcall(holder.CreateTexture, holder, nil, "OVERLAY", nil, 3)
+        if okCA and type(ca) == "table" then
+            if type(ca.SetColorTexture) == "function" then
+                pcall(ca.SetColorTexture, ca, 0.45, 0.55, 0.72, 0.96)
+            end
+            pcall(ca.Hide, ca)
+            classAccentBar = ca
+        end
+        local okTH, th = pcall(holder.CreateTexture, holder, nil, "OVERLAY", nil, 2)
+        if okTH and type(th) == "table" then
+            if type(th.SetColorTexture) == "function" then
+                pcall(th.SetColorTexture, th, 0.96, 0.98, 1.00, 0.14)
+            end
+            topHighlight = th
+        end
         local okSep, sep = pcall(holder.CreateTexture, holder, nil, "OVERLAY", nil, 2)
         if okSep and type(sep) == "table" then
             if type(sep.SetColorTexture) == "function" then
@@ -373,11 +415,23 @@ local function CreateCompactOverlay(frame)
         missingBuffFrame = mbf
     end
 
-    -- v6.9.8 Cell-Lite: Role / leader micro-tag (탱/힐/장), center status pill (오프/유령/사망/부활), combat dot
+    -- v6.9.8 / v6.10.4 Cell-Lite: Role/leader micro-tag (탱/힐/장), class fallback tag (전/법/사...), Secret-safe HP%
     local roleLabel = SafeCreateMiniFontString(holder, 9, "LEFT")
     if roleLabel then
         pcall(roleLabel.SetPoint, roleLabel, "TOPLEFT", holder, "TOPLEFT", 19, -2)
         pcall(roleLabel.Hide, roleLabel)
+    end
+
+    local classTagLabel = SafeCreateMiniFontString(holder, 9, "LEFT")
+    if classTagLabel then
+        pcall(classTagLabel.SetPoint, classTagLabel, "TOPLEFT", holder, "TOPLEFT", 6, -2)
+        pcall(classTagLabel.Hide, classTagLabel)
+    end
+
+    local hpPctLabel = SafeCreateMiniFontString(holder, 9, "RIGHT")
+    if hpPctLabel then
+        pcall(hpPctLabel.SetPoint, hpPctLabel, "BOTTOMRIGHT", holder, "BOTTOMRIGHT", -3, 2)
+        pcall(hpPctLabel.Hide, hpPctLabel)
     end
 
     local statusPill, statusLabel = nil, nil
@@ -496,6 +550,8 @@ local function CreateCompactOverlay(frame)
     local rec = {
         holder = holder,
         edges = edges,
+        classAccentBar = classAccentBar,
+        topHighlight = topHighlight,
         separator = separator,
         lowHpFrame = lowHpFrame,
         lowHpEdges = lowHpEdges,
@@ -509,6 +565,8 @@ local function CreateCompactOverlay(frame)
         missingBuffFrame = missingBuffFrame,
         missingBuffIcon = missingBuffIcon,
         roleLabel = roleLabel,
+        classTagLabel = classTagLabel,
+        hpPctLabel = hpPctLabel,
         statusPill = statusPill,
         statusLabel = statusLabel,
         combatDot = combatDot,
@@ -517,6 +575,7 @@ local function CreateCompactOverlay(frame)
         lowManaStrip = lowManaStrip,
         cornerSlots = cornerSlots,
         lowManaActive = false,
+        isPortraitStyle = false,
         lastUnit = nil,
         lastGuid = nil,
         fallbackUnit = nil,
@@ -530,13 +589,18 @@ local function CreateCompactOverlay(frame)
         pcall(frame.HookScript, frame, "OnShow", function(f)
             local r = overlayByFrame[f]
             if r and UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
-                pcall(r.holder.Show, r.holder)
+                LayoutCompactOverlay(f)
+                SyncSelectionAndThreatBorder(f)
+                UnitRaidFrameAdapter:RefreshCompactUnitHealth(f)
                 UnitRaidFrameAdapter:RefreshCompactUnitCellInfo(f, UnitRaidFrameAdapter.playerCtx)
             end
         end)
         pcall(frame.HookScript, frame, "OnHide", function(f)
             local r = overlayByFrame[f]
             if r then
+                if HideAllCellIndicators then
+                    HideAllCellIndicators(r)
+                end
                 pcall(r.holder.Hide, r.holder)
                 r.lowManaActive = false
             end
@@ -545,27 +609,71 @@ local function CreateCompactOverlay(frame)
     return rec
 end
 
-local function LayoutCompactOverlay(frame)
+LayoutCompactOverlay = function(frame)
     local rec = overlayByFrame[frame]
     if not rec then return end
-    local hb, pb = ResolveFrameBars(frame, rec.legacyIndex)
+    local hb, pb, isPortrait = ResolveFrameBars(frame, rec.legacyIndex)
     if type(hb) ~= "table" then
         pcall(rec.holder.Hide, rec.holder)
         return
     end
+    rec.isPortraitStyle = (isPortrait == true)
     local bottomTarget = pb or hb
     local px = PixelThickness(rec.holder, 1)
     local px2 = PixelThickness(rec.holder, 2)
+    local px3 = PixelThickness(rec.holder, 3)
 
     pcall(rec.holder.ClearAllPoints, rec.holder)
     pcall(rec.holder.SetPoint, rec.holder, "TOPLEFT", hb, "TOPLEFT", -px, px)
     pcall(rec.holder.SetPoint, rec.holder, "BOTTOMRIGHT", bottomTarget, "BOTTOMRIGHT", px, -px)
     LayoutFourEdges(rec.holder, rec.edges, px)
+    if rec.classAccentBar then
+        pcall(rec.classAccentBar.ClearAllPoints, rec.classAccentBar)
+        pcall(rec.classAccentBar.SetPoint, rec.classAccentBar, "TOPLEFT", rec.holder, "TOPLEFT", px, -px)
+        pcall(rec.classAccentBar.SetPoint, rec.classAccentBar, "BOTTOMLEFT", rec.holder, "BOTTOMLEFT", px, px)
+        pcall(rec.classAccentBar.SetWidth, rec.classAccentBar, px3)
+    end
+    if rec.topHighlight then
+        pcall(rec.topHighlight.ClearAllPoints, rec.topHighlight)
+        pcall(rec.topHighlight.SetPoint, rec.topHighlight, "TOPLEFT", rec.holder, "TOPLEFT", px + px3, -px)
+        pcall(rec.topHighlight.SetPoint, rec.topHighlight, "TOPRIGHT", rec.holder, "TOPRIGHT", -px, -px)
+        pcall(rec.topHighlight.SetHeight, rec.topHighlight, px)
+    end
     if rec.lowHpFrame and rec.lowHpEdges then
         LayoutFourEdges(rec.lowHpFrame, rec.lowHpEdges, px2)
     end
     if rec.dispelFrame and rec.dispelEdges then
         LayoutFourEdges(rec.dispelFrame, rec.dispelEdges, px2)
+    end
+    -- Adaptive Cell-Lite anchor geometry: keep portrait bars clean (anchor badges outside right/below)
+    if rec.missingBuffFrame then
+        pcall(rec.missingBuffFrame.ClearAllPoints, rec.missingBuffFrame)
+        if rec.isPortraitStyle then
+            pcall(rec.missingBuffFrame.SetPoint, rec.missingBuffFrame, "BOTTOMRIGHT", rec.holder, "TOPRIGHT", 0, 2)
+        else
+            pcall(rec.missingBuffFrame.SetPoint, rec.missingBuffFrame, "TOPLEFT", rec.holder, "TOPLEFT", px + px3 + 2, -2)
+        end
+    end
+    if rec.dispelBadge then
+        pcall(rec.dispelBadge.ClearAllPoints, rec.dispelBadge)
+        if rec.isPortraitStyle then
+            pcall(rec.dispelBadge.SetPoint, rec.dispelBadge, "LEFT", rec.holder, "RIGHT", 36, 0)
+        else
+            pcall(rec.dispelBadge.SetPoint, rec.dispelBadge, "TOPRIGHT", rec.dispelFrame, "TOPRIGHT", -2, -2)
+        end
+    end
+    if type(rec.cornerSlots) == "table" then
+        for cIdx = 1, #rec.cornerSlots do
+            local slot = rec.cornerSlots[cIdx]
+            if slot and slot.frame then
+                pcall(slot.frame.ClearAllPoints, slot.frame)
+                if rec.isPortraitStyle then
+                    pcall(slot.frame.SetPoint, slot.frame, "TOPLEFT", rec.holder, "BOTTOMLEFT", (cIdx - 1) * 14, -2)
+                else
+                    pcall(slot.frame.SetPoint, slot.frame, "BOTTOMLEFT", rec.holder, "BOTTOMLEFT", px + px3 + 2 + (cIdx - 1) * 14, 2)
+                end
+            end
+        end
     end
 
     if rec.separator then
@@ -595,7 +703,7 @@ local function LayoutCompactOverlay(frame)
     end
 end
 
-local function SyncSelectionAndThreatBorder(frame)
+SyncSelectionAndThreatBorder = function(frame)
     if IsSecret(frame) or SafeIsForbidden(frame) then return end
     local rec = overlayByFrame[frame]
     if not rec then return end
@@ -659,44 +767,108 @@ function UnitRaidFrameAdapter:ScanCompactFrames()
         return 0
     end
     local count = 0
-    for i = 1, 5 do
-        local f = _G["CompactPartyFrameMember" .. i]
-        if type(f) == "table" and self:AttachCompactFrame(f) then
+    local seen = {}
+    local function TryAttach(f, fallbackUnit, legacyIndex)
+        if type(f) ~= "table" or seen[f] then
+            return
+        end
+        seen[f] = true
+        if self:AttachCompactFrame(f, fallbackUnit, legacyIndex) then
             count = count + 1
         end
     end
-    -- Modern 12.1 EditMode PartyFrame.MemberFrame1..4 (when raid-style party frames are OFF)
+    for i = 1, 5 do
+        TryAttach(_G["CompactPartyFrameMember" .. i])
+    end
+    -- Modern 12.1 PartyFrame.MemberFrame1..4 + PartyMemberFramePool:EnumerateActive() (when raid-style party frames are OFF)
     local partyCont = _G.PartyFrame
     if type(partyCont) == "table" and not SafeIsForbidden(partyCont) then
         for i = 1, 4 do
             local okM, mf = pcall(function() return partyCont["MemberFrame" .. i] end)
-            if okM and type(mf) == "table" and self:AttachCompactFrame(mf, "party" .. i) then
-                count = count + 1
+            if okM and type(mf) == "table" then
+                TryAttach(mf, "party" .. i)
+            end
+        end
+        local okPool, pool = pcall(function() return partyCont.PartyMemberFramePool end)
+        if okPool and type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+            local okEnum, iter, state, initVal = pcall(pool.EnumerateActive, pool)
+            if okEnum and type(iter) == "function" then
+                local idx = 0
+                local okLoop = pcall(function()
+                    for mf in iter, state, initVal do
+                        idx = idx + 1
+                        if type(mf) == "table" and not SafeIsForbidden(mf) then
+                            local layoutIdx = (type(mf.layoutIndex) == "number" and mf.layoutIndex >= 1 and mf.layoutIndex <= 4)
+                                and mf.layoutIndex or idx
+                            TryAttach(mf, "party" .. layoutIdx)
+                        end
+                    end
+                end)
+                if not okLoop then
+                    -- Fail-Closed: ignore broken pool iterator without polluting frames
+                end
             end
         end
     end
     -- Legacy Classic PartyMemberFrame1..4
     for i = 1, 4 do
-        local f = _G["PartyMemberFrame" .. i]
-        if type(f) == "table" and self:AttachCompactFrame(f, "party" .. i, i) then
-            count = count + 1
-        end
+        TryAttach(_G["PartyMemberFrame" .. i], "party" .. i, i)
     end
     for i = 1, 40 do
-        local f = _G["CompactRaidFrame" .. i]
-        if type(f) == "table" and self:AttachCompactFrame(f) then
-            count = count + 1
-        end
+        TryAttach(_G["CompactRaidFrame" .. i])
     end
     for g = 1, 8 do
         for m = 1, 5 do
-            local f = _G["CompactRaidGroup" .. g .. "Member" .. m]
-            if type(f) == "table" and self:AttachCompactFrame(f) then
-                count = count + 1
-            end
+            TryAttach(_G["CompactRaidGroup" .. g .. "Member" .. m])
         end
     end
     return count
+end
+
+local function ApplyHealthPctVisual(rec, hpCur, hpMax, alive, connected, showHealthPct, hasDispel, isLowMana, hasCombatDot)
+    if not (rec and rec.hpPctLabel) then return nil end
+    local model = ns.Domain and ns.Domain.RaidFrameModel
+    if (not showHealthPct) or (not model) or type(model.EvaluateUnitHealthPct) ~= "function" then
+        pcall(rec.hpPctLabel.Hide, rec.hpPctLabel)
+        return nil
+    end
+    local eval = model.EvaluateUnitHealthPct(hpCur, hpMax, alive, connected)
+    if not eval then
+        pcall(rec.hpPctLabel.Hide, rec.hpPctLabel)
+        return nil
+    end
+    pcall(rec.hpPctLabel.SetText, rec.hpPctLabel, eval.text)
+    if type(rec.hpPctLabel.SetTextColor) == "function" then
+        if eval.low then
+            pcall(rec.hpPctLabel.SetTextColor, rec.hpPctLabel, 1.00, 0.36, 0.36, 1.0)
+        elseif eval.pct <= 65 then
+            pcall(rec.hpPctLabel.SetTextColor, rec.hpPctLabel, 1.00, 0.84, 0.32, 1.0)
+        else
+            pcall(rec.hpPctLabel.SetTextColor, rec.hpPctLabel, 0.94, 0.97, 0.95, 0.96)
+        end
+    end
+    pcall(rec.hpPctLabel.ClearAllPoints, rec.hpPctLabel)
+    if rec.isPortraitStyle then
+        if type(rec.hpPctLabel.SetJustifyH) == "function" then
+            pcall(rec.hpPctLabel.SetJustifyH, rec.hpPctLabel, "LEFT")
+        end
+        pcall(rec.hpPctLabel.SetPoint, rec.hpPctLabel, "LEFT", rec.holder, "RIGHT", 4, 4)
+        pcall(rec.hpPctLabel.Show, rec.hpPctLabel)
+    else
+        if type(rec.hpPctLabel.SetJustifyH) == "function" then
+            pcall(rec.hpPctLabel.SetJustifyH, rec.hpPctLabel, "RIGHT")
+        end
+        if not isLowMana then
+            pcall(rec.hpPctLabel.SetPoint, rec.hpPctLabel, "BOTTOMRIGHT", rec.holder, "BOTTOMRIGHT", -3, 2)
+            pcall(rec.hpPctLabel.Show, rec.hpPctLabel)
+        elseif (not hasDispel) and (not hasCombatDot) then
+            pcall(rec.hpPctLabel.SetPoint, rec.hpPctLabel, "TOPRIGHT", rec.holder, "TOPRIGHT", -3, -2)
+            pcall(rec.hpPctLabel.Show, rec.hpPctLabel)
+        else
+            pcall(rec.hpPctLabel.Hide, rec.hpPctLabel)
+        end
+    end
+    return eval.pct
 end
 
 function UnitRaidFrameAdapter:RefreshCompactUnitHealth(frame)
@@ -723,14 +895,42 @@ function UnitRaidFrameAdapter:RefreshCompactUnitHealth(frame)
             pcall(rec.fullVeil.SetAlpha, rec.fullVeil, 0)
         end
     end
+    -- v6.10.4: Live Secret-safe HP% readout (cleanly hides when Secret/dead/offline)
+    if rec.hpPctLabel and type(ga.GetUnitHealthSafe) == "function" then
+        local showHp = (self.opts.partyHealthPct ~= false) and SafeIsShown(frame)
+        local cs = rec.cellState
+        local alive = (type(cs) ~= "table") or (cs.statusTag == nil)
+        local connected = (type(cs) ~= "table") or (cs.statusTag ~= "오프")
+        if showHp and alive and connected then
+            local hpCur, hpMax = ga.GetUnitHealthSafe(unit)
+            local pct = ApplyHealthPctVisual(
+                rec, hpCur, hpMax, true, true, true,
+                type(cs) == "table" and cs.dispelType ~= nil,
+                rec.lowManaActive == true,
+                type(cs) == "table" and cs.combatDot == true
+            )
+            if type(cs) == "table" then
+                cs.hpPct = pct
+            end
+            if pct ~= nil then applied = true end
+        else
+            pcall(rec.hpPctLabel.Hide, rec.hpPctLabel)
+            if type(cs) == "table" then
+                cs.hpPct = nil
+            end
+        end
+    end
     return applied
 end
 
-local function HideAllCellIndicators(rec)
+HideAllCellIndicators = function(rec)
     if not rec then return end
+    if rec.classAccentBar then pcall(rec.classAccentBar.Hide, rec.classAccentBar) end
     if rec.dispelFrame then pcall(rec.dispelFrame.Hide, rec.dispelFrame) end
     if rec.missingBuffFrame then pcall(rec.missingBuffFrame.Hide, rec.missingBuffFrame) end
     if rec.roleLabel then pcall(rec.roleLabel.Hide, rec.roleLabel) end
+    if rec.classTagLabel then pcall(rec.classTagLabel.Hide, rec.classTagLabel) end
+    if rec.hpPctLabel then pcall(rec.hpPctLabel.Hide, rec.hpPctLabel) end
     if rec.statusPill then pcall(rec.statusPill.Hide, rec.statusPill) end
     if rec.combatDot then pcall(rec.combatDot.Hide, rec.combatDot) end
     if rec.lowManaPill then pcall(rec.lowManaPill.Hide, rec.lowManaPill) end
@@ -809,6 +1009,30 @@ function UnitRaidFrameAdapter:RefreshCompactUnitCellInfo(frame, playerCtx)
     local showDispel = (self.opts.partyDispelAlert ~= false) and (self.opts.yieldedDispel ~= true)
     local showStatus = (self.opts.partyStatusTags ~= false)
     local showCorners = (self.opts.partyCornerAuras ~= false)
+    local showClassAccent = (self.opts.partyClassAccent ~= false)
+    local showHealthPct = (self.opts.partyHealthPct ~= false)
+
+    -- 0. Always-visible Cell-Lite 3px class-colored left accent bar (C++ opaque primary + Domain RGB fallback)
+    local classMeta = (type(model.GetClassMeta) == "function") and model.GetClassMeta(snap.classFile) or nil
+    local hasClassAccent = false
+    if rec.classAccentBar then
+        if showClassAccent then
+            local colored = (type(ga.ApplyClassColorOpaque) == "function") and ga.ApplyClassColorOpaque(unit, rec.classAccentBar, 0.96) or false
+            if (not colored) and classMeta and type(classMeta.color) == "table" and type(rec.classAccentBar.SetColorTexture) == "function" then
+                local c = classMeta.color
+                pcall(rec.classAccentBar.SetColorTexture, rec.classAccentBar, c[1], c[2], c[3], 0.96)
+                colored = true
+            end
+            if colored then
+                pcall(rec.classAccentBar.Show, rec.classAccentBar)
+                hasClassAccent = true
+            else
+                pcall(rec.classAccentBar.Hide, rec.classAccentBar)
+            end
+        else
+            pcall(rec.classAccentBar.Hide, rec.classAccentBar)
+        end
+    end
 
     -- 1. Status tag & role/leader indicator
     local statusEval = model.EvaluateUnitStatus(snap)
@@ -857,11 +1081,19 @@ function UnitRaidFrameAdapter:RefreshCompactUnitCellInfo(frame, playerCtx)
         pcall(rec.missingBuffFrame.Hide, rec.missingBuffFrame)
     end
 
-    -- Role/leader micro-tag (shifts left if missing-buff icon is hidden so no empty gap)
-    if showStatus and statusEval.roleTag and rec.roleLabel then
-        local xOff = missingEval and 19 or 3
+    -- Role/leader micro-tag (탱/힐/장) + always-visible class short tag fallback (전/법/사...) when no role assigned
+    local showRoleTag = (showStatus and statusEval.roleTag ~= nil)
+    local px = PixelThickness(rec.holder, 1)
+    local px3 = PixelThickness(rec.holder, 3)
+    local leftBase = hasClassAccent and (px + px3 + 3) or 3
+    if showRoleTag and rec.roleLabel then
         pcall(rec.roleLabel.ClearAllPoints, rec.roleLabel)
-        pcall(rec.roleLabel.SetPoint, rec.roleLabel, "TOPLEFT", rec.holder, "TOPLEFT", xOff, -2)
+        if rec.isPortraitStyle then
+            pcall(rec.roleLabel.SetPoint, rec.roleLabel, "LEFT", rec.holder, "RIGHT", 4, -5)
+        else
+            local xOff = missingEval and (leftBase + 16) or leftBase
+            pcall(rec.roleLabel.SetPoint, rec.roleLabel, "TOPLEFT", rec.holder, "TOPLEFT", xOff, -2)
+        end
         pcall(rec.roleLabel.SetText, rec.roleLabel, statusEval.roleTag)
         local rc = statusEval.roleColor or { 1, 1, 1, 1 }
         if type(rec.roleLabel.SetTextColor) == "function" then
@@ -870,6 +1102,28 @@ function UnitRaidFrameAdapter:RefreshCompactUnitCellInfo(frame, playerCtx)
         pcall(rec.roleLabel.Show, rec.roleLabel)
     elseif rec.roleLabel then
         pcall(rec.roleLabel.Hide, rec.roleLabel)
+    end
+
+    local shownClassTag = nil
+    if rec.classTagLabel then
+        if showClassAccent and (not showRoleTag) and classMeta and type(classMeta.tag) == "string" then
+            shownClassTag = classMeta.tag
+            pcall(rec.classTagLabel.ClearAllPoints, rec.classTagLabel)
+            if rec.isPortraitStyle then
+                pcall(rec.classTagLabel.SetPoint, rec.classTagLabel, "LEFT", rec.holder, "RIGHT", 4, -5)
+            else
+                local xOff = missingEval and (leftBase + 16) or leftBase
+                pcall(rec.classTagLabel.SetPoint, rec.classTagLabel, "TOPLEFT", rec.holder, "TOPLEFT", xOff, -2)
+            end
+            pcall(rec.classTagLabel.SetText, rec.classTagLabel, classMeta.tag)
+            local cc = classMeta.color or { 0.85, 0.88, 0.94 }
+            if type(rec.classTagLabel.SetTextColor) == "function" then
+                pcall(rec.classTagLabel.SetTextColor, rec.classTagLabel, cc[1], cc[2], cc[3], 0.96)
+            end
+            pcall(rec.classTagLabel.Show, rec.classTagLabel)
+        else
+            pcall(rec.classTagLabel.Hide, rec.classTagLabel)
+        end
     end
 
     -- Center status pill (오프/유령/사망/부활) & top-right combat micro-dot
@@ -930,17 +1184,28 @@ function UnitRaidFrameAdapter:RefreshCompactUnitCellInfo(frame, playerCtx)
         end
     end
 
-    -- 5. Low-mana warning (with hysteresis)
+    -- 5. Low-mana warning (with hysteresis) & Secret-safe live HP% readout
     local isLowMana = ApplyLowManaVisual(rec, snap, showStatus)
+    local shownCombatDot = (showStatus and statusEval.combatDot and not hasDispel) == true
+    local hpPct = ApplyHealthPctVisual(
+        rec, snap.hpCur, snap.hpMax, snap.alive, snap.connected,
+        showHealthPct and (statusEval.tag == nil),
+        hasDispel, isLowMana, shownCombatDot
+    )
 
     rec.cellState = {
         unit = unit,
+        classFile = snap.classFile,
+        classTag = shownClassTag,
+        hasClassAccent = hasClassAccent,
+        isPortraitStyle = rec.isPortraitStyle == true,
+        hpPct = hpPct,
         missingBuff = missingEval and missingEval.label or nil,
         dispelType = dispelEval and dispelEval.dispelType or nil,
         dispelLabel = dispelEval and dispelEval.label or nil,
         statusTag = statusEval.tag,
         roleTag = statusEval.roleTag,
-        combatDot = (showStatus and statusEval.combatDot and not hasDispel) == true,
+        combatDot = shownCombatDot,
         lowMana = isLowMana,
         cornerCount = #cornerList,
     }
@@ -976,8 +1241,15 @@ function UnitRaidFrameAdapter:RefreshCompactUnitPower(frame)
         rec.lowManaActive = false
     end
     local isLow = ApplyLowManaVisual(rec, snap, self.opts.partyStatusTags ~= false)
-    if type(rec.cellState) == "table" then
-        rec.cellState.lowMana = isLow
+    local cs = rec.cellState
+    if type(cs) == "table" then
+        cs.lowMana = isLow
+        if rec.hpPctLabel and self.opts.partyHealthPct ~= false and cs.statusTag == nil then
+            cs.hpPct = ApplyHealthPctVisual(
+                rec, snap.hpCur, snap.hpMax, snap.alive, snap.connected, true,
+                cs.dispelType ~= nil, isLow, cs.combatDot == true
+            )
+        end
     end
     return true
 end
@@ -1369,6 +1641,30 @@ function UnitRaidFrameAdapter:ApplyConfig(opts)
                 end)
                 if ok then self._hookedSetUnit = true end
             end
+            if (not hookedPartyUpdate) and type(_G.PartyFrame) == "table" and type(_G.PartyFrame.UpdatePartyFrames) == "function" then
+                local ok = pcall(_G.hooksecurefunc, _G.PartyFrame, "UpdatePartyFrames", function()
+                    if UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
+                        UnitRaidFrameAdapter:ScanCompactFrames()
+                        UnitRaidFrameAdapter:RefreshAllSelectionAndThreat()
+                    end
+                end)
+                if ok then hookedPartyUpdate = true end
+            end
+            if (not hookedLegacyPartyUpdate) and type(_G.PartyMemberFrame_UpdateMember) == "function" then
+                local ok = pcall(_G.hooksecurefunc, "PartyMemberFrame_UpdateMember", function(frame)
+                    if UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
+                        if type(frame) == "table" and not SafeIsForbidden(frame) then
+                            local idx = (type(frame.GetID) == "function") and select(2, pcall(frame.GetID, frame)) or nil
+                            if type(idx) == "number" and idx >= 1 and idx <= 4 then
+                                UnitRaidFrameAdapter:AttachCompactFrame(frame, "party" .. idx, idx)
+                            else
+                                UnitRaidFrameAdapter:AttachCompactFrame(frame)
+                            end
+                        end
+                    end
+                end)
+                if ok then hookedLegacyPartyUpdate = true end
+            end
         end
         local containers = { _G.CompactPartyFrame, _G.CompactRaidFrameContainer, _G.PartyFrame }
         for ci = 1, #containers do
@@ -1379,7 +1675,9 @@ function UnitRaidFrameAdapter:ApplyConfig(opts)
                     UnitRaidFrameAdapter:RelayoutAll()
                 end)
                 pcall(cont.HookScript, cont, "OnShow", function()
+                    UnitRaidFrameAdapter:ScanCompactFrames()
                     UnitRaidFrameAdapter:RelayoutAll()
+                    UnitRaidFrameAdapter:RefreshAllCellInfo(UnitRaidFrameAdapter.playerCtx)
                 end)
             end
         end

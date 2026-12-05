@@ -278,7 +278,8 @@ function Bootstrap:Init()
             ns.Features.CombatHudPack:RefreshAll()
         elseif sec == "combat" and (key == "enhanceUnitRaidFrames" or key == "raidLowHealthGlow" or key == "raidFullHpFade"
             or key == "raidRangeFade" or key == "playerDispelGlow" or key == "targetCombatIcon" or key == "personalTargetedCastAlert"
-            or key == "raidPartyBuffMissing" or key == "raidPartyDispelAlert" or key == "raidPartyStatusTags" or key == "raidPartyCornerAuras")
+            or key == "raidPartyBuffMissing" or key == "raidPartyDispelAlert" or key == "raidPartyStatusTags" or key == "raidPartyCornerAuras"
+            or key == "raidPartyClassAccent" or key == "raidPartyHealthPct")
         then
             if ns.Features.RaidFrameSuite then
                 ns.Features.RaidFrameSuite:RefreshAll()

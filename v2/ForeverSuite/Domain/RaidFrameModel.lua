@@ -544,3 +544,65 @@ function RaidFrameModel.EvaluateLowMana(powerType, cur, maxP, wasLow, alive, con
     end
     return { low = low, pct = pct }
 end
+
+-- ============================================================================
+-- v6.10.4 Cell-Lite Always-On Class Accent, Secret-Safe HP%, and Grid CVar Preset
+-- ============================================================================
+
+RaidFrameModel.CLASS_META = {
+    WARRIOR = { tag = "전", color = { 0.78, 0.61, 0.43 } },
+    MAGE    = { tag = "법", color = { 0.25, 0.78, 0.92 } },
+    PRIEST  = { tag = "사", color = { 1.00, 1.00, 1.00 } },
+    ROGUE   = { tag = "도", color = { 1.00, 0.96, 0.41 } },
+    DRUID   = { tag = "드", color = { 1.00, 0.49, 0.04 } },
+    HUNTER  = { tag = "냥", color = { 0.67, 0.83, 0.45 } },
+    WARLOCK = { tag = "흑", color = { 0.53, 0.53, 0.93 } },
+    PALADIN = { tag = "성", color = { 0.96, 0.55, 0.73 } },
+    SHAMAN  = { tag = "술", color = { 0.00, 0.44, 0.87 } },
+}
+
+-- Verified WoW Classic Forever 1.60.1 (12.1 C++ engine) CVars for Cell-style rectangular party/raid frames.
+RaidFrameModel.CELL_GRID_CVARS = {
+    { name = "useCompactPartyFrames", value = "1", optional = true },
+    { name = "raidFramesDisplayClassColor", value = "1" },
+    { name = "raidFramesDisplayPowerBars", value = "1" },
+    { name = "raidFramesDisplayOnlyHealerPowerBars", value = "0" },
+    { name = "raidFramesDisplayAggroHighlight", value = "1" },
+    { name = "raidFramesDisplayIncomingHeals", value = "1" },
+    { name = "raidFramesDisplayDebuffs", value = "1" },
+    { name = "raidFramesDisplayOnlyDispellableDebuffs", value = "0" },
+    { name = "raidFramesDispelIndicatorType", value = "2" },
+    { name = "raidFramesDispelIndicatorOverlay", value = "1" },
+    { name = "raidFramesCenterBigDefensive", value = "1" },
+    { name = "raidFramesHealthText", value = "perc" },
+    { name = "raidFramesHealthBarColorBG", value = "ff141414" },
+}
+
+function RaidFrameModel.GetClassMeta(classFile)
+    if type(classFile) ~= "string" then
+        return nil
+    end
+    return RaidFrameModel.CLASS_META[classFile]
+end
+
+-- Pure Fail-Closed unit health percentage evaluator (returns nil when dead, offline, or non-finite/secret).
+function RaidFrameModel.EvaluateUnitHealthPct(hpCur, hpMax, alive, connected)
+    if alive ~= true or connected ~= true then
+        return nil
+    end
+    if type(hpCur) ~= "number" or hpCur ~= hpCur or hpCur < 0 or hpCur >= 1e12 then
+        return nil
+    end
+    if type(hpMax) ~= "number" or hpMax ~= hpMax or hpMax <= 0 or hpMax >= 1e12 then
+        return nil
+    end
+    local pct = math_floor((hpCur / hpMax) * 100 + 0.5)
+    if pct > 100 then pct = 100 end
+    if pct < 0 then pct = 0 end
+    return {
+        pct = pct,
+        text = tostring(pct) .. "%",
+        low = (pct <= 35),
+        injured = (pct < 100),
+    }
+end

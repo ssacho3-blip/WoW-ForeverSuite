@@ -61,6 +61,8 @@ local PRESETS = {
             { "combat", "raidPartyDispelAlert", true },
             { "combat", "raidPartyStatusTags", true },
             { "combat", "raidPartyCornerAuras", true },
+            { "combat", "raidPartyClassAccent", true },
+            { "combat", "raidPartyHealthPct", true },
             { "combat", "personalTargetedCastAlert", true },
             { "profession", "showFishingCard", true },
             { "profession", "gatheringTrackAlert", true },
@@ -103,6 +105,8 @@ local PRESETS = {
             { "combat", "raidPartyDispelAlert", true },
             { "combat", "raidPartyStatusTags", true },
             { "combat", "raidPartyCornerAuras", true },
+            { "combat", "raidPartyClassAccent", true },
+            { "combat", "raidPartyHealthPct", true },
             { "combat", "personalTargetedCastAlert", true },
             { "profession", "showFishingCard", false },
             { "qol", "fastLoot", true },
@@ -269,6 +273,14 @@ function SettingsPage:Build(parent)
         SettingsPage:ApplyPreset("minimal")
     end)
     pMin:SetPoint("LEFT", pRaid, "RIGHT", 6, 0)
+
+    local pCell = W.Button(parent, "파티창 Cell 스타일", 132, 24, function()
+        if ns.Features.RaidFrameSuite and type(ns.Features.RaidFrameSuite.ApplyCellGridPreset) == "function" then
+            ns.Features.RaidFrameSuite:ApplyCellGridPreset()
+            SettingsPage:SyncControlsFromStore()
+        end
+    end)
+    pCell:SetPoint("LEFT", pMin, "RIGHT", 6, 0)
     self.presetBtns = { standard = pStd, raid = pRaid, minimal = pMin }
     for key, btn in pairs(self.presetBtns) do
         local k = key

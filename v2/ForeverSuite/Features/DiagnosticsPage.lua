@@ -199,6 +199,14 @@ function DiagnosticsPage:Build(parent)
     end)
     syncBtn:SetPoint("LEFT", editImportBtn, "RIGHT", 6, 0)
 
+    local cellPresetBtn = W.Button(card, "Cell 파티 프리셋", 114, 24, function()
+        if ns.Features.RaidFrameSuite and type(ns.Features.RaidFrameSuite.ApplyCellGridPreset) == "function" then
+            ns.Features.RaidFrameSuite:ApplyCellGridPreset()
+            DiagnosticsPage:OnShow()
+        end
+    end)
+    cellPresetBtn:SetPoint("LEFT", syncBtn, "RIGHT", 6, 0)
+
     local modHdr = W.SectionHeader(parent, "핵심 모듈 상태")
     modHdr:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -190)
     modHdr:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -190)

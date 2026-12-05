@@ -135,6 +135,8 @@ function RaidFrameSuite:CollectAdapterOptions()
         partyDispelAlert = ps:Get("combat", "raidPartyDispelAlert") ~= false,
         partyStatusTags  = ps:Get("combat", "raidPartyStatusTags") ~= false,
         partyCornerAuras = ps:Get("combat", "raidPartyCornerAuras") ~= false,
+        partyClassAccent = ps:Get("combat", "raidPartyClassAccent") ~= false,
+        partyHealthPct   = ps:Get("combat", "raidPartyHealthPct") ~= false,
         playerCtx        = self.playerCtx,
         yieldedRaid      = IsYielded("raid_frame_skin"),
         yieldedUnit      = IsYielded("unit_frame_skin"),
@@ -413,6 +415,77 @@ end
 
 function RaidFrameSuite:OpenClickCastSettings()
     return ns.Api.GameAdapters.OpenBlizzardClickCast()
+end
+
+function RaidFrameSuite:GetTrackedFrameCount()
+    if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter and type(ns.Blizzard.UnitRaidFrameAdapter.GetStats) == "function" then
+        local st = ns.Blizzard.UnitRaidFrameAdapter:GetStats()
+        if type(st) == "table" and type(st.trackedCount) == "number" then
+            return st.trackedCount
+        end
+    end
+    return 0
+end
+
+-- v6.10.4: Safe OOC 1-click Cell-style party/raid grid CVar & overlay preset (never touches EditModeManagerFrame).
+function RaidFrameSuite:ApplyCellGridPreset()
+    if ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.Print("전투 중에는 파티창 Cell 스타일 프리셋을 적용할 수 없습니다. 전투 종료 후 다시 시도하세요.")
+        if W and type(W.Toast) == "function" then
+            W.Toast("Cell 스타일 적용 불가", "전투 종료 후 다시 클릭하세요.", "WARN", 3.0)
+        end
+        return false, "IN_COMBAT", false
+    end
+
+    local ps = ns.Api.ProfileStore
+    local enableKeys = {
+        "enhanceUnitRaidFrames",
+        "raidLowHealthGlow",
+        "raidPartyClassAccent",
+        "raidPartyHealthPct",
+        "raidPartyBuffMissing",
+        "raidPartyDispelAlert",
+        "raidPartyStatusTags",
+        "raidPartyCornerAuras",
+    }
+    for i = 1, #enableKeys do
+        ps:Set("combat", enableKeys[i], true)
+    end
+
+    local cvarList = (ns.Domain and ns.Domain.RaidFrameModel and ns.Domain.RaidFrameModel.CELL_GRID_CVARS) or {}
+    local appliedCvars = 0
+    local compactCvarApplied = false
+    for i = 1, #cvarList do
+        local cv = cvarList[i]
+        if type(cv) == "table" and type(cv.name) == "string" and type(cv.value) == "string" then
+            local existing, gStatus = ns.Api.GameAdapters.GetCVarSafe(cv.name)
+            local canApply = (existing ~= nil) or (gStatus == "UNSUPPORTED" and cv.optional ~= true)
+            if canApply then
+                if existing ~= nil and ps and type(ps.RecordCvarJournal) == "function" then
+                    ps:RecordCvarJournal(cv.name, existing)
+                end
+                if ns.Api.GameAdapters.SetCVarSafe(cv.name, cv.value) then
+                    appliedCvars = appliedCvars + 1
+                    if cv.name == "useCompactPartyFrames" then
+                        compactCvarApplied = true
+                    end
+                end
+            end
+        end
+    end
+
+    self:RefreshAll()
+    local tracked = self:GetTrackedFrameCount()
+    ns.Api.SafeAPI.Print(
+        "파티창 Cell 스타일 프리셋 적용 완료 (CVar " .. tostring(appliedCvars) .. "개 반영 · 추적 프레임 " .. tostring(tracked) .. "개)"
+    )
+    if not compactCvarApplied then
+        ns.Api.SafeAPI.Print("직사각형 그리드 전환 팁: [ESC > 편집 모드 > 파티창 > 공격대 스타일 파티창 사용]을 체크하세요.")
+    end
+    if W and type(W.Toast) == "function" then
+        W.Toast("Cell 스타일 프리셋 적용", "직업색·자원바·체력% 오버레이 활성화 (CVar " .. tostring(appliedCvars) .. "개)", "SUCCESS", 3.5)
+    end
+    return true, appliedCvars, compactCvarApplied
 end
 
 function RaidFrameSuite:GetReadinessSummary()

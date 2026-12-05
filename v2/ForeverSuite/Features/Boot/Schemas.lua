@@ -1087,4 +1087,22 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
         desc = "보축·얼방·방벽·보호막·소생·회복 등 핵심 버프를 프레임 좌하단 미니 아이콘으로 표시합니다",
         combatSafe = true,
     },
+    {
+        section = "combat",
+        key = "raidPartyClassAccent",
+        type = "boolean",
+        default = true,
+        label = "파티·공대 프레임 Cell 스타일 3px 직업색 바 & 직업 약어",
+        desc = "평시에도 좌측 3px 직업색 강조선과 역할 미지정 시 직업 약어(전/법/사 등)를 상시 표시합니다",
+        combatSafe = true,
+    },
+    {
+        section = "combat",
+        key = "raidPartyHealthPct",
+        type = "boolean",
+        default = true,
+        label = "파티·공대 프레임 실시간 체력 % 표시 (Secret-Safe)",
+        desc = "파티원 체력 %를 표시하며 12.1 전투 비밀 값 수신 시 오류 없이 안전하게 숨김 처리합니다",
+        combatSafe = true,
+    },
 }
