@@ -2609,6 +2609,12 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestMartialGuide434.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestHunterPriestGuide434.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestDruidGuide434.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestConditions.lua", false, &mut src)?;
+            lua.load("GJCompanion.ClassQuestConditions = GJCompanion.ClassQuestConditions or {}; GJCompanion.ClassQuestWalkthrough434 = GJCompanion.ClassQuestWalkthrough434 or {}")
+                .set_mode(ChunkMode::Text)
+                .exec()
+                .map_err(|e| anyhow::anyhow!("init ClassQuest tables failed: {e}"))?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassQuestReleaseCorrections.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/QuestChainData270.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/TrainingData.lua", true, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/MapQuestStartData.lua", false, &mut src)?;
@@ -2714,19 +2720,58 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local chains = C.QuestChainStarts270 or {}
                 local rewards = C.ClassQuestRewardData433 or {}
                 local qStartById = {}
+                local qStartFaction = {}
                 for mid, blob in pairs(C.MapQuestStartZones or {}) do
                     if type(mid) == "number" and type(blob) == "string" then
                         for line in string.gmatch(blob, "[^\r\n]+") do
-                            local f1, f2, f3 = string.match(line, "^(%d+)|(%d+)|(%d+)|")
+                            local f1, f2, f3, _, f5 = string.match(line, "^(%d+)|(%d+)|(%d+)|([^|]*)|([^|]*)")
                             local qid, rx, ry = tonumber(f1), tonumber(f2), tonumber(f3)
-                            if qid and rx and ry and rx >= 0 and rx <= 10000 and ry >= 0 and ry <= 10000 then
+                            if qid and rx and ry and rx >= 0 and rx <= 10000 and ry >= 0 and ry <= 10000
+                                and not (mid == 1453 and ry < 2300)
+                            then
                                 qStartById[qid] = qStartById[qid] or {}
                                 local list = qStartById[qid][mid]
                                 if not list then list = {}; qStartById[qid][mid] = list end
-                                list[#list + 1] = { x = rx / 10000.0, y = ry / 10000.0 }
+                                list[#list + 1] = { rx = rx, ry = ry, x = rx / 10000.0, y = ry / 10000.0 }
+                                if f5 == "Alliance" or f5 == "Horde" or f5 == "Both" then
+                                    if not qStartFaction[qid] then
+                                        qStartFaction[qid] = f5
+                                    elseif qStartFaction[qid] ~= f5 then
+                                        qStartFaction[qid] = "Both"
+                                    end
+                                end
                             end
                         end
                     end
+                end
+                local function pointsAreCompact(list)
+                    if type(list) ~= "table" or #list == 0 then return false end
+                    if #list == 1 then return true end
+                    for i = 1, #list do
+                        for j = i + 1, #list do
+                            local dx = list[i].rx - list[j].rx
+                            local dy = list[i].ry - list[j].ry
+                            if (dx * dx + dy * dy) > 40000 then return false end
+                        end
+                    end
+                    return true
+                end
+                local function pickSingleCompactMap(byMap)
+                    if type(byMap) ~= "table" then return nil, nil, nil end
+                    local onlyMid, onlyList = nil, nil
+                    for mid, list in pairs(byMap) do
+                        if onlyMid ~= nil then return nil, nil, nil end
+                        onlyMid, onlyList = mid, list
+                    end
+                    if not (onlyMid and pointsAreCompact(onlyList)) then return nil, nil, nil end
+                    local sx, sy = 0, 0
+                    for _, pt in ipairs(onlyList) do sx = sx + pt.x; sy = sy + pt.y end
+                    local ax, ay = sx / #onlyList, sy / #onlyList
+                    if onlyMid == 1453 and ay < 0.23 then return nil, nil, nil end
+                    if ax >= 0 and ax <= 1 and ay >= 0 and ay <= 1 then
+                        return onlyMid, ax, ay
+                    end
+                    return nil, nil, nil
                 end
                 local swLaurenaX, swLaurenaY = nil, nil
                 for _, sn in ipairs((C.MapServiceNPCs and C.MapServiceNPCs[1453]) or {}) do
@@ -2748,6 +2793,9 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                     if type(q) == "table" and type(q.name) == "string" and not isDummy then
                         local st = (type(q.starts) == "table" and q.starts[1]) or nil
                         local stepLines = {}
+                        if type(q.releaseStartNote) == "string" and q.releaseStartNote ~= "" then
+                            stepLines[#stepLines+1] = "[포에버 수락 안내] " .. q.releaseStartNote
+                        end
                         local w = walks[id]
                         if type(w) == "table" and type(w.steps) == "table" then
                             for idx, s in ipairs(w.steps) do
@@ -2777,7 +2825,12 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             end
                         end
                         local sideVal = type(q.side) == "number" and q.side or 3
-                        if type(q.raceMask) == "number" and q.raceMask > 0 and q.raceMask < 256 and math.floor(q.raceMask) == q.raceMask then
+                        local qf = qStartFaction[id]
+                        if qf == "Alliance" then
+                            sideVal = 1
+                        elseif qf == "Horde" then
+                            sideVal = 2
+                        elseif type(q.raceMask) == "number" and q.raceMask > 0 and q.raceMask < 256 and math.floor(q.raceMask) == q.raceMask then
                             -- Classic race bits: Alliance = 1(Human)+4(Dwarf)+8(NE)+64(Gnome)=77; Horde = 2(Orc)+16(UD)+32(Tauren)+128(Troll)=178
                             local rem = math.floor(q.raceMask)
                             local hasA, hasH, hasOther = false, false, false
@@ -2808,6 +2861,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             rewardSummary = table.concat(rewSummaryParts, "\n"),
                             rewardItemIDs = table.concat(rewItemIds, ","),
                         }
+                        local chosenMap, chosenX, chosenY = nil, nil, nil
                         if st and type(st.mapID) == "number" and type(st.x) == "number" and type(st.y) == "number" then
                             local sx, sy = st.x, st.y
                             if sx > 1 or sy > 1 then sx, sy = sx / 100.0, sy / 100.0 end
@@ -2821,15 +2875,38 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 if bestRef and minD > 0.02 then
                                     sx, sy = bestRef.x, bestRef.y
                                 end
+                                chosenMap, chosenX, chosenY = st.mapID, sx, sy
+                            elseif qStartById[id] then
+                                -- Forever 1.60.1 MapQuestStartZones excludes st.mapID: reconcile only if a single compact map exists;
+                                -- otherwise fail closed (unset pin) rather than retaining a contradicted legacy map.
+                                local fm, fx, fy = pickSingleCompactMap(qStartById[id])
+                                if fm then
+                                    chosenMap, chosenX, chosenY = fm, fx, fy
+                                end
                             elseif st.mapID == 1453 and swLaurenaX and swLaurenaY
                                 and math.abs(sx - 0.388) < 0.005 and math.abs(sy - 0.264) < 0.005
                             then
                                 -- Quest 94773 (Divine Grace) in ClassQuestData still carries Classic 1.12 Cathedral coords (38.8, 26.4) for High Priestess Laurena (id=376)
-                                sx, sy = swLaurenaX, swLaurenaY
+                                chosenMap, chosenX, chosenY = st.mapID, swLaurenaX, swLaurenaY
+                            else
+                                chosenMap, chosenX, chosenY = st.mapID, sx, sy
                             end
-                            if sx >= 0 and sx <= 1 and sy >= 0 and sy <= 1 then
-                                row.mapID = st.mapID; row.x = sx; row.y = sy
+                        elseif qStartById[id] then
+                            -- Populate Forever 1.60.1 start coord when ClassQuestReleaseCorrections cleared stale starts={} or start was absent
+                            local fm, fx, fy = pickSingleCompactMap(qStartById[id])
+                            if fm then
+                                chosenMap, chosenX, chosenY = fm, fx, fy
                             end
+                        elseif id == 94773 and swLaurenaX and swLaurenaY then
+                            -- Quest 94773 (Divine Grace) starts at High Priestess Laurena (id=376) in Stormwind Cathedral;
+                            -- ClassQuestReleaseCorrections cleared its legacy 1.12 coords, so bind Forever MapServiceNPCs coords.
+                            chosenMap, chosenX, chosenY = 1453, swLaurenaX, swLaurenaY
+                        end
+                        if chosenMap and chosenX and chosenY
+                            and chosenX >= 0 and chosenX <= 1 and chosenY >= 0 and chosenY <= 1
+                            and not (chosenMap == 1453 and chosenY < 0.23)
+                        then
+                            row.mapID = chosenMap; row.x = chosenX; row.y = chosenY
                         end
                         rows[#rows+1] = row
                     else skip = skip + 1 end
@@ -5081,6 +5158,80 @@ local rows={
         assert!(err.contains("invalid_turnin_uimap_id:dungeon_quests=9999"), "must catch invalid turninMapID, got: {err}");
         assert!(err.contains("missing_turnin_uimap_id_with_coords:dungeon_quests"), "must catch turnin coords without turninMapID, got: {err}");
         assert!(err.contains("missing_turnin_coords_with_mapid:dungeon_quests"), "must catch turninMapID without coords, got: {err}");
+        Ok(())
+    }
+
+    #[test]
+    fn v699_class_quest_release_corrections_and_map_reconciliation() -> Result<()> {
+        let dir = tempdir()?;
+        let zip_path = dir.path().join("GodJohnson-6.12.zip");
+        let v2_root = dir.path().join("v2");
+        fs::create_dir_all(v2_root.join("ForeverSuite"))?;
+        fs::create_dir_all(v2_root.join("ForeverSuite_Data"))?;
+        fs::write(
+            v2_root.join("ForeverSuite/ForeverSuite.toc"),
+            "## Interface: 16001\n## Title: ForeverSuite\n## Version: 6.9.9\n",
+        )?;
+        {
+            let file = fs::File::create(&zip_path)?;
+            let mut z = zip::ZipWriter::new(file);
+            let opts = zip::write::SimpleFileOptions::default();
+            let entries: &[(&str, &str)] = &[
+                ("GodJohnsonGoldBorder/DungeonData.lua", "GJCompanion.DungeonInfo = {}\nfor i=1,30 do GJCompanion.DungeonInfo[i]={instance=i,name='던전'..i,bosses={{name='보스'..i,loot={{id=100+i,name='드랍'..i}}}},quests={{id=387+i-1,name='퀘스트'..i,location={mapID=1453,x=41.0,y=58.0}}}} end\nGJCompanion.Dungeons = GJCompanion.DungeonInfo\n"),
+                ("GodJohnsonGoldBorder/DungeonGuideData.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonPublicReference.lua", "GJCompanion.PublicDungeonItems = { [101] = { name = '드랍1', quality = 3 } }\n"),
+                ("GodJohnsonGoldBorder/DungeonLevel60Data4130.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLootDetails4201.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/Dungeon196Data.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLootRelease196.lua", "local C=GJCompanion\nfunction C.DungeonReleaseItem196(id) return nil end\n"),
+                ("GodJohnsonGoldBorder/DungeonBrowser.lua", "-- stub\nlocal function DB() end\n"),
+                ("GodJohnsonGoldBorder/DungeonLootCoverage218.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonSources221.lua", "-- stub\n"),
+                ("GodJohnsonBiSData/BiSData.lua", "GJCompanion.BiSData = { items = { [3001] = { name = '전설의 검', slot = '주장비' } } }\n"),
+                ("GodJohnsonProfessionData/ProfessionData472.lua", "GJCompanion.ProfessionData472 = { professions = { { id = 186, name = '채광', recipes = { { id = 1, name = '구리 제련', skill = 1 } }, npcs = { { npcID = 5513, name = '겔만 스톤핸드', role = '교관', mapID = 1453, x = 59.25, y = 37.83, zone = '스톰윈드', faction = 'Alliance' } } } } }\n"),
+                ("GodJohnsonRewardData/Data416.lua", "GJCompanion.RewardCatalogData416 = { items = { [5001] = { name = '한글 보상', quality = 3 } }, offers = { { itemID = 5001, mode = 'reward', team = 'Neutral' } } }\n"),
+                ("GodJohnsonHunterPetData/Data4114.lua", "GJCompanion.HunterPetData4114 = { families = {{ id = 1, name = '늑대' }}, beasts = {{ npcID = 10, name = '회색 늑대', familyID = 1, minLevel = 10, maxLevel = 12 }}, abilities = {} }\n"),
+                ("GodJohnsonGoldBorder/MapServiceNPCData.lua", "GJCompanion.MapServiceNPCs = { [1453] = {{ id = 5513, name = '겔만 스톤핸드', service = '채광 상급자', kind = 'professionNPC', faction = 'A', x = 0.5925, y = 0.3783 }} }\n"),
+                ("GodJohnsonGoldBorder/ClassQuestData.lua", "GJCompanion.ClassQuests = { [26] = { id = 26, name = '귀중한 교훈', en = 'A Lesson to Learn', level = 16, minLevel = 16, classMask = 1024, side = 1, raceMask = 32, starts = {{ mapID = 1456, x = 76.48, y = 27.22 }} }, [5641] = { id = 5641, name = '두려움 없는 용기', en = 'Chastise', level = 20, minLevel = 20, classMask = 16, side = 1, starts = {{ mapID = 1453, x = 49.53, y = 44.60 }} }, [5646] = { id = 5646, name = '파멸의 역병', en = 'Devouring Plague', level = 20, minLevel = 20, classMask = 16, side = 2, starts = {{ mapID = 1456, x = 25.64, y = 20.70 }} }, [8801] = { id = 8801, name = '다중맵 충돌', en = 'Multi Map', level = 20, minLevel = 20, classMask = 16, side = 1, starts = {{ mapID = 1453, x = 50.0, y = 50.0 }} }, [8802] = { id = 8802, name = '정확 경계', en = 'Exact Boundary', level = 20, minLevel = 20, classMask = 16, side = 1, starts = {} }, [8803] = { id = 8803, name = '스톰윈드 필터', en = 'SW Filter', level = 20, minLevel = 20, classMask = 16, side = 1, starts = {} } }\n"),
+                ("GodJohnsonGoldBorder/ClassQuestReleaseCorrections.lua", "local q = GJCompanion.ClassQuests\nq[5641].starts = {}; q[5641].releaseStartNote = '포에버 공개 DB: 대사제 로한'\nq[5646].starts = {}; q[5646].name = '어둠의 희생'; q[5646].en = 'Dark Sacrifice'\n"),
+                ("GodJohnsonGoldBorder/TrainingData.lua", "GJCompanion.TrainingData = { WARRIOR = {{ id = 78, name = '영웅의 일격', level = 1 }} }\n"),
+                ("GodJohnsonGoldBorder/MapQuestStartData.lua", "GJCompanion.MapQuestStartZones = { [1457] = '26|3537|840|16|Alliance||||0||||16|마스렌길 베어워커|4217\\n8801|3000|3000|20|Alliance||||0||||20|NPC1|1\\n8802|3000|4000|20|Alliance||||0||||20|NPC2|2\\n8802|3200|4000|20|Alliance||||0||||20|NPC3|3', [1455] = '5641|2473|816|20|Alliance||||0||||20|대사제 로한|5141\\n8801|2000|2000|20|Alliance||||0||||20|NPC4|4', [1454] = '5646|3559|8782|20|Horde||||0||||20|우르쿄|6018', [1453] = '8803|5000|2250|20|Alliance||||0||||20|OldSW|5\\n8803|5000|2400|20|Alliance||||0||||20|NewSW|6' }\nfunction GJCompanion.MapQuestLocalTitle(qid) return nil end\n"),
+            ];
+            for (name, body) in entries {
+                z.start_file(*name, opts)?;
+                z.write_all(body.as_bytes())?;
+            }
+            z.finish()?;
+        }
+
+        compile_gj_lod_packs(&zip_path, &v2_root)?;
+
+        let cq_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Atlas/Pack_class_quests_01.lua"))?;
+        assert!(
+            cq_lua.lines().any(|l| l.contains("questID=26,") && l.contains("mapID=1457") && l.contains("side=1") && l.contains("x=0.3537") && l.contains("y=0.0840")),
+            "#26 must reconcile to Alliance Darnassus (1457), got: {cq_lua}"
+        );
+        assert!(
+            cq_lua.lines().any(|l| l.contains("questID=5641,") && l.contains("mapID=1455") && l.contains("x=0.2473") && l.contains("y=0.0816") && l.contains("포에버 수락 안내")),
+            "#5641 must reconcile cleared starts={{}} to Forever Ironforge (1455) and preserve releaseStartNote, got: {cq_lua}"
+        );
+        assert!(
+            cq_lua.lines().any(|l| l.contains("questID=5646,") && l.contains("title=\"어둠의 희생\"") && l.contains("mapID=1454") && l.contains("x=0.3559") && l.contains("y=0.8782")),
+            "#5646 must apply corrected title and reconcile to Orgrimmar (1454), got: {cq_lua}"
+        );
+        assert!(
+            cq_lua.lines().any(|l| l.contains("questID=8801,") && !l.contains("mapID=")),
+            "#8801 contradicted by multi-map index must fail closed with no pin, got: {cq_lua}"
+        );
+        assert!(
+            cq_lua.lines().any(|l| l.contains("questID=8802,") && l.contains("mapID=1457") && l.contains("x=0.3100") && l.contains("y=0.4000")),
+            "#8802 exact 200-unit boundary (3000 & 3200) must be accepted as compact, got: {cq_lua}"
+        );
+        assert!(
+            cq_lua.lines().any(|l| l.contains("questID=8803,") && l.contains("mapID=1453") && l.contains("x=0.5000") && l.contains("y=0.2400")),
+            "#8803 must discard Stormwind ry=2250 before averaging so clean y=0.2400 survives uncontaminated, got: {cq_lua}"
+        );
         Ok(())
     }
 }

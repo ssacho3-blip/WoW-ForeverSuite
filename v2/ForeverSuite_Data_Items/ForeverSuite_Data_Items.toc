@@ -2,7 +2,7 @@
 ## Title: |cffd4af37Forever|rSuite · Full Item Catalog & Translation DB (LoD)
 ## Notes: ForeverSuite LoadOnDemand 전체 아이템 레퍼런스 카탈로그(1.56MB) 및 영한 툴팁 번역 사전
 ## Author: Youngseo Cho (Derived from local personal archive)
-## Version: 6.9.8
+## Version: 6.9.9
 ## LoadOnDemand: 1
 ## Dependencies: ForeverSuite
 

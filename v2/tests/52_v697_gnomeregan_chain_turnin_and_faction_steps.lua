@@ -254,8 +254,29 @@ do
         assert(qrTurninById[2842] and qrTurninById[2842].mapID == 1434, "Compiled turnin route #2842 must point to Booty Bay (1434)")
         assert(qrTurninById[2947] and qrTurninById[2947].mapID == 1455, "Compiled turnin route #2947 must point to Ironforge (1455)")
 
-        assert(cqById[26] and cqById[26].side == 2, "Class quest #26 (Tauren, Thunder Bluff) must be Horde side=2")
-        assert(cqById[27] and cqById[27].side == 1, "Class quest #27 (Night Elf, Darnassus) must be Alliance side=1")
+        assert(cqById[26] and cqById[26].side == 1 and cqById[26].mapID == 1457, "Class quest #26 (Alliance, Darnassus -> #29) must be Alliance side=1 at 1457")
+        assert(cqById[27] and cqById[27].side == 2 and cqById[27].mapID == 1456, "Class quest #27 (Horde, Thunder Bluff -> #28) must be Horde side=2 at 1456")
+        assert(cqById[5641] and cqById[5641].mapID == 1455, "Class quest #5641 (Chastise) must reconcile to Forever Ironforge (1455)")
+        assert(cqById[5645] and cqById[5645].mapID == 1453, "Class quest #5645 (Chastise) must reconcile to Forever Stormwind (1453)")
+        assert(cqById[5646] and cqById[5646].mapID == 1454 and cqById[5646].title == "어둠의 희생", "Class quest #5646 must have Forever title '어둠의 희생' at Orgrimmar (1454)")
+        assert(cqById[5923] and cqById[5923].mapID == 1457, "Class quest #5923 (Heeding the Call) must reconcile to Forever Darnassus (1457)")
+        assert(cqById[5925] and cqById[5925].mapID == 1438, "Class quest #5925 (Heeding the Call) must reconcile to Forever Teldrassil (1438)")
+
+        -- Verify 0 cross-map contradictions between compiled class_quests and Forever map_quest_starts
+        local mqById = {}
+        for _, e in ipairs((packs.map_quest_starts and packs.map_quest_starts.entries) or {}) do
+            if type(e) == "table" and type(e.questID) == "number" and type(e.mapID) == "number" then
+                mqById[e.questID] = mqById[e.questID] or {}
+                mqById[e.questID][e.mapID] = true
+            end
+        end
+        local cqMapContradictions = 0
+        for qid, row in pairs(cqById) do
+            if type(row.mapID) == "number" and mqById[qid] and not mqById[qid][row.mapID] then
+                cqMapContradictions = cqMapContradictions + 1
+            end
+        end
+        assertEq(cqMapContradictions, 0, "Zero cross-map contradictions allowed between class_quests and map_quest_starts")
     end
 end
 
