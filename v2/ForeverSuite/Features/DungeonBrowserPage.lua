@@ -59,17 +59,115 @@ local DungeonBrowserPage = {
     quickLootBtn = nil,
     quickLootPopup = nil,
     quickLootRows = {},
+    quickLootPinned = false,
+    quickLootHideKilled = false,
+    quickLootWing = "all",
+    quickLootWingManual = false,
+    quickLootExpandedNpcID = nil,
+    quickLootDropFilter = nil,
+    quickLootWingBtns = {},
+    quickLootFilterBtns = {},
+    quickLootUnkilledBtn = nil,
+    quickLootPinBtn = nil,
+    quickLootResetBtn = nil,
+    quickLootSubLbl = nil,
+    quickLootVM = nil,
+    bossFilterBar = nil,
+    bossDropFilter = "all",
+    activeBossByNpcID = {},
+    bisSetCache = nil,
+    bisSetEpoch = -1,
     rollPreviewCard = nil,
     rollPreviewTitle = nil,
     rollPreviewSub = nil,
     emptyState = nil,
     activeRun = nil,
     runHistory = {},
+    _runSeq = 0,
+    _lastResetSnapshot = nil,
+    _unitDeathScanAt = {},
 }
 ns.Features.DungeonBrowserPage = DungeonBrowserPage
 
+local QUICK_LOOT_VISIBLE_ROWS = 9
+local RUN_SUSPEND_TTL_SEC = 1800
+local UNIT_DEATH_THROTTLE_SEC = 0.25
+
+local function CloneRunSnapshot(run)
+    if type(run) ~= "table" then return nil end
+    local copy = {
+        runId = run.runId,
+        name = run.name,
+        instanceID = run.instanceID,
+        dungeonKey = run.dungeonKey,
+        instType = run.instType,
+        startedAt = run.startedAt,
+        updatedAt = run.updatedAt,
+        suspendedAt = run.suspendedAt,
+        endedAt = run.endedAt,
+        elapsed = run.elapsed,
+        startMoney = run.startMoney,
+        goldDelta = run.goldDelta,
+        startXp = run.startXp,
+        xpGained = run.xpGained,
+        xpPerHour = run.xpPerHour,
+        bossesKilled = {},
+        bossKillTimes = {},
+        killedByNpcID = {},
+        killedByName = {},
+        manualOverride = {},
+    }
+    for i, v in ipairs(run.bossesKilled or {}) do
+        copy.bossesKilled[i] = v
+    end
+    for i, v in ipairs(run.bossKillTimes or {}) do
+        copy.bossKillTimes[i] = v
+    end
+    for k, v in pairs(run.killedByNpcID or {}) do
+        if type(v) == "table" then
+            copy.killedByNpcID[k] = { source = v.source, at = v.at }
+        else
+            copy.killedByNpcID[k] = v
+        end
+    end
+    for k, v in pairs(run.killedByName or {}) do
+        if type(v) == "table" then
+            copy.killedByName[k] = { source = v.source, at = v.at }
+        else
+            copy.killedByName[k] = v
+        end
+    end
+    for k, v in pairs(run.manualOverride or {}) do
+        copy.manualOverride[k] = v
+    end
+    return copy
+end
+
 local function QualityColor(q)
     return (type(q) == "number" and T.QUALITY[q]) or T.TEXT.PRIMARY
+end
+
+local function CompactKey(s)
+    if type(s) ~= "string" or s == "" then return "" end
+    local c = string.gsub(s, "%s+", "")
+    c = string.gsub(c, "[%p]", "")
+    return string.lower(c)
+end
+
+local function SetPopupSpecialFrame(name, enable)
+    if type(_G.UISpecialFrames) ~= "table" then return end
+    local idx = nil
+    for i = 1, #_G.UISpecialFrames do
+        if _G.UISpecialFrames[i] == name then
+            idx = i
+            break
+        end
+    end
+    if enable and not idx then
+        _G.UISpecialFrames[#_G.UISpecialFrames + 1] = name
+    elseif (not enable) and idx then
+        table.remove(_G.UISpecialFrames, idx)
+    end
 end
 
 local function LevelDifficultyColor(levelsStr, isRaid, playerLv)
@@ -86,8 +184,32 @@ local function LevelDifficultyColor(levelsStr, isRaid, playerLv)
     return T.SEMANTIC.SUCCESS
 end
 
+function DungeonBrowserPage:GetBiSItemSet()
+    local curEpoch = (ns.Api.DataHub and type(ns.Api.DataHub.GetEpoch) == "function" and ns.Api.DataHub:GetEpoch()) or 0
+    local bisPack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.bis
+    local bisLen = (type(bisPack) == "table" and type(bisPack.entries) == "table") and #bisPack.entries or 0
+    if self.bisSetCache and self.bisSetEpoch == curEpoch and self._bisSetLen == bisLen then
+        return self.bisSetCache
+    end
+    local set = {}
+    if bisLen > 0 then
+        for _, b in ipairs(bisPack.entries) do
+            if type(b.itemID) == "number" and b.itemID > 0 then
+                set[b.itemID] = true
+            end
+        end
+    end
+    self.bisSetCache = set
+    self.bisSetEpoch = curEpoch
+    self._bisSetLen = bisLen
+    return set
+end
+
 function DungeonBrowserPage:EnsureDataLoaded()
     local ok, st = ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_Dungeon")
+    if not ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_BiS")
+    end
     self.lastLoadStatus = st or (ok and "LOADED" or "LOAD_FAILED")
     local packs = _G.ForeverSuiteData and _G.ForeverSuiteData.packs
     if ok and type(packs) == "table" then
@@ -101,11 +223,209 @@ function DungeonBrowserPage:EnsureDataLoaded()
     return ok, st
 end
 
+function DungeonBrowserPage:CollectActiveQuestTexts()
+    local texts = {}
+    local activeQuests = ns.Api.SafeAPI.CollectQuestLog()
+    for _, q in ipairs(activeQuests or {}) do
+        if type(q) == "table" then
+            if type(q.title) == "string" and q.title ~= "" then
+                texts[#texts + 1] = q.title
+            end
+            if type(q.objectives) == "table" then
+                for _, o in ipairs(q.objectives) do
+                    if type(o) == "table" and type(o.text) == "string" and o.text ~= "" then
+                        texts[#texts + 1] = o.text
+                    end
+                end
+            end
+        end
+    end
+    return texts
+end
+
+function DungeonBrowserPage:BuildLiveItemMetaForBosses(bosses)
+    local metaMap = {}
+    if not (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetItemEquipMetaSafe) == "function") then
+        return metaMap
+    end
+    local lootMap = self.lootByID or {}
+    for _, b in ipairs(bosses or {}) do
+        if type(b) == "table" and type(b.itemsCsv) == "string" and b.itemsCsv ~= "" then
+            local ids = ns.Domain.DungeonBrowserModel.ParseIdCsv(b.itemsCsv)
+            for _, iid in ipairs(ids) do
+                if metaMap[iid] == nil then
+                    local it = lootMap[iid]
+                    -- Only query instant DBC meta when static itemType is absent or needs subclass resolution
+                    if (not it) or (type(it.itemType) ~= "string" or it.itemType == "") then
+                        local m = ns.Api.GameAdapters.GetItemEquipMetaSafe(iid)
+                        metaMap[iid] = m or false
+                    else
+                        metaMap[iid] = false
+                    end
+                end
+            end
+        end
+    end
+    return metaMap
+end
+
+function DungeonBrowserPage:ResolveCurrentChecklistDungeon()
+    local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
+    local dungeons = (packs.dungeons and packs.dungeons.entries) or {}
+    if self.activeRun then
+        local resolved = ns.Domain.DungeonChecklistModel.ResolveActiveDungeon(dungeons, {
+            instanceID = self.activeRun.instanceID,
+            name = self.activeRun.name,
+        })
+        if resolved then
+            return resolved
+        end
+    end
+    return self.selectedDungeon or dungeons[1]
+end
+
+function DungeonBrowserPage:SyncActiveBossLookup()
+    local map = {}
+    if self.activeRun then
+        local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
+        local d = self:ResolveCurrentChecklistDungeon()
+        if d then
+            self.activeRun.dungeonKey = d.id
+            local bosses = ns.Domain.DungeonBrowserModel.GetBossesForDungeon(
+                packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, d
+            )
+            for _, b in ipairs(bosses) do
+                if type(b.npcID) == "number" and b.npcID > 0 then
+                    map[b.npcID] = b
+                end
+            end
+        end
+    end
+    self.activeBossByNpcID = map
+end
+
+function DungeonBrowserPage:PersistActiveRun()
+    if ns.Api.ProfileStore and type(ns.Api.ProfileStore.SetActiveDungeonRun) == "function" then
+        ns.Api.ProfileStore:SetActiveDungeonRun(CloneRunSnapshot(self.activeRun))
+    end
+end
+
+function DungeonBrowserPage:IsBossKilledInActiveRun(npcID, bossName)
+    if not self.activeRun then return false end
+    local model = ns.Domain.DungeonChecklistModel
+    if not model then return false end
+    return model.IsBossKilled({ npcID = npcID, title = bossName }, self.activeRun)
+end
+
+local function ShowChecklistRowHover(btn)
+    if not (_G.GameTooltip and type(_G.GameTooltip.SetOwner) == "function") then return end
+    if btn and type(btn._item) == "table" then
+        local it = btn._item
+        pcall(function()
+            _G.GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+            _G.GameTooltip:ClearLines()
+            if type(it.itemID) == "number" and it.itemID > 0 and type(_G.GameTooltip.SetHyperlink) == "function" then
+                pcall(_G.GameTooltip.SetHyperlink, _G.GameTooltip, "item:" .. tostring(it.itemID))
+            end
+            local col = QualityColor(it.quality)
+            _G.GameTooltip:AddLine(ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title), col[1], col[2], col[3])
+            if type(it.itemLevel) == "number" and it.itemLevel > 0 then
+                _G.GameTooltip:AddLine("아이템 레벨: " .. tostring(it.itemLevel), T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3])
+            end
+            if type(it.slot) == "string" and it.slot ~= "" then
+                _G.GameTooltip:AddLine("부위: " .. it.slot .. ((type(it.itemType) == "string" and it.itemType ~= "") and (" (" .. it.itemType .. ")") or ""), T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3])
+            end
+            _G.GameTooltip:AddLine("Shift+좌클릭: 채팅 링크 삽입", T.TEXT.MUTED[1], T.TEXT.MUTED[2], T.TEXT.MUTED[3])
+            _G.GameTooltip:Show()
+        end)
+    elseif btn and type(btn._bossEntry) == "table" then
+        local be = btn._bossEntry
+        pcall(function()
+            _G.GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+            _G.GameTooltip:ClearLines()
+            local statusStr = be.killed and "[처치 완료 V]" or "[미처치]"
+            _G.GameTooltip:AddLine(tostring(be.boss.title or "보스") .. " " .. statusStr, T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3])
+            if be.cls and be.cls.cleanTip ~= "" then
+                _G.GameTooltip:AddLine(be.cls.cleanTip, T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], true)
+            end
+            _G.GameTooltip:AddLine("좌클릭: 드랍 펼치기/접기 · 우클릭: 처치 수동 체크 토글", T.TEXT.MUTED[1], T.TEXT.MUTED[2], T.TEXT.MUTED[3])
+            _G.GameTooltip:Show()
+        end)
+    end
+end
+
+local function HideChecklistHover()
+    if _G.GameTooltip and type(_G.GameTooltip.Hide) == "function" then
+        pcall(_G.GameTooltip.Hide, _G.GameTooltip)
+    end
+end
+
+function DungeonBrowserPage:ApplyQuickLootPinStyle(inCombat)
+    local pop = self.quickLootPopup
+    if not pop then return end
+    local pinned = self.quickLootPinned == true
+    if type(pop.SetFrameStrata) == "function" then
+        pop:SetFrameStrata(pinned and T.ELEVATION.L0_HUD or T.ELEVATION.L3_OVERLAY)
+    end
+    if not ns.Api.SafeAPI.InCombat() then
+        SetPopupSpecialFrame("ForeverSuiteQuickLootPopup", not pinned)
+    elseif ns.Secure and ns.Secure.CombatQueue then
+        local wantSpecial = not pinned
+        ns.Secure.CombatQueue:RunOrDefer("dungeon:specialFrame", function()
+            SetPopupSpecialFrame("ForeverSuiteQuickLootPopup", wantSpecial)
+        end)
+    end
+    if self.quickLootPinBtn and type(self.quickLootPinBtn.SetActive) == "function" then
+        self.quickLootPinBtn:SetActive(pinned)
+    end
+    local combatNow = (inCombat == nil) and ns.Api.SafeAPI.InCombat() or (inCombat == true)
+    if type(pop.SetAlpha) == "function" then
+        if pinned and combatNow and ns.Api.ProfileStore:Get("quest", "combatFade") ~= false then
+            pop:SetAlpha(0.48)
+        else
+            pop:SetAlpha(1.0)
+        end
+    end
+end
+
+function DungeonBrowserPage:SetQuickLootPinned(flag)
+    self.quickLootPinned = (flag == true)
+    if ns.Api.ProfileStore then
+        ns.Api.ProfileStore:SetState("dungeonChecklistPinned", self.quickLootPinned)
+    end
+    self:ApplyQuickLootPinStyle()
+end
+
+function DungeonBrowserPage:OnCombatChanged(inCombat)
+    local pop = self.quickLootPopup
+    if not pop then return end
+    if inCombat then
+        if self.quickLootPinned then
+            self:ApplyQuickLootPinStyle(true)
+        else
+            pop:Hide()
+        end
+    else
+        self:ApplyQuickLootPinStyle(false)
+    end
+end
+
 function DungeonBrowserPage:EnsureQuickLootHud()
     if self.quickLootBtn then return self.quickLootBtn end
-    local btn = W.Button(_G.UIParent, "★ 던전 빠른 드랍", 128, 24, function()
-        DungeonBrowserPage:ToggleQuickLootPopup()
+    self.quickLootPinned = (ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("dungeonChecklistPinned") == true) or false
+    self.quickLootDropFilter = (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "dungeonLootFilterMode")) or "class"
+
+    local btn = W.Button(_G.UIParent, "★ 던전 보스 체크", 168, 24, function(_, mouseBtn)
+        if mouseBtn == "RightButton" then
+            DungeonBrowserPage:SetQuickLootPinned(not DungeonBrowserPage.quickLootPinned)
+            ns.Api.SafeAPI.Print(DungeonBrowserPage.quickLootPinned and "던전 체크리스트 HUD [고정] 활성화 (전투 중 반투명 유지)" or "던전 체크리스트 HUD [고정] 해제")
+        else
+            DungeonBrowserPage:ToggleQuickLootPopup()
+        end
     end, true)
+    if type(btn.RegisterForClicks) == "function" then
+        btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    end
     btn:Hide()
     self.quickLootBtn = btn
     ns.UI.HudLayout:Register("dungeonQuickLoot", btn, {
@@ -113,12 +433,12 @@ function DungeonBrowserPage:EnsureQuickLootHud()
         relPoint = "TOPRIGHT",
         x = -206,
         y = -216,
-    }, "던전 빠른 드랍 버튼")
+    }, "던전 미처치 보스 & 드랍 체크리스트 HUD")
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
         ns.UI.HudLayout:EnableDirectDrag("dungeonQuickLoot", btn, { requireShift = true })
     end
 
-    local pop = W.Card(_G.UIParent, 340, 316, "ForeverSuiteQuickLootPopup", T.ELEVATION.L3_OVERLAY)
+    local pop = W.Card(_G.UIParent, 356, 396, "ForeverSuiteQuickLootPopup", T.ELEVATION.L3_OVERLAY)
     pop:SetPoint("TOPRIGHT", btn, "BOTTOMRIGHT", 0, -4)
     W.MakeDraggable(pop, "quickLootPopup", nil)
     W.SetBorderColor(pop, T.BORDER.GOLD)
@@ -130,48 +450,236 @@ function DungeonBrowserPage:EnsureQuickLootHud()
             DungeonBrowserPage:RenderQuickLootRows()
         end)
     end
-    local pHdr = W.Label(pop, "던전 빠른 드랍 미리보기", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
+
+    local pHdr = W.Label(pop, "★ 던전 보스 체크리스트", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     pHdr:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -8)
-    pHdr:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -34, -8)
+    pHdr:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -116, -8)
+    pop._hdr = pHdr
+
     local pClose = W.MiniButton(pop, "×", 20, 18, function() pop:Hide() end, "닫기")
     pClose:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -6, -6)
-    pop._hdr = pHdr
+
+    local pReset = W.MiniButton(pop, "초기화", 42, 18, function()
+        DungeonBrowserPage:ResetActiveRunChecklist()
+    end, "이번 던전 처치 체크 초기화")
+    pReset:SetPoint("RIGHT", pClose, "LEFT", -4, 0)
+    self.quickLootResetBtn = pReset
+
+    local pPin = W.MiniButton(pop, "고정", 34, 18, function()
+        DungeonBrowserPage:SetQuickLootPinned(not DungeonBrowserPage.quickLootPinned)
+    end, "고정 시 전투 중에도 반투명으로 유지 (ESC 비닫힘)")
+    pPin:SetPoint("RIGHT", pReset, "LEFT", -4, 0)
+    self.quickLootPinBtn = pPin
+
+    local subLbl = W.Label(pop, "미처치 보스 · 내 직업 맞춤 드랍", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = false })
+    subLbl:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -27)
+    subLbl:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -10, -27)
+    self.quickLootSubLbl = subLbl
+
+    -- Row A: Multi-wing pills (up to 5 pooled MiniButtons; hidden for single-wing dungeons)
+    self.quickLootWingBtns = {}
+    for wIdx = 1, 5 do
+        local wb = W.MiniButton(pop, "", 48, 18, function(b)
+            if b._wingKey then
+                DungeonBrowserPage.quickLootWing = b._wingKey
+                DungeonBrowserPage.quickLootWingManual = (b._wingKey ~= "all")
+                DungeonBrowserPage.quickLootOffset = 0
+                DungeonBrowserPage:RefreshQuickLootHud(true)
+            end
+        end)
+        wb:Hide()
+        self.quickLootWingBtns[wIdx] = wb
+    end
+
+    -- Row B: Drop filter pills + Unkilled-only toggle
+    local filterSpecs = {
+        { value = "class",   label = "내 직업",  width = 54 },
+        { value = "upgrade", label = "업글·BiS", width = 62 },
+        { value = "all",     label = "전체",     width = 44 },
+    }
+    self.quickLootFilterBtns = {}
+    for idx, spec in ipairs(filterSpecs) do
+        local fb = W.MiniButton(pop, spec.label, spec.width, 18, function()
+            DungeonBrowserPage.quickLootDropFilter = spec.value
+            if ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite() then
+                ns.Api.ProfileStore:Set("ui", "dungeonLootFilterMode", spec.value)
+            end
+            DungeonBrowserPage.quickLootOffset = 0
+            DungeonBrowserPage:RefreshQuickLootHud(true)
+        end)
+        fb._filterValue = spec.value
+        self.quickLootFilterBtns[idx] = fb
+    end
+
+    local unkBtn = W.MiniButton(pop, "미처치만", 60, 18, function()
+        DungeonBrowserPage.quickLootHideKilled = not DungeonBrowserPage.quickLootHideKilled
+        DungeonBrowserPage.quickLootOffset = 0
+        DungeonBrowserPage:RefreshQuickLootHud(true)
+    end, "아직 안 잡은 보스만 모아 보기")
+    self.quickLootUnkilledBtn = unkBtn
+
     self.quickLootRows = {}
     self.quickLootItems = {}
     self.quickLootOffset = 0
-    for i = 1, 8 do
-        local r = W.IconRow(pop, 32, function(rowBtn)
-            if rowBtn._item and type(rowBtn._item.itemID) == "number" and ns.Api.GameAdapters.IsShiftDown() then
+    for i = 1, QUICK_LOOT_VISIBLE_ROWS do
+        local r = W.IconRow(pop, 30, function(rowBtn, mouseBtn)
+            if rowBtn._bossEntry then
+                if mouseBtn == "RightButton" then
+                    DungeonBrowserPage:ToggleBossManualKilled(rowBtn._bossEntry.boss)
+                else
+                    local nid = rowBtn._bossEntry.npcID
+                    if DungeonBrowserPage.quickLootExpandedNpcID == nid then
+                        DungeonBrowserPage.quickLootExpandedNpcID = nil
+                    else
+                        DungeonBrowserPage.quickLootExpandedNpcID = nid
+                    end
+                    DungeonBrowserPage:RefreshQuickLootHud(true)
+                end
+            elseif rowBtn._item and type(rowBtn._item.itemID) == "number" and ns.Api.GameAdapters.IsShiftDown() then
                 ns.Api.GameAdapters.InsertItemChatLink(rowBtn._item.itemID, rowBtn._item.title)
             end
         end)
-        r:SetPoint("TOPLEFT", pop, "TOPLEFT", 6, -(32 + (i - 1) * 34))
-        r:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -16, -(32 + (i - 1) * 34))
+        r:SetTooltipHandler(ShowChecklistRowHover, HideChecklistHover)
+        r:SetPoint("TOPLEFT", pop, "TOPLEFT", 6, -(70 + (i - 1) * 32))
+        r:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -16, -(70 + (i - 1) * 32))
         r:Hide()
         self.quickLootRows[i] = r
     end
-    local qsb = W.ScrollBar(pop, 272, function(newOff)
+    local qsb = W.ScrollBar(pop, 304, function(newOff)
         DungeonBrowserPage.quickLootOffset = newOff
         DungeonBrowserPage:RenderQuickLootRows()
     end)
-    qsb:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -3, -32)
+    qsb:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -3, -70)
     qsb:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -3, 12)
     self.quickLootScrollBar = qsb
     pop:Hide()
-    if type(_G.UISpecialFrames) == "table" then
-        local found = false
-        for i = 1, #_G.UISpecialFrames do
-            if _G.UISpecialFrames[i] == "ForeverSuiteQuickLootPopup" then
-                found = true
-                break
-            end
-        end
-        if not found then
-            _G.UISpecialFrames[#_G.UISpecialFrames + 1] = "ForeverSuiteQuickLootPopup"
+    self.quickLootPopup = pop
+    self:ApplyQuickLootPinStyle()
+    return btn
+end
+
+function DungeonBrowserPage:BuildCurrentChecklistViewModel(overrideDungeon, overrideDropFilter, overrideHideKilled, overrideExpandedNpcID)
+    local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
+    local targetDungeon = overrideDungeon or self:ResolveCurrentChecklistDungeon()
+    local bosses = targetDungeon and ns.Domain.DungeonBrowserModel.GetBossesForDungeon(
+        packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, targetDungeon
+    ) or {}
+    local gearSnap = ns.Api.GameAdapters.GetEquippedGearSnapshot()
+    local liveMeta = self:BuildLiveItemMetaForBosses(bosses)
+    local dropFilter = overrideDropFilter
+        or self.quickLootDropFilter
+        or (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "dungeonLootFilterMode"))
+        or "class"
+
+    return ns.Domain.DungeonChecklistModel.BuildChecklistViewModel(
+        targetDungeon,
+        bosses,
+        self.lootByID,
+        self.activeRun,
+        {
+            wingKey = (overrideDungeon == nil) and self.quickLootWing or "all",
+            dropFilter = dropFilter,
+            hideKilled = overrideHideKilled == true,
+            unkilledFirst = (overrideDungeon == nil),
+            selectedBossNpcID = overrideExpandedNpcID,
+            playerClass = ns.Api.GameAdapters.GetPlayerClass(),
+            equippedIlvlBySlot = gearSnap.ilvlBySlot,
+            slotOccupied = gearSnap.slotOccupied,
+            physicalSlots = gearSnap.physicalSlots,
+            equippedReadable = gearSnap.readable,
+            bisSet = self:GetBiSItemSet(),
+            liveMetaByItemID = liveMeta,
+            activeQuestTexts = self:CollectActiveQuestTexts(),
+        }
+    )
+end
+
+function DungeonBrowserPage:RefreshQuickLootHud(forceRenderPopup)
+    local btn = self.quickLootBtn
+    local pop = self.quickLootPopup
+    if not btn and not forceRenderPopup then return false end
+    if not btn then btn = self:EnsureQuickLootHud(); pop = self.quickLootPopup end
+
+    local vm = self:BuildCurrentChecklistViewModel(
+        nil,
+        self.quickLootDropFilter,
+        self.quickLootHideKilled,
+        self.quickLootExpandedNpcID
+    )
+    self.quickLootVM = vm
+
+    if btn and btn._label and type(btn._label.SetText) == "function" then
+        btn._label:SetText(vm.pillSummaryText)
+        local tc = vm.isAllRequiredCleared and T.SEMANTIC.SUCCESS or T.TEXT.GOLD
+        if type(btn._label.SetTextColor) == "function" then
+            btn._label:SetTextColor(tc[1], tc[2], tc[3], 1)
         end
     end
-    self.quickLootPopup = pop
-    return btn
+
+    if not pop or (not forceRenderPopup and not pop:IsShown()) then
+        return true
+    end
+
+    local dTitle = (vm.dungeon and vm.dungeon.title) or (self.activeRun and self.activeRun.name) or "던전"
+    pop._hdr:SetText("★ " .. tostring(dTitle) .. " 체크리스트")
+    if self.quickLootSubLbl then
+        self.quickLootSubLbl:SetText(vm.headerSummaryText)
+        local sc = vm.isAllRequiredCleared and T.SEMANTIC.SUCCESS or T.TEXT.SECONDARY
+        self.quickLootSubLbl:SetTextColor(sc[1], sc[2], sc[3], 1)
+    end
+
+    -- Layout wing row (when multi-wing dungeon) + filter row dynamically
+    local hasWings = type(vm.wings) == "table" and #vm.wings > 1
+    local curX = 8
+    for i = 1, 5 do
+        local wb = self.quickLootWingBtns[i]
+        local wSpec = hasWings and vm.wings[i] or nil
+        if wb and wSpec then
+            wb._wingKey = wSpec.key
+            if wb._label then wb._label:SetText(wSpec.label) end
+            wb:SetWidth(wSpec.width or 48)
+            wb:ClearAllPoints()
+            wb:SetPoint("TOPLEFT", pop, "TOPLEFT", curX, -46)
+            wb:SetActive(vm.activeWingKey == wSpec.key)
+            wb:Show()
+            curX = curX + (wSpec.width or 48) + 4
+        elseif wb then
+            wb._wingKey = nil
+            wb:Hide()
+        end
+    end
+
+    local filterY = hasWings and -68 or -46
+    local listStartY = hasWings and 92 or 70
+    local fx = 8
+    local activeFilter = self.quickLootDropFilter
+        or (ns.Api.ProfileStore and ns.Api.ProfileStore:Get("ui", "dungeonLootFilterMode"))
+        or "class"
+    for _, fb in ipairs(self.quickLootFilterBtns) do
+        fb:ClearAllPoints()
+        fb:SetPoint("TOPLEFT", pop, "TOPLEFT", fx, filterY)
+        fb:SetActive(fb._filterValue == activeFilter)
+        fb:Show()
+        fx = fx + (fb:GetWidth() or 54) + 4
+    end
+    if self.quickLootUnkilledBtn then
+        self.quickLootUnkilledBtn:ClearAllPoints()
+        self.quickLootUnkilledBtn:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -8, filterY)
+        self.quickLootUnkilledBtn:SetActive(self.quickLootHideKilled == true)
+        self.quickLootUnkilledBtn:Show()
+    end
+
+    self.quickLootListStartY = listStartY
+    self.quickLootVisibleCount = hasWings and (QUICK_LOOT_VISIBLE_ROWS - 1) or QUICK_LOOT_VISIBLE_ROWS
+    if self.quickLootScrollBar then
+        self.quickLootScrollBar:ClearAllPoints()
+        self.quickLootScrollBar:SetPoint("TOPRIGHT", pop, "TOPRIGHT", -3, -listStartY)
+        self.quickLootScrollBar:SetPoint("BOTTOMRIGHT", pop, "BOTTOMRIGHT", -3, 10)
+    end
+
+    self.quickLootItems = vm.rows
+    self:RenderQuickLootRows()
+    return true
 end
 
 function DungeonBrowserPage:ToggleQuickLootPopup()
@@ -182,76 +690,119 @@ function DungeonBrowserPage:ToggleQuickLootPopup()
         pop:Hide()
         return false
     end
-    self:EnsureDataLoaded()
-    local instName = (self.activeRun and self.activeRun.name) or (self.selectedDungeon and self.selectedDungeon.title) or ""
-    local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
-    local targetDungeon = self.selectedDungeon
-    for _, d in ipairs((packs.dungeons and packs.dungeons.entries) or {}) do
-        if instName ~= "" and (d.title == instName or string.find(instName, tostring(d.title or ""), 1, true)) then
-            targetDungeon = d
-            break
-        end
+    if not ns.Api.SafeAPI.InCombat() then
+        self:EnsureDataLoaded()
     end
-    pop._hdr:SetText("★ 빠른 드랍: " .. tostring((targetDungeon and targetDungeon.title) or (instName ~= "" and instName or "던전")))
-    local bosses = targetDungeon and ns.Domain.DungeonBrowserModel.GetBossesForDungeon(packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, targetDungeon) or {}
-    local equipped = ns.Api.GameAdapters.GetEquippedItemLevelMap()
-    local allItems = {}
-    for _, b in ipairs(bosses) do
-        local drops = ns.Domain.DungeonBrowserModel.GetDropsForBoss(b, self.lootByID)
-        for _, it in ipairs(drops) do
-            if not it.placeholder then
-                local slotNum = ns.Domain.BiSBrowserModel and ns.Domain.BiSBrowserModel.ResolveEquipSlot(it) or it.equipSlot
-                local deltaTag = ""
-                local rCol = T.TEXT.SECONDARY
-                if type(slotNum) == "number" and type(it.itemLevel) == "number" and type(equipped[slotNum]) == "number" then
-                    local diff = it.itemLevel - equipped[slotNum]
-                    if diff > 0 then deltaTag = " (+" .. tostring(diff) .. "▲)"; rCol = T.SEMANTIC.SUCCESS end
-                end
-                allItems[#allItems + 1] = {
-                    item = it,
-                    boss = b,
-                    deltaTag = deltaTag,
-                    rCol = rCol,
-                }
-            end
-        end
-    end
-    self.quickLootItems = allItems
-    self.quickLootOffset = 0
-    self:RenderQuickLootRows()
+    self:SyncActiveBossLookup()
+    self:RefreshQuickLootHud(true)
+    self:ApplyQuickLootPinStyle()
     pop:Show()
     return true
 end
 
 function DungeonBrowserPage:RenderQuickLootRows()
     local list = self.quickLootItems or {}
-    local maxOff = (#list > 8) and (#list - 8) or 0
+    local visCount = self.quickLootVisibleCount or QUICK_LOOT_VISIBLE_ROWS
+    local startY = self.quickLootListStartY or 70
+    local maxOff = (#list > visCount) and (#list - visCount) or 0
     local off = self.quickLootOffset or 0
     if off < 0 then off = 0 elseif off > maxOff then off = maxOff end
     self.quickLootOffset = off
-    for i = 1, 8 do
+
+    for i = 1, QUICK_LOOT_VISIBLE_ROWS do
         local r = self.quickLootRows[i]
-        local entry = list[off + i]
+        local entry = (i <= visCount) and list[off + i] or nil
         if entry then
-            local it, b = entry.item, entry.boss
-            r:SetData({
-                icon = ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon),
-                borderCol = QualityColor(it.quality),
-                title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
-                subtitle = tostring(b.title or ""),
-                titleCol = QualityColor(it.quality),
-                rightText = (it.itemLevel and it.itemLevel > 0 and ("iLvl " .. tostring(it.itemLevel)) or "") .. entry.deltaTag,
-                rightCol = entry.rCol,
-            })
-            r._item = it
-            r:Show()
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", self.quickLootPopup, "TOPLEFT", 6, -(startY + (i - 1) * 32))
+            r:SetPoint("TOPRIGHT", self.quickLootPopup, "TOPRIGHT", -16, -(startY + (i - 1) * 32))
+            if entry.kind == "boss" then
+                local be = entry.entry
+                local mark = be.killed and "[V] " or "[ ] "
+                local arrow = entry.expanded and "▼ " or "▶ "
+                local badgeBit = (be.cls.badge ~= "") and (" " .. be.cls.badge) or ""
+                local questBit = be.hasQuest and " [퀘]" or ""
+                local rightTxt
+                local rightCol
+                if be.killed then
+                    rightTxt = "처치 완료"
+                    rightCol = T.SEMANTIC.SUCCESS
+                elseif be.bisCount > 0 then
+                    rightTxt = "★BiS " .. tostring(be.bisCount) .. " · " .. tostring(be.usableCount) .. "종"
+                    rightCol = T.TEXT.GOLD
+                elseif be.upgradeCount > 0 then
+                    rightTxt = "업글 " .. tostring(be.upgradeCount) .. "▲ · " .. tostring(be.usableCount) .. "종"
+                    rightCol = T.SEMANTIC.SUCCESS
+                elseif be.usableCount > 0 then
+                    rightTxt = "내 직업 " .. tostring(be.usableCount) .. "종"
+                    rightCol = T.TEXT.PRIMARY
+                elseif be.totalDrops > 0 then
+                    rightTxt = "전체 " .. tostring(be.totalDrops) .. "종"
+                    rightCol = T.TEXT.MUTED
+                else
+                    rightTxt = (be.cls.badge ~= "") and be.cls.badge or "드랍 없음"
+                    rightCol = T.TEXT.MUTED
+                end
+                local bossIcon = (T.ICON and T.ICON.CUSTOM and T.ICON.CUSTOM.boss) or T.ICON.FALLBACK
+                r:SetData({
+                    icon = bossIcon,
+                    fallbackGlyph = be.killed and "V" or "★",
+                    borderCol = be.killed and T.SEMANTIC.SUCCESS or (entry.expanded and T.BORDER.GOLD or T.BORDER.SUBTLE),
+                    title = arrow .. mark .. tostring(be.boss.title or "") .. badgeBit .. questBit,
+                    subtitle = (be.cls.cleanTip ~= "") and be.cls.cleanTip or nil,
+                    titleCol = be.killed and T.TEXT.MUTED or (entry.expanded and T.TEXT.GOLD or T.TEXT.PRIMARY),
+                    rightText = rightTxt,
+                    rightCol = rightCol,
+                    selected = entry.expanded,
+                    sepCol = T.BORDER.SUBTLE,
+                })
+                r._bossEntry = be
+                r._item = nil
+                r:Show()
+            elseif entry.kind == "drop" then
+                local ev = entry.eval
+                local it = ev.item
+                local qCol = it.placeholder and T.TEXT.MUTED or QualityColor(it.quality)
+                local rightParts = {}
+                if ev.ilvl then rightParts[#rightParts + 1] = "iLvl " .. tostring(ev.ilvl) end
+                if ev.badge ~= "" then rightParts[#rightParts + 1] = ev.badge end
+                local rCol = (ev.tone == "GOLD") and T.TEXT.GOLD or ((ev.tone == "SUCCESS") and T.SEMANTIC.SUCCESS or T.TEXT.SECONDARY)
+                local subParts = {}
+                if type(it.slot) == "string" and it.slot ~= "" then subParts[#subParts + 1] = it.slot end
+                if type(it.itemType) == "string" and it.itemType ~= "" then subParts[#subParts + 1] = it.itemType end
+                if not ev.usable then subParts[#subParts + 1] = "타 직업" end
+                r:SetData({
+                    icon = ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon),
+                    borderCol = qCol,
+                    title = "  " .. ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
+                    subtitle = (#subParts > 0) and ("  " .. table.concat(subParts, " · ")) or nil,
+                    titleCol = qCol,
+                    rightText = table.concat(rightParts, " "),
+                    rightCol = rCol,
+                    bgCol = { 0.08, 0.08, 0.10, 0.35 },
+                })
+                r._bossEntry = nil
+                r._item = it
+                r:Show()
+            else
+                r:SetData({
+                    showIcon = false,
+                    title = "  " .. tostring(entry.text or ""),
+                    titleCol = T.TEXT.MUTED,
+                    rightText = "",
+                })
+                r._bossEntry = nil
+                r._item = nil
+                r:Show()
+            end
         else
+            r._bossEntry = nil
             r._item = nil
             r:Hide()
         end
     end
     if self.quickLootScrollBar then
-        self.quickLootScrollBar:SetMetrics(off, 8, #list)
+        self.quickLootScrollBar:SetMetrics(off, visCount, #list)
     end
 end
 
@@ -261,13 +812,7 @@ function DungeonBrowserPage:OnStartLootRoll(rollID)
     local info = ns.Api.GameAdapters.GetLootRollItemSafe(rollID)
     if not info then return false end
     local equipped = ns.Api.GameAdapters.GetEquippedItemLevelMap()
-    local bisSet = {}
-    local bisPack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.bis
-    if type(bisPack) == "table" and type(bisPack.entries) == "table" then
-        for _, b in ipairs(bisPack.entries) do
-            if type(b.itemID) == "number" then bisSet[b.itemID] = true end
-        end
-    end
+    local bisSet = self:GetBiSItemSet()
     local eqSlot = ns.Domain.BiSBrowserModel and ns.Domain.BiSBrowserModel.ResolveEquipSlot({ slot = info.equipLoc }) or nil
     local eval = ns.Domain.DungeonBrowserModel.EvaluateRollItem(info.itemID, info.itemLevel, eqSlot, equipped, bisSet)
     if not eval then return false end
@@ -276,65 +821,430 @@ function DungeonBrowserPage:OnStartLootRoll(rollID)
     return true, eval
 end
 
+function DungeonBrowserPage:SyncSavedLockoutKills()
+    if not self.activeRun then return 0 end
+    local savedKills = ns.Api.GameAdapters.GetSavedInstanceBossKills(self.activeRun.instanceID, self.activeRun.name)
+    local added = 0
+    for _, bName in ipairs(savedKills or {}) do
+        if self:RecordBossKillCandidate({ name = bName, source = "lockout" }) then
+            added = added + 1
+        end
+    end
+    return added
+end
+
 function DungeonBrowserPage:OnInstanceChanged()
-    local inInst, instType, instName = ns.Api.GameAdapters.GetInstanceContext()
+    local inInst, instType, instName, instanceID, subZone = ns.Api.GameAdapters.GetInstanceContext()
     local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
+    local nowEpoch = ns.Api.GameAdapters.GetEpochTimestamp and ns.Api.GameAdapters.GetEpochTimestamp() or now
     local money = ns.Api.SafeAPI.GetPlayerMoney() or 0
     local xpSnap = ns.Api.GameAdapters.GetPlayerXPSnapshot()
     local curXp = xpSnap and xpSnap.xp or 0
-    if inInst and (instType == "party" or instType == "raid") and instName ~= "" then
-        if (not self.activeRun) or self.activeRun.name ~= instName then
-            self.activeRun = {
-                name = instName,
-                instType = instType,
-                startedAt = now,
-                startMoney = money,
-                startXp = curXp,
-                xpGained = 0,
-                bossesKilled = {},
-                bossKillTimes = {},
-            }
+
+    local function SameRun(r)
+        if type(r) ~= "table" then return false end
+        if type(instanceID) == "number" and instanceID > 0 and type(r.instanceID) == "number" and r.instanceID > 0 then
+            return r.instanceID == instanceID
         end
-        if ns.Api.ProfileStore:Get("ui", "showDungeonQuickLoot") ~= false then
-            self:EnsureQuickLootHud():Show()
+        return type(instName) == "string" and instName ~= "" and r.name == instName
+    end
+
+    local function ArchiveRun(run)
+        if type(run) ~= "table" then return end
+        local snap = CloneRunSnapshot(run)
+        snap.endedAt = now
+        snap.elapsed = math_max(0, now - (snap.startedAt or now))
+        snap.goldDelta = money - (snap.startMoney or money)
+        if curXp >= (snap.startXp or 0) then
+            snap.xpGained = math_max(snap.xpGained or 0, curXp - (snap.startXp or 0))
+        end
+        snap.xpPerHour = ns.Domain.DungeonBrowserModel.ComputeXpPerHour(snap.xpGained, snap.elapsed)
+        -- Dedupe by stable runId so re-exiting a resumed run updates rather than duplicating history
+        if snap.runId then
+            for i = #self.runHistory, 1, -1 do
+                if self.runHistory[i] and self.runHistory[i].runId == snap.runId then
+                    table.remove(self.runHistory, i)
+                end
+            end
+        end
+        table.insert(self.runHistory, 1, snap)
+        if #self.runHistory > 15 then
+            table.remove(self.runHistory)
+        end
+    end
+
+    if inInst and (instType == "party" or instType == "raid") and ((type(instName) == "string" and instName ~= "") or (type(instanceID) == "number" and instanceID > 0)) then
+        if self.activeRun and SameRun(self.activeRun) then
+            self.activeRun.suspendedAt = nil
+            self.activeRun.updatedAt = nowEpoch
+            if type(instName) == "string" and instName ~= "" then self.activeRun.name = instName end
+            if type(instanceID) == "number" and instanceID > 0 then self.activeRun.instanceID = instanceID end
+        else
+            -- Check per-character persisted run (restores wipe ghost-runs & /reload within 30 min as an independent deep copy)
+            local saved = ns.Api.ProfileStore and ns.Api.ProfileStore:GetActiveDungeonRun() or nil
+            local savedAge = (type(saved) == "table") and (nowEpoch - (saved.suspendedAt or saved.updatedAt or nowEpoch)) or 999999
+            if saved and SameRun(saved) and savedAge >= 0 and savedAge <= RUN_SUSPEND_TTL_SEC then
+                if self.activeRun and not SameRun(self.activeRun) then
+                    ArchiveRun(self.activeRun)
+                end
+                local restored = CloneRunSnapshot(saved)
+                if restored.runId then
+                    for i = #self.runHistory, 1, -1 do
+                        if self.runHistory[i] and self.runHistory[i].runId == restored.runId then
+                            table.remove(self.runHistory, i)
+                        end
+                    end
+                end
+                restored.suspendedAt = nil
+                restored.endedAt = nil
+                restored.updatedAt = nowEpoch
+                self.activeRun = restored
+            else
+                if self.activeRun then
+                    ArchiveRun(self.activeRun)
+                end
+                self._runSeq = (self._runSeq or 0) + 1
+                self.activeRun = {
+                    runId = tostring(nowEpoch) .. ":" .. tostring(instanceID or 0) .. ":" .. tostring(self._runSeq),
+                    name = instName or "",
+                    instanceID = instanceID,
+                    instType = instType,
+                    startedAt = now,
+                    updatedAt = nowEpoch,
+                    startMoney = money,
+                    startXp = curXp,
+                    xpGained = 0,
+                    bossesKilled = {},
+                    bossKillTimes = {},
+                    killedByNpcID = {},
+                    killedByName = {},
+                    manualOverride = {},
+                }
+                self.quickLootWing = "all"
+                self.quickLootWingManual = false
+                self.quickLootExpandedNpcID = nil
+            end
+        end
+
+        local function FinishInstanceMount()
+            self:SyncActiveBossLookup()
+            if self.activeRun and self.activeRun.dungeonKey and not self.quickLootWingManual then
+                local autoWing = ns.Domain.DungeonChecklistModel.DetectWingFromContext(self.activeRun.dungeonKey, subZone, nil)
+                if autoWing and autoWing ~= "all" then
+                    self.quickLootWing = autoWing
+                end
+            end
+            self:SyncSavedLockoutKills()
+            self:PersistActiveRun()
+            if ns.Api.ProfileStore:Get("ui", "showDungeonQuickLoot") ~= false then
+                local btn = self:EnsureQuickLootHud()
+                btn:Show()
+                self:RefreshQuickLootHud(false)
+            elseif self.quickLootBtn and not (ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked()) then
+                self.quickLootBtn:Hide()
+                if self.quickLootPopup then self.quickLootPopup:Hide() end
+            end
+        end
+
+        if ns.Api.SafeAPI.InCombat() then
+            if ns.Secure and ns.Secure.CombatQueue then
+                ns.Secure.CombatQueue:RunOrDefer("dungeon:loadPacks", function()
+                    DungeonBrowserPage:EnsureDataLoaded()
+                    FinishInstanceMount()
+                end)
+            end
+            FinishInstanceMount()
+        else
+            self:EnsureDataLoaded()
+            FinishInstanceMount()
         end
     else
+        -- Outside instance: archive run report immediately AND persist suspended snapshot (30-min TTL)
+        -- so wipe ghost-runs & /reload re-entries restore 100% of boss kills without losing runHistory!
+        if self.activeRun then
+            local run = self.activeRun
+            run.suspendedAt = nowEpoch
+            run.updatedAt = nowEpoch
+            ArchiveRun(run)
+            if ns.Api.ProfileStore and type(ns.Api.ProfileStore.SetActiveDungeonRun) == "function" then
+                ns.Api.ProfileStore:SetActiveDungeonRun(CloneRunSnapshot(run))
+            end
+            self.activeRun = nil
+            self.activeBossByNpcID = {}
+        end
         if self.quickLootBtn and not (ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked()) then
             self.quickLootBtn:Hide()
         end
         if self.quickLootPopup then self.quickLootPopup:Hide() end
-        if self.activeRun then
-            local run = self.activeRun
-            run.endedAt = now
-            run.elapsed = math_max(0, now - (run.startedAt or now))
-            run.goldDelta = money - (run.startMoney or money)
-            if curXp >= (run.startXp or 0) then
-                run.xpGained = math_max(run.xpGained or 0, curXp - (run.startXp or 0))
+    end
+end
+
+function DungeonBrowserPage:RecordBossKillCandidate(candidate)
+    if (not self.activeRun) or self.activeRun.suspendedAt or type(candidate) ~= "table" then
+        return false, nil
+    end
+    local npcID = (type(candidate.npcID) == "number" and candidate.npcID > 0) and candidate.npcID or nil
+    local rawName = (type(candidate.name) == "string" and candidate.name ~= "") and candidate.name or nil
+    if (not npcID) and (not rawName) then
+        return false, nil
+    end
+
+    local src = tostring(candidate.source or "auto")
+    local matched = npcID and self.activeBossByNpcID and self.activeBossByNpcID[npcID] or nil
+    if not matched then
+        local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
+        local d = self:ResolveCurrentChecklistDungeon()
+        local bosses = d and ns.Domain.DungeonBrowserModel.GetBossesForDungeon(
+            packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, d
+        ) or {}
+        local exactOnly = (src ~= "encounter" and src ~= "boss_kill")
+        matched = ns.Domain.DungeonChecklistModel.MatchBossInList(bosses, { npcID = npcID, name = rawName }, { exactOnly = exactOnly })
+    end
+
+    local run = self.activeRun
+    run.killedByNpcID = run.killedByNpcID or {}
+    run.killedByName = run.killedByName or {}
+    run.bossesKilled = run.bossesKilled or {}
+    run.bossKillTimes = run.bossKillTimes or {}
+
+    local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
+    local stamp = ns.Domain.DungeonBrowserModel.FormatDuration(math_max(0, now - (run.startedAt or now)))
+
+    if matched then
+        local mNpc = matched.npcID
+        if type(mNpc) == "number" and mNpc > 0 and run.killedByNpcID[mNpc] then
+            return false, matched
+        end
+        local mComp = CompactKey(matched.title)
+        if mComp ~= "" and run.killedByName[mComp] then
+            return false, matched
+        end
+        if type(mNpc) == "number" and mNpc > 0 then
+            run.killedByNpcID[mNpc] = { source = src, at = stamp }
+        end
+        if mComp ~= "" then
+            run.killedByName[mComp] = { source = src, at = stamp }
+        end
+        local idx = #run.bossesKilled + 1
+        run.bossesKilled[idx] = tostring(matched.title or rawName or ("#" .. tostring(mNpc or "?")))
+        run.bossKillTimes[idx] = stamp
+        run.updatedAt = ns.Api.GameAdapters.GetEpochTimestamp and ns.Api.GameAdapters.GetEpochTimestamp() or now
+
+        -- Auto-focus wing for multi-wing dungeons when first boss in a wing is slain
+        if run.dungeonKey and not self.quickLootWingManual and type(matched.order) == "number" then
+            local w = ns.Domain.DungeonChecklistModel.DetectWingFromContext(run.dungeonKey, nil, matched.order)
+            if w and w ~= "all" then
+                self.quickLootWing = w
             end
-            run.xpPerHour = ns.Domain.DungeonBrowserModel.ComputeXpPerHour(run.xpGained, run.elapsed)
-            table.insert(self.runHistory, 1, run)
-            if #self.runHistory > 15 then
-                table.remove(self.runHistory)
-            end
-            self.activeRun = nil
+        end
+        self:PersistActiveRun()
+        self:RefreshQuickLootHud(false)
+        if self.host and type(self.host.IsVisible) == "function" and self.host:IsVisible() and (self.activeTab == "bosses" or self.activeTab == "report") then
+            self:RenderRight()
+        end
+        return true, matched
+    end
+
+    -- Fallback when encounter fires before pack is loaded (encounter/boss_kill only, never random trash)
+    if (src == "encounter" or src == "boss_kill") and rawName then
+        local cKey = CompactKey(rawName)
+        if cKey ~= "" and not run.killedByName[cKey] then
+            run.killedByName[cKey] = { source = src, at = stamp }
+            local idx = #run.bossesKilled + 1
+            run.bossesKilled[idx] = rawName
+            run.bossKillTimes[idx] = stamp
+            self:PersistActiveRun()
+            self:RefreshQuickLootHud(false)
+            return true, nil
         end
     end
+    return false, nil
 end
 
 function DungeonBrowserPage:OnBossKilled(encounterName, success)
     if ns.Api.SafeAPI.IsSecret(success) or ns.Api.SafeAPI.IsSecret(encounterName) then
-        return
+        return false
     end
     if success == 1 or success == true then
         if self.activeRun and type(encounterName) == "string" and encounterName ~= "" then
-            local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
-            local stamp = ns.Domain.DungeonBrowserModel.FormatDuration(math_max(0, now - (self.activeRun.startedAt or now)))
-            local idx = #self.activeRun.bossesKilled + 1
-            self.activeRun.bossesKilled[idx] = encounterName
-            self.activeRun.bossKillTimes = self.activeRun.bossKillTimes or {}
-            self.activeRun.bossKillTimes[idx] = stamp
+            return self:RecordBossKillCandidate({ name = encounterName, source = "encounter" })
         end
     end
+    return false
+end
+
+function DungeonBrowserPage:OnBossKillEvent(encounterID, encounterName)
+    if ns.Api.SafeAPI.IsSecret(encounterID) or ns.Api.SafeAPI.IsSecret(encounterName) then
+        return false
+    end
+    if self.activeRun and type(encounterName) == "string" and encounterName ~= "" then
+        return self:RecordBossKillCandidate({ name = encounterName, source = "boss_kill" })
+    end
+    return false
+end
+
+local LOOT_CORROBORATE_UNITS = { "target", "mouseover", "focus", "boss1", "boss2", "boss3", "boss4", "boss5" }
+
+function DungeonBrowserPage:HasPositiveDeathEvidence(targetGuid, targetNpcID)
+    if type(targetGuid) ~= "string" or targetGuid == "" or type(targetNpcID) ~= "number" or targetNpcID <= 0 then
+        return false
+    end
+    for i = 1, #LOOT_CORROBORATE_UNITS do
+        local dNid, _, dGuid = ns.Api.GameAdapters.GetDeadCreatureIdentity(LOOT_CORROBORATE_UNITS[i])
+        if dNid == targetNpcID and dGuid == targetGuid then
+            return true
+        end
+    end
+    return false
+end
+
+function DungeonBrowserPage:OnLootReadyScan()
+    if (not self.activeRun) or self.activeRun.suspendedAt then
+        return 0
+    end
+    local recorded = 0
+    -- Strict Fail-Closed: require exact spawn GUID + npcID positive death corroboration for every loot source.
+    -- Never falls back to unrelated dead units when GetLootSourceInfo is available!
+    local sources, hasLootSourceApi = ns.Api.GameAdapters.GetLootSourceNpcIdsSafe()
+    for _, src in ipairs(sources or {}) do
+        if type(src) == "table" and self.activeBossByNpcID and self.activeBossByNpcID[src.npcID]
+            and self:HasPositiveDeathEvidence(src.guid, src.npcID)
+        then
+            if self:RecordBossKillCandidate({ npcID = src.npcID, source = "loot_source" }) then
+                recorded = recorded + 1
+            end
+        end
+    end
+    if (not hasLootSourceApi) and recorded == 0 then
+        for _, tok in ipairs({ "target", "mouseover" }) do
+            local nid, name = ns.Api.GameAdapters.GetDeadCreatureIdentity(tok)
+            if nid and self.activeBossByNpcID and self.activeBossByNpcID[nid] then
+                if self:RecordBossKillCandidate({ npcID = nid, name = name, source = "loot_unit" }) then
+                    recorded = recorded + 1
+                end
+            end
+        end
+    end
+    return recorded
+end
+
+function DungeonBrowserPage:OnUnitMayHaveDied(unit, throttle)
+    if (not self.activeRun) or self.activeRun.suspendedAt then
+        return false
+    end
+    if ns.Api.SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return false
+    end
+    if throttle then
+        local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
+        local last = self._unitDeathScanAt[unit] or 0
+        if (now - last) < UNIT_DEATH_THROTTLE_SEC then
+            return false
+        end
+        self._unitDeathScanAt[unit] = now
+    end
+    local npcID, name = ns.Api.GameAdapters.GetDeadCreatureIdentity(unit)
+    if not npcID then
+        return false
+    end
+    if self.activeBossByNpcID and self.activeBossByNpcID[npcID] then
+        return self:RecordBossKillCandidate({ npcID = npcID, name = name, source = "unit_dead" })
+    end
+    return false
+end
+
+function DungeonBrowserPage:ToggleBossManualKilled(boss)
+    if type(boss) ~= "table" or type(boss.npcID) ~= "number" or boss.npcID <= 0 then
+        return false
+    end
+    if not self.activeRun then
+        local d = self.selectedDungeon or self:ResolveCurrentChecklistDungeon()
+        local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
+        self.activeRun = {
+            name = (d and d.title) or "던전",
+            instanceID = d and d.instance or nil,
+            dungeonKey = d and d.id or nil,
+            instType = "party",
+            startedAt = now,
+            updatedAt = ns.Api.GameAdapters.GetEpochTimestamp and ns.Api.GameAdapters.GetEpochTimestamp() or now,
+            startMoney = ns.Api.SafeAPI.GetPlayerMoney() or 0,
+            startXp = 0,
+            xpGained = 0,
+            bossesKilled = {},
+            bossKillTimes = {},
+            killedByNpcID = {},
+            killedByName = {},
+            manualOverride = {},
+        }
+    end
+    self.activeRun.manualOverride = self.activeRun.manualOverride or {}
+    local curKilled = ns.Domain.DungeonChecklistModel.IsBossKilled(boss, self.activeRun)
+    self.activeRun.manualOverride[boss.npcID] = not curKilled
+    self:PersistActiveRun()
+    self:RefreshQuickLootHud(false)
+    if self.host and type(self.host.IsVisible) == "function" and self.host:IsVisible() and self.activeTab == "bosses" then
+        self:RenderRight()
+    end
+    return true, not curKilled
+end
+
+function DungeonBrowserPage:ResetActiveRunChecklist()
+    if self.activeRun then
+        self._lastResetSnapshot = CloneRunSnapshot(self.activeRun)
+        self.activeRun.killedByNpcID = {}
+        self.activeRun.killedByName = {}
+        self.activeRun.manualOverride = {}
+        self.activeRun.bossesKilled = {}
+        self.activeRun.bossKillTimes = {}
+        self.activeRun.updatedAt = ns.Api.GameAdapters.GetEpochTimestamp and ns.Api.GameAdapters.GetEpochTimestamp() or (ns.Api.GameAdapters.GetMonotonicTime() or 0)
+        self:PersistActiveRun()
+    end
+    self:RefreshQuickLootHud(false)
+    if self.host and type(self.host.IsVisible) == "function" and self.host:IsVisible() and (self.activeTab == "bosses" or self.activeTab == "report") then
+        self:RenderRight()
+    end
+    ns.Api.SafeAPI.Print("던전 보스 처치 체크리스트를 초기화했습니다. (실수 시 /fs boss undo 로 복구)")
+    return true
+end
+
+function DungeonBrowserPage:UndoLastReset()
+    if type(self._lastResetSnapshot) ~= "table" then
+        ns.Api.SafeAPI.Print("복구할 직전 초기화 스냅샷이 없습니다.")
+        return false
+    end
+    self.activeRun = CloneRunSnapshot(self._lastResetSnapshot)
+    self._lastResetSnapshot = nil
+    self:SyncActiveBossLookup()
+    self:PersistActiveRun()
+    self:RefreshQuickLootHud(false)
+    if self.host and type(self.host.IsVisible) == "function" and self.host:IsVisible() and (self.activeTab == "bosses" or self.activeTab == "report") then
+        self:RenderRight()
+    end
+    ns.Api.SafeAPI.Print("던전 보스 체크리스트를 직전 상태로 복구했습니다.")
+    return true
+end
+
+function DungeonBrowserPage:OnSystemMessage(msg)
+    if ns.Api.SafeAPI.IsSecret(msg) or type(msg) ~= "string" then
+        return false
+    end
+    local targetName = (self.activeRun and self.activeRun.name)
+        or (ns.Api.ProfileStore and ns.Api.ProfileStore:GetActiveDungeonRun() and ns.Api.ProfileStore:GetActiveDungeonRun().name)
+        or nil
+    if ns.Domain.DungeonChecklistModel.IsInstanceResetMessage(msg, targetName) then
+        if self.activeRun then
+            self._lastResetSnapshot = CloneRunSnapshot(self.activeRun)
+            self.activeRun = nil
+            self.activeBossByNpcID = {}
+            self:PersistActiveRun()
+            self:RefreshQuickLootHud(false)
+        elseif ns.Api.ProfileStore and ns.Api.ProfileStore:GetActiveDungeonRun() then
+            self._lastResetSnapshot = CloneRunSnapshot(ns.Api.ProfileStore:GetActiveDungeonRun())
+            ns.Api.ProfileStore:SetActiveDungeonRun(nil)
+        end
+        return true
+    end
+    return false
 end
 
 local function ShowItemHover(btn)
@@ -373,6 +1283,7 @@ function DungeonBrowserPage:RenderRight()
     if self.overviewMetaCard then self.overviewMetaCard:Hide() end
     if self.questFilterBar then self.questFilterBar:Hide() end
     if self.questFactionBar then self.questFactionBar:Hide() end
+    if self.bossFilterBar then self.bossFilterBar:Hide() end
     if self.mapPanel then self.mapPanel:Hide() end
     if self.emptyState then self.emptyState:Hide() end
     self.entranceBtn:Hide()
@@ -486,26 +1397,63 @@ function DungeonBrowserPage:RenderRight()
     local rowsToShow = {}
 
     if self.activeTab == "bosses" then
-        local bosses = ns.Domain.DungeonBrowserModel.GetBossesForDungeon(
-            packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, d
+        if self.bossFilterBar then self.bossFilterBar:Show() end
+        local vm = self:BuildCurrentChecklistViewModel(
+            d,
+            self.bossDropFilter or "all",
+            false,
+            self.selectedBoss and self.selectedBoss.npcID or nil
         )
-        local equipped = ns.Api.GameAdapters.GetEquippedItemLevelMap()
-        if not self.selectedBoss and bosses[1] then
-            self.selectedBoss = bosses[1]
+        if not self.selectedBoss and vm.bossEntries[1] then
+            self.selectedBoss = vm.bossEntries[1].boss
+            vm = self:BuildCurrentChecklistViewModel(
+                d,
+                self.bossDropFilter or "all",
+                false,
+                self.selectedBoss and self.selectedBoss.npcID or nil
+            )
         end
-        for _, b in ipairs(bosses) do
+        local isMatchingActive = (self.activeRun and (self.activeRun.dungeonKey == d.id or self.activeRun.instanceID == d.instance))
+        if isMatchingActive then
+            self.rightSub:SetText(vm.headerSummaryText .. " · 보스 우클릭: 처치 수동 체크")
+        else
+            self.rightSub:SetText("보스 " .. tostring(#vm.bossEntries) .. "명 · 좌클릭: 드랍 펼치기 · 우클릭: 처치 체크 · Shift+클릭: 링크")
+        end
+
+        for _, be in ipairs(vm.bossEntries) do
+            local b = be.boss
             local isSel = (self.selectedBoss and self.selectedBoss.title == b.title)
             local bossBaseIcon = (T.ICON and T.ICON.CUSTOM and T.ICON.CUSTOM.boss) or T.ICON.FALLBACK
+            local mark = isMatchingActive and (be.killed and "[V] " or "[ ] ") or (be.killed and "[V] " or "")
+            local badgeBit = (be.cls.badge ~= "") and (" " .. be.cls.badge) or ""
+            local questBit = be.hasQuest and " [퀘]" or ""
+            local rightTxt = (type(b.itemCount) == "number") and (tostring(b.itemCount) .. "종 드랍") or "드랍 정보"
+            local rightCol = T.TEXT.SECONDARY
+            if be.killed then
+                rightTxt = "처치 완료"
+                rightCol = T.SEMANTIC.SUCCESS
+            elseif be.bisCount > 0 then
+                rightTxt = "★BiS " .. tostring(be.bisCount) .. " · " .. tostring(be.usableCount) .. "/" .. tostring(be.totalDrops) .. "종"
+                rightCol = T.TEXT.GOLD
+            elseif be.upgradeCount > 0 then
+                rightTxt = "업글 " .. tostring(be.upgradeCount) .. "▲ · " .. tostring(be.usableCount) .. "/" .. tostring(be.totalDrops) .. "종"
+                rightCol = T.SEMANTIC.SUCCESS
+            end
             rowsToShow[#rowsToShow + 1] = {
-                title = (isSel and "▼ " or "▶ ") .. tostring(b.title),
-                subtitle = (b.tip and b.tip ~= "") and b.tip or nil,
-                right = (type(b.itemCount) == "number") and (tostring(b.itemCount) .. "종 드랍") or "드랍 정보",
-                color = isSel and T.TEXT.GOLD or T.TEXT.PRIMARY,
+                title = (isSel and "▼ " or "▶ ") .. mark .. tostring(b.title) .. badgeBit .. questBit,
+                subtitle = (be.cls.cleanTip ~= "") and be.cls.cleanTip or nil,
+                right = rightTxt,
+                rightCol = rightCol,
+                color = be.killed and T.TEXT.MUTED or (isSel and T.TEXT.GOLD or T.TEXT.PRIMARY),
                 icon = bossBaseIcon,
-                glyph = "★",
-                borderCol = isSel and T.BORDER.GOLD or T.BORDER.SUBTLE,
+                glyph = be.killed and "V" or "★",
+                borderCol = be.killed and T.SEMANTIC.SUCCESS or (isSel and T.BORDER.GOLD or T.BORDER.SUBTLE),
                 selected = isSel,
-                onClick = function()
+                onClick = function(mouseBtn)
+                    if mouseBtn == "RightButton" then
+                        DungeonBrowserPage:ToggleBossManualKilled(b)
+                        return
+                    end
                     if isSel then
                         DungeonBrowserPage.selectedBoss = nil
                     else
@@ -516,29 +1464,23 @@ function DungeonBrowserPage:RenderRight()
                 end,
             }
             if isSel then
-                local drops = ns.Domain.DungeonBrowserModel.GetDropsForBoss(b, self.lootByID)
-                for _, it in ipairs(drops) do
+                for _, ev in ipairs(be.drops) do
+                    local it = ev.item
                     local qCol = it.placeholder and T.TEXT.MUTED or QualityColor(it.quality)
                     local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon) or nil
-                    local deltaTag = ""
-                    local rightCol = T.TEXT.SECONDARY
-                    local slotNum = ns.Domain.BiSBrowserModel and ns.Domain.BiSBrowserModel.ResolveEquipSlot(it)
-                        or ((type(it.equipSlot) == "number" and it.equipSlot > 0) and it.equipSlot or it.invSlot)
-                    if type(slotNum) == "number" and type(it.itemLevel) == "number" and type(equipped[slotNum]) == "number" then
-                        local diff = it.itemLevel - equipped[slotNum]
-                        if diff > 0 then
-                            deltaTag = " (+" .. tostring(diff) .. "▲)"
-                            rightCol = T.SEMANTIC.SUCCESS
-                        elseif diff == 0 then
-                            deltaTag = " (=)"
-                        end
-                    end
+                    local rightCol2 = (ev.tone == "GOLD") and T.TEXT.GOLD or ((ev.tone == "SUCCESS") and T.SEMANTIC.SUCCESS or T.TEXT.SECONDARY)
+                    local rightParts = {}
+                    if ev.ilvl then rightParts[#rightParts + 1] = "iLvl " .. tostring(ev.ilvl) end
+                    if ev.badge ~= "" then rightParts[#rightParts + 1] = ev.badge end
+                    local subParts = {}
+                    if it.slot and it.slot ~= "" then subParts[#subParts + 1] = it.slot end
+                    if it.itemType and it.itemType ~= "" then subParts[#subParts + 1] = it.itemType end
                     rowsToShow[#rowsToShow + 1] = {
                         title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
-                        subtitle = (it.slot and it.slot ~= "") and it.slot or nil,
-                        right = (it.itemLevel and it.itemLevel > 0 and ("iLvl " .. tostring(it.itemLevel)) or "") .. deltaTag,
+                        subtitle = (#subParts > 0) and table.concat(subParts, " · ") or nil,
+                        right = table.concat(rightParts, " "),
                         color = qCol,
-                        rightCol = rightCol,
+                        rightCol = rightCol2,
                         icon = iconTex,
                         borderCol = qCol,
                         item = it,
@@ -817,7 +1759,7 @@ function DungeonBrowserPage:RenderRight()
         end
     end
 
-    local hasFilterRow = (self.activeTab == "quests" or self.activeTab == "steps")
+    local hasFilterRow = (self.activeTab == "quests" or self.activeTab == "steps" or self.activeTab == "bosses")
     local visRows = hasFilterRow and (RIGHT_ROWS - 1) or RIGHT_ROWS
     local rowStartY = hasFilterRow and 84 or 52
     local total = #rowsToShow
@@ -1045,6 +1987,20 @@ function DungeonBrowserPage:Build(parent)
     qFacBar:Hide()
     self.questFactionBar = qFacBar
 
+    local bFilterBar = W.PillBar(rightPane, {
+        { value = "all",     label = "전체 드랍", width = 70 },
+        { value = "class",   label = "내 직업",   width = 62 },
+        { value = "upgrade", label = "업글·BiS",  width = 70 },
+    }, self.bossDropFilter, function(v)
+        DungeonBrowserPage.bossDropFilter = v
+        DungeonBrowserPage.rightOffset = 0
+        DungeonBrowserPage:RenderRight()
+    end)
+    bFilterBar:SetPoint("TOPLEFT", rightPane, "TOPLEFT", 10, -50)
+    bFilterBar:SetWidth(220)
+    bFilterBar:Hide()
+    self.bossFilterBar = bFilterBar
+
     self.overviewBody = W.ScrollText(rightPane, 502, 332, { lineHeight = 18 })
     self.overviewBody:SetPoint("TOPLEFT", rightPane, "TOPLEFT", 10, -90)
     self.overviewBody:SetPoint("BOTTOMRIGHT", rightPane, "BOTTOMRIGHT", -10, 44)
@@ -1111,8 +2067,8 @@ function DungeonBrowserPage:Build(parent)
     self.entranceBtn:Hide()
 
     for i = 1, RIGHT_ROWS do
-        local row = W.IconRow(rightPane, 34, function(btn)
-            if type(btn._onActivate) == "function" then btn._onActivate() end
+        local row = W.IconRow(rightPane, 34, function(btn, mouseBtn)
+            if type(btn._onActivate) == "function" then btn._onActivate(mouseBtn) end
         end)
         row:SetTooltipHandler(ShowItemHover, HideHover)
         row:SetPoint("TOPLEFT", rightPane, "TOPLEFT", 6, -(52 + (i - 1) * 36))

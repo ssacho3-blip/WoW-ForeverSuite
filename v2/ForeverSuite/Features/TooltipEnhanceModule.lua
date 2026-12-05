@@ -16,9 +16,13 @@ local TooltipEnhanceModule = {
     _builtEpoch = -1,
     sourceIndex = nil,
     bisIndex = nil,
+    bisSet = nil,
     profMatIndex = nil,
     itemTransMap = nil,
     clauseTransMap = nil,
+    bossIndex = nil,
+    bossLootByID = nil,
+    _inUnitTooltip = false,
     anchorFrame = nil,
     targetQuestPill = nil,
 }
@@ -45,6 +49,7 @@ function TooltipEnhanceModule:EnsureIndexes()
     -- A1: Lazily load LoD tooltip source/translation packs once OOC so tooltips work from first login!
     local wantSources = ns.Api.ProfileStore:Get("ui", "tooltipItemSources") ~= false
     local wantTrans = ns.Api.ProfileStore:Get("ui", "tooltipTranslation") ~= false
+    local wantBossDrops = ns.Api.ProfileStore:Get("ui", "tooltipBossDrops") ~= false
     if self.triedPacksLoad == false then
         self._loadedPackAddons = {}
         self._warmingInFlight = false
@@ -54,9 +59,11 @@ function TooltipEnhanceModule:EnsureIndexes()
     if not ns.Api.SafeAPI.InCombat() and not self._warmingInFlight then
         local pending = {}
         local wanted = {}
-        if wantSources then
+        if wantSources or wantBossDrops then
             wanted[#wanted + 1] = "ForeverSuite_Data_Dungeon"
             wanted[#wanted + 1] = "ForeverSuite_Data_BiS"
+        end
+        if wantSources then
             wanted[#wanted + 1] = "ForeverSuite_Data_Profession"
             wanted[#wanted + 1] = "ForeverSuite_Data_QuestExtra"
         end
@@ -111,7 +118,9 @@ function TooltipEnhanceModule:EnsureIndexes()
     local cacheSig = tostring(curEpoch)
         .. "|" .. (wantSources and "1" or "0")
         .. "|" .. (wantTrans and "1" or "0")
+        .. "|" .. (wantBossDrops and "1" or "0")
         .. "|" .. tostring(PackLen(packs.dungeon_loot))
+        .. "|" .. tostring(PackLen(packs.dungeon_bosses))
         .. "|" .. tostring(PackLen(packs.bis))
         .. "|" .. tostring(PackLen(packs.prof_materials))
         .. "|" .. tostring(PackLen(packs.item_translations))
@@ -125,11 +134,14 @@ function TooltipEnhanceModule:EnsureIndexes()
     self._builtEpoch = curEpoch
     self.sourceIndex = nil
     self.bisIndex = nil
+    self.bisSet = nil
     self.profMatIndex = nil
     self.itemTransMap = nil
     self.clauseTransMap = nil
     self.bagQuestIndex = nil
     self.completedQuestItemIndex = nil
+    self.bossIndex = nil
+    self.bossLootByID = nil
 
     if (not self.sourceIndex) and type(packs.dungeon_loot) == "table" and type(packs.dungeon_loot.entries) == "table" then
         local idx = {}
@@ -146,12 +158,15 @@ function TooltipEnhanceModule:EnsureIndexes()
 
     if (not self.bisIndex) and type(packs.bis) == "table" and type(packs.bis.entries) == "table" then
         local idx = {}
+        local set = {}
         for _, it in ipairs(packs.bis.entries) do
             if type(it.itemID) == "number" and it.itemID > 0 then
                 idx[it.itemID] = (type(it.acq) == "string" and it.acq ~= "") and it.acq or tostring(it.slot or "BiS")
+                set[it.itemID] = true
             end
         end
         self.bisIndex = idx
+        self.bisSet = set
     end
 
     if (not self.profMatIndex) and type(packs.prof_materials) == "table" and type(packs.prof_materials.entries) == "table" then
@@ -195,6 +210,15 @@ function TooltipEnhanceModule:EnsureIndexes()
             end
         end
         self.completedQuestItemIndex = idx
+    end
+
+    if wantBossDrops and ns.Domain and ns.Domain.DungeonChecklistModel
+        and type(packs.dungeon_bosses) == "table" and type(packs.dungeon_bosses.entries) == "table"
+    then
+        self.bossIndex = ns.Domain.DungeonChecklistModel.BuildBossIndex(packs.dungeon_bosses.entries)
+        if type(packs.dungeon_loot) == "table" and type(packs.dungeon_loot.entries) == "table" and ns.Domain.DungeonBrowserModel then
+            self.bossLootByID = ns.Domain.DungeonBrowserModel.IndexLootByItemID(packs.dungeon_loot.entries)
+        end
     end
 end
 
@@ -358,9 +382,21 @@ function TooltipEnhanceModule:ResolveTooltipAnchor()
 end
 
 function TooltipEnhanceModule:OnUnitTooltip(tooltip, unit, existingLines)
+    if self._inUnitTooltip then
+        return 0
+    end
     if ns.Api.ProfileStore:Get("ui", "enhanceTooltips") == false then
         return 0
     end
+    self._inUnitTooltip = true
+    local okRun, res = pcall(function()
+        return self:_OnUnitTooltipInner(tooltip, unit, existingLines)
+    end)
+    self._inUnitTooltip = false
+    return okRun and res or 0
+end
+
+function TooltipEnhanceModule:_OnUnitTooltipInner(tooltip, unit, existingLines)
     local ctx = ns.Api.GameAdapters.GetUnitQuestContext and ns.Api.GameAdapters.GetUnitQuestContext(unit) or nil
     if not ctx or ctx.isPlayer then
         return 0
@@ -404,6 +440,51 @@ function TooltipEnhanceModule:OnUnitTooltip(tooltip, unit, existingLines)
             end
         end
     end
+
+    -- v6.10.0: Dungeon Boss Mouseover Tooltip (kill status + top class-relevant drops)
+    if ns.Api.ProfileStore:Get("ui", "tooltipBossDrops") ~= false and ns.Domain and ns.Domain.DungeonChecklistModel then
+        self:EnsureIndexes()
+        local bIdx = self.bossIndex
+        if type(bIdx) == "table" then
+            local boss = (type(ctx.npcID) == "number" and ctx.npcID > 0) and bIdx.byNpcID[ctx.npcID] or nil
+            if (not boss) and type(ctx.name) == "string" and ctx.name ~= "" then
+                local comp = string.lower(string.gsub(string.gsub(ctx.name, "%s+", ""), "[%p]", ""))
+                boss = bIdx.byName[comp]
+            end
+            if boss then
+                local isKilled = false
+                if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.IsBossKilledInActiveRun) == "function" then
+                    isKilled = ns.Features.DungeonBrowserPage:IsBossKilledInActiveRun(boss.npcID, boss.title)
+                end
+                local drops = ns.Domain.DungeonBrowserModel.GetDropsForBoss(boss, self.bossLootByID)
+                local gearSnap = ns.Api.GameAdapters.GetEquippedGearSnapshot()
+                local liveMeta = {}
+                if type(ns.Api.GameAdapters.GetItemEquipMetaSafe) == "function" then
+                    for _, it in ipairs(drops) do
+                        if type(it.itemID) == "number" and (type(it.itemType) ~= "string" or it.itemType == "") then
+                            local m = ns.Api.GameAdapters.GetItemEquipMetaSafe(it.itemID)
+                            if m then liveMeta[it.itemID] = m end
+                        end
+                    end
+                end
+                local bossLines = ns.Domain.DungeonChecklistModel.BuildBossTooltipLines(boss, drops, isKilled, {
+                    playerClass = ns.Api.GameAdapters.GetPlayerClass(),
+                    equippedIlvlBySlot = gearSnap.ilvlBySlot,
+                    slotOccupied = gearSnap.slotOccupied,
+                    physicalSlots = gearSnap.physicalSlots,
+                    equippedReadable = gearSnap.readable,
+                    bisSet = self.bisSet,
+                    liveMetaByItemID = liveMeta,
+                }, existingLines)
+                for _, ln in ipairs(bossLines) do
+                    if ns.Blizzard.TooltipAdapter.AddLine(tooltip, ln.left, ln.right, ToneColor(ln.tone)) then
+                        added = added + 1
+                    end
+                end
+            end
+        end
+    end
+
     return added
 end
 

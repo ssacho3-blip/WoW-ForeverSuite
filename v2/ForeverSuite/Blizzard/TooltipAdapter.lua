@@ -268,6 +268,7 @@ function TooltipAdapter:Init(onItem, onSpell, onUnit)
 
     local hookedItem = false
     local hookedSpell = false
+    local hookedUnit = false
     local tdp = _G.TooltipDataProcessor
     local enumTypes = _G.Enum and _G.Enum.TooltipDataType
     if type(tdp) == "table" and type(tdp.AddTooltipPostCall) == "function" and type(enumTypes) == "table" then
@@ -286,11 +287,11 @@ function TooltipAdapter:Init(onItem, onSpell, onUnit)
             end) == true
         end
         if enumTypes.Unit ~= nil then
-            pcall(tdp.AddTooltipPostCall, enumTypes.Unit, function(tt, data)
+            hookedUnit = pcall(tdp.AddTooltipPostCall, enumTypes.Unit, function(tt, data)
                 DispatchUnit(tt, data)
-            end)
+            end) == true
         end
-        if hookedItem and hookedSpell then
+        if hookedItem and hookedSpell and hookedUnit then
             self.hooked = true
             return true
         end
@@ -322,13 +323,20 @@ function TooltipAdapter:Init(onItem, onSpell, onUnit)
                 end
             end) == true
         end
-        pcall(gt.HookScript, gt, "OnTooltipSetUnit", function(tt)
-            DispatchUnit(tt, nil)
-        end)
-        if ok1 or ok2 then
+        local ok3 = hookedUnit
+        if not hookedUnit then
+            ok3 = pcall(gt.HookScript, gt, "OnTooltipSetUnit", function(tt)
+                DispatchUnit(tt, nil)
+            end) == true
+        end
+        if ok1 or ok2 or ok3 then
             self.hooked = true
             return true
         end
+    end
+    if hookedItem or hookedSpell or hookedUnit then
+        self.hooked = true
+        return true
     end
     return false
 end

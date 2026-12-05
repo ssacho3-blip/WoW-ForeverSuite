@@ -148,20 +148,69 @@ end
 
 function GameAdapters.GetInstanceContext()
     if type(_G.IsInInstance) ~= "function" then
-        return nil, nil, nil
+        return nil, nil, nil, nil, ""
     end
     local ok, inInst, instType = pcall(_G.IsInInstance)
     if (not ok) or SafeAPI.IsSecret(inInst) or SafeAPI.IsSecret(instType) then
-        return nil, nil, nil
+        return nil, nil, nil, nil, ""
     end
     local instName = ""
+    local instanceID = nil
     if type(_G.GetInstanceInfo) == "function" then
-        local okN, rawName = pcall(_G.GetInstanceInfo)
-        if okN and (not SafeAPI.IsSecret(rawName)) and type(rawName) == "string" then
-            instName = rawName
+        local okN, rawName, _, _, _, _, _, _, rawInstID = pcall(_G.GetInstanceInfo)
+        if okN then
+            if (not SafeAPI.IsSecret(rawName)) and type(rawName) == "string" then
+                instName = rawName
+            end
+            if (not SafeAPI.IsSecret(rawInstID)) and type(rawInstID) == "number" and rawInstID > 0 then
+                instanceID = rawInstID
+            end
         end
     end
-    return IsTruthy(inInst), (type(instType) == "string" and instType or "none"), instName
+    local subZone = ""
+    if type(_G.GetSubZoneText) == "function" then
+        local sz = SafeAPI.SafeRead(_G.GetSubZoneText)
+        if sz ~= UNAVAILABLE and type(sz) == "string" then
+            subZone = sz
+        end
+    end
+    return IsTruthy(inInst), (type(instType) == "string" and instType or "none"), instName, instanceID, subZone
+end
+
+-- v6.10.0: Secret-safe saved instance lockout boss kill reader (raids / locked heroics).
+-- Returns list of killed boss names for the matching locked instance (empty list when unlocked/unavailable).
+function GameAdapters.GetSavedInstanceBossKills(targetInstID, targetInstName)
+    local out = {}
+    if type(_G.GetNumSavedInstances) ~= "function" or type(_G.GetSavedInstanceInfo) ~= "function"
+        or type(_G.GetSavedInstanceEncounterInfo) ~= "function"
+    then
+        return out
+    end
+    local num = SafeAPI.SafeRead(_G.GetNumSavedInstances)
+    if num == UNAVAILABLE or type(num) ~= "number" or num <= 0 then
+        return out
+    end
+    for i = 1, num do
+        local ok, name, _, _, _, locked, _, _, _, _, _, numEncounters, _, _, savedInstID = pcall(_G.GetSavedInstanceInfo, i)
+        if ok and (not SafeAPI.IsSecret(locked)) and locked == true then
+            local idMatch = (type(targetInstID) == "number" and targetInstID > 0
+                and (not SafeAPI.IsSecret(savedInstID)) and savedInstID == targetInstID)
+            local nameMatch = (not idMatch) and type(targetInstName) == "string" and targetInstName ~= ""
+                and (not SafeAPI.IsSecret(name)) and type(name) == "string" and name == targetInstName
+            if (idMatch or nameMatch) and (not SafeAPI.IsSecret(numEncounters)) and type(numEncounters) == "number" and numEncounters > 0 then
+                for eIdx = 1, numEncounters do
+                    local okE, bossName, _, isKilled = pcall(_G.GetSavedInstanceEncounterInfo, i, eIdx)
+                    if okE and (not SafeAPI.IsSecret(isKilled)) and isKilled == true
+                        and (not SafeAPI.IsSecret(bossName)) and type(bossName) == "string" and bossName ~= ""
+                    then
+                        out[#out + 1] = bossName
+                    end
+                end
+                break
+            end
+        end
+    end
+    return out
 end
 
 local mapWorldSizeCache = {}

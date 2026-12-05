@@ -82,12 +82,14 @@ function GameAdapters.GetUnitQuestContext(unit)
             end
         end
     end
-    if not name and not isRelated and #tooltipQuestLines == 0 then
+    local npcID = GameAdapters.GetUnitNpcIdSafe and GameAdapters.GetUnitNpcIdSafe(tok) or nil
+    if not name and not isRelated and #tooltipQuestLines == 0 and not npcID then
         return nil
     end
     return {
         unit = tok,
         name = name or "",
+        npcID = npcID,
         isPlayer = isPlayer,
         isBlizzRelated = isRelated,
         tooltipQuestLines = tooltipQuestLines,
@@ -831,4 +833,93 @@ function GameAdapters.GetRaidUnitSnapshot(unit)
         powerCur = powerCur,
         powerMax = powerMax,
     }
+end
+
+-- ============================================================================
+-- v6.10.0 Dungeon Boss Checklist & Tooltip: Secret-safe NPC ID & dead creature observers
+-- ============================================================================
+
+function GameAdapters.ParseCreatureNpcIdFromGUID(guid)
+    if SafeAPI.IsSecret(guid) or type(guid) ~= "string" or guid == "" then
+        return nil
+    end
+    local idStr = string_match(guid, "^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
+        or string_match(guid, "^Vehicle%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
+    if not idStr then
+        return nil
+    end
+    local n = tonumber(idStr)
+    if type(n) == "number" and n > 0 then
+        return n
+    end
+    return nil
+end
+
+function GameAdapters.GetUnitNpcIdSafe(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return nil
+    end
+    if type(_G.UnitGUID) ~= "function" then
+        return nil
+    end
+    local guid = SafeAPI.SafeRead(_G.UnitGUID, unit)
+    if guid == UNAVAILABLE then
+        return nil
+    end
+    return GameAdapters.ParseCreatureNpcIdFromGUID(guid)
+end
+
+local ALLOWED_DEAD_UNITS = {
+    target = true,
+    mouseover = true,
+    focus = true,
+}
+
+-- Strict allowlist + zero-allocation hot-path observer:
+-- returns (npcID, name) ONLY when unit is a positively validated dead non-player Creature/Vehicle.
+function GameAdapters.GetDeadCreatureIdentity(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return nil, nil
+    end
+    if not ALLOWED_DEAD_UNITS[unit] then
+        local b1 = string.byte(unit, 1)
+        local isBossTok = (b1 == 98 and string.sub(unit, 1, 4) == "boss")
+        local isPlateTok = (b1 == 110 and string.sub(unit, 1, 9) == "nameplate")
+        if not (isBossTok or isPlateTok) then
+            return nil, nil
+        end
+    end
+    if type(_G.UnitIsDead) ~= "function" then
+        return nil, nil
+    end
+    local dead = SafeAPI.SafeRead(_G.UnitIsDead, unit)
+    if dead == UNAVAILABLE or dead ~= true then
+        return nil, nil
+    end
+    if type(_G.UnitIsPlayer) ~= "function" then
+        return nil, nil
+    end
+    local ip = SafeAPI.SafeRead(_G.UnitIsPlayer, unit)
+    if ip == UNAVAILABLE or ip ~= false then
+        return nil, nil
+    end
+    if type(_G.UnitGUID) ~= "function" then
+        return nil, nil, nil
+    end
+    local guid = SafeAPI.SafeRead(_G.UnitGUID, unit)
+    if guid == UNAVAILABLE then
+        return nil, nil, nil
+    end
+    local npcID = GameAdapters.ParseCreatureNpcIdFromGUID(guid)
+    if not npcID then
+        return nil, nil, nil
+    end
+    local name = nil
+    if type(_G.UnitName) == "function" then
+        local okN, rawName = pcall(_G.UnitName, unit)
+        if okN and (not SafeAPI.IsSecret(rawName)) and type(rawName) == "string" and rawName ~= "" then
+            name = rawName
+        end
+    end
+    return npcID, name, guid
 end

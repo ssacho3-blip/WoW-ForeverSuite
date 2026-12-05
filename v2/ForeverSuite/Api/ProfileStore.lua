@@ -234,6 +234,29 @@ function ProfileStore:SetState(key, val)
     return true
 end
 
+-- v6.10.0: Per-character active dungeon run session persistence (ForeverSuiteV2CharDB only).
+function ProfileStore:GetActiveDungeonRun()
+    if type(self.charDB) ~= "table" or type(self.charDB.activeDungeonRun) ~= "table" then
+        return nil
+    end
+    return self.charDB.activeDungeonRun
+end
+
+function ProfileStore:SetActiveDungeonRun(run)
+    if self.readOnly or type(self.charDB) ~= "table" then
+        return false
+    end
+    if run == nil then
+        self.charDB.activeDungeonRun = nil
+        return true
+    end
+    if type(run) ~= "table" then
+        return false
+    end
+    self.charDB.activeDungeonRun = run
+    return true
+end
+
 -- C7: Crash-safe CVar restore journal stored strictly inside active ForeverSuiteV2DB.v2.state.
 function ProfileStore:RecordCvarJournal(cvarName, originalValue)
     if (not self:CanWrite()) or type(cvarName) ~= "string" or cvarName == "" or originalValue == nil then

@@ -199,6 +199,9 @@ function Bootstrap:Init()
             ns.Features.QuestTrackerView:RefreshLive()
         elseif sec == "quest" and key == "combatFade" then
             ns.Features.QuestTrackerView:UpdateCombatVisuals()
+            if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.ApplyQuickLootPinStyle) == "function" then
+                ns.Features.DungeonBrowserPage:ApplyQuickLootPinStyle()
+            end
         elseif sec == "quest" and key == "proximityAlerts" then
             ns.Features.QuestExtraModule:SyncProximityTicker()
         elseif sec == "ui" and key == "uiTheme" then
@@ -244,6 +247,13 @@ function Bootstrap:Init()
         elseif sec == "ui" and key == "showDungeonQuickLoot" then
             if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnInstanceChanged) == "function" then
                 ns.Features.DungeonBrowserPage:OnInstanceChanged()
+            end
+        elseif sec == "ui" and key == "dungeonLootFilterMode" then
+            if ns.Features.DungeonBrowserPage then
+                ns.Features.DungeonBrowserPage.quickLootDropFilter = val
+                if type(ns.Features.DungeonBrowserPage.RefreshQuickLootHud) == "function" then
+                    ns.Features.DungeonBrowserPage:RefreshQuickLootHud(false)
+                end
             end
         elseif sec == "ui" and key == "showMinimapButton" then
             ns.Features.MinimapButton:ApplyVisibility()

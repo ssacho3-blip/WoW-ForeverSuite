@@ -261,6 +261,9 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
     ns.Api.EventBus:OnEvent("v2:lootReady", "LOOT_READY", function()
         ns.Features.QoLModule:OnLootReady()
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnLootReadyScan) == "function" then
+            ns.Features.DungeonBrowserPage:OnLootReadyScan()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:playerDead", "PLAYER_DEAD", function()
         ns.Features.EncounterTimerHud:OnPlayerDead()
@@ -299,6 +302,27 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:encEnd", "ENCOUNTER_END", function(_, _, encounterName, _, _, success)
         ns.Features.EncounterTimerHud:OnEncounterEnd(encounterName, success)
         ns.Features.DungeonBrowserPage:OnBossKilled(encounterName, success)
+    end)
+    ns.Api.EventBus:OnEvent("v610:bossKill", "BOSS_KILL", function(_, encounterID, encounterName)
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnBossKillEvent) == "function" then
+            ns.Features.DungeonBrowserPage:OnBossKillEvent(encounterID, encounterName)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v610:instInfo", "UPDATE_INSTANCE_INFO", function()
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.SyncSavedLockoutKills) == "function" then
+            ns.Features.DungeonBrowserPage:SyncSavedLockoutKills()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v610:sysReset", "CHAT_MSG_SYSTEM", function(_, msg)
+        if ns.Api.SafeAPI.IsSecret(msg) then return end
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnSystemMessage) == "function" then
+            ns.Features.DungeonBrowserPage:OnSystemMessage(msg)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v610:mouseoverDead", "UPDATE_MOUSEOVER_UNIT", function()
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnUnitMayHaveDied) == "function" then
+            ns.Features.DungeonBrowserPage:OnUnitMayHaveDied("mouseover")
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:aura", "UNIT_AURA", function(_, unit)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
@@ -341,6 +365,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
             ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()
         end
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnUnitMayHaveDied) == "function" then
+            ns.Features.DungeonBrowserPage:OnUnitMayHaveDied("target")
+        end
     end)
     ns.Api.EventBus:OnEvent("v69:focusChanged", "PLAYER_FOCUS_CHANGED", function()
         if ns.Features.RaidFrameSuite then
@@ -353,6 +380,9 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()
         elseif ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitStatus(unit)
+        end
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnUnitMayHaveDied) == "function" then
+            ns.Features.DungeonBrowserPage:OnUnitMayHaveDied(unit, true)
         end
     end)
     ns.Api.EventBus:OnEvent("v698:unitConn", "UNIT_CONNECTION", function(_, unit)
@@ -464,6 +494,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitHealth(unit)
         end
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnUnitMayHaveDied) == "function" then
+            ns.Features.DungeonBrowserPage:OnUnitMayHaveDied(unit, true)
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:enchant", "WEAPON_ENCHANT_CHANGED", function()
         ns.Features.CombatAssistHud:Refresh()
@@ -478,6 +511,9 @@ function ns.Features.Boot.WireEvents(ctx)
                 and ns.Features.BiSBrowserPage.host:IsVisible()
             then
                 ns.Features.BiSBrowserPage:Render(ns.Features.BiSBrowserPage.lastQuery)
+            end
+            if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.RefreshQuickLootHud) == "function" then
+                ns.Features.DungeonBrowserPage:RefreshQuickLootHud(false)
             end
         end
     end)
@@ -520,6 +556,9 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.FishingCardHud:Refresh()
         ns.Features.NavigationHud:Refresh()
         ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnInstanceChanged) == "function" then
+            ns.Features.DungeonBrowserPage:OnInstanceChanged()
+        end
         ns.Features.QuestExtraModule:CheckProximityAlerts()
         ns.Features.QuestExtraModule:SyncProximityTicker()
         ns.Features.TrackingSwitcher:CheckMissingTrackingAlert(false)
@@ -527,9 +566,15 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
     ns.Api.EventBus:OnEvent("v2:zoneSub", "ZONE_CHANGED", function()
         ns.Features.QuestTrackerView:RefreshLive()
+        if ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.activeRun then
+            ns.Features.DungeonBrowserPage:OnInstanceChanged()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:zoneIndoors", "ZONE_CHANGED_INDOORS", function()
         ns.Features.QuestTrackerView:RefreshLive()
+        if ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.activeRun then
+            ns.Features.DungeonBrowserPage:OnInstanceChanged()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:combatStart", "PLAYER_REGEN_DISABLED", function()
         if ns.UI and ns.UI.Widgets and type(ns.UI.Widgets.ClearAllEditBoxFocus) == "function" then
@@ -544,7 +589,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if _G.ForeverSuiteV3CopyPasteModal and type(_G.ForeverSuiteV3CopyPasteModal.Hide) == "function" then
             pcall(_G.ForeverSuiteV3CopyPasteModal.Hide, _G.ForeverSuiteV3CopyPasteModal)
         end
-        if ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.quickLootPopup
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnCombatChanged) == "function" then
+            ns.Features.DungeonBrowserPage:OnCombatChanged(true)
+        elseif ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.quickLootPopup
             and type(ns.Features.DungeonBrowserPage.quickLootPopup.Hide) == "function"
         then
             ns.Features.DungeonBrowserPage.quickLootPopup:Hide()
@@ -626,6 +673,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnCombatEnd()
+        end
+        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnCombatChanged) == "function" then
+            ns.Features.DungeonBrowserPage:OnCombatChanged(false)
         end
         SyncDirectorState(false, false)
     end)

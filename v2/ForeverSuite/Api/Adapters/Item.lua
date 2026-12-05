@@ -559,3 +559,132 @@ function GameAdapters.ResolveItemDisplayName(itemID, compiledTitle)
     end
     return "항목"
 end
+
+-- ============================================================================
+-- v6.10.0 Dungeon Boss Checklist: Loot source corpse npcIDs, instant DBC equip meta & empty-slot snapshot
+-- ============================================================================
+
+local ITEM_EQUIP_META_CACHE = {}
+local ITEM_EQUIP_META_COUNT = 0
+local ITEM_EQUIP_META_CAP = 2000
+
+function GameAdapters.GetItemEquipMetaSafe(itemID)
+    if SafeAPI.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
+        return nil
+    end
+    local cached = ITEM_EQUIP_META_CACHE[itemID]
+    if cached ~= nil then
+        return cached
+    end
+    local fn = (C_Item and type(C_Item.GetItemInfoInstant) == "function" and C_Item.GetItemInfoInstant)
+        or (type(_G.GetItemInfoInstant) == "function" and _G.GetItemInfoInstant)
+        or nil
+    if not fn then
+        return nil
+    end
+    local ok, resolvedId, _, _, equipLoc, icon, classID, subclassID = pcall(fn, itemID)
+    if (not ok) or SafeAPI.IsSecret(resolvedId) or type(resolvedId) ~= "number" or resolvedId <= 0 then
+        return nil
+    end
+    if ITEM_EQUIP_META_COUNT >= ITEM_EQUIP_META_CAP then
+        for k in pairs(ITEM_EQUIP_META_CACHE) do
+            ITEM_EQUIP_META_CACHE[k] = nil
+        end
+        ITEM_EQUIP_META_COUNT = 0
+    end
+    local meta = {
+        icon = (not SafeAPI.IsSecret(icon)) and icon or nil,
+        equipLoc = (not SafeAPI.IsSecret(equipLoc) and type(equipLoc) == "string") and equipLoc or nil,
+        classID = (not SafeAPI.IsSecret(classID) and type(classID) == "number") and classID or nil,
+        subclassID = (not SafeAPI.IsSecret(subclassID) and type(subclassID) == "number") and subclassID or nil,
+    }
+    ITEM_EQUIP_META_CACHE[itemID] = meta
+    ITEM_EQUIP_META_COUNT = ITEM_EQUIP_META_COUNT + 1
+    return meta
+end
+
+function GameAdapters.ClearItemEquipMetaCache()
+    for k in pairs(ITEM_EQUIP_META_CACHE) do
+        ITEM_EQUIP_META_CACHE[k] = nil
+    end
+    ITEM_EQUIP_META_COUNT = 0
+end
+
+-- Returns { ilvlBySlot, slotOccupied, physicalSlots, readable }.
+-- Preserves exact per-physical-slot readability & occupancy (rings 11/12, trinkets 13/14) so empty second slots are never masked.
+function GameAdapters.GetEquippedGearSnapshot()
+    local ilvlBySlot = {}
+    local slotOccupied = {}
+    local physicalSlots = {}
+    if type(_G.GetInventoryItemID) ~= "function" then
+        return { ilvlBySlot = ilvlBySlot, slotOccupied = slotOccupied, physicalSlots = physicalSlots, readable = false }
+    end
+    local anyRead = false
+    for slotId = 1, 18 do
+        local key = (slotId == 12) and 11 or ((slotId == 14) and 13 or slotId)
+        local itemID = SafeAPI.SafeRead(_G.GetInventoryItemID, "player", slotId)
+        if itemID ~= UNAVAILABLE then
+            anyRead = true
+            if type(itemID) == "number" and itemID > 0 then
+                local ilvl = GameAdapters.GetItemLevel(itemID)
+                physicalSlots[slotId] = { readable = true, occupied = true, ilvl = ilvl }
+                slotOccupied[key] = true
+                if type(ilvl) == "number" and ilvl > 0 then
+                    if not ilvlBySlot[key] or ilvl < ilvlBySlot[key] then
+                        ilvlBySlot[key] = ilvl
+                    end
+                end
+            else
+                physicalSlots[slotId] = { readable = true, occupied = false, ilvl = nil }
+                if slotOccupied[key] == nil then
+                    slotOccupied[key] = false
+                end
+            end
+        else
+            physicalSlots[slotId] = { readable = false, occupied = nil, ilvl = nil }
+        end
+    end
+    return {
+        ilvlBySlot = ilvlBySlot,
+        slotOccupied = slotOccupied,
+        physicalSlots = physicalSlots,
+        readable = anyRead,
+    }
+end
+
+-- Extracts all unique { guid, npcID } creature sources from active loot window slots via full GetLootSourceInfo(slot) varargs.
+-- Returns (sources, apiAvailable): apiAvailable is false when GetLootSourceInfo is absent.
+function GameAdapters.GetLootSourceNpcIdsSafe()
+    local out = {}
+    local seenGuid = {}
+    local function AddGuid(guid)
+        if SafeAPI.IsSecret(guid) or type(guid) ~= "string" or seenGuid[guid] then
+            return
+        end
+        local nid = GameAdapters.ParseCreatureNpcIdFromGUID and GameAdapters.ParseCreatureNpcIdFromGUID(guid) or nil
+        if nid then
+            seenGuid[guid] = true
+            out[#out + 1] = { guid = guid, npcID = nid }
+        end
+    end
+    if type(_G.GetNumLootItems) ~= "function" or type(_G.GetLootSourceInfo) ~= "function" then
+        return out, false
+    end
+    local count = SafeAPI.SafeRead(_G.GetNumLootItems)
+    if count ~= UNAVAILABLE and type(count) == "number" and count > 0 then
+        local cap = (count > 100) and 100 or count
+        for slot = 1, cap do
+            local ok, sources = pcall(function()
+                return { _G.GetLootSourceInfo(slot) }
+            end)
+            if ok and type(sources) == "table" then
+                for i = 1, #sources, 2 do
+                    if sources[i] ~= nil then
+                        AddGuid(sources[i])
+                    end
+                end
+            end
+        end
+    end
+    return out, true
+end

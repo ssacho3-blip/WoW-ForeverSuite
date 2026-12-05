@@ -87,6 +87,70 @@ local CLASS_ARMOR_ALLOW = {
     WARLOCK = { ["천"] = true },
 }
 
+-- Classic / Forever 1.60.1 class proficiency tables for weapons, shields, and relics.
+-- Armor subclassID (classID == 4): 1=Cloth, 2=Leather, 3=Mail, 4=Plate, 6=Shield, 7=Libram, 8=Idol, 9=Totem
+local CLASS_ARMOR_SUBCLASS = {
+    WARRIOR = { [1] = true, [2] = true, [3] = true, [4] = true, [6] = true },
+    PALADIN = { [1] = true, [2] = true, [3] = true, [4] = true, [6] = true, [7] = true },
+    HUNTER  = { [1] = true, [2] = true, [3] = true },
+    SHAMAN  = { [1] = true, [2] = true, [3] = true, [6] = true, [9] = true },
+    ROGUE   = { [1] = true, [2] = true },
+    DRUID   = { [1] = true, [2] = true, [8] = true },
+    PRIEST  = { [1] = true },
+    MAGE    = { [1] = true },
+    WARLOCK = { [1] = true },
+}
+
+-- Weapon subclassID (classID == 2):
+-- 0=1H Axe, 1=2H Axe, 2=Bow, 3=Gun, 4=1H Mace, 5=2H Mace, 6=Polearm, 7=1H Sword, 8=2H Sword,
+-- 10=Staff, 13=Fist, 15=Dagger, 16=Thrown, 18=Crossbow, 19=Wand
+local CLASS_WEAPON_SUBCLASS = {
+    WARRIOR = { [0]=true, [1]=true, [2]=true, [3]=true, [4]=true, [5]=true, [6]=true, [7]=true, [8]=true, [10]=true, [13]=true, [15]=true, [16]=true, [18]=true },
+    PALADIN = { [0]=true, [1]=true, [4]=true, [5]=true, [6]=true, [7]=true, [8]=true },
+    HUNTER  = { [0]=true, [1]=true, [2]=true, [3]=true, [6]=true, [7]=true, [8]=true, [10]=true, [13]=true, [15]=true, [16]=true, [18]=true },
+    ROGUE   = { [2]=true, [3]=true, [4]=true, [7]=true, [13]=true, [15]=true, [16]=true, [18]=true },
+    PRIEST  = { [4]=true, [10]=true, [15]=true, [19]=true },
+    SHAMAN  = { [0]=true, [1]=true, [4]=true, [5]=true, [10]=true, [13]=true, [15]=true },
+    MAGE    = { [7]=true, [10]=true, [15]=true, [19]=true },
+    WARLOCK = { [7]=true, [10]=true, [15]=true, [19]=true },
+    DRUID   = { [4]=true, [5]=true, [6]=true, [10]=true, [13]=true, [15]=true },
+}
+
+local ARMOR_TEXT_TO_SUBCLASS = {
+    ["천"] = 1,
+    ["가죽"] = 2,
+    ["사슬"] = 3,
+    ["판금"] = 4,
+    ["방패"] = 6,
+    ["성서"] = 7,
+    ["우상"] = 8,
+    ["토템"] = 9,
+}
+
+local function ResolveWeaponSubclassFromKorean(itemType, slotText)
+    if type(itemType) ~= "string" or itemType == "" then return nil end
+    local isTwoHand = (type(slotText) == "string" and (slotText == "양손" or slotText == "양손 장비"))
+    if itemType == "도끼" then return isTwoHand and 1 or 0 end
+    if itemType == "한손 도끼" then return 0 end
+    if itemType == "양손 도끼" then return 1 end
+    if itemType == "활" then return 2 end
+    if itemType == "총" or itemType == "총기" or itemType == "총기류" then return 3 end
+    if itemType == "둔기" then return isTwoHand and 5 or 4 end
+    if itemType == "한손 둔기" then return 4 end
+    if itemType == "양손 둔기" then return 5 end
+    if itemType == "장창" then return 6 end
+    if itemType == "도검" or itemType == "검" then return isTwoHand and 8 or 7 end
+    if itemType == "한손 도검" or itemType == "한손 검" then return 7 end
+    if itemType == "양손 도검" or itemType == "양손 검" then return 8 end
+    if itemType == "지팡이" then return 10 end
+    if itemType == "장착 무기" then return 13 end
+    if itemType == "단검" then return 15 end
+    if itemType == "투척" or itemType == "투척 무기" then return 16 end
+    if itemType == "석궁" then return 18 end
+    if itemType == "마법봉" then return 19 end
+    return nil
+end
+
 function BiSBrowserModel.ResolveEquipSlot(item)
     if type(item) ~= "table" then return nil end
     local s = (type(item.equipSlot) == "number" and item.equipSlot > 0) and item.equipSlot
@@ -105,6 +169,64 @@ function BiSBrowserModel.CanClassUseItem(playerClass, itemType)
     local allow = CLASS_ARMOR_ALLOW[playerClass]
     if not allow then return true end
     return allow[itemType] == true
+end
+
+-- Extended 9-class equipment usability evaluator (armor, cloak exception, shields, relics, 1H/2H weapons).
+-- Combines static pack metadata with live C_Item.GetItemInfoInstant(classID, subclassID, equipLoc) when available.
+-- Fail-Open (returns true) when item metadata is unknown so valid drops are never falsely hidden.
+function BiSBrowserModel.CanClassUseEquipment(playerClass, item, liveMeta)
+    if type(playerClass) ~= "string" or playerClass == "" then return true end
+    local armorAllow = CLASS_ARMOR_SUBCLASS[playerClass]
+    local weaponAllow = CLASS_WEAPON_SUBCLASS[playerClass]
+    if not armorAllow or not weaponAllow then return true end
+    if type(item) ~= "table" then return true end
+
+    local slotNum = BiSBrowserModel.ResolveEquipSlot(item)
+    local liveLoc = (type(liveMeta) == "table" and type(liveMeta.equipLoc) == "string") and liveMeta.equipLoc or nil
+    -- Cloaks (slot 15 / INVTYPE_CLOAK), necks (2), rings (11), trinkets (13), held-in-offhand frills are universal
+    if slotNum == 15 or liveLoc == "INVTYPE_CLOAK" or slotNum == 2 or slotNum == 11 or slotNum == 13 or liveLoc == "INVTYPE_HOLDABLE" then
+        return true
+    end
+
+    -- 1. Live DBC metadata (C_Item.GetItemInfoInstant) is authoritative when present
+    if type(liveMeta) == "table" and type(liveMeta.classID) == "number" and type(liveMeta.subclassID) == "number" then
+        if liveMeta.classID == 4 then
+            -- Armor (0 = Misc/Jewelry/Trinket/Offhand frill -> universal)
+            if liveMeta.subclassID == 0 then return true end
+            if liveMeta.subclassID >= 1 and liveMeta.subclassID <= 9 then
+                return armorAllow[liveMeta.subclassID] == true
+            end
+            return true
+        elseif liveMeta.classID == 2 then
+            -- Weapon (14 = Miscellaneous, 20 = Fishing Pole -> universal)
+            if liveMeta.subclassID == 14 or liveMeta.subclassID == 20 then return true end
+            return weaponAllow[liveMeta.subclassID] == true
+        end
+        -- Non-equipment (recipe, quest item, consumable, mount, bag, etc.) -> usable/relevant
+        return true
+    end
+
+    -- 2. Static pack itemType / slot fallback
+    local itype = (type(item.itemType) == "string") and item.itemType or ""
+    local stext = (type(item.slot) == "string") and item.slot or ""
+    if itype ~= "" then
+        local aSub = ARMOR_TEXT_TO_SUBCLASS[itype]
+        if aSub then
+            return armorAllow[aSub] == true
+        end
+        local wSub = ResolveWeaponSubclassFromKorean(itype, stext)
+        if wSub ~= nil then
+            return weaponAllow[wSub] == true
+        end
+    end
+    if stext == "방패" then return armorAllow[6] == true end
+    if stext == "마법봉" then return weaponAllow[19] == true end
+    if stext == "성서" then return armorAllow[7] == true end
+    if stext == "우상" then return armorAllow[8] == true end
+    if stext == "토템" then return armorAllow[9] == true end
+
+    -- 3. Unknown metadata -> Fail-Open so valid drops are never hidden
+    return true
 end
 
 local tonumber = tonumber

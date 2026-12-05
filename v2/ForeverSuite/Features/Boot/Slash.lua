@@ -103,8 +103,15 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             end
         elseif cmd == "watch" then
             ns.Features.PartyFinderPage:SetWatchKeywords(rest)
-        elseif cmd == "quickloot" then
-            ns.Features.DungeonBrowserPage:ToggleQuickLootPopup()
+        elseif cmd == "quickloot" or cmd == "boss" then
+            local sub = string_lower(string_match(rest or "", "^(%S+)") or "")
+            if sub == "undo" then
+                ns.Features.DungeonBrowserPage:UndoLastReset()
+            elseif sub == "reset" then
+                ns.Features.DungeonBrowserPage:ResetActiveRunChecklist()
+            else
+                ns.Features.DungeonBrowserPage:ToggleQuickLootPopup()
+            end
         elseif cmd == "channel" then
             ns.Features.ChatToolsModule:JoinChannel(rest ~= "" and rest or "파티찾기")
         elseif cmd == "greet" then
@@ -203,7 +210,7 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             end
         elseif cmd == "help" then
             ns.Api.SafeAPI.Print("허브 페이지: /fs [home|dungeons|bis|professions|questguide|codex|partyfinder|utilities|ledger|fonts|settings|diagnostics|move|hud]")
-            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud [on|off|scale 0.6~1.5]|k|chat|spam|raid|clickcast|quickloot|watch|channel|greet|preset|cd|party|ranks|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
+            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud [on|off|scale 0.6~1.5]|k|chat|spam|raid|clickcast|boss|quickloot|watch|channel|greet|preset|cd|party|ranks|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
         else
             ns.UI.CommandHub:Toggle()
         end
