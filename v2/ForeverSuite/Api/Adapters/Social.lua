@@ -378,6 +378,141 @@ function GameAdapters.DoEmoteSafe(token, target)
     return ok and true or false, ok and "SENT" or "FAILED"
 end
 
+-- ============================================================================
+-- v6.11.0 Party Quick Toolbar Safe Action Adapters (Marks / ReadyCheck / Reset / Quest Share)
+-- ============================================================================
+
+function GameAdapters.CanLeadPartyTools()
+    if type(_G.UnitIsGroupLeader) == "function" then
+        local ld = SafeAPI.SafeRead(_G.UnitIsGroupLeader, "player")
+        if ld ~= UNAVAILABLE and IsTruthy(ld) then
+            return true
+        end
+    end
+    if type(_G.UnitIsGroupAssistant) == "function" then
+        local asst = SafeAPI.SafeRead(_G.UnitIsGroupAssistant, "player")
+        if asst ~= UNAVAILABLE and IsTruthy(asst) then
+            return true
+        end
+    end
+    return false
+end
+
+function GameAdapters.SetTargetRaidMarkSafe(markIndex)
+    if type(markIndex) ~= "number" or markIndex ~= markIndex or markIndex < 0 or markIndex > 8 or math.floor(markIndex) ~= markIndex then
+        return false, "INVALID_MARK"
+    end
+    if type(_G.SetRaidTarget) ~= "function" then
+        return false, "UNSUPPORTED"
+    end
+    if GameAdapters.IsInRaidSafe() and not GameAdapters.CanLeadPartyTools() then
+        return false, "NOT_LEADER"
+    end
+    if type(_G.UnitExists) == "function" then
+        local ex = SafeAPI.SafeRead(_G.UnitExists, "target")
+        if ex == UNAVAILABLE or not IsTruthy(ex) then
+            return false, "NO_TARGET"
+        end
+    end
+    local ok = pcall(_G.SetRaidTarget, "target", markIndex)
+    return ok == true, ok and "OK" or "FAILED"
+end
+
+function GameAdapters.DoReadyCheckSafe()
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    if not GameAdapters.IsInGroupSafe() then
+        return false, "NOT_IN_GROUP"
+    end
+    if not GameAdapters.CanLeadPartyTools() then
+        return false, "NOT_LEADER"
+    end
+    if type(_G.DoReadyCheck) ~= "function" then
+        return false, "UNSUPPORTED"
+    end
+    local ok = pcall(_G.DoReadyCheck)
+    return ok == true, ok and "OK" or "FAILED"
+end
+
+function GameAdapters.ResetInstancesSafe()
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    if type(_G.IsInInstance) == "function" then
+        local okI, inInst = pcall(_G.IsInInstance)
+        if okI and (not SafeAPI.IsSecret(inInst)) and inInst == true then
+            return false, "IN_INSTANCE"
+        end
+    end
+    if GameAdapters.IsInGroupSafe() and not GameAdapters.CanLeadPartyTools() then
+        return false, "NOT_LEADER"
+    end
+    if type(_G.ResetInstances) ~= "function" then
+        return false, "UNSUPPORTED"
+    end
+    local ok = pcall(_G.ResetInstances)
+    return ok == true, ok and "OK" or "FAILED"
+end
+
+function GameAdapters.ShareActiveQuestsSafe()
+    if SafeAPI.InCombat() then
+        return false, 0, "IN_COMBAT"
+    end
+    if not GameAdapters.IsInGroupSafe() then
+        return false, 0, "NOT_IN_GROUP"
+    end
+    if type(_G.SelectQuestLogEntry) ~= "function" or type(_G.GetQuestLogPushable) ~= "function" or type(_G.QuestLogPushQuest) ~= "function" then
+        return false, 0, "UNSUPPORTED"
+    end
+    local num = nil
+    if C_QuestLog and type(C_QuestLog.GetNumQuestLogEntries) == "function" then
+        num = SafeAPI.SafeRead(C_QuestLog.GetNumQuestLogEntries)
+    elseif type(_G.GetNumQuestLogEntries) == "function" then
+        local okN, n = pcall(_G.GetNumQuestLogEntries)
+        if okN and (not SafeAPI.IsSecret(n)) then num = n end
+    end
+    if num == nil or num == UNAVAILABLE or type(num) ~= "number" or num <= 0 then
+        return false, 0, "EMPTY"
+    end
+    local prevSel = nil
+    if type(_G.GetQuestLogSelection) == "function" then
+        local ps = SafeAPI.SafeRead(_G.GetQuestLogSelection)
+        if ps ~= UNAVAILABLE and type(ps) == "number" and ps > 0 then
+            prevSel = ps
+        end
+    end
+    local shared = 0
+    local cap = (num > 40) and 40 or math.floor(num)
+    for i = 1, cap do
+        local isHeader = false
+        if C_QuestLog and type(C_QuestLog.GetInfo) == "function" then
+            local info = SafeAPI.SafeRead(C_QuestLog.GetInfo, i)
+            if info == UNAVAILABLE or type(info) ~= "table" or ((not SafeAPI.IsSecret(info.isHeader)) and info.isHeader == true) then
+                isHeader = true
+            end
+        end
+        if not isHeader then
+            local okSel = pcall(_G.SelectQuestLogEntry, i)
+            if okSel then
+                local pushable = SafeAPI.SafeRead(_G.GetQuestLogPushable)
+                if pushable ~= UNAVAILABLE and IsTruthy(pushable) then
+                    if pcall(_G.QuestLogPushQuest) then
+                        shared = shared + 1
+                        if shared >= 10 then
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if prevSel then
+        pcall(_G.SelectQuestLogEntry, prevSel)
+    end
+    return shared > 0, shared, (shared > 0) and "OK" or "NONE_PUSHABLE"
+end
+
 -- Opens WoW chat input pre-filled with `/w <sender> <prefill>` without auto-sending (zero spam, zero taint).
 -- Strictly verifies the active chat edit box received the exact draft (supporting both Blizzard FrameXML deferred
 -- setText=1/text=draft and immediate GetText()==draft); fails closed so caller opens CopyPasteModal if unverified.

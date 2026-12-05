@@ -71,6 +71,8 @@ local PRESETS = {
             { "social", "autoGreetWelcome", false },
             { "social", "autoThankBuff", true },
             { "social", "questAnnounceParty", true },
+            { "social", "showPartyStatusHud", true },
+            { "social", "partyStatusCombatCollapse", true },
         },
     },
     raid = {
@@ -114,6 +116,8 @@ local PRESETS = {
             { "social", "autoGreetJoin", false },
             { "social", "autoGreetWelcome", false },
             { "social", "questAnnounceParty", false },
+            { "social", "showPartyStatusHud", true },
+            { "social", "partyStatusCombatCollapse", true },
         },
     },
     minimal = {
@@ -142,6 +146,7 @@ local PRESETS = {
             { "combat", "enhanceUnitRaidFrames", false },
             { "combat", "personalTargetedCastAlert", false },
             { "social", "showChatButtons", false },
+            { "social", "showPartyStatusHud", false },
             { "profession", "showFishingCard", false },
             { "merchant", "autoRepair", true },
             { "merchant", "autoSellJunk", true },

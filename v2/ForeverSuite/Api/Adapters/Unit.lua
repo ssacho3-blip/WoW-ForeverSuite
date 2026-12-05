@@ -958,3 +958,140 @@ function GameAdapters.GetDeadCreatureIdentity(unit)
     end
     return npcID, name, guid
 end
+
+-- ============================================================================
+-- v6.11.0 Party Status Overview HUD: Secret-Safe Zone, ReadyCheck & Roster Collector
+-- ============================================================================
+
+function GameAdapters.GetUnitZoneNameSafe(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return nil
+    end
+    if unit == "player" then
+        if type(_G.GetRealZoneText) == "function" then
+            local z = SafeAPI.SafeRead(_G.GetRealZoneText)
+            if z ~= UNAVAILABLE and type(z) == "string" and z ~= "" then
+                return z
+            end
+        end
+        if type(_G.GetZoneText) == "function" then
+            local z = SafeAPI.SafeRead(_G.GetZoneText)
+            if z ~= UNAVAILABLE and type(z) == "string" and z ~= "" then
+                return z
+            end
+        end
+    end
+    if C_Map and type(C_Map.GetBestMapForUnit) == "function" and type(C_Map.GetMapInfo) == "function" then
+        local mapID = SafeAPI.SafeRead(C_Map.GetBestMapForUnit, unit)
+        if mapID ~= UNAVAILABLE and type(mapID) == "number" and mapID > 0 then
+            local info = SafeAPI.SafeRead(C_Map.GetMapInfo, mapID)
+            if info ~= UNAVAILABLE and type(info) == "table" and (not SafeAPI.IsSecret(info.name)) and type(info.name) == "string" and info.name ~= "" then
+                return info.name
+            end
+        end
+    end
+    if type(_G.GetRaidRosterInfo) == "function" then
+        local idx = tonumber(string_match(unit, "^raid(%d+)$"))
+        if idx and idx >= 1 then
+            local okR, _, _, _, _, _, _, zone = pcall(_G.GetRaidRosterInfo, idx)
+            if okR and (not SafeAPI.IsSecret(zone)) and type(zone) == "string" and zone ~= "" then
+                return zone
+            end
+        end
+    end
+    return nil
+end
+
+function GameAdapters.GetReadyCheckStatusSafe(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" or type(_G.GetReadyCheckStatus) ~= "function" then
+        return nil
+    end
+    local st = SafeAPI.SafeRead(_G.GetReadyCheckStatus, unit)
+    if st == UNAVAILABLE or type(st) ~= "string" or st == "" then
+        return nil
+    end
+    return st
+end
+
+-- Collects up to 5 members (player + party1..4 in 5-man party, or player's own raid subgroup in raid)
+-- with Secret-safe snapshots & auras.
+function GameAdapters.CollectPartyStatusMembers()
+    local inGroup = GameAdapters.IsInGroupState()
+    if inGroup ~= true then
+        return {}, GameAdapters.GetUnitZoneNameSafe("player"), false
+    end
+    local isRaid = GameAdapters.IsInRaidState() == true
+    local playerZone = GameAdapters.GetUnitZoneNameSafe("player")
+    local tokens = {}
+    if isRaid then
+        local n = (type(_G.GetNumGroupMembers) == "function") and SafeAPI.SafeRead(_G.GetNumGroupMembers) or 0
+        local total = (type(n) == "number" and n > 0) and ((n > 40) and 40 or math.floor(n)) or 0
+        local mySubgroup = nil
+        if type(_G.UnitIsUnit) == "function" and type(_G.GetRaidRosterInfo) == "function" then
+            for i = 1, total do
+                local okU, isMe = pcall(_G.UnitIsUnit, "raid" .. tostring(i), "player")
+                if okU and (not SafeAPI.IsSecret(isMe)) and isMe == true then
+                    local okR, _, _, subgrp = pcall(_G.GetRaidRosterInfo, i)
+                    if okR and (not SafeAPI.IsSecret(subgrp)) and type(subgrp) == "number" and subgrp >= 1 then
+                        mySubgroup = subgrp
+                    end
+                    break
+                end
+            end
+        end
+        if mySubgroup ~= nil and type(_G.GetRaidRosterInfo) == "function" then
+            for i = 1, total do
+                local okR, _, _, subgrp = pcall(_G.GetRaidRosterInfo, i)
+                if okR and (not SafeAPI.IsSecret(subgrp)) and subgrp == mySubgroup then
+                    tokens[#tokens + 1] = "raid" .. tostring(i)
+                    if #tokens >= 5 then break end
+                end
+            end
+        end
+        if #tokens == 0 then
+            local cap = (total > 5) and 5 or total
+            for i = 1, cap do
+                tokens[#tokens + 1] = "raid" .. tostring(i)
+            end
+        end
+    else
+        tokens[1] = "player"
+        for i = 1, 4 do
+            local u = "party" .. tostring(i)
+            local ex = (type(_G.UnitExists) == "function") and SafeAPI.SafeRead(_G.UnitExists, u) or UNAVAILABLE
+            if ex ~= UNAVAILABLE and IsTruthy(ex) then
+                tokens[#tokens + 1] = u
+            end
+        end
+    end
+
+    local members = {}
+    for i = 1, #tokens do
+        local u = tokens[i]
+        local snap = GameAdapters.GetRaidUnitSnapshot(u)
+        if type(snap) == "table" then
+            local name = u
+            if type(_G.UnitName) == "function" then
+                local okN, rawN = pcall(_G.UnitName, u)
+                if okN and (not SafeAPI.IsSecret(rawN)) and type(rawN) == "string" and rawN ~= "" then
+                    name = rawN
+                end
+            end
+            local helpful, readable = {}, false
+            if type(GameAdapters.ScanUnitAurasForRaidFrame) == "function" then
+                helpful, readable = GameAdapters.ScanUnitAurasForRaidFrame(u, "HELPFUL")
+            end
+            members[#members + 1] = {
+                unit = u,
+                name = name,
+                classFile = snap.classFile,
+                snap = snap,
+                zone = GameAdapters.GetUnitZoneNameSafe(u),
+                readyStatus = GameAdapters.GetReadyCheckStatusSafe(u),
+                helpfulAuras = helpful,
+                aurasReadable = readable == true,
+            }
+        end
+    end
+    return members, playerZone, isRaid
+end

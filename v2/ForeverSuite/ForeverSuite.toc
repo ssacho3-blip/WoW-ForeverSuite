@@ -2,7 +2,7 @@
 ## Title: |cffd4af37Forever|rSuite
 ## Notes: WoW Forever 1.60.1 Zero-Taint · 단일 연출자 OS 셸 + 외부 전문 앱 편입 (v6.9)
 ## Author: Youngseo Cho
-## Version: 6.10.5
+## Version: 6.11.0
 ## SavedVariables: ForeverSuiteV2DB, ForeverSuiteDB
 ## SavedVariablesPerCharacter: ForeverSuiteV2CharDB, ForeverSuiteCharDB
 ## OptionalDeps: Baganator, Syndicator, Auctionator, DialogueUI, Spoken, Platynator, ForeverTotems, RareScanner, WhatTheWhisper, Chattynator, Prat-3.0, BasicChatMods, ls_Glass, DandersFrames, BetterBlizzFrames, Grid2, VuhDo, Cell, InvenRaidFrames3, InvenUnitFrames, ElvUI, BigWigs, DBM-Core, LibSharedMedia-3.0, ForeverSuite_Media, ForeverSuite_Media_Assets, ForeverSuite_Fonts_Global, ForeverSuite_Data
@@ -47,6 +47,7 @@ Domain/GlobalSearchModel.lua
 Domain/MailboxModel.lua
 Domain/SpellRankModel.lua
 Domain/RaidFrameModel.lua
+Domain/PartyStatusModel.lua
 Api/SafeAPI.lua
 Api/AddonProbe.lua
 Api/DataHub.lua
@@ -104,6 +105,7 @@ Features/ThreatMeterHud.lua
 Features/CursorTrailHud.lua
 Features/CombatHudPack.lua
 Features/RaidFrameSuite.lua
+Features/PartyStatusHud.lua
 Features/CorpseGuideModule.lua
 Features/QuestAnnounceModule.lua
 Features/TradeLogModule.lua

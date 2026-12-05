@@ -162,6 +162,13 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             end
         elseif cmd == "party" then
             ns.Features.ChatToolsModule:PrintPartyClassRoster()
+            if ns.Features.PartyStatusHud and ns.Api.GameAdapters.IsInGroupSafe() then
+                ns.Features.PartyStatusHud:TogglePanel()
+            end
+        elseif cmd == "pstatus" or cmd == "partystatus" then
+            if ns.Features.PartyStatusHud then
+                ns.Features.PartyStatusHud:TogglePanel()
+            end
         elseif cmd == "protect" then
             ns.Features.MerchantModule:ToggleProtectItem(rest)
         elseif cmd == "cheap" then

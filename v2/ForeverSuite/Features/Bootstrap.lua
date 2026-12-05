@@ -283,6 +283,10 @@ function Bootstrap:Init()
             ns.Features.FontsPage:ApplySavedFonts()
         elseif sec == "social" and key == "showChatButtons" then
             ns.Features.ChatToolsModule:RefreshChannelBar()
+        elseif sec == "social" and (key == "showPartyStatusHud" or key == "partyStatusCombatCollapse") then
+            if ns.Features.PartyStatusHud then
+                ns.Features.PartyStatusHud:Refresh()
+            end
         elseif sec == "combat" and key == "showThreatMeter" then
             ns.Features.ThreatMeterHud:Refresh()
         elseif sec == "combat" and key == "showEncounterTimer" then
@@ -333,6 +337,10 @@ function Bootstrap:Init()
     ns.Features.CombatHudPack:Init()
     if ns.Features.RaidFrameSuite then
         ns.Features.RaidFrameSuite:Init()
+    end
+    if ns.Features.PartyStatusHud then
+        ns.Features.PartyStatusHud:Init()
+        ns.Features.PartyStatusHud:Refresh()
     end
     ns.Features.ProcCooldownHud:Init()
     ns.Features.EncounterTimerHud:Init()

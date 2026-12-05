@@ -55,6 +55,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnEnterWorld()
         end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:Refresh()
+        end
         ns.Features.DungeonBrowserPage:OnInstanceChanged()
         ns.Features.ThreatMeterHud:Refresh()
         ns.Features.QoLModule:SyncSessionXP()
@@ -92,6 +95,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnGroupRosterUpdate()
+        end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnGroupRosterUpdate()
         end
         if ns.Features.QuickDockHud and type(ns.Features.QuickDockHud.SyncPartyAvoidance) == "function" then
             ns.Features.QuickDockHud:SyncPartyAvoidance()
@@ -351,12 +357,18 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitAura(unit)
         end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnUnitUpdate(unit)
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:power", "UNIT_POWER_UPDATE", function(_, unit)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
         if unit == "player" then ns.Features.CombatHudPack:RefreshCombo() end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitPower(unit)
+        end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnUnitUpdate(unit)
         end
     end)
     ns.Api.EventBus:OnEvent("v698:maxPower", "UNIT_MAXPOWER", function(_, unit)
@@ -405,6 +417,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitStatus(unit)
         end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnUnitUpdate(unit)
+        end
     end)
     ns.Api.EventBus:OnEvent("v698:incomingRez", "INCOMING_RESURRECT_CHANGED", function(_, unit)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
@@ -421,10 +436,16 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnGroupRosterUpdate()
         end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnGroupRosterUpdate()
+        end
     end)
     ns.Api.EventBus:OnEvent("v698:leaderChanged", "PARTY_LEADER_CHANGED", function()
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnGroupRosterUpdate()
+        end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnGroupRosterUpdate()
         end
     end)
     ns.Api.EventBus:OnEvent("v69:unitThreat", "UNIT_THREAT_SITUATION_UPDATE", function()
@@ -508,6 +529,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if unit == "player" then ns.Features.CombatAssistHud:Refresh() end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitHealth(unit)
+        end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnUnitUpdate(unit)
         end
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnUnitMayHaveDied) == "function" then
             ns.Features.DungeonBrowserPage:OnUnitMayHaveDied(unit, true)
@@ -656,6 +680,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnCombatStart()
         end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnCombatStart()
+        end
         SyncDirectorState(true, true)
     end)
     ns.Api.EventBus:OnEvent("v67:actionBarSlotChanged", "ACTIONBAR_SLOT_CHANGED", function(_, slot)
@@ -695,6 +722,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnCombatEnd()
         end
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnCombatEnd()
+        end
         if ns.Features.QuestAnnounceModule and type(ns.Features.QuestAnnounceModule.OnCombatEnd) == "function" then
             ns.Features.QuestAnnounceModule:OnCombatEnd()
         end
@@ -704,6 +734,26 @@ function ns.Features.Boot.WireEvents(ctx)
         SyncDirectorState(false, false)
     end)
 
+    ns.Api.EventBus:OnEvent("v611:readyStart", "READY_CHECK", function()
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnReadyCheckStart()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v611:readyConfirm", "READY_CHECK_CONFIRM", function()
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnReadyCheckConfirm()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v611:readyFinish", "READY_CHECK_FINISHED", function()
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:OnReadyCheckFinish()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v611:partyZone", "ZONE_CHANGED_NEW_AREA", function()
+        if ns.Features.PartyStatusHud then
+            ns.Features.PartyStatusHud:Refresh()
+        end
+    end)
     ns.Api.EventBus:OnEvent("v2:taintBlocked", "ADDON_ACTION_BLOCKED", function(_, addonName, funcName)
         RecordTaintEvent("BLOCKED", addonName, funcName)
     end)

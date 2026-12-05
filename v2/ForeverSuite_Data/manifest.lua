@@ -2,7 +2,7 @@
 -- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).
 --                 Auto-synced by fsx data compile-gj.
 _G.ForeverSuiteData = _G.ForeverSuiteData or { epoch = 0, packs = {} }
-_G.ForeverSuiteData.version = "6.10.5"
+_G.ForeverSuiteData.version = "6.11.0"
 
 _G.ForeverSuiteData.manifest = {
 schema = 6,
