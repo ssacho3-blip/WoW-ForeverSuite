@@ -55,6 +55,22 @@ local function ResolveFishItemID(entry)
     return nil
 end
 
+local function FormatInteractKeyShort(key)
+    if type(key) ~= "string" or key == "" then return nil end
+    local s = key
+    s = s:gsub("^SHIFT%-", "S")
+    s = s:gsub("^CTRL%-", "C")
+    s = s:gsub("^ALT%-", "A")
+    s = s:gsub("BUTTON(%d+)", "M%1")
+    s = s:gsub("NUMPAD", "N")
+    s = s:gsub("MOUSEWHEELUP", "WU")
+    s = s:gsub("MOUSEWHEELDOWN", "WD")
+    if #s > 3 then
+        s = s:sub(1, 3)
+    end
+    return s
+end
+
 local function LookupFishAuctionPrice(entry)
     local auc = ns.Bridges and ns.Bridges.Auctionator
     if not (auc and type(auc.GetAuctionPrice) == "function") then return nil end
@@ -137,9 +153,9 @@ function FishingCardHud:Init()
     end, "낚시 입질 효과음 강조 ON/OFF (비전투 안전 복원)", { ghost = true })
     soundBtn:SetPoint("RIGHT", closeBtn, "LEFT", -3, 0)
 
-    local oneKeyBtn = W.MiniButton(hdr, "원키", 34, 18, function()
+    local oneKeyBtn = W.MiniButton(hdr, "원키", 48, 18, function()
         FishingCardHud:ToggleOneKeyInteract()
-    end, "상호작용 키(F 등) 1타로 찌 낚아채기 ON/OFF (SoftTargetInteract)", { ghost = true })
+    end, "상호작용 키 1타로 찌 낚아채기 ON/OFF (SoftTargetInteract · ESC > 단축키 > 대상과 상호작용)", { ghost = true })
     oneKeyBtn:SetPoint("RIGHT", soundBtn, "LEFT", -3, 0)
 
     local pinBtn = W.MiniButton(hdr, "고정", 34, 18, function()
@@ -291,9 +307,16 @@ function FishingCardHud:ToggleOneKeyInteract(forceVal)
         return false, reason
     end
     self.oneKeyInteract = want
-    ns.Api.SafeAPI.Print(want
-        and "원키 찌 낚아채기 ON (입질 시 상호작용 키 1타로 즉시 획득 · 창 닫으면 자동 복원)"
-        or "원키 찌 낚아채기 OFF (원래 SoftTarget 설정 복원)")
+    if want then
+        local ikey = ns.Api.GameAdapters.GetFishingInteractKeySafe and ns.Api.GameAdapters.GetFishingInteractKeySafe() or nil
+        if ikey then
+            ns.Api.SafeAPI.Print("원키 찌 낚아채기 ON (입질 시 [" .. tostring(ikey) .. "] 키 1타로 즉시 획득 · 창 닫으면 자동 복원)")
+        else
+            ns.Api.SafeAPI.Print("원키 찌 낚아채기 ON (ESC > 단축키 설정 > 대상 지정 > '대상과 상호작용' 키를 지정하면 입질 시 1타로 낚아챕니다!)")
+        end
+    else
+        ns.Api.SafeAPI.Print("원키 찌 낚아채기 OFF (원래 SoftTarget 설정 복원)")
+    end
     self:Refresh()
     return true, reason
 end
@@ -554,7 +577,20 @@ function FishingCardHud:Refresh()
         self.pinBtn._label:SetText(self.pinned and "고정*" or "고정")
     end
     if self.oneKeyBtn and self.oneKeyBtn._label then
-        self.oneKeyBtn._label:SetText(self.oneKeyInteract and "원키*" or "원키")
+        local ikey = ns.Api.GameAdapters.GetFishingInteractKeySafe and ns.Api.GameAdapters.GetFishingInteractKeySafe() or nil
+        local shortKey = FormatInteractKeyShort(ikey)
+        if self.oneKeyInteract then
+            self.oneKeyBtn._label:SetText(shortKey and ("원키:" .. shortKey) or "원키!")
+        else
+            self.oneKeyBtn._label:SetText("원키")
+        end
+        if ikey then
+            self.oneKeyBtn._tooltipText = (self.oneKeyInteract and "[ON] " or "[OFF] ")
+                .. "입질 시 [" .. tostring(ikey) .. "] 키 1타로 찌 낚아채기 (SoftTargetInteract)"
+        else
+            self.oneKeyBtn._tooltipText = (self.oneKeyInteract and "[ON · 키 미지정] " or "[OFF · 키 미지정] ")
+                .. "ESC → 단축키 설정 → 대상 지정 → '대상과 상호작용' 키 지정 후 1타 낚아채기"
+        end
     end
     if self.soundBtn and self.soundBtn._label then
         self.soundBtn._label:SetText(self.soundBoost and "음향*" or "음향")
@@ -563,7 +599,13 @@ function FishingCardHud:Refresh()
         self.swapBtn._label:SetText(poleEquipped and "전투 무기 복원" or "낚싯대 장착")
     end
     if self.dblBtn and self.dblBtn._label then
-        self.dblBtn._label:SetText(doubleCast and "우클릭 낚시: ON" or "우클릭 낚시: OFF")
+        if not doubleCast then
+            self.dblBtn._label:SetText("우클릭 낚시: OFF")
+        elseif poleEquipped then
+            self.dblBtn._label:SetText("우클릭 낚시: ON")
+        else
+            self.dblBtn._label:SetText("우클릭: 낚싯대 필요")
+        end
     end
 
     local matches = {}

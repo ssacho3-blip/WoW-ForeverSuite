@@ -284,3 +284,22 @@ function GameAdapters.GetFishingSpellNameSafe()
     end
     return "낚시"
 end
+
+function GameAdapters.GetFishingInteractKeySafe()
+    if type(_G.GetBindingKey) ~= "function" then
+        return nil
+    end
+    local actions = { "INTERACTTARGET", "INTERACTMOUSEOVER" }
+    for i = 1, #actions do
+        local ok, k1, k2 = pcall(_G.GetBindingKey, actions[i])
+        if ok then
+            local key = (not SafeAPI.IsSecret(k1) and type(k1) == "string" and k1 ~= "") and k1
+                or ((not SafeAPI.IsSecret(k2) and type(k2) == "string" and k2 ~= "") and k2)
+                or nil
+            if key then
+                return key
+            end
+        end
+    end
+    return nil
+end

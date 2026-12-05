@@ -21,6 +21,7 @@ local FishingCastButton = {
     lastDownY = nil,
     worldHooked = false,
     clearTimerGen = 0,
+    resyncTimerGen = 0,
 }
 ns.Secure.FishingCastButton = FishingCastButton
 
@@ -84,6 +85,9 @@ function FishingCastButton:EnsureDockButtons()
         local cbtn = CreateFrame("Button", "ForeverSuiteFishingDockCastBtn", _G.UIParent, "SecureActionButtonTemplate,SecureHandlerStateTemplate")
         if cbtn then
             cbtn:SetSize(134, 24)
+            if type(cbtn.SetClampedToScreen) == "function" then
+                pcall(cbtn.SetClampedToScreen, cbtn, true)
+            end
             if type(cbtn.RegisterForClicks) == "function" then
                 pcall(cbtn.RegisterForClicks, cbtn, "LeftButtonUp", "RightButtonUp")
             end
@@ -127,6 +131,9 @@ function FishingCastButton:EnsureDockButtons()
         local lbtn = CreateFrame("Button", "ForeverSuiteFishingDockLureBtn", _G.UIParent, "SecureActionButtonTemplate,SecureHandlerStateTemplate")
         if lbtn then
             lbtn:SetSize(134, 24)
+            if type(lbtn.SetClampedToScreen) == "function" then
+                pcall(lbtn.SetClampedToScreen, lbtn, true)
+            end
             if type(lbtn.RegisterForClicks) == "function" then
                 pcall(lbtn.RegisterForClicks, lbtn, "LeftButtonUp", "RightButtonUp")
             end
@@ -141,6 +148,25 @@ function FishingCastButton:EnsureDockButtons()
                 pcall(_G.RegisterStateDriver, lbtn, "combat", "[combat] 1; 0")
             end
             StyleDockSecureButton(lbtn, "미끼 없음", false)
+            if type(lbtn.SetScript) == "function" then
+                pcall(lbtn.SetScript, lbtn, "OnEnter", function(selfBtn)
+                    if _G.GameTooltip and type(_G.GameTooltip.SetOwner) == "function" then
+                        _G.GameTooltip:SetOwner(selfBtn, "ANCHOR_TOP")
+                        local lure = FishingCastButton.lastLure
+                        if type(lure) == "table" and type(lure.itemID) == "number" then
+                            _G.GameTooltip:SetText("원클릭 미끼 적용: " .. tostring(lure.name or ("미끼 +" .. tostring(lure.bonus or 0))), 0.56, 0.94, 0.66)
+                            _G.GameTooltip:AddLine("클릭: 가방 최고 미끼를 장착된 낚싯대(16번 슬롯)에 적용", 0.92, 0.94, 0.96, true)
+                        else
+                            _G.GameTooltip:SetText("가방에 사용 가능한 미끼 없음", 0.85, 0.72, 0.44)
+                            _G.GameTooltip:AddLine("반짝이는 미끼 / 밤벌레 / 빛나는 미끼 / 유인기를 보유하면 1클릭 적용됩니다.", 0.80, 0.83, 0.88, true)
+                        end
+                        _G.GameTooltip:Show()
+                    end
+                end)
+                pcall(lbtn.SetScript, lbtn, "OnLeave", function()
+                    if _G.GameTooltip and type(_G.GameTooltip.Hide) == "function" then _G.GameTooltip:Hide() end
+                end)
+            end
             if type(lbtn.Hide) == "function" then lbtn:Hide() end
         end
         self.dockLureBtn = lbtn
@@ -149,7 +175,7 @@ function FishingCastButton:EnsureDockButtons()
     return self.dockCastBtn, self.dockLureBtn
 end
 
-function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
+function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo, isResync)
     self.dockAnchor = anchorFrame or self.dockAnchor
     self.dockVisible = visible == true
     self.lastLure = lureInfo
@@ -166,6 +192,7 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
         return false, "UNSUPPORTED"
     end
     if (not self.dockVisible) or (not self.dockAnchor) then
+        self.resyncTimerGen = (self.resyncTimerGen or 0) + 1
         if type(cbtn.SetAttribute) == "function" then pcall(cbtn.SetAttribute, cbtn, "fsVisible", false) end
         if type(lbtn.SetAttribute) == "function" then pcall(lbtn.SetAttribute, lbtn, "fsVisible", false) end
         if type(cbtn.Hide) == "function" then cbtn:Hide() end
@@ -192,7 +219,7 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
         end
     end
     local rawLvl = SafeNum(self.dockAnchor.GetFrameLevel, self.dockAnchor)
-    local lvl = (rawLvl or 10) + 5
+    local lvl = (rawLvl or 10) + 15
     local lureMacro = (type(lureInfo) == "table" and type(lureInfo.itemID) == "number")
         and ("/use item:" .. tostring(lureInfo.itemID) .. "\n/use 16") or ""
 
@@ -207,9 +234,11 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
     local aRight = SafeNum(self.dockAnchor.GetRight, self.dockAnchor)
     local aBottom = SafeNum(self.dockAnchor.GetBottom, self.dockAnchor)
     local uiLeft, uiRight, uiBottom
+    local usedFallbackRect = false
     if aLeft and aRight and aBottom and aRight > aLeft then
         uiLeft, uiRight, uiBottom = aLeft * ratio, aRight * ratio, aBottom * ratio
     else
+        usedFallbackRect = true
         local eff = (ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.GetEffectiveAnchor) == "function")
             and ns.UI.HudLayout:GetEffectiveAnchor("fishingCard") or nil
         if type(eff) ~= "table" or type(eff.x) ~= "number" or type(eff.y) ~= "number" then
@@ -219,10 +248,25 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
         end
         local fScale = (type(self.dockAnchor._fsHudScale) == "number" and self.dockAnchor._fsHudScale > 0)
             and self.dockAnchor._fsHudScale or (eff.scale or 1.0)
-        local w = (SafeNum(self.dockAnchor.GetWidth, self.dockAnchor) or 264) * fScale
-        uiLeft = eff.x * fScale
+        local uiW = (_G.UIParent and SafeNum(_G.UIParent.GetWidth, _G.UIParent)) or 1366
+        local uiH = (_G.UIParent and SafeNum(_G.UIParent.GetHeight, _G.UIParent)) or 768
+        if uiW <= 0 then uiW = 1366 end
+        if uiH <= 0 then uiH = 768 end
+        local rawW = SafeNum(self.dockAnchor.GetWidth, self.dockAnchor)
+        local rawH = SafeNum(self.dockAnchor.GetHeight, self.dockAnchor)
+        local w = ((rawW and rawW > 0) and rawW or 292) * fScale
+        local h = ((rawH and rawH > 0) and rawH or 174) * fScale
+        local relPt = type(eff.relPoint) == "string" and eff.relPoint or (type(eff.point) == "string" and eff.point or "BOTTOMLEFT")
+        local pt = type(eff.point) == "string" and eff.point or "BOTTOMLEFT"
+        local rx = string.find(relPt, "LEFT", 1, true) and 0 or (string.find(relPt, "RIGHT", 1, true) and uiW or (uiW * 0.5))
+        local ry = string.find(relPt, "BOTTOM", 1, true) and 0 or (string.find(relPt, "TOP", 1, true) and uiH or (uiH * 0.5))
+        local px = rx + eff.x * fScale
+        local py = ry + eff.y * fScale
+        uiLeft = string.find(pt, "LEFT", 1, true) and px or (string.find(pt, "RIGHT", 1, true) and (px - w) or (px - w * 0.5))
+        uiBottom = string.find(pt, "BOTTOM", 1, true) and py or (string.find(pt, "TOP", 1, true) and (py - h) or (py - h * 0.5))
+        if uiLeft < 0 then uiLeft = 0 elseif uiLeft > (uiW - w) and uiW > w then uiLeft = uiW - w end
+        if uiBottom < 0 then uiBottom = 0 elseif uiBottom > (uiH - h) and uiH > h then uiBottom = uiH - h end
         uiRight = uiLeft + w
-        uiBottom = eff.y * fScale
     end
     local btnScale = (type(self.dockAnchor._fsHudScale) == "number" and self.dockAnchor._fsHudScale > 0)
         and self.dockAnchor._fsHudScale or ratio
@@ -274,6 +318,16 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo)
         end
     end
     lbtn:Show()
+    -- If dockAnchor had not completed its first layout pass yet, schedule at most ONE short resync to snap to exact live rect.
+    if usedFallbackRect and (not isResync) and ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
+        self.resyncTimerGen = (self.resyncTimerGen or 0) + 1
+        local gen = self.resyncTimerGen
+        ns.Api.GameAdapters.RunAfter(0.05, function()
+            if FishingCastButton.resyncTimerGen == gen and FishingCastButton.dockVisible and FishingCastButton.dockAnchor then
+                FishingCastButton:SyncDock(FishingCastButton.dockAnchor, true, FishingCastButton.lastLure, true)
+            end
+        end)
+    end
     return true, "SHOWN"
 end
 
@@ -293,7 +347,7 @@ function FishingCastButton:OnWorldMouseUp(mouseBtn)
     local now = (ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetMonotonicTime()) or 0
     local downAt, dx0, dy0 = self.lastDownAt, self.lastDownX, self.lastDownY
     self.lastDownAt, self.lastDownX, self.lastDownY = 0, nil, nil
-    if downAt <= 0 or (now - downAt) > 0.35 then
+    if downAt <= 0 or (now - downAt) > 0.40 then
         return false, "HELD_OR_SLOW"
     end
     if type(dx0) == "number" and type(dy0) == "number"
@@ -301,7 +355,17 @@ function FishingCastButton:OnWorldMouseUp(mouseBtn)
     then
         local ux, uy = ns.Api.GameAdapters.GetCursorScreenPosition()
         if type(ux) == "number" and type(uy) == "number" then
-            if math.abs(ux - dx0) > 8 or math.abs(uy - dy0) > 8 then
+            -- Normalize raw physical cursor pixels by UIParent effective scale so 4K/Retina micro-jitter never cancels EasyCast!
+            local uiScale = 1.0
+            if _G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" then
+                local okS, s = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+                local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+                if okS and (not (isSec and isSec(s))) and type(s) == "number" and s > 0 then
+                    uiScale = s
+                end
+            end
+            local maxDriftPx = math.max(12, 12 * uiScale)
+            if math.abs(ux - dx0) > maxDriftPx or math.abs(uy - dy0) > maxDriftPx then
                 return false, "DRAGGED"
             end
         end
@@ -323,6 +387,8 @@ function FishingCastButton:EnsureButton()
             pcall(btn.SetAttribute, btn, "useOnKeyDown", false)
             pcall(btn.SetAttribute, btn, "type", "spell")
             pcall(btn.SetAttribute, btn, "spell", spellName)
+            pcall(btn.SetAttribute, btn, "type1", "spell")
+            pcall(btn.SetAttribute, btn, "spell1", spellName)
             -- Restricted Blizzard combat state driver: clears override bindings atomically BEFORE combat lockdown!
             pcall(btn.SetAttribute, btn, "_onstate-combat", "if newstate == 1 then self:ClearBindings() end")
         end
@@ -382,6 +448,13 @@ function FishingCastButton:OnWorldRightClick()
     if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then return false, "IN_COMBAT" end
     local btn = self:EnsureButton()
     if not btn then return false, "UNSUPPORTED" end
+    local spellName = ResolveFishingSpellName()
+    if type(btn.SetAttribute) == "function" then
+        pcall(btn.SetAttribute, btn, "type", "spell")
+        pcall(btn.SetAttribute, btn, "spell", spellName)
+        pcall(btn.SetAttribute, btn, "type1", "spell")
+        pcall(btn.SetAttribute, btn, "spell1", spellName)
+    end
     local now = (ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetMonotonicTime()) or 0
     if type(_G.SetOverrideBindingClick) == "function" then
         local ok = pcall(_G.SetOverrideBindingClick, btn, true, "BUTTON2", "ForeverSuiteSecureFishingBtn")
@@ -393,11 +466,11 @@ function FishingCastButton:OnWorldRightClick()
     else
         return false, "UNSUPPORTED"
     end
-    self.armedUntil = now + 0.48
+    self.armedUntil = now + 0.75
     self.clearTimerGen = self.clearTimerGen + 1
     local gen = self.clearTimerGen
     if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
-        ns.Api.GameAdapters.RunAfter(0.50, function()
+        ns.Api.GameAdapters.RunAfter(0.78, function()
             if FishingCastButton.clearTimerGen == gen then
                 FishingCastButton:DisarmNow()
             end

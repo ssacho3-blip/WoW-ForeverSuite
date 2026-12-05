@@ -2,7 +2,7 @@
 ## Title: |cffd4af37Forever|rSuite · WorldMap Reveal & Heatmaps DB (LoD)
 ## Notes: ForeverSuite LoadOnDemand 월드맵 미탐험 밝히기·채집 히트맵·야수 히트맵 전체 DB
 ## Author: Youngseo Cho (Derived from local personal archive)
-## Version: 6.10.0
+## Version: 6.10.1
 ## LoadOnDemand: 1
 ## Dependencies: ForeverSuite
 
