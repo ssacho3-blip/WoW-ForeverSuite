@@ -55,18 +55,26 @@ local function ResolveFishItemID(entry)
     return nil
 end
 
+local ONEKEY_KEY_CHOICES = {
+    { value = "AUTO", label = "자동(F)", width = 62 },
+    { value = "F", label = "F", width = 44 },
+    { value = "G", label = "G", width = 44 },
+    { value = "V", label = "V", width = 44 },
+    { value = "MOUSEWHEELDOWN", label = "휠아래", width = 62 },
+}
+
 local function FormatInteractKeyShort(key)
     if type(key) ~= "string" or key == "" then return nil end
+    if key == "MOUSEWHEELDOWN" then return "휠↓" end
+    if key == "MOUSEWHEELUP" then return "휠↑" end
     local s = key
     s = s:gsub("^SHIFT%-", "S")
     s = s:gsub("^CTRL%-", "C")
     s = s:gsub("^ALT%-", "A")
     s = s:gsub("BUTTON(%d+)", "M%1")
     s = s:gsub("NUMPAD", "N")
-    s = s:gsub("MOUSEWHEELUP", "WU")
-    s = s:gsub("MOUSEWHEELDOWN", "WD")
-    if #s > 3 then
-        s = s:sub(1, 3)
+    if #s > 4 then
+        s = s:sub(1, 4)
     end
     return s
 end
@@ -87,11 +95,16 @@ local FishingCardHud = {
     bodyLbl = nil,
     fishRows = nil,
     pinBtn = nil,
+    helpBtn = nil,
     oneKeyBtn = nil,
     soundBtn = nil,
     closeBtn = nil,
     swapBtn = nil,
     dblBtn = nil,
+    guideModal = nil,
+    guideKeyBtns = nil,
+    guideStatusLbl = nil,
+    guideShownOnce = false,
     ticker = nil,
     visible = false,
     pinned = false,
@@ -99,6 +112,8 @@ local FishingCardHud = {
     soundBoost = false,
     soundBoostPausedBySpoken = false,
     oneKeyInteract = false,
+    clickMoveGuarded = false,
+    clickMoveNotified = false,
     sessionCatches = 0,
     sessionLootValueCopper = 0,
     pulsePhase = false,
@@ -148,20 +163,20 @@ function FishingCardHud:Init()
     end, "낚시 도우미 닫기", { ghost = true })
     closeBtn:SetPoint("RIGHT", hdr, "RIGHT", -4, 0)
 
+    local helpBtn = W.MiniButton(hdr, "?", 20, 18, function()
+        FishingCardHud:ToggleGuideModal()
+    end, "원키 낚시 사용법 · 단축키 선택 · 우클릭 낚시 설정 창 열기", { ghost = true })
+    helpBtn:SetPoint("RIGHT", closeBtn, "LEFT", -3, 0)
+
     local soundBtn = W.MiniButton(hdr, "음향", 34, 18, function()
         FishingCardHud:ToggleSoundBoost()
     end, "낚시 입질 효과음 강조 ON/OFF (비전투 안전 복원)", { ghost = true })
-    soundBtn:SetPoint("RIGHT", closeBtn, "LEFT", -3, 0)
-
-    local oneKeyBtn = W.MiniButton(hdr, "원키", 48, 18, function()
-        FishingCardHud:ToggleOneKeyInteract()
-    end, "상호작용 키 1타로 찌 낚아채기 ON/OFF (SoftTargetInteract · ESC > 단축키 > 대상과 상호작용)", { ghost = true })
-    oneKeyBtn:SetPoint("RIGHT", soundBtn, "LEFT", -3, 0)
+    soundBtn:SetPoint("RIGHT", helpBtn, "LEFT", -3, 0)
 
     local pinBtn = W.MiniButton(hdr, "고정", 34, 18, function()
         FishingCardHud:TogglePin()
     end, "낚싯대 미착용 시에도 낚시 창 항상 표시", { ghost = true })
-    pinBtn:SetPoint("RIGHT", oneKeyBtn, "LEFT", -3, 0)
+    pinBtn:SetPoint("RIGHT", soundBtn, "LEFT", -3, 0)
 
     local title = W.Label(hdr, "★ 낚시 도우미", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
     title:SetPoint("LEFT", hdr, "LEFT", 8, 0)
@@ -199,17 +214,37 @@ function FishingCardHud:Init()
     body:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -50)
     body:SetHeight(56)
 
-    local swapBtn = W.Button(card, "낚싯대 장착", 134, 22, function()
+    -- Middle row left: Fishing Pole <-> Combat Weapon swap (Middle row right hosts Secure Lure button)
+    local swapBtn = W.Button(card, "낚싯대 장착", 134, 24, function()
         FishingCardHud:SwapFishingPole()
     end)
-    swapBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -112)
+    swapBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -110)
 
-    local dblBtn = W.Button(card, "우클릭: OFF", 134, 22, function()
-        local cur = ns.Api.ProfileStore:Get("profession", "fishingDoubleClick") == true
-        ns.Api.ProfileStore:Set("profession", "fishingDoubleClick", not cur)
-        FishingCardHud:Refresh()
+    -- Bottom row right: One-Key Reel-In toggle (Bottom row left hosts Secure Cast button)
+    local oneKeyBtn = W.Button(card, "원키 낚기: OFF", 134, 24, function(_, mouseBtn)
+        if mouseBtn == "RightButton" then
+            FishingCardHud:ToggleGuideModal(true)
+            return
+        end
+        FishingCardHud:ToggleOneKeyInteract()
     end)
-    dblBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -112)
+    oneKeyBtn:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -8, 8)
+    if type(oneKeyBtn.SetScript) == "function" then
+        pcall(oneKeyBtn.SetScript, oneKeyBtn, "OnEnter", function(selfBtn)
+            if _G.GameTooltip and type(_G.GameTooltip.SetOwner) == "function" then
+                _G.GameTooltip:SetOwner(selfBtn, "ANCHOR_TOP")
+                _G.GameTooltip:SetText("★ 원키 낚기 (입질 시 키 1타로 낚아채기)", 0.98, 0.86, 0.44)
+                if type(selfBtn._tooltipText) == "string" and selfBtn._tooltipText ~= "" then
+                    _G.GameTooltip:AddLine(selfBtn._tooltipText, 0.92, 0.94, 0.96, true)
+                end
+                _G.GameTooltip:AddLine("좌클릭: 원키 낚기 ON/OFF · 우클릭: 사용법 및 키 선택 창", 0.56, 0.94, 0.66, true)
+                _G.GameTooltip:Show()
+            end
+        end)
+        pcall(oneKeyBtn.SetScript, oneKeyBtn, "OnLeave", function()
+            if _G.GameTooltip and type(_G.GameTooltip.Hide) == "function" then _G.GameTooltip:Hide() end
+        end)
+    end
 
     self.card = card
     self.headerBar = hdr
@@ -218,11 +253,11 @@ function FishingCardHud:Init()
     self.bodyLbl = body
     self.fishRows = fishRows
     self.pinBtn = pinBtn
+    self.helpBtn = helpBtn
     self.oneKeyBtn = oneKeyBtn
     self.soundBtn = soundBtn
     self.closeBtn = closeBtn
     self.swapBtn = swapBtn
-    self.dblBtn = dblBtn
 
     ns.UI.HudLayout:Register("fishingCard", card, {
         point = "BOTTOMLEFT",
@@ -261,6 +296,33 @@ function FishingCardHud:Open()
     return true
 end
 
+function FishingCardHud:SyncClickMoveGuard(want)
+    local need = want == true
+    if need == self.clickMoveGuarded then
+        return true, "NOOP"
+    end
+    if not (ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.SetFishingSafeClickMoveGuard) == "function") then
+        return false, "UNSUPPORTED"
+    end
+    local ok, reason = ns.Api.GameAdapters.SetFishingSafeClickMoveGuard(need)
+    if not ok then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("fishing:clickMoveGuard", function()
+                local pole = ns.Api.GameAdapters.IsFishingPoleEquipped and ns.Api.GameAdapters.IsFishingPoleEquipped()
+                local dbl = ns.Api.ProfileStore and ns.Api.ProfileStore:Get("profession", "fishingDoubleClick") == true
+                FishingCardHud:SyncClickMoveGuard(pole and dbl and FishingCardHud.visible)
+            end)
+        end
+        return false, reason
+    end
+    self.clickMoveGuarded = need
+    if need and reason == "GUARD_ON" and not self.clickMoveNotified then
+        self.clickMoveNotified = true
+        ns.Api.SafeAPI.Print("우클릭 낚시 중 물에 빠짐 방지를 위해 '마우스 클릭으로 이동'을 일시 해제했습니다 (낚시 종료 시 자동 복원).")
+    end
+    return true, reason
+end
+
 function FishingCardHud:RestoreSessionOverrides()
     local needsDefer = false
     if self.soundBoost then
@@ -271,11 +333,186 @@ function FishingCardHud:RestoreSessionOverrides()
         local ok = self:ToggleOneKeyInteract(false)
         if not ok then needsDefer = true end
     end
+    if self.clickMoveGuarded then
+        local ok = self:SyncClickMoveGuard(false)
+        if not ok then needsDefer = true end
+    end
     if needsDefer and ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
         ns.Secure.CombatQueue:RunOrDefer("fishing:restoreOverrides", function()
             FishingCardHud:RestoreSessionOverrides()
         end)
     end
+end
+
+function FishingCardHud:ResolveOneKeyBinding()
+    local pref = (ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:Get("profession", "fishingInteractKey")) or "AUTO"
+    local nativeKey = ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetFishingInteractKeySafe) == "function"
+        and ns.Api.GameAdapters.GetFishingInteractKeySafe() or nil
+    if pref == "AUTO" then
+        if nativeKey then
+            return nativeKey, false
+        end
+        return "F", true
+    end
+    return tostring(pref), true
+end
+
+function FishingCardHud:SyncOneKeyOverride()
+    if not (ns.Secure and ns.Secure.FishingCastButton and type(ns.Secure.FishingCastButton.SetInteractKeyOverride) == "function") then
+        return true, "UNSUPPORTED"
+    end
+    if not self.oneKeyInteract then
+        return ns.Secure.FishingCastButton:SetInteractKeyOverride(false)
+    end
+    local key, needsOverride = self:ResolveOneKeyBinding()
+    if needsOverride then
+        return ns.Secure.FishingCastButton:SetInteractKeyOverride(true, key)
+    end
+    return ns.Secure.FishingCastButton:SetInteractKeyOverride(false)
+end
+
+function FishingCardHud:EnsureGuideModal()
+    if self.guideModal then
+        return self.guideModal
+    end
+    local win = W.PopupCard(_G.UIParent, 364, 294, "ForeverSuiteFishingGuideModal", T.ELEVATION.L3_OVERLAY, { specialFrame = true })
+    win:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 40)
+
+    local hdr = W.HudGlass(win, 362, 26, nil, T.ELEVATION.L3_OVERLAY, {
+        bg = { 0.12, 0.10, 0.06, 0.94 },
+        border = { 0.72, 0.56, 0.24, 0.50 },
+    })
+    hdr:SetPoint("TOPLEFT", win, "TOPLEFT", 1, -1)
+    hdr:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -1)
+
+    local title = W.Label(hdr, "★ 낚시 도우미 · 원키 낚시 사용법", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
+    title:SetPoint("LEFT", hdr, "LEFT", 10, 0)
+
+    local closeBtn = W.MiniButton(hdr, "×", 20, 18, function()
+        win:Hide()
+    end, "사용법 창 닫기", { ghost = true })
+    closeBtn:SetPoint("RIGHT", hdr, "RIGHT", -5, 0)
+
+    local stepsTxt = table.concat({
+        "1. 준비: [낚싯대 장착] 후 필요하면 오른쪽 [미끼] 버튼을 클릭합니다.",
+        "2. 시전: 하단 [★ 낚시 시전] 버튼을 눌러 찌를 던집니다.",
+        "3. 낚기: [원키 낚기]를 켜고 풍덩! 입질 소리가 나면 아래 단축키 1타로 바로 낚습니다!",
+    }, "\n")
+    local stepsLbl = W.Label(win, stepsTxt, "small", T.TEXT.PRIMARY, { justifyH = "LEFT", wordWrap = true })
+    stepsLbl:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -36)
+    stepsLbl:SetPoint("TOPRIGHT", win, "TOPRIGHT", -14, -36)
+
+    local noteLbl = W.Label(
+        win,
+        "※ WoW 보안 정책상 UI 버튼 클릭으로 찌 낚기는 불가하며, 원키를 켜면 낚시 중에만 선택한 키가 찌 낚기에 자동 임시 연결됩니다 (창 닫기·전투 시 자동 복원).",
+        "small",
+        T.TEXT.SECONDARY,
+        { justifyH = "LEFT", wordWrap = true }
+    )
+    noteLbl:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -98)
+    noteLbl:SetPoint("TOPRIGHT", win, "TOPRIGHT", -14, -98)
+
+    local keyTitle = W.Label(win, "원키 낚기 단축키 선택 (클릭 즉시 적용):", "small", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
+    keyTitle:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -152)
+
+    local keyBtns = {}
+    local curX = 14
+    for i = 1, #ONEKEY_KEY_CHOICES do
+        local ch = ONEKEY_KEY_CHOICES[i]
+        local kb = W.MiniButton(win, ch.label, ch.width, 22, function()
+            if ns.Api.SafeAPI.InCombat() then
+                ns.Api.SafeAPI.Print("전투 중에는 원키 단축키를 변경할 수 없습니다.")
+                return
+            end
+            ns.Api.ProfileStore:Set("profession", "fishingInteractKey", ch.value)
+            if not FishingCardHud.oneKeyInteract then
+                FishingCardHud:ToggleOneKeyInteract(true, true)
+            else
+                FishingCardHud:SyncOneKeyOverride()
+                FishingCardHud:Refresh()
+            end
+            FishingCardHud:RefreshGuideModal()
+        end, "입질 시 [" .. ch.label .. "] 키로 찌 낚아채기")
+        kb:SetPoint("TOPLEFT", win, "TOPLEFT", curX, -172)
+        kb._keyValue = ch.value
+        keyBtns[i] = kb
+        curX = curX + ch.width + 6
+    end
+
+    local statusLbl = W.Label(win, "", "small", T.SEMANTIC.SUCCESS, { justifyH = "LEFT", wordWrap = true })
+    statusLbl:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -202)
+    statusLbl:SetPoint("TOPRIGHT", win, "TOPRIGHT", -14, -202)
+
+    local dblBtn = W.Button(win, "우클릭 낚시: OFF (선택)", 196, 24, function()
+        local cur = ns.Api.ProfileStore:Get("profession", "fishingDoubleClick") == true
+        ns.Api.ProfileStore:Set("profession", "fishingDoubleClick", not cur)
+        FishingCardHud:Refresh()
+        FishingCardHud:RefreshGuideModal()
+    end)
+    dblBtn:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 14, 14)
+
+    local okBtn = W.Button(win, "확인 (닫기)", 128, 24, function()
+        win:Hide()
+    end)
+    okBtn:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -14, 14)
+
+    self.guideModal = win
+    self.guideKeyBtns = keyBtns
+    self.guideStatusLbl = statusLbl
+    self.dblBtn = dblBtn
+    win:Hide()
+    return win
+end
+
+function FishingCardHud:RefreshGuideModal()
+    if not self.guideModal then return end
+    local pref = (ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:Get("profession", "fishingInteractKey")) or "AUTO"
+    local activeKey, isOverride = self:ResolveOneKeyBinding()
+    local shortKey = FormatInteractKeyShort(activeKey) or tostring(activeKey or "F")
+    for i = 1, #(self.guideKeyBtns or {}) do
+        local kb = self.guideKeyBtns[i]
+        if kb and type(kb.SetActive) == "function" then
+            kb:SetActive(kb._keyValue == pref)
+        end
+    end
+    if self.guideStatusLbl then
+        if self.oneKeyInteract then
+            local modeTxt = isOverride and "임시 자동 연결 중" or "WoW 기본 단축키 사용 중"
+            self.guideStatusLbl:SetText("현재 상태: [ON] 입질 시 [" .. shortKey .. "] 키 1타로 낚기 (" .. modeTxt .. ")")
+            self.guideStatusLbl:SetTextColor(T.SEMANTIC.SUCCESS[1], T.SEMANTIC.SUCCESS[2], T.SEMANTIC.SUCCESS[3], 1)
+        else
+            self.guideStatusLbl:SetText("현재 상태: [OFF] 하단 [원키 낚기] 또는 위 단축키 버튼을 눌러 켜세요.")
+            self.guideStatusLbl:SetTextColor(T.SEMANTIC.WARN[1], T.SEMANTIC.WARN[2], T.SEMANTIC.WARN[3], 1)
+        end
+    end
+    if self.dblBtn and self.dblBtn._label then
+        local doubleCast = ns.Api.ProfileStore:Get("profession", "fishingDoubleClick") == true
+        local poleEquipped = ns.Api.GameAdapters.IsFishingPoleEquipped()
+        if not doubleCast then
+            self.dblBtn._label:SetText("우클릭 낚시: OFF (선택)")
+        elseif poleEquipped then
+            self.dblBtn._label:SetText("우클릭 낚시: ON")
+        else
+            self.dblBtn._label:SetText("우클릭: 낚싯대 필요")
+        end
+    end
+end
+
+function FishingCardHud:ToggleGuideModal(forceShow)
+    if ns.Api.SafeAPI.InCombat() and forceShow ~= false then
+        ns.Api.SafeAPI.Print("전투 중에는 낚시 사용법 창을 열 수 없습니다.")
+        return false
+    end
+    local win = self:EnsureGuideModal()
+    if not win then return false end
+    local wantShow = (forceShow ~= nil) and (forceShow == true) or (not win:IsShown())
+    if wantShow then
+        self:RefreshGuideModal()
+        win:Show()
+    else
+        win:Hide()
+    end
+    return wantShow
 end
 
 function FishingCardHud:Close()
@@ -284,6 +521,9 @@ function FishingCardHud:Close()
     self:RestoreSessionOverrides()
     StopTicker()
     self.visible = false
+    if self.guideModal and type(self.guideModal.Hide) == "function" then
+        pcall(self.guideModal.Hide, self.guideModal)
+    end
     if self.card then
         self.card:Hide()
     end
@@ -299,7 +539,7 @@ function FishingCardHud:Toggle()
     return self:Open()
 end
 
-function FishingCardHud:ToggleOneKeyInteract(forceVal)
+function FishingCardHud:ToggleOneKeyInteract(forceVal, suppressGuideAutoOpen)
     local want = (forceVal ~= nil) and (forceVal == true) or (not self.oneKeyInteract)
     local ok, reason = ns.Api.GameAdapters.SetFishingOneKeyInteractSafe(want)
     if not ok then
@@ -307,17 +547,20 @@ function FishingCardHud:ToggleOneKeyInteract(forceVal)
         return false, reason
     end
     self.oneKeyInteract = want
+    self:SyncOneKeyOverride()
     if want then
-        local ikey = ns.Api.GameAdapters.GetFishingInteractKeySafe and ns.Api.GameAdapters.GetFishingInteractKeySafe() or nil
-        if ikey then
-            ns.Api.SafeAPI.Print("원키 찌 낚아채기 ON (입질 시 [" .. tostring(ikey) .. "] 키 1타로 즉시 획득 · 창 닫으면 자동 복원)")
-        else
-            ns.Api.SafeAPI.Print("원키 찌 낚아채기 ON (ESC > 단축키 설정 > 대상 지정 > '대상과 상호작용' 키를 지정하면 입질 시 1타로 낚아챕니다!)")
+        local activeKey, isOverride = self:ResolveOneKeyBinding()
+        local shortKey = FormatInteractKeyShort(activeKey) or tostring(activeKey or "F")
+        ns.Api.SafeAPI.Print("원키 낚기 ON: 입질 시 [" .. shortKey .. "] 키 1타로 즉시 낚아챕니다" .. (isOverride and " (낚시 종료 시 자동 복원)" or "") .. ".")
+        if (not suppressGuideAutoOpen) and (not self.guideShownOnce) and self.visible then
+            self.guideShownOnce = true
+            self:ToggleGuideModal(true)
         end
     else
-        ns.Api.SafeAPI.Print("원키 찌 낚아채기 OFF (원래 SoftTarget 설정 복원)")
+        ns.Api.SafeAPI.Print("원키 낚기 OFF (원래 SoftTarget 및 단축키 복원)")
     end
     self:Refresh()
+    self:RefreshGuideModal()
     return true, reason
 end
 
@@ -430,8 +673,11 @@ function FishingCardHud:SwapFishingPole()
 end
 
 function FishingCardHud:OnCombatEntered()
-    -- Hide insecure card immediately & stop 1s ticker so combat burns 0 CPU and never swallows mouse clicks
+    -- Hide insecure card & guide modal immediately & stop 1s ticker so combat burns 0 CPU and never swallows mouse clicks
     StopTicker()
+    if self.guideModal and type(self.guideModal.Hide) == "function" then
+        pcall(self.guideModal.Hide, self.guideModal)
+    end
     if self.card and type(self.card.Hide) == "function" then
         if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() and type(self.card.IsProtected) == "function" and self.card:IsProtected() then
             if type(self.card.SetAlpha) == "function" then pcall(self.card.SetAlpha, self.card, 0) end
@@ -492,6 +738,8 @@ function FishingCardHud:HandleCommand(raw)
         self:ToggleSoundBoost()
     elseif arg == "onekey" or arg == "interact" then
         self:ToggleOneKeyInteract()
+    elseif arg == "help" or arg == "guide" then
+        self:ToggleGuideModal()
     else
         self:Toggle()
     end
@@ -510,12 +758,17 @@ function FishingCardHud:Refresh()
         self.dismissedForPole = false
     end
     local doubleCast = ns.Api.ProfileStore:Get("profession", "fishingDoubleClick") == true
+    local wantEasyCast = poleEquipped and doubleCast
     if ns.Secure and ns.Secure.FishingCastButton then
-        if poleEquipped and doubleCast and not ns.Api.SafeAPI.InCombat() then
+        if wantEasyCast and not ns.Api.SafeAPI.InCombat() then
             ns.Secure.FishingCastButton:SetActive(true)
         else
             ns.Secure.FishingCastButton:SetActive(false)
         end
+    end
+    self:SyncClickMoveGuard(wantEasyCast)
+    if self.oneKeyInteract and not ns.Api.SafeAPI.InCombat() then
+        self:SyncOneKeyOverride()
     end
 
     local hudHidden = (ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function" and ns.UI.HudLayout:IsHudHidden("fishingCard"))
@@ -577,19 +830,14 @@ function FishingCardHud:Refresh()
         self.pinBtn._label:SetText(self.pinned and "고정*" or "고정")
     end
     if self.oneKeyBtn and self.oneKeyBtn._label then
-        local ikey = ns.Api.GameAdapters.GetFishingInteractKeySafe and ns.Api.GameAdapters.GetFishingInteractKeySafe() or nil
-        local shortKey = FormatInteractKeyShort(ikey)
+        local activeKey, isOverride = self:ResolveOneKeyBinding()
+        local shortKey = FormatInteractKeyShort(activeKey) or "F"
         if self.oneKeyInteract then
-            self.oneKeyBtn._label:SetText(shortKey and ("원키:" .. shortKey) or "원키!")
+            self.oneKeyBtn._label:SetText("★ 원키 낚기: " .. shortKey)
+            self.oneKeyBtn._tooltipText = "[ON] 풍덩! 입질 시 [" .. shortKey .. "] 키 1타로 즉시 낚기 (" .. (isOverride and "임시 자동 연결 · 종료 시 복원" or "WoW 기본 단축키") .. ")"
         else
-            self.oneKeyBtn._label:SetText("원키")
-        end
-        if ikey then
-            self.oneKeyBtn._tooltipText = (self.oneKeyInteract and "[ON] " or "[OFF] ")
-                .. "입질 시 [" .. tostring(ikey) .. "] 키 1타로 찌 낚아채기 (SoftTargetInteract)"
-        else
-            self.oneKeyBtn._tooltipText = (self.oneKeyInteract and "[ON · 키 미지정] " or "[OFF · 키 미지정] ")
-                .. "ESC → 단축키 설정 → 대상 지정 → '대상과 상호작용' 키 지정 후 1타 낚아채기"
+            self.oneKeyBtn._label:SetText("원키 낚기: OFF")
+            self.oneKeyBtn._tooltipText = "[OFF] 켜면 입질 시 [" .. shortKey .. "] 키 1타로 찌 낚기 자동 연결 (ESC 설정 불필요)"
         end
     end
     if self.soundBtn and self.soundBtn._label then
@@ -598,9 +846,11 @@ function FishingCardHud:Refresh()
     if self.swapBtn and self.swapBtn._label then
         self.swapBtn._label:SetText(poleEquipped and "전투 무기 복원" or "낚싯대 장착")
     end
-    if self.dblBtn and self.dblBtn._label then
+    if self.guideModal and self.guideModal:IsShown() then
+        self:RefreshGuideModal()
+    elseif self.dblBtn and self.dblBtn._label then
         if not doubleCast then
-            self.dblBtn._label:SetText("우클릭 낚시: OFF")
+            self.dblBtn._label:SetText("우클릭 낚시: OFF (선택)")
         elseif poleEquipped then
             self.dblBtn._label:SetText("우클릭 낚시: ON")
         else

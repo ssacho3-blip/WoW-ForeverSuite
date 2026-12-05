@@ -275,14 +275,114 @@ function GameAdapters.SetFishingOneKeyInteractSafe(enable)
 end
 
 function GameAdapters.GetFishingSpellNameSafe()
-    local ids = { 7620, 7731, 7732, 18248, 33095 }
-    for i = 1, #ids do
+    local ids = { 33095, 18248, 7732, 7731, 7620 }
+    local isKnownFn = type(_G.IsPlayerSpell) == "function" and _G.IsPlayerSpell
+        or (type(_G.IsSpellKnown) == "function" and _G.IsSpellKnown or nil)
+    if isKnownFn then
+        for i = 1, #ids do
+            local okK, known = pcall(isKnownFn, ids[i])
+            if okK and (not SafeAPI.IsSecret(known)) and IsTruthy(known) then
+                local name = GameAdapters.GetSpellName(ids[i])
+                if type(name) == "string" and name ~= "" then
+                    return name
+                end
+            end
+        end
+    end
+    for i = #ids, 1, -1 do
         local name = GameAdapters.GetSpellName(ids[i])
         if type(name) == "string" and name ~= "" then
             return name
         end
     end
     return "낚시"
+end
+
+function GameAdapters.IsPlayerChannelingFishing()
+    if type(_G.UnitChannelInfo) ~= "function" then
+        return false
+    end
+    local ok, spellName = pcall(_G.UnitChannelInfo, "player")
+    if (not ok) or SafeAPI.IsSecret(spellName) or type(spellName) ~= "string" or spellName == "" then
+        return false
+    end
+    local fishName = GameAdapters.GetFishingSpellNameSafe()
+    return spellName == fishName or spellName == "낚시" or spellName == "Fishing"
+end
+
+function GameAdapters.IsLeftMouseButtonDownSafe()
+    if type(_G.IsMouseButtonDown) ~= "function" then
+        return false
+    end
+    local ok, v = pcall(_G.IsMouseButtonDown, "LeftButton")
+    if (not ok) or SafeAPI.IsSecret(v) then
+        return false
+    end
+    return IsTruthy(v)
+end
+
+function GameAdapters.IsPlayerSwimmingSafe()
+    if type(_G.IsSwimming) ~= "function" then
+        return false
+    end
+    local ok, v = pcall(_G.IsSwimming)
+    if (not ok) or SafeAPI.IsSecret(v) then
+        return false
+    end
+    return IsTruthy(v)
+end
+
+function GameAdapters.IsLootFrameOpenSafe()
+    if _G.LootFrame and type(_G.LootFrame.IsShown) == "function" then
+        local ok, shown = pcall(_G.LootFrame.IsShown, _G.LootFrame)
+        if ok and (not SafeAPI.IsSecret(shown)) and IsTruthy(shown) then
+            return true
+        end
+    end
+    if type(_G.GetNumLootItems) == "function" then
+        local ok, n = pcall(_G.GetNumLootItems)
+        if ok and (not SafeAPI.IsSecret(n)) and type(n) == "number" and n > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+function GameAdapters.SetFishingSafeClickMoveGuard(enable)
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    local ps = ns.Api and ns.Api.ProfileStore
+    local journal = ps and ps.db and ps.db.v2 and ps.db.v2.state and ps.db.v2.state.cvarRestoreJournal
+    if enable then
+        local cur = GameAdapters.GetCVarRaw("autoInteract")
+        if cur ~= nil and (tostring(cur) == "1" or cur == true) then
+            if not (ps and type(ps.RecordCvarJournal) == "function" and type(ps.CanWrite) == "function" and ps:CanWrite()) then
+                return false, "NO_JOURNAL_STORE"
+            end
+            local origVal = (cur == true) and "1" or tostring(cur)
+            ps:RecordCvarJournal("autoInteract", origVal)
+            local okSet = GameAdapters.SetCVarSafe("autoInteract", "0")
+            if not okSet then
+                if type(ps.ClearCvarJournal) == "function" then
+                    ps:ClearCvarJournal("autoInteract")
+                end
+                return false, "SET_CVAR_FAILED"
+            end
+            return true, "GUARD_ON"
+        end
+        return true, "ALREADY_SAFE"
+    else
+        local orig = type(journal) == "table" and journal["autoInteract"] or nil
+        if orig ~= nil then
+            if GameAdapters.SetCVarSafe("autoInteract", orig) and ps and type(ps.ClearCvarJournal) == "function" then
+                ps:ClearCvarJournal("autoInteract")
+                return true, "GUARD_RESTORED"
+            end
+            return false, "RESTORE_FAILED"
+        end
+        return true, "GUARD_NONE"
+    end
 end
 
 function GameAdapters.GetFishingInteractKeySafe()

@@ -8,6 +8,8 @@ ns.Secure = ns.Secure or {}
 
 local FishingCastButton = {
     button = nil,
+    interactFrame = nil,
+    interactBoundKey = nil,
     dockCastBtn = nil,
     dockLureBtn = nil,
     dockVisible = false,
@@ -19,6 +21,8 @@ local FishingCastButton = {
     lastDownAt = 0,
     lastDownX = nil,
     lastDownY = nil,
+    suppressNextUp = false,
+    lastSuppressAt = 0,
     worldHooked = false,
     clearTimerGen = 0,
     resyncTimerGen = 0,
@@ -89,19 +93,23 @@ function FishingCastButton:EnsureDockButtons()
                 pcall(cbtn.SetClampedToScreen, cbtn, true)
             end
             if type(cbtn.RegisterForClicks) == "function" then
-                pcall(cbtn.RegisterForClicks, cbtn, "LeftButtonUp", "RightButtonUp")
+                pcall(cbtn.RegisterForClicks, cbtn, "LeftButtonUp", "RightButtonUp", "LeftButtonDown", "RightButtonDown")
             end
             if type(cbtn.SetAttribute) == "function" then
-                -- CRITICAL for WoW 1.60.1 (ActionButtonUseKeyDown=1 default): force release-click so clicks NEVER silently drop!
+                -- CRITICAL for WoW 1.60.1 (ActionButtonUseKeyDown=1 default): register Down+Up & pin useOnKeyDown=false!
                 pcall(cbtn.SetAttribute, cbtn, "useOnKeyDown", false)
                 pcall(cbtn.SetAttribute, cbtn, "type", "spell")
                 pcall(cbtn.SetAttribute, cbtn, "spell", spellName)
                 pcall(cbtn.SetAttribute, cbtn, "type1", "spell")
                 pcall(cbtn.SetAttribute, cbtn, "spell1", spellName)
+                pcall(cbtn.SetAttribute, cbtn, "*type1", "spell")
+                pcall(cbtn.SetAttribute, cbtn, "*spell1", spellName)
                 pcall(cbtn.SetAttribute, cbtn, "type2", "macro")
                 pcall(cbtn.SetAttribute, cbtn, "macrotext2", "")
+                pcall(cbtn.SetAttribute, cbtn, "*type2", "macro")
+                pcall(cbtn.SetAttribute, cbtn, "*macrotext2", "")
                 pcall(cbtn.SetAttribute, cbtn, "fsVisible", false)
-                pcall(cbtn.SetAttribute, cbtn, "_onstate-combat", "if newstate == 1 then self:Hide() elseif self:GetAttribute('fsVisible') then self:Show() end")
+                pcall(cbtn.SetAttribute, cbtn, "_onstate-combat", "if newstate == 1 or newstate == '1' then self:Hide() elseif self:GetAttribute('fsVisible') then self:Show() end")
             end
             if type(_G.RegisterStateDriver) == "function" then
                 pcall(_G.RegisterStateDriver, cbtn, "combat", "[combat] 1; 0")
@@ -135,14 +143,14 @@ function FishingCastButton:EnsureDockButtons()
                 pcall(lbtn.SetClampedToScreen, lbtn, true)
             end
             if type(lbtn.RegisterForClicks) == "function" then
-                pcall(lbtn.RegisterForClicks, lbtn, "LeftButtonUp", "RightButtonUp")
+                pcall(lbtn.RegisterForClicks, lbtn, "LeftButtonUp", "RightButtonUp", "LeftButtonDown", "RightButtonDown")
             end
             if type(lbtn.SetAttribute) == "function" then
                 pcall(lbtn.SetAttribute, lbtn, "useOnKeyDown", false)
                 pcall(lbtn.SetAttribute, lbtn, "type", "macro")
                 pcall(lbtn.SetAttribute, lbtn, "macrotext", "")
                 pcall(lbtn.SetAttribute, lbtn, "fsVisible", false)
-                pcall(lbtn.SetAttribute, lbtn, "_onstate-combat", "if newstate == 1 then self:Hide() elseif self:GetAttribute('fsVisible') then self:Show() end")
+                pcall(lbtn.SetAttribute, lbtn, "_onstate-combat", "if newstate == 1 or newstate == '1' then self:Hide() elseif self:GetAttribute('fsVisible') then self:Show() end")
             end
             if type(_G.RegisterStateDriver) == "function" then
                 pcall(_G.RegisterStateDriver, lbtn, "combat", "[combat] 1; 0")
@@ -284,14 +292,19 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo, isResync)
         pcall(cbtn.SetAttribute, cbtn, "spell", spellName)
         pcall(cbtn.SetAttribute, cbtn, "type1", "spell")
         pcall(cbtn.SetAttribute, cbtn, "spell1", spellName)
+        pcall(cbtn.SetAttribute, cbtn, "*type1", "spell")
+        pcall(cbtn.SetAttribute, cbtn, "*spell1", spellName)
         pcall(cbtn.SetAttribute, cbtn, "type2", "macro")
         pcall(cbtn.SetAttribute, cbtn, "macrotext2", lureMacro)
+        pcall(cbtn.SetAttribute, cbtn, "*type2", "macro")
+        pcall(cbtn.SetAttribute, cbtn, "*macrotext2", lureMacro)
         pcall(cbtn.SetAttribute, cbtn, "fsVisible", true)
     end
     cbtn:Show()
 
     lbtn:ClearAllPoints()
-    lbtn:SetPoint("BOTTOMRIGHT", _G.UIParent, "BOTTOMLEFT", (uiRight / btnScale) - 8, (uiBottom / btnScale) + 8)
+    -- Placed in the middle row right side (next to Fishing Pole <-> Combat Weapon swap button)
+    lbtn:SetPoint("BOTTOMRIGHT", _G.UIParent, "BOTTOMLEFT", (uiRight / btnScale) - 8, (uiBottom / btnScale) + 40)
     if type(lbtn.SetFrameStrata) == "function" then lbtn:SetFrameStrata(strata) end
     if type(lbtn.SetFrameLevel) == "function" then lbtn:SetFrameLevel(lvl) end
     if type(lbtn.SetAttribute) == "function" then
@@ -331,29 +344,86 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo, isResync)
     return true, "SHOWN"
 end
 
+local function ShouldSuppressEasyCastArming()
+    local ga = ns.Api and ns.Api.GameAdapters
+    if not ga then return false end
+    if type(ga.IsPlayerChannelingFishing) == "function" and ga.IsPlayerChannelingFishing() then
+        return true, "CHANNELING_FISHING"
+    end
+    if type(ga.IsLootFrameOpenSafe) == "function" and ga.IsLootFrameOpenSafe() then
+        return true, "LOOT_OPEN"
+    end
+    if type(ga.IsLeftMouseButtonDownSafe) == "function" and ga.IsLeftMouseButtonDownSafe() then
+        return true, "LEFT_BUTTON_HELD"
+    end
+    if type(ga.IsPlayerSwimmingSafe) == "function" and ga.IsPlayerSwimmingSafe() then
+        return true, "SWIMMING"
+    end
+    if type(ga.IsPlayerMounted) == "function" and ga.IsPlayerMounted() then
+        return true, "MOUNTED"
+    end
+    return false, nil
+end
+
 function FishingCastButton:OnWorldMouseDown(mouseBtn)
-    if mouseBtn == "RightButton" and self.enabled then
-        self.lastDownAt = (ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetMonotonicTime()) or 0
-        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetCursorScreenPosition) == "function" then
-            self.lastDownX, self.lastDownY = ns.Api.GameAdapters.GetCursorScreenPosition()
-        else
-            self.lastDownX, self.lastDownY = nil, nil
-        end
+    if mouseBtn ~= "RightButton" or not self.enabled then
+        return
+    end
+    local ga = ns.Api and ns.Api.GameAdapters
+    local now = (ga and type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
+    if self.bound then
+        -- Already armed: let override click handle this 2nd right-click without resetting arm state
+        self.suppressNextUp = true
+        self.lastDownAt = 0
+        return
+    end
+    local suppress = ShouldSuppressEasyCastArming()
+    if suppress then
+        -- Clicking the bobber while fishing, looting, swimming, or steering with LMB+RMB must NEVER arm BUTTON2!
+        self.suppressNextUp = true
+        self.lastSuppressAt = now
+        self.lastDownAt, self.lastDownX, self.lastDownY = 0, nil, nil
+        return
+    end
+    if self.lastSuppressAt > 0 and now >= self.lastSuppressAt and (now - self.lastSuppressAt) < 0.25 then
+        self.suppressNextUp = true
+        self.lastDownAt, self.lastDownX, self.lastDownY = 0, nil, nil
+        return
+    end
+    self.suppressNextUp = false
+    self.lastDownAt = now
+    if ga and type(ga.GetCursorScreenPosition) == "function" then
+        self.lastDownX, self.lastDownY = ga.GetCursorScreenPosition()
+    else
+        self.lastDownX, self.lastDownY = nil, nil
     end
 end
 
 function FishingCastButton:OnWorldMouseUp(mouseBtn)
     if mouseBtn ~= "RightButton" or not self.enabled then return false, "IGNORED" end
-    local now = (ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetMonotonicTime()) or 0
+    if self.suppressNextUp then
+        self.suppressNextUp = false
+        self.lastDownAt, self.lastDownX, self.lastDownY = 0, nil, nil
+        return false, "SUPPRESSED"
+    end
+    local suppress, supReason = ShouldSuppressEasyCastArming()
+    if suppress then
+        local ga = ns.Api and ns.Api.GameAdapters
+        self.lastSuppressAt = (ga and type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
+        self.lastDownAt, self.lastDownX, self.lastDownY = 0, nil, nil
+        return false, supReason or "SUPPRESSED"
+    end
+    local ga = ns.Api and ns.Api.GameAdapters
+    local now = (ga and type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
     local downAt, dx0, dy0 = self.lastDownAt, self.lastDownX, self.lastDownY
     self.lastDownAt, self.lastDownX, self.lastDownY = 0, nil, nil
     if downAt <= 0 or (now - downAt) > 0.40 then
         return false, "HELD_OR_SLOW"
     end
     if type(dx0) == "number" and type(dy0) == "number"
-        and ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetCursorScreenPosition) == "function"
+        and ga and type(ga.GetCursorScreenPosition) == "function"
     then
-        local ux, uy = ns.Api.GameAdapters.GetCursorScreenPosition()
+        local ux, uy = ga.GetCursorScreenPosition()
         if type(ux) == "number" and type(uy) == "number" then
             -- Normalize raw physical cursor pixels by UIParent effective scale so 4K/Retina micro-jitter never cancels EasyCast!
             local uiScale = 1.0
@@ -375,13 +445,19 @@ end
 
 function FishingCastButton:EnsureButton()
     if self.button then return self.button end
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then return nil end
     if type(_G.CreateFrame) ~= "function" then return nil end
     local btn = CreateFrame("Button", "ForeverSuiteSecureFishingBtn", _G.UIParent, "SecureActionButtonTemplate,SecureHandlerStateTemplate")
     if btn then
         local spellName = ResolveFishingSpellName()
+        -- Keep offscreen, mouse-disabled, and Shown so SetOverrideBindingClick NEVER silently drops on hidden frames in WoW 1.60.1!
+        if type(btn.SetSize) == "function" then pcall(btn.SetSize, btn, 1, 1) end
+        if type(btn.ClearAllPoints) == "function" then pcall(btn.ClearAllPoints, btn) end
+        if type(btn.SetPoint) == "function" then pcall(btn.SetPoint, btn, "TOPLEFT", _G.UIParent, "TOPLEFT", -100, 100) end
+        if type(btn.EnableMouse) == "function" then pcall(btn.EnableMouse, btn, false) end
         if type(btn.RegisterForClicks) == "function" then
-            -- Register AnyUp only + useOnKeyDown=false so PostClick NEVER disarms on key-down before release casts!
-            pcall(btn.RegisterForClicks, btn, "AnyUp")
+            -- Register AnyUp+AnyDown with useOnKeyDown=false so override clicks fire reliably regardless of ActionButtonUseKeyDown CVar
+            pcall(btn.RegisterForClicks, btn, "AnyUp", "AnyDown")
         end
         if type(btn.SetAttribute) == "function" then
             pcall(btn.SetAttribute, btn, "useOnKeyDown", false)
@@ -389,18 +465,23 @@ function FishingCastButton:EnsureButton()
             pcall(btn.SetAttribute, btn, "spell", spellName)
             pcall(btn.SetAttribute, btn, "type1", "spell")
             pcall(btn.SetAttribute, btn, "spell1", spellName)
+            pcall(btn.SetAttribute, btn, "*type1", "spell")
+            pcall(btn.SetAttribute, btn, "*spell1", spellName)
             -- Restricted Blizzard combat state driver: clears override bindings atomically BEFORE combat lockdown!
-            pcall(btn.SetAttribute, btn, "_onstate-combat", "if newstate == 1 then self:ClearBindings() end")
+            pcall(btn.SetAttribute, btn, "_onstate-combat", "if newstate == 1 or newstate == '1' then self:ClearBindings() end")
         end
         if type(_G.RegisterStateDriver) == "function" then
             pcall(_G.RegisterStateDriver, btn, "combat", "[combat] 1; 0")
         end
         if type(btn.SetScript) == "function" then
-            pcall(btn.SetScript, btn, "PostClick", function()
-                FishingCastButton:DisarmNow()
+            pcall(btn.SetScript, btn, "PostClick", function(_, _, down)
+                -- Disarm only on release (down == false or nil) so key-down never strips the binding before release casts!
+                if not down then
+                    FishingCastButton:DisarmNow()
+                end
             end)
         end
-        if type(btn.Hide) == "function" then btn:Hide() end
+        if type(btn.Show) == "function" then pcall(btn.Show, btn) end
     end
     self.button = btn
 
@@ -432,14 +513,67 @@ function FishingCastButton:DisarmNow()
     return true, "CLEARED"
 end
 
+-- One-Key Fishing Interact override frame: temporarily binds a key (e.g. F/G/V/MOUSEWHEELDOWN)
+-- to Blizzard's native INTERACTTARGET while FishingCardHud One-Key mode is active,
+-- and clears atomically via restricted [combat] state driver on combat lockdown!
+function FishingCastButton:EnsureInteractFrame()
+    if self.interactFrame then return self.interactFrame end
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then return nil end
+    if type(_G.CreateFrame) ~= "function" then return nil end
+    if type(_G.RegisterStateDriver) ~= "function" then return nil end
+    local f = CreateFrame("Frame", "ForeverSuiteFishingInteractKeyFrame", _G.UIParent, "SecureHandlerStateTemplate")
+    if not f or type(f.SetAttribute) ~= "function" then
+        return nil
+    end
+    local okAttr = pcall(f.SetAttribute, f, "_onstate-combat", "if newstate == 1 or newstate == '1' then self:ClearBindings() end")
+    local okDriver = okAttr and pcall(_G.RegisterStateDriver, f, "combat", "[combat] 1; 0")
+    if not (okAttr and okDriver) then
+        return nil
+    end
+    f._fsCombatDriverWired = true
+    self.interactFrame = f
+    return f
+end
+
+function FishingCastButton:SetInteractKeyOverride(enabled, key)
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    if not enabled then
+        if self.interactFrame and type(_G.ClearOverrideBindings) == "function" then
+            pcall(_G.ClearOverrideBindings, self.interactFrame)
+        end
+        self.interactBoundKey = nil
+        return true, "CLEARED"
+    end
+    if type(key) ~= "string" or key == "" then
+        return false, "INVALID_KEY"
+    end
+    local f = self:EnsureInteractFrame()
+    if not (f and f._fsCombatDriverWired) or type(_G.SetOverrideBinding) ~= "function" then
+        return false, "COMBAT_DRIVER_UNAVAILABLE"
+    end
+    if type(_G.ClearOverrideBindings) == "function" then
+        pcall(_G.ClearOverrideBindings, f)
+    end
+    local ok = pcall(_G.SetOverrideBinding, f, true, key, "INTERACTTARGET")
+    if not ok then
+        self.interactBoundKey = nil
+        return false, "BIND_FAILED"
+    end
+    self.interactBoundKey = key
+    return true, "BOUND"
+end
+
 -- Called on PLAYER_REGEN_DISABLED: reflects restricted state driver clear without calling protected ClearOverrideBindings in lockdown
 function FishingCastButton:OnCombatEntered()
     self.armedUntil = 0
-    -- Safe no-op on live WoW (restricted state driver handles ClearBindings); invoked in mock harness
+    -- Safe no-op on live WoW (restricted _onstate-combat state driver owns ClearBindings); invoked in mock harness for EasyCast button
     if self.button and type(self.button.ClearBindings) == "function" then
         pcall(self.button.ClearBindings, self.button)
     end
     self.bound = false
+    self.interactBoundKey = nil
     return true, "CLEARED_BY_STATE_DRIVER"
 end
 
@@ -454,8 +588,14 @@ function FishingCastButton:OnWorldRightClick()
         pcall(btn.SetAttribute, btn, "spell", spellName)
         pcall(btn.SetAttribute, btn, "type1", "spell")
         pcall(btn.SetAttribute, btn, "spell1", spellName)
+        pcall(btn.SetAttribute, btn, "*type1", "spell")
+        pcall(btn.SetAttribute, btn, "*spell1", spellName)
     end
-    local now = (ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetMonotonicTime()) or 0
+    if type(btn.Show) == "function" then
+        pcall(btn.Show, btn)
+    end
+    local ga = ns.Api and ns.Api.GameAdapters
+    local now = (ga and type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
     if type(_G.SetOverrideBindingClick) == "function" then
         local ok = pcall(_G.SetOverrideBindingClick, btn, true, "BUTTON2", "ForeverSuiteSecureFishingBtn")
         if not ok then

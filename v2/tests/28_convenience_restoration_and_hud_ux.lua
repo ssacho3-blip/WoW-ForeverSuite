@@ -85,7 +85,7 @@ assertEq(SCB.dockCastBtn._attrs.type2, "macro", "Secure Cast right-click must ap
 assertEq(SCB.dockCastBtn._attrs.macrotext2, "/use item:6533\n/use 16", "Secure Cast right-click macro must apply best lure")
 assertEq(SCB.dockLureBtn._attrs.type, "macro", "Secure Lure button must use macro type")
 assertEq(SCB.dockLureBtn._attrs.macrotext, "/use item:6533\n/use 16", "Secure Lure macro must target best lure onto slot 16")
-assertEq(ns.Api.ProfileStore:Get("profession", "fishingDoubleClick"), true, "Double-right-click EasyCast must default to ON")
+assertEq(ns.Api.ProfileStore:Get("profession", "fishingDoubleClick"), false, "Double-right-click EasyCast must default to OFF (prevents water-walk; One-Key recommended)")
 assertEq(ns.UI.Director.state, "FISHING", "Pinned fishing card must keep Director in FISHING state OOC")
 
 -- Ensure double-right-click secure button also sets useOnKeyDown=false

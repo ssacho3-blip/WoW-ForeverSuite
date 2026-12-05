@@ -50,7 +50,7 @@ do
     assert(castX >= 100 and castX <= 120, "dockCastBtn X must match TOPLEFT anchor (got " .. tostring(castX) .. ")")
     assert(castY >= 700 and castY <= 730, "dockCastBtn Y must be inside viewport, NOT negative! (got " .. tostring(castY) .. ")")
     assert(lureX >= 370 and lureX <= 400, "dockLureBtn X must align to card right edge (got " .. tostring(lureX) .. ")")
-    assertEq(lureY, castY, "dockLureBtn Y must align horizontally with dockCastBtn")
+    assertEq(lureY, castY + 32, "dockLureBtn Y must sit in the middle row right side (castY + 32, next to swapBtn)")
 
     -- Restore live rect getters and flush 0.05s resync timer cleanly
     FH.card.GetLeft = origGetLeft
@@ -152,45 +152,80 @@ do
 end
 
 ------------------------------------------------------------------------
--- 3. One-Key Interact binding display + Double-Click pole requirement cue
+-- 3. One-Key Interact button, auto-override, guide modal & optional EasyCast
 ------------------------------------------------------------------------
 do
     local savedGetBindingKey = _G.GetBindingKey
     local savedGetInvID = _G.GetInventoryItemID
+    local savedSetOverride = _G.SetOverrideBinding
+    local savedClearOverride = _G.ClearOverrideBindings
+    local savedRegDriver = _G.RegisterStateDriver
+    local lastOverrideCmd, lastOverrideKey = nil, nil
+    local driverRegistered = false
+    _G.RegisterStateDriver = function(_, stateName, cond)
+        if stateName == "combat" and cond == "[combat] 1; 0" then
+            driverRegistered = true
+            return true
+        end
+        return true
+    end
+    _G.SetOverrideBinding = function(_, _, key, cmd)
+        lastOverrideKey, lastOverrideCmd = key, cmd
+        return true
+    end
+    _G.ClearOverrideBindings = function() end
 
-    -- Without fishing pole equipped + fishingDoubleClick=true -> dblBtn clarifies "우클릭: 낚싯대 필요"
+    -- Default: fishingDoubleClick=false; open guide modal to verify dblBtn lives inside guide modal
     _G.GetInventoryItemID = function() return 19019 end
     ns.Api.ProfileStore:Set("profession", "fishingDoubleClick", true)
+    ns.Api.ProfileStore:Set("profession", "fishingInteractKey", "AUTO")
     _G.GetBindingKey = function(action)
         if action == "INTERACTTARGET" then return "F" end
         return nil
     end
 
     FH:Open()
-    assertEq(FH.dblBtn._label:GetText(), "우클릭: 낚싯대 필요", "When double-click is ON without pole, label must clarify pole is required")
+    FH:ToggleGuideModal(true)
+    assert(FH.guideModal and FH.guideModal:IsShown(), "Guide modal must open via ToggleGuideModal(true)")
+    assertEq(FH.dblBtn._label:GetText(), "우클릭: 낚싯대 필요", "When double-click is ON without pole, guide dblBtn must clarify pole is required")
     assertEq(ns.Api.GameAdapters.GetFishingInteractKeySafe(), "F", "GetFishingInteractKeySafe reads INTERACTTARGET binding")
 
-    -- Turning One-Key ON shows bound key ("원키:F") + tooltip with key
-    local ok1 = FH:ToggleOneKeyInteract(true)
+    -- Turning One-Key ON with native F binding shows "★ 원키 낚기: F" without overriding native key
+    local ok1 = FH:ToggleOneKeyInteract(true, true)
     assertEq(ok1, true, "ToggleOneKeyInteract(true) succeeds")
-    assertEq(FH.oneKeyBtn._label:GetText(), "원키:F", "One-Key ON must show bound interact key")
+    assertEq(FH.oneKeyBtn._label:GetText(), "★ 원키 낚기: F", "One-Key ON must show bound interact key F")
     assert(string.find(FH.oneKeyBtn._tooltipText or "", "[F]", 1, true), "One-Key tooltip must show bound key [F]")
 
-    -- Missing key binding shows "원키!" + ESC keybind guidance
+    -- Missing native key binding automatically overrides F to INTERACTTARGET!
     _G.GetBindingKey = function() return nil end
     FH:Refresh()
-    assertEq(FH.oneKeyBtn._label:GetText(), "원키!", "One-Key ON without keybind must warn with 원키!")
-    assert(string.find(FH.oneKeyBtn._tooltipText or "", "대상과 상호작용", 1, true), "Unbound tooltip must guide user to Interact keybind")
+    assertEq(FH.oneKeyBtn._label:GetText(), "★ 원키 낚기: F", "One-Key ON with no native binding must auto-bind F")
+    assertEq(lastOverrideKey, "F", "Auto-override must bind key F")
+    assertEq(lastOverrideCmd, "INTERACTTARGET", "Auto-override must target INTERACTTARGET")
+    assertEq(driverRegistered, true, "Combat state driver must be registered before binding override key")
+    assert(string.find(SCB.interactFrame._attrs["_onstate-combat"] or "", "'1'", 1, true), "_onstate-combat must handle string '1' as well as numeric 1")
 
-    -- Equipping fishing pole switches dblBtn to "우클릭 낚시: ON"
+    -- Picking G in fishingInteractKey rebinds override to G immediately
+    ns.Api.ProfileStore:Set("profession", "fishingInteractKey", "G")
+    assertEq(FH.oneKeyBtn._label:GetText(), "★ 원키 낚기: G", "Selecting G must update button to ★ 원키 낚기: G")
+    assertEq(lastOverrideKey, "G", "Selecting G must bind override key G")
+
+    -- Equipping fishing pole switches guide dblBtn to "우클릭 낚시: ON"
     _G.GetInventoryItemID = function(_, slot) return slot == 16 and 6256 or nil end
     FH:Refresh()
     assertEq(FH.dblBtn._label:GetText(), "우클릭 낚시: ON", "With pole equipped, dblBtn must show 우클릭 낚시: ON")
 
     FH:ToggleOneKeyInteract(false)
+    assertEq(SCB.interactBoundKey, nil, "Turning One-Key OFF must clear interactBoundKey")
     FH:Close()
+    assertEq(FH.guideModal:IsShown(), false, "Closing FishingCardHud must also hide guideModal")
+    ns.Api.ProfileStore:Set("profession", "fishingDoubleClick", false)
+    ns.Api.ProfileStore:Set("profession", "fishingInteractKey", "AUTO")
     _G.GetBindingKey = savedGetBindingKey
     _G.GetInventoryItemID = savedGetInvID
+    _G.SetOverrideBinding = savedSetOverride
+    _G.ClearOverrideBindings = savedClearOverride
+    _G.RegisterStateDriver = savedRegDriver
 end
 
 print("OK: 55_fishing_dock_and_easycast_fixes")

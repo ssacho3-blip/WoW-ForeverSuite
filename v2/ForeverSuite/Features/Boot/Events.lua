@@ -152,12 +152,23 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.ProfessionPage and type(ns.Features.ProfessionPage.SyncAltCooldowns) == "function" then
             pcall(ns.Features.ProfessionPage.SyncAltCooldowns, ns.Features.ProfessionPage, false, true)
         end
+        if ns.Secure and ns.Secure.FishingCastButton then
+            if type(ns.Secure.FishingCastButton.DisarmNow) == "function" then
+                pcall(ns.Secure.FishingCastButton.DisarmNow, ns.Secure.FishingCastButton)
+            end
+            if type(ns.Secure.FishingCastButton.SetInteractKeyOverride) == "function" then
+                pcall(ns.Secure.FishingCastButton.SetInteractKeyOverride, ns.Secure.FishingCastButton, false)
+            end
+        end
         if ns.Features.FishingCardHud then
             if ns.Features.FishingCardHud.soundBoost then
                 ns.Features.FishingCardHud:ToggleSoundBoost(false)
             end
             if ns.Features.FishingCardHud.oneKeyInteract then
                 ns.Features.FishingCardHud:ToggleOneKeyInteract(false)
+            end
+            if ns.Features.FishingCardHud.clickMoveGuarded then
+                ns.Features.FishingCardHud:SyncClickMoveGuard(false)
             end
         end
         if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.SaveArchive) == "function" then

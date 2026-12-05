@@ -285,7 +285,7 @@ function Bootstrap:Init()
             end
         elseif sec == "combat" then
             ns.Features.CombatAssistHud:Refresh()
-        elseif sec == "profession" and (key == "showFishingCard" or key == "fishingDoubleClick") then
+        elseif sec == "profession" and (key == "showFishingCard" or key == "fishingDoubleClick" or key == "fishingInteractKey") then
             ns.Features.FishingCardHud:Refresh()
         elseif sec == "profession" and key == "gatheringTrackAlert" then
             ns.Features.TrackingSwitcher:CheckMissingTrackingAlert(false)
