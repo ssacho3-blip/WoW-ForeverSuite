@@ -267,7 +267,8 @@ function Bootstrap:Init()
         elseif sec == "combat" and (key == "showComboHud" or key == "showRangeHud" or key == "showShortBuffHud") then
             ns.Features.CombatHudPack:RefreshAll()
         elseif sec == "combat" and (key == "enhanceUnitRaidFrames" or key == "raidLowHealthGlow" or key == "raidFullHpFade"
-            or key == "raidRangeFade" or key == "playerDispelGlow" or key == "targetCombatIcon" or key == "personalTargetedCastAlert")
+            or key == "raidRangeFade" or key == "playerDispelGlow" or key == "targetCombatIcon" or key == "personalTargetedCastAlert"
+            or key == "raidPartyBuffMissing" or key == "raidPartyDispelAlert" or key == "raidPartyStatusTags" or key == "raidPartyCornerAuras")
         then
             if ns.Features.RaidFrameSuite then
                 ns.Features.RaidFrameSuite:RefreshAll()

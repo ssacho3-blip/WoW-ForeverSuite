@@ -10,6 +10,10 @@ ns.Domain = ns.Domain or {}
 local type = type
 local ipairs = ipairs
 local pairs = pairs
+local tostring = tostring
+local math_floor = math.floor
+local string_find = string.find
+local string_lower = string.lower
 local table_sort = table.sort
 
 local RaidFrameModel = {}
@@ -22,6 +26,101 @@ RaidFrameModel.DISPEL_TYPES = {
     { name = "Poison",  label = "독",   color = { 0.12, 0.72, 0.22, 0.92 } },
     { name = "Bleed",   label = "출혈", color = { 0.88, 0.18, 0.18, 0.92 } },
 }
+
+local DISPEL_META_BY_NAME = {}
+for i = 1, #RaidFrameModel.DISPEL_TYPES do
+    local d = RaidFrameModel.DISPEL_TYPES[i]
+    DISPEL_META_BY_NAME[d.name] = { name = d.name, label = d.label, color = d.color, priority = i }
+end
+
+-- v6.9.8 Cell-Lite: Canonical Classic/Forever party buffs per casting class (spellID primary + name fallback).
+RaidFrameModel.CLASS_PARTY_BUFFS = {
+    MAGE = {
+        label = "지능",
+        icon = "Interface\\Icons\\Spell_Holy_MagicalSentry",
+        requiresMana = true,
+        spellIds = { 1459, 1460, 1461, 10156, 10157, 23028, 27126, 27127 },
+        names = { "신비한 지능", "신비한 총명함", "arcane intellect", "arcane brilliance" },
+    },
+    PRIEST = {
+        label = "인내",
+        icon = "Interface\\Icons\\Spell_Holy_WordFortitude",
+        requiresMana = false,
+        spellIds = { 1243, 1244, 1245, 2791, 10937, 10938, 21562, 21564, 25389, 25392 },
+        names = { "신의 권능: 인내", "인내의 기원", "power word: fortitude", "prayer of fortitude" },
+    },
+    DRUID = {
+        label = "야생",
+        icon = "Interface\\Icons\\Spell_Nature_Regeneration",
+        requiresMana = false,
+        spellIds = { 1126, 5232, 6756, 5234, 8907, 9884, 9885, 21849, 21850, 26990, 26991 },
+        names = { "야생의 징표", "야생의 선물", "mark of the wild", "gift of the wild" },
+    },
+    PALADIN = {
+        label = "축복",
+        icon = "Interface\\Icons\\Spell_Holy_FistOfJustice",
+        requiresMana = false,
+        spellIds = {
+            19740, 19834, 19835, 19836, 19837, 19838, 25291, 25782,
+            19742, 19850, 19852, 19853, 19854, 25290, 25894,
+            20217, 25898, 1038, 25895, 19977, 19978, 19979, 25890,
+            20911, 20912, 20913, 20914, 25899,
+        },
+        names = {
+            "힘의 축복", "지혜의 축복", "왕의 축복", "구원의 축복", "빛의 축복", "성역의 축복",
+            "blessing of", "greater blessing of",
+        },
+    },
+}
+
+-- v6.9.8 Cell-Lite: Player class dispel capabilities in Classic/Forever.
+RaidFrameModel.CLASS_DISPEL_CAPS = {
+    MAGE = {
+        { dispelType = "Curse", spellIds = { 475 } },
+    },
+    PRIEST = {
+        { dispelType = "Magic",   spellIds = { 527, 988 } },
+        { dispelType = "Disease", spellIds = { 528, 552 } },
+    },
+    PALADIN = {
+        { dispelType = "Poison",  spellIds = { 1152, 4987 } },
+        { dispelType = "Disease", spellIds = { 1152, 4987 } },
+        { dispelType = "Magic",   spellIds = { 4987 } },
+    },
+    DRUID = {
+        { dispelType = "Curse",  spellIds = { 2782 } },
+        { dispelType = "Poison", spellIds = { 8946, 2893 } },
+    },
+    SHAMAN = {
+        { dispelType = "Poison",  spellIds = { 526 } },
+        { dispelType = "Disease", spellIds = { 2870 } },
+    },
+}
+
+-- v6.9.8 Cell-Lite: Curated key defensives, shields, and HoTs for corner micro-indicators (max 3).
+RaidFrameModel.CORNER_WATCH_AURAS = {
+    -- Priority 1: Major defensives / externals
+    { priority = 1, kind = "defensive", icon = "Interface\\Icons\\Spell_Holy_SealOfProtection", spellIds = { 1022, 5599, 10278 }, names = { "보호의 축복", "blessing of protection" } },
+    { priority = 1, kind = "defensive", icon = "Interface\\Icons\\Spell_Holy_DivineIntervention", spellIds = { 642, 1020, 498, 5573 }, names = { "신의 보호막", "신의 가호", "divine shield", "divine protection" } },
+    { priority = 1, kind = "defensive", icon = "Interface\\Icons\\Spell_Frost_Frost", spellIds = { 11958, 45438 }, names = { "얼음 방패", "ice block" } },
+    { priority = 1, kind = "defensive", icon = "Interface\\Icons\\Ability_Warrior_ShieldWall", spellIds = { 871, 12975 }, names = { "방패의 벽", "최후의 저항", "shield wall", "last stand" } },
+    { priority = 1, kind = "defensive", icon = "Interface\\Icons\\Spell_Nature_Lightning", spellIds = { 29166 }, names = { "정신 자극", "innervate" } },
+    { priority = 1, kind = "defensive", icon = "Interface\\Icons\\Spell_Holy_SealOfValor", spellIds = { 1044, 6940, 20729 }, names = { "자유의 축복", "희생의 축복", "blessing of freedom", "blessing of sacrifice" } },
+    -- Priority 2: Shields & HoTs
+    { priority = 2, kind = "shield", icon = "Interface\\Icons\\Spell_Holy_PowerWordShield", spellIds = { 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901 }, names = { "신의 권능: 보호막", "power word: shield" } },
+    { priority = 2, kind = "hot", icon = "Interface\\Icons\\Spell_Holy_Renew", spellIds = { 139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315 }, names = { "소생", "renew" } },
+    { priority = 2, kind = "hot", icon = "Interface\\Icons\\Spell_Nature_Rejuvenation", spellIds = { 774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299 }, names = { "회복", "rejuvenation" } },
+    { priority = 2, kind = "hot", icon = "Interface\\Icons\\Spell_Nature_ResistNature", spellIds = { 8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858 }, names = { "재생", "regrowth" } },
+}
+
+local CORNER_BY_SPELL_ID = {}
+for i = 1, #RaidFrameModel.CORNER_WATCH_AURAS do
+    local entry = RaidFrameModel.CORNER_WATCH_AURAS[i]
+    entry.specIndex = i
+    for j = 1, #entry.spellIds do
+        CORNER_BY_SPELL_ID[entry.spellIds[j]] = entry
+    end
+end
 
 -- WoW Forever 1.60.1 (9-class) friendly range probe spells for C_Spell.IsSpellInRange (plain boolean).
 -- Ordered by canonical 40yd/30yd healing/buff availability; classes without friendly ranged spells return nil (UnitInRange fallback).
@@ -196,4 +295,252 @@ function RaidFrameModel.EvaluateRaidReadiness(coexStates, nativeEnabled)
         frameSummary = frameSummary,
         bossSummary = bossSummary,
     }
+end
+
+-- ============================================================================
+-- v6.9.8 Cell-Lite Zero-Taint Pure Party/Raid Evaluators
+-- ============================================================================
+
+-- Resolves the player's known class party buff spec (nil if class has none or player hasn't learned any rank yet).
+function RaidFrameModel.ResolvePlayerPartyBuffSpec(classFile, isKnownFn)
+    if type(classFile) ~= "string" or type(isKnownFn) ~= "function" then
+        return nil
+    end
+    local spec = RaidFrameModel.CLASS_PARTY_BUFFS[classFile]
+    if type(spec) ~= "table" or type(spec.spellIds) ~= "table" then
+        return nil
+    end
+    for i = 1, #spec.spellIds do
+        if isKnownFn(spec.spellIds[i]) == true then
+            return spec
+        end
+    end
+    return nil
+end
+
+-- Resolves the set of dispel types (e.g. { Curse = true }) the player currently knows how to dispel.
+function RaidFrameModel.ResolvePlayerDispelSet(classFile, isKnownFn)
+    local out = {}
+    if type(classFile) ~= "string" or type(isKnownFn) ~= "function" then
+        return out
+    end
+    local caps = RaidFrameModel.CLASS_DISPEL_CAPS[classFile]
+    if type(caps) ~= "table" then
+        return out
+    end
+    for i = 1, #caps do
+        local cap = caps[i]
+        for j = 1, #cap.spellIds do
+            if isKnownFn(cap.spellIds[j]) == true then
+                out[cap.dispelType] = true
+                break
+            end
+        end
+    end
+    return out
+end
+
+local function AuraMatchesBuffSpec(aura, spec)
+    if type(aura) ~= "table" or type(spec) ~= "table" then
+        return false
+    end
+    local sid = aura.spellId
+    if type(sid) == "number" and sid > 0 and type(spec.spellIds) == "table" then
+        for i = 1, #spec.spellIds do
+            if spec.spellIds[i] == sid then
+                return true
+            end
+        end
+    end
+    local nm = aura.name
+    if type(nm) == "string" and nm ~= "" and type(spec.names) == "table" then
+        local low = string_lower(nm)
+        for i = 1, #spec.names do
+            if string_find(low, spec.names[i], 1, true) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- Tri-state Fail-Closed missing party buff check:
+-- Returns { icon, label } ONLY when `aurasReadable == true`, unit is alive & connected,
+-- mana requirement is satisfied (e.g. skip Arcane Intellect on Warrior/Rogue), and buff is absent.
+function RaidFrameModel.EvaluateMissingPartyBuff(buffSpec, helpfulAuras, aurasReadable, unitMeta)
+    if type(buffSpec) ~= "table" or aurasReadable ~= true then
+        return nil
+    end
+    if type(unitMeta) ~= "table" or unitMeta.connected ~= true or unitMeta.alive ~= true then
+        return nil
+    end
+    if buffSpec.requiresMana == true and unitMeta.usesMana ~= true then
+        return nil
+    end
+    if type(helpfulAuras) == "table" then
+        for i = 1, #helpfulAuras do
+            if AuraMatchesBuffSpec(helpfulAuras[i], buffSpec) then
+                return nil
+            end
+        end
+    end
+    return {
+        icon = buffSpec.icon,
+        label = buffSpec.label,
+    }
+end
+
+-- Selects highest-priority dispellable harmful aura matching the player's known dispel capabilities.
+function RaidFrameModel.EvaluateDispellableDebuff(harmfulAuras, dispelSet)
+    if type(harmfulAuras) ~= "table" or type(dispelSet) ~= "table" then
+        return nil
+    end
+    local best = nil
+    for i = 1, #harmfulAuras do
+        local a = harmfulAuras[i]
+        local dt = type(a) == "table" and a.dispelName or nil
+        if type(dt) == "string" and dispelSet[dt] == true then
+            local meta = DISPEL_META_BY_NAME[dt]
+            if meta and ((not best) or meta.priority < best.priority) then
+                best = {
+                    dispelType = meta.name,
+                    label = meta.label,
+                    color = meta.color,
+                    priority = meta.priority,
+                    icon = a.icon,
+                    name = a.name,
+                }
+            end
+        end
+    end
+    return best
+end
+
+-- Matches up to `maxSlots` (default 3) curated defensives, shields, and HoTs for corner micro-icons.
+function RaidFrameModel.EvaluateCornerAuras(helpfulAuras, maxSlots)
+    local cap = (type(maxSlots) == "number" and maxSlots >= 1) and math_floor(maxSlots) or 3
+    local out = {}
+    if type(helpfulAuras) ~= "table" then
+        return out
+    end
+    local seenSpec = {}
+    for i = 1, #helpfulAuras do
+        local a = helpfulAuras[i]
+        if type(a) == "table" then
+            local spec = (type(a.spellId) == "number") and CORNER_BY_SPELL_ID[a.spellId] or nil
+            if (not spec) and type(a.name) == "string" and a.name ~= "" then
+                local low = string_lower(a.name)
+                for sIdx = 1, #RaidFrameModel.CORNER_WATCH_AURAS do
+                    local cand = RaidFrameModel.CORNER_WATCH_AURAS[sIdx]
+                    for nIdx = 1, #cand.names do
+                        if string_find(low, cand.names[nIdx], 1, true) then
+                            spec = cand
+                            break
+                        end
+                    end
+                    if spec then break end
+                end
+            end
+            if spec and not seenSpec[spec] then
+                seenSpec[spec] = true
+                out[#out + 1] = {
+                    priority = spec.priority,
+                    specIndex = spec.specIndex or 999,
+                    kind = spec.kind,
+                    icon = a.icon or spec.icon,
+                    duration = (type(a.duration) == "number" and a.duration > 0) and a.duration or nil,
+                    expirationTime = (type(a.expirationTime) == "number" and a.expirationTime > 0) and a.expirationTime or nil,
+                    spellId = a.spellId,
+                }
+            end
+        end
+    end
+    table_sort(out, function(a, b)
+        if a.priority ~= b.priority then
+            return a.priority < b.priority
+        end
+        local ea = a.expirationTime or 1e12
+        local eb = b.expirationTime or 1e12
+        if ea ~= eb then
+            return ea < eb
+        end
+        return (a.specIndex or 999) < (b.specIndex or 999)
+    end)
+    if #out > cap then
+        for i = #out, cap + 1, -1 do
+            out[i] = nil
+        end
+    end
+    return out
+end
+
+-- Evaluates priority-ordered unit status tag (오프 > 부활 > 유령 > 사망 > 전투 dot) and role/leader micro-tag (탱/힐/장).
+function RaidFrameModel.EvaluateUnitStatus(meta)
+    if type(meta) ~= "table" then
+        return { tag = nil, color = nil, dim = false, combatDot = false, roleTag = nil, roleColor = nil }
+    end
+    local tag, color, dim = nil, nil, false
+    if meta.connected == false then
+        tag = "오프"
+        color = { 0.62, 0.66, 0.72, 1.0 }
+        dim = true
+    elseif meta.incomingRez == true then
+        tag = "부활"
+        color = { 0.32, 0.92, 0.52, 1.0 }
+        dim = false
+    elseif meta.ghost == true then
+        tag = "유령"
+        color = { 0.72, 0.80, 0.96, 1.0 }
+        dim = true
+    elseif meta.dead == true then
+        tag = "사망"
+        color = { 0.94, 0.30, 0.30, 1.0 }
+        dim = true
+    end
+
+    local roleTag, roleColor = nil, nil
+    if meta.role == "TANK" then
+        roleTag = "탱"
+        roleColor = { 0.42, 0.74, 1.00, 1.0 }
+    elseif meta.role == "HEALER" then
+        roleTag = "힐"
+        roleColor = { 0.34, 0.92, 0.56, 1.0 }
+    elseif meta.isLeader == true then
+        roleTag = "장"
+        roleColor = { 1.00, 0.82, 0.28, 1.0 }
+    end
+
+    local combatDot = (tag == nil) and (meta.inCombat == true)
+    return {
+        tag = tag,
+        color = color,
+        dim = dim,
+        combatDot = combatDot,
+        roleTag = roleTag,
+        roleColor = roleColor,
+    }
+end
+
+-- Evaluates low-mana warning with hysteresis (enters <= 20%, clears >= 26%) to prevent boundary flicker.
+-- Fail-Closed on non-mana classes, dead/offline units, zero/non-finite maxPower, or missing/secret power.
+function RaidFrameModel.EvaluateLowMana(powerType, cur, maxP, wasLow, alive, connected)
+    if powerType ~= 0 or alive ~= true or connected ~= true then
+        return { low = false, pct = nil }
+    end
+    if type(cur) ~= "number" or cur ~= cur or cur < 0 or cur >= 1e12 then
+        return { low = false, pct = nil }
+    end
+    if type(maxP) ~= "number" or maxP ~= maxP or maxP <= 0 or maxP >= 1e12 then
+        return { low = false, pct = nil }
+    end
+    local pct = math_floor((cur / maxP) * 100 + 0.5)
+    if pct > 100 then pct = 100 end
+    if pct < 0 then pct = 0 end
+    local low
+    if wasLow == true then
+        low = (pct < 26)
+    else
+        low = (pct <= 20)
+    end
+    return { low = low, pct = pct }
 end

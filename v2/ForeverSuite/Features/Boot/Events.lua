@@ -309,10 +309,28 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.AutoGreetingModule:OnPlayerAuraChanged()
             ns.Features.QuestExtraModule:CheckXpBuffExpiry()
         end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitAura(unit)
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:power", "UNIT_POWER_UPDATE", function(_, unit)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
         if unit == "player" then ns.Features.CombatHudPack:RefreshCombo() end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitPower(unit)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v698:maxPower", "UNIT_MAXPOWER", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitPower(unit)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v698:displayPower", "UNIT_DISPLAYPOWER", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitPower(unit)
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:targetChanged", "PLAYER_TARGET_CHANGED", function()
         ns.Features.CombatHudPack:RefreshCombo()
@@ -333,6 +351,35 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
         if (unit == "target" or unit == "focus") and ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()
+        elseif ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitStatus(unit)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v698:unitConn", "UNIT_CONNECTION", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitStatus(unit)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v698:incomingRez", "INCOMING_RESURRECT_CHANGED", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnUnitStatus(unit)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v698:spellsChanged", "SPELLS_CHANGED", function()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnSpellsChanged()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v698:rolesAssigned", "PLAYER_ROLES_ASSIGNED", function()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnGroupRosterUpdate()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v698:leaderChanged", "PARTY_LEADER_CHANGED", function()
+        if ns.Features.RaidFrameSuite then
+            ns.Features.RaidFrameSuite:OnGroupRosterUpdate()
         end
     end)
     ns.Api.EventBus:OnEvent("v69:unitThreat", "UNIT_THREAT_SITUATION_UPDATE", function()

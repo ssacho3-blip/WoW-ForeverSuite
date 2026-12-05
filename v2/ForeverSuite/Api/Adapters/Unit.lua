@@ -726,3 +726,109 @@ function GameAdapters.OpenBlizzardClickCast()
     end
     return false, "UNAVAILABLE"
 end
+
+-- v6.9.8 Cell-Lite: Secret-safe party/raid unit status, role, and mana snapshot (Fail-Closed on missing/secret APIs).
+function GameAdapters.GetRaidUnitSnapshot(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return nil
+    end
+    if type(_G.UnitExists) == "function" then
+        local ex = SafeAPI.SafeRead(_G.UnitExists, unit)
+        if ex == UNAVAILABLE or not IsTruthy(ex) then
+            return nil
+        end
+    end
+    local connected = nil
+    if type(_G.UnitIsConnected) == "function" then
+        local c = SafeAPI.SafeRead(_G.UnitIsConnected, unit)
+        if c == UNAVAILABLE then
+            connected = nil
+        else
+            connected = IsTruthy(c)
+        end
+    end
+    local dead = nil
+    if type(_G.UnitIsDead) == "function" then
+        local d = SafeAPI.SafeRead(_G.UnitIsDead, unit)
+        if d == UNAVAILABLE then
+            dead = nil
+        else
+            dead = IsTruthy(d)
+        end
+    end
+    local ghost = nil
+    if type(_G.UnitIsGhost) == "function" then
+        local g = SafeAPI.SafeRead(_G.UnitIsGhost, unit)
+        if g == UNAVAILABLE then
+            ghost = nil
+        else
+            ghost = IsTruthy(g)
+        end
+    end
+    local guid = nil
+    if type(_G.UnitGUID) == "function" then
+        local gId = SafeAPI.SafeRead(_G.UnitGUID, unit)
+        if gId ~= UNAVAILABLE and type(gId) == "string" and gId ~= "" then
+            guid = gId
+        end
+    end
+    local incomingRez = false
+    if type(_G.UnitHasIncomingResurrection) == "function" then
+        local r = SafeAPI.SafeRead(_G.UnitHasIncomingResurrection, unit)
+        if r ~= UNAVAILABLE then
+            incomingRez = IsTruthy(r)
+        end
+    end
+    local inCombat = GameAdapters.IsUnitInCombatSafe(unit) == true
+    local role = nil
+    if type(_G.UnitGroupRolesAssigned) == "function" then
+        local rl = SafeAPI.SafeRead(_G.UnitGroupRolesAssigned, unit)
+        if rl ~= UNAVAILABLE and type(rl) == "string" and rl ~= "" and rl ~= "NONE" then
+            role = rl
+        end
+    end
+    local isLeader = false
+    if type(_G.UnitIsGroupLeader) == "function" then
+        local ld = SafeAPI.SafeRead(_G.UnitIsGroupLeader, unit)
+        if ld ~= UNAVAILABLE then
+            isLeader = IsTruthy(ld)
+        end
+    end
+    local powerType, powerCur, powerMax = nil, nil, nil
+    if type(_G.UnitPowerType) == "function" then
+        local okPT, pt = pcall(_G.UnitPowerType, unit)
+        if okPT and (not SafeAPI.IsSecret(pt)) and type(pt) == "number" then
+            powerType = pt
+        end
+    end
+    if powerType == 0 and type(_G.UnitPower) == "function" and type(_G.UnitPowerMax) == "function" then
+        local cur = SafeAPI.SafeRead(_G.UnitPower, unit, 0)
+        local maxP = SafeAPI.SafeRead(_G.UnitPowerMax, unit, 0)
+        if cur ~= UNAVAILABLE and maxP ~= UNAVAILABLE
+            and type(cur) == "number" and cur == cur
+            and type(maxP) == "number" and maxP == maxP and maxP > 0
+        then
+            powerCur = cur
+            powerMax = maxP
+        end
+    end
+    local usesMana = nil
+    if powerType ~= nil then
+        usesMana = (powerType == 0)
+    end
+    return {
+        guid = guid,
+        connected = connected,
+        dead = dead,
+        ghost = ghost,
+        alive = (dead == false) and (ghost == false),
+        incomingRez = incomingRez,
+        inCombat = inCombat,
+        role = role,
+        isLeader = isLeader,
+        powerType = powerType,
+        usesMana = usesMana,
+        powerCur = powerCur,
+        powerMax = powerMax,
+    }
+end

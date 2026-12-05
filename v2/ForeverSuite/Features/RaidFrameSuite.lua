@@ -46,6 +46,10 @@ local RaidFrameSuite = {
     activeCasts = {},
     rangeTicker = nil,
     friendlyRangeSpellId = nil,
+    playerCtx = {
+        partyBuffSpec = nil,
+        dispelSet = {},
+    },
 }
 ns.Features.RaidFrameSuite = RaidFrameSuite
 
@@ -67,22 +71,54 @@ local function IsInAnyGroup()
     return false
 end
 
-function RaidFrameSuite:ResolveRangeSpell()
+local function IsSpellKnownSafe(sid)
+    if C_Spell and type(C_Spell.IsSpellKnown) == "function" then
+        local k = ns.Api.SafeAPI.SafeRead(C_Spell.IsSpellKnown, sid)
+        return k ~= ns.Api.SafeAPI.UNAVAILABLE and (k == true or k == 1)
+    elseif type(_G.IsPlayerSpell) == "function" then
+        local k = ns.Api.SafeAPI.SafeRead(_G.IsPlayerSpell, sid)
+        return k ~= ns.Api.SafeAPI.UNAVAILABLE and (k == true or k == 1)
+    end
+    return false
+end
+
+local function IsGroupOrPlayerUnit(unit)
+    if type(unit) ~= "string" or unit == "" then
+        return false
+    end
+    if unit == "player" then
+        return true
+    end
+    if string.match(unit, "^party%d+$") ~= nil then
+        return true
+    end
+    if string.match(unit, "^raid%d+$") ~= nil then
+        return true
+    end
+    return false
+end
+
+function RaidFrameSuite:ResolvePlayerCapabilities()
     local cls = ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetPlayerClass()
     if not cls then
         self.friendlyRangeSpellId = nil
-        return nil
+        self.playerCtx = { partyBuffSpec = nil, dispelSet = {} }
+        return self.playerCtx
     end
-    self.friendlyRangeSpellId = ns.Domain.RaidFrameModel.ResolveFriendlyRangeSpell(cls, function(sid)
-        if C_Spell and type(C_Spell.IsSpellKnown) == "function" then
-            local k = ns.Api.SafeAPI.SafeRead(C_Spell.IsSpellKnown, sid)
-            return k ~= ns.Api.SafeAPI.UNAVAILABLE and (k == true or k == 1)
-        elseif type(_G.IsPlayerSpell) == "function" then
-            local k = ns.Api.SafeAPI.SafeRead(_G.IsPlayerSpell, sid)
-            return k ~= ns.Api.SafeAPI.UNAVAILABLE and (k == true or k == 1)
-        end
-        return false
-    end)
+    local model = ns.Domain.RaidFrameModel
+    self.friendlyRangeSpellId = model.ResolveFriendlyRangeSpell(cls, IsSpellKnownSafe)
+    self.playerCtx = {
+        partyBuffSpec = model.ResolvePlayerPartyBuffSpec(cls, IsSpellKnownSafe),
+        dispelSet = model.ResolvePlayerDispelSet(cls, IsSpellKnownSafe),
+    }
+    if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter and type(ns.Blizzard.UnitRaidFrameAdapter.SetPlayerContext) == "function" then
+        ns.Blizzard.UnitRaidFrameAdapter:SetPlayerContext(self.playerCtx)
+    end
+    return self.playerCtx
+end
+
+function RaidFrameSuite:ResolveRangeSpell()
+    self:ResolvePlayerCapabilities()
     return self.friendlyRangeSpellId
 end
 
@@ -95,6 +131,11 @@ function RaidFrameSuite:CollectAdapterOptions()
         rangeFade        = ps:Get("combat", "raidRangeFade") ~= false,
         playerDispelGlow = ps:Get("combat", "playerDispelGlow") ~= false,
         targetCombatIcon = ps:Get("combat", "targetCombatIcon") ~= false,
+        partyBuffMissing = ps:Get("combat", "raidPartyBuffMissing") ~= false,
+        partyDispelAlert = ps:Get("combat", "raidPartyDispelAlert") ~= false,
+        partyStatusTags  = ps:Get("combat", "raidPartyStatusTags") ~= false,
+        partyCornerAuras = ps:Get("combat", "raidPartyCornerAuras") ~= false,
+        playerCtx        = self.playerCtx,
         yieldedRaid      = IsYielded("raid_frame_skin"),
         yieldedUnit      = IsYielded("unit_frame_skin"),
         yieldedDispel    = IsYielded("raid_dispel_glow"),
@@ -282,6 +323,43 @@ function RaidFrameSuite:OnUnitHealth(unit)
     return 0
 end
 
+function RaidFrameSuite:OnUnitAura(unit)
+    if not IsGroupOrPlayerUnit(unit) then
+        return 0
+    end
+    if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter then
+        return ns.Blizzard.UnitRaidFrameAdapter:OnUnitAura(unit, self.playerCtx)
+    end
+    return 0
+end
+
+function RaidFrameSuite:OnUnitStatus(unit)
+    if not IsGroupOrPlayerUnit(unit) then
+        return 0
+    end
+    if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter then
+        return ns.Blizzard.UnitRaidFrameAdapter:OnUnitStatus(unit, self.playerCtx)
+    end
+    return 0
+end
+
+function RaidFrameSuite:OnUnitPower(unit)
+    if not IsGroupOrPlayerUnit(unit) then
+        return 0
+    end
+    if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter then
+        return ns.Blizzard.UnitRaidFrameAdapter:OnUnitPower(unit)
+    end
+    return 0
+end
+
+function RaidFrameSuite:OnSpellsChanged()
+    self:ResolvePlayerCapabilities()
+    if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter then
+        ns.Blizzard.UnitRaidFrameAdapter:RefreshAllCellInfo(self.playerCtx)
+    end
+end
+
 function RaidFrameSuite:OnTargetOrFocusChanged()
     if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter then
         ns.Blizzard.UnitRaidFrameAdapter:RefreshCombatBadges()
@@ -299,6 +377,7 @@ function RaidFrameSuite:OnGroupRosterUpdate()
     if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter then
         ns.Blizzard.UnitRaidFrameAdapter:ScanCompactFrames()
         ns.Blizzard.UnitRaidFrameAdapter:RefreshAllSelectionAndThreat()
+        ns.Blizzard.UnitRaidFrameAdapter:RefreshAllCellInfo(self.playerCtx, true)
     end
     self:SyncRangeTicker()
 end
@@ -318,6 +397,7 @@ function RaidFrameSuite:OnCombatStart()
     if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter then
         ns.Blizzard.UnitRaidFrameAdapter:RefreshCombatBadges()
         ns.Blizzard.UnitRaidFrameAdapter:RefreshAllSelectionAndThreat()
+        ns.Blizzard.UnitRaidFrameAdapter:RefreshAllCellInfo(self.playerCtx)
     end
     self:SyncRangeTicker(true)
 end
@@ -327,6 +407,7 @@ function RaidFrameSuite:OnCombatEnd()
     self:SyncRangeTicker(false)
     if ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter then
         ns.Blizzard.UnitRaidFrameAdapter:RefreshCombatBadges()
+        ns.Blizzard.UnitRaidFrameAdapter:RefreshAllCellInfo(self.playerCtx)
     end
 end
 

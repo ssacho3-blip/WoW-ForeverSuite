@@ -128,6 +128,67 @@ function GameAdapters.GetPlayerHelpfulAuras()
     return out
 end
 
+-- v6.9.8 Cell-Lite: Tri-state secret-safe unit aura scanner for party/raid frames.
+-- Returns (auras, allReadable):
+--   - `allReadable == true` ONLY if the entire unit aura list contained ZERO secret/unreadable rows or spell/name fields.
+--   - Missing-buff logic MUST require `allReadable == true` (Secret != Missing).
+--   - Individual readable rows still expose non-secret fields (dispelName, icon, finite duration/expirationTime) for dispel & corner badges.
+function GameAdapters.ScanUnitAurasForRaidFrame(unit, filter)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return {}, false
+    end
+    if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then
+        return {}, false
+    end
+    local f = (filter == "HARMFUL") and "HARMFUL" or "HELPFUL"
+    local out = {}
+    local allReadable = true
+    local sawEnd = false
+    for i = 1, 40 do
+        local a = SafeAPI.SafeRead(C_UnitAuras.GetAuraDataByIndex, unit, i, f)
+        if a == UNAVAILABLE then
+            allReadable = false
+            break
+        end
+        if a == nil then
+            sawEnd = true
+            break
+        end
+        if type(a) ~= "table" then
+            allReadable = false
+            break
+        end
+        local sidSecret = SafeAPI.IsSecret(a.spellId)
+        local nameSecret = SafeAPI.IsSecret(a.name)
+        if sidSecret or nameSecret then
+            allReadable = false
+        else
+            local sid = (type(a.spellId) == "number" and a.spellId > 0) and a.spellId or nil
+            local bName = (type(a.name) == "string" and a.name ~= "") and a.name or nil
+            local icon = (not SafeAPI.IsSecret(a.icon)) and a.icon or nil
+            local dispelName = (not SafeAPI.IsSecret(a.dispelName)) and type(a.dispelName) == "string" and a.dispelName or nil
+            local dur = (not SafeAPI.IsSecret(a.duration)) and type(a.duration) == "number" and a.duration == a.duration and a.duration or nil
+            local exp = (not SafeAPI.IsSecret(a.expirationTime)) and type(a.expirationTime) == "number" and a.expirationTime == a.expirationTime and a.expirationTime or nil
+            local instId = (not SafeAPI.IsSecret(a.auraInstanceID)) and a.auraInstanceID or nil
+            if sid or bName or dispelName then
+                out[#out + 1] = {
+                    spellId = sid,
+                    name = bName,
+                    icon = icon,
+                    dispelName = dispelName,
+                    duration = (dur and dur > 0 and dur < 1e9) and dur or nil,
+                    expirationTime = (exp and exp > 0 and exp < 1e12) and exp or nil,
+                    auraInstanceID = instId,
+                }
+            end
+        end
+    end
+    if not sawEnd then
+        allReadable = false
+    end
+    return out, allReadable
+end
+
 function GameAdapters.GetGatheringTrackers()
     local out = {}
     if not (C_Minimap and type(C_Minimap.GetNumTrackingTypes) == "function" and type(C_Minimap.GetTrackingInfo) == "function") then
