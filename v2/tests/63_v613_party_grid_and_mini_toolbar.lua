@@ -289,7 +289,7 @@ do
 end
 
 --------------------------------------------------------------------------------
--- 9. v6.14.1 Dual-Family Code Review Hardening Regressions
+-- 9. v6.15.0 Dual-Family Code Review Hardening Regressions
 --------------------------------------------------------------------------------
 do
     -- 9.1 PartyUnitButtonFactory:EnsureButtons defers creation during combat (Zero-Taint /reload-in-combat)
@@ -353,11 +353,91 @@ do
     _G.PartyFrame = origPF
 
     -- 9.4 W.Toast elevates to FULLSCREEN_DIALOG & SetIgnoreParentAlpha(true)
-    local toastFrame = ns.UI.Widgets.Toast("v6.14.1 완료 테스트", 1.5, "gold")
+    local toastFrame = ns.UI.Widgets.Toast("v6.15.0 완료 테스트", "본문", "GOLD", 1.5)
     assert(toastFrame ~= nil, "W.Toast returns frame")
     if type(toastFrame.GetFrameStrata) == "function" then
         assertEq(toastFrame:GetFrameStrata(), "FULLSCREEN_DIALOG", "W.Toast uses FULLSCREEN_DIALOG strata")
     end
 end
 
-print("PASS: 63_v613_party_grid_and_mini_toolbar (Cell/DandersFrames PartyGrid, v6.13.1 Quest Fixes & v6.14.1 Review Hardening verified)")
+--------------------------------------------------------------------------------
+-- 10. v6.15.0 Gemini 4 Carbon High Full Audit Fixes (P0/P1/P2 Regressions)
+--------------------------------------------------------------------------------
+do
+    -- 10.1 SafeAPI.CollectQuestLog supports 12.1 ReadyForTurnIn, isFailed (blocks false allDone), and numFulfilled >= numRequired
+    local origCQL = _G.C_QuestLog
+    _G.C_QuestLog = {
+        GetNumQuestLogEntries = function() return 3 end,
+        GetInfo = function(idx)
+            if idx == 1 then return { questID = 8801, title = "배달 퀘스트", level = 20, isHeader = false, isHidden = false } end
+            if idx == 2 then return { questID = 8802, title = "호위 실패", level = 20, isHeader = false, isHidden = false, isFailed = true } end
+            return { questID = 8803, title = "수집 지연", level = 20, isHeader = false, isHidden = false }
+        end,
+        GetQuestObjectives = function(qid)
+            if qid == 8801 then return {} end
+            if qid == 8802 then return { { text = "호위 완료 1/1", finished = true } } end
+            return { { text = "가죽 5/5", finished = false, numFulfilled = 5, numRequired = 5 } }
+        end,
+        IsComplete = function() return false end,
+        ReadyForTurnIn = function(qid) return qid == 8801 end,
+        GetLogIndexForQuestID = function(qid) return qid == 8801 and 1 or nil end,
+    }
+    local collected = ns.Api.SafeAPI.CollectQuestLog()
+    assertEq(#collected, 3, "CollectQuestLog reads all 3 quests")
+    assertEq(collected[1].isComplete, true, "0-objective quest with ReadyForTurnIn=true derives isComplete=true")
+    assertEq(collected[2].isFailed, true, "Failed escort quest preserves isFailed=true")
+    assertEq(collected[2].isComplete, false, "Failed quest MUST NOT flip to isComplete=true via allDone")
+    assertEq(collected[3].isComplete, true, "numFulfilled >= numRequired derives finished & isComplete=true")
+    assertEq(ns.Api.SafeAPI.IsQuestInLog(8801), true, "IsQuestInLog honors GetLogIndexForQuestID even when header collapsed")
+    _G.C_QuestLog = origCQL
+
+    -- 10.2 DirectorModel keeps questTracker bright (>=0.95) and DIALOGUE.toast visible (1.00)
+    assertEq(ns.Domain.DirectorModel.ALPHA_MATRIX.FISHING.questTracker, 0.95, "FISHING questTracker stays bright (0.95)")
+    assertEq(ns.Domain.DirectorModel.ALPHA_MATRIX.DIALOGUE.questTracker, 1.00, "DIALOGUE questTracker stays 1.00")
+    assertEq(ns.Domain.DirectorModel.ALPHA_MATRIX.DEAD.questTracker, 1.00, "DEAD questTracker stays 1.00")
+    assertEq(ns.Domain.DirectorModel.ALPHA_MATRIX.DIALOGUE.toast, 1.00, "DIALOGUE toast stays 1.00 (never invisible during NPC dialogue)")
+
+    -- 10.3 W.Toast priority guard: INFO cannot clobber active protected quest completion banner
+    local origNow = ns.Api.GameAdapters.GetMonotonicTime
+    ns.Api.GameAdapters.GetMonotonicTime = function() return 1000.0 end
+    local t1 = ns.UI.Widgets.Toast("★ 퀘스트 완료!", "중요 완료 배너", "SUCCESS", 5.0, { protectFromInfo = true })
+    ns.Api.GameAdapters.GetMonotonicTime = function() return 1000.2 end
+    ns.UI.Widgets.Toast("퀘스트 수집품 획득", "낮은 우선순위 정보", "INFO", 3.5)
+    assertEq(t1._title:GetText(), "★ 퀘스트 완료!", "INFO toast MUST NOT overwrite active protected quest completion toast")
+    ns.Api.GameAdapters.GetMonotonicTime = origNow
+
+    -- 10.4 UnitRaidFrameAdapter preserves IsMouseEnabled() == false on container/border frames (zero click-blocker wall)
+    local Adapter = ns.Blizzard.UnitRaidFrameAdapter
+    local origPF = _G.PartyFrame
+    local origBorder = _G.CompactPartyFrameBorderFrame
+    local pfMouse, borderMouse = false, false
+    _G.PartyFrame = {
+        SetAlpha = function() end,
+        IsMouseEnabled = function() return pfMouse end,
+        EnableMouse = function(_, en) pfMouse = en end,
+        IsForbidden = function() return false end,
+        HookScript = function() end,
+    }
+    _G.CompactPartyFrameBorderFrame = {
+        SetAlpha = function() end,
+        IsMouseEnabled = function() return borderMouse end,
+        EnableMouse = function(_, en) borderMouse = en end,
+        IsForbidden = function() return false end,
+    }
+    Adapter:SetBlizzardPartyHidden(true)
+    Adapter:SetBlizzardPartyHidden(false)
+    assertEq(pfMouse, false, "PartyFrame originally mouse-disabled stays mouse-disabled after restore")
+    assertEq(borderMouse, false, "CompactPartyFrameBorderFrame stays mouse-disabled after restore")
+    _G.PartyFrame = origPF
+    _G.CompactPartyFrameBorderFrame = origBorder
+
+    -- 10.5 Dead unit clears power bar color/ratio cleanly in PartyGridModel
+    local deadVis = ns.Domain.PartyGridModel.EvaluateUnitVisual({
+        exists = true, unit = "party2", name = "전사", classFile = "WARRIOR",
+        connected = true, alive = false, dead = true, inRange = true,
+        powerType = 1, powerCur = 80, powerMax = 100,
+    }, nil)
+    assertEq(deadVis.powerRatio, 0, "Dead unit powerRatio drops to 0")
+end
+
+print("PASS: 63_v613_party_grid_and_mini_toolbar (Cell/DandersFrames PartyGrid, v6.13.1 Quest Fixes, v6.14.1 Review & v6.15.0 Carbon Audit Hardening verified)")

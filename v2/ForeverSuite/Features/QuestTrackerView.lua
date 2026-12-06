@@ -176,6 +176,19 @@ function QuestTrackerView:SyncDockAnchor(anchor)
     ns.Secure.QuestItemDock:SetAnchorFromRect(left, right, top, screenW, screenH)
 end
 
+local function LiftDifficultyColor(item)
+    local diffCol = (type(item) == "table" and type(item.difficultyColor) == "table") and item.difficultyColor or nil
+    if not diffCol then return nil end
+    if item.difficultyTone == "gray" then
+        return { 0.82, 0.84, 0.88, 1.00 }
+    elseif item.difficultyTone == "green" then
+        return { 0.40, 0.94, 0.44, 1.00 }
+    elseif item.difficultyTone == "red" then
+        return { 1.00, 0.44, 0.44, 1.00 }
+    end
+    return diffCol
+end
+
 -- Own Zero-Taint Quest Detail Card (Contract C2: NEVER calls QuestMapFrame_OpenToQuestDetails or SetSelectedQuest)
 function QuestTrackerView:ShowDetailCard(item)
     if type(item) ~= "table" or type(item.questID) ~= "number" then
@@ -222,11 +235,8 @@ function QuestTrackerView:ShowDetailCard(item)
     local card = self.detailCard
     card._questID = item.questID
     card._title:SetText(tostring(item.rawTitle or item.title or ("퀘스트 #" .. tostring(item.questID))))
-    if type(item.difficultyColor) == "table" then
-        card._title:SetTextColor(item.difficultyColor[1], item.difficultyColor[2], item.difficultyColor[3], 1)
-    else
-        card._title:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
-    end
+    local cardCol = LiftDifficultyColor(item) or T.TEXT.GOLD
+    card._title:SetTextColor(cardCol[1], cardCol[2], cardCol[3], 1)
     local statusTxt = item.isComplete and "완료 가능" or (item.isFailed and "실패" or "진행 중")
     card._meta:SetText(
         "ID #" .. tostring(item.questID) .. " · " .. tostring(item.zone or "기타")
@@ -660,7 +670,7 @@ local function ShowRowTooltip(rowBtn)
     pcall(function()
         _G.GameTooltip:SetOwner(rowBtn, "ANCHOR_LEFT")
         _G.GameTooltip:ClearLines()
-        local titleCol = (type(item.difficultyColor) == "table") and item.difficultyColor or T.TEXT.GOLD
+        local titleCol = LiftDifficultyColor(item) or T.TEXT.GOLD
         _G.GameTooltip:AddLine(tostring(item.rawTitle or item.title or "퀘스트"), titleCol[1], titleCol[2], titleCol[3])
         local sub = tostring(item.zone or "기타")
         if type(item.level) == "number" and item.level > 0 then
@@ -981,16 +991,11 @@ function QuestTrackerView:Render(quests, opts)
                     tostring(item.title):gsub("^%[%d+%] ", "")
             end
             local marker = item.isSuperTracked and "★ " or (item.isComplete and "V " or "")
-            local diffCol = (type(item.difficultyColor) == "table") and item.difficultyColor or nil
-            -- Lift low-contrast gray/dark-green difficulty tints for crisp legibility on obsidian scrim
-            if diffCol and item.difficultyTone == "gray" then
-                diffCol = { 0.82, 0.84, 0.88, 1.00 }
-            elseif diffCol and item.difficultyTone == "green" then
-                diffCol = { 0.40, 0.94, 0.44, 1.00 }
-            end
-            -- Classic Original Quest Difficulty Colors for title & level badge; preserve bright cues for complete/failed
+            local diffCol = LiftDifficultyColor(item)
+            -- Classic Original Quest Difficulty Colors for title & level badge; preserve bright gold on super-tracked & bright cues for complete/failed
             local titleCol = item.isFailed and T.SEMANTIC.DANGER
-                or (item.isComplete and { 0.44, 1.00, 0.64, 1.00 } or (diffCol or theme.tc))
+                or (item.isComplete and { 0.44, 1.00, 0.64, 1.00 }
+                    or (item.isSuperTracked and T.TEXT.GOLD or (diffCol or theme.tc)))
             local rightCol = item.isComplete and { 0.44, 1.00, 0.64, 1.00 }
                 or (item.isFailed and T.SEMANTIC.DANGER or (diffCol or theme.rc))
             if item.visualState == "quest_active" and diffCol then

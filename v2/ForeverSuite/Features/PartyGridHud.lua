@@ -112,12 +112,20 @@ local function SafeReadRaidTargetIndex(unit)
     return nil
 end
 
+local function MaskPlainNumber(v)
+    if type(v) == "number" and not ns.Api.SafeAPI.IsSecret(v) then
+        return v
+    end
+    return nil
+end
+
 local function CollectRawLiveBars(unit)
     local raw = {}
     if type(_G.UnitHealth) == "function" and type(_G.UnitHealthMax) == "function" then
         local okC, hc = pcall(_G.UnitHealth, unit)
         local okM, hm = pcall(_G.UnitHealthMax, unit)
-        if okC and okM and hc ~= nil and hm ~= nil then
+        -- WoW 12.1 Secret Values forbid `~= nil` direct comparison; type() returns plain string safely
+        if okC and okM and type(hc) ~= "nil" and type(hm) ~= "nil" then
             raw.hpCur = hc
             raw.hpMax = hm
         end
@@ -125,7 +133,7 @@ local function CollectRawLiveBars(unit)
     if type(_G.UnitPower) == "function" and type(_G.UnitPowerMax) == "function" then
         local okC, pc = pcall(_G.UnitPower, unit)
         local okM, pm = pcall(_G.UnitPowerMax, unit)
-        if okC and okM and pc ~= nil and pm ~= nil then
+        if okC and okM and type(pc) ~= "nil" and type(pm) ~= "nil" then
             raw.powerCur = pc
             raw.powerMax = pm
         end
@@ -133,12 +141,12 @@ local function CollectRawLiveBars(unit)
     return raw
 end
 
-local function CollectLiveUnitSnapshot(unit)
+local function CollectLiveUnitSnapshot(unit, auraCache, rescanAuras)
     if not SafeReadUnitExists(unit) then
         return { exists = false, unit = unit }
     end
-    local ga = ns.Api.GameAdapters
-    local snap = (type(ga.GetRaidUnitSnapshot) == "function") and ga.GetRaidUnitSnapshot(unit) or {}
+    local ga = ns.Api and ns.Api.GameAdapters
+    local snap = (ga and type(ga.GetRaidUnitSnapshot) == "function") and ga.GetRaidUnitSnapshot(unit) or {}
     if type(snap) ~= "table" then snap = {} end
 
     local name = unit
@@ -149,11 +157,23 @@ local function CollectLiveUnitSnapshot(unit)
         end
     end
 
-    local helpful, hReadable = {}, false
-    local harmful, dReadable = {}, false
-    if type(ga.ScanUnitAurasForRaidFrame) == "function" then
-        helpful, hReadable = ga.ScanUnitAurasForRaidFrame(unit, "HELPFUL")
-        harmful, dReadable = ga.ScanUnitAurasForRaidFrame(unit, "HARMFUL")
+    local cached = (type(auraCache) == "table") and auraCache[unit] or nil
+    local helpful, harmful, aurasReadable
+    if (not rescanAuras) and type(cached) == "table" then
+        helpful = cached.helpful
+        harmful = cached.harmful
+        aurasReadable = cached.readable == true
+    else
+        local hReadable, dReadable = false, false
+        helpful, harmful = {}, {}
+        if ga and type(ga.ScanUnitAurasForRaidFrame) == "function" then
+            helpful, hReadable = ga.ScanUnitAurasForRaidFrame(unit, "HELPFUL")
+            harmful, dReadable = ga.ScanUnitAurasForRaidFrame(unit, "HARMFUL")
+        end
+        aurasReadable = (hReadable == true) and (dReadable == true)
+        if type(auraCache) == "table" then
+            auraCache[unit] = { helpful = helpful, harmful = harmful, readable = aurasReadable }
+        end
     end
 
     return {
@@ -169,19 +189,20 @@ local function CollectLiveUnitSnapshot(unit)
         dead = snap.dead == true,
         ghost = snap.ghost == true,
         inRange = SafeReadUnitInRange(unit),
-        hpCur = snap.hpCur,
-        hpMax = snap.hpMax,
-        powerType = snap.powerType,
+        hpCur = MaskPlainNumber(snap.hpCur),
+        hpMax = MaskPlainNumber(snap.hpMax),
+        hpPct = MaskPlainNumber(snap.hpPct),
+        powerType = MaskPlainNumber(snap.powerType),
         usesMana = snap.usesMana == true,
-        powerCur = snap.powerCur,
-        powerMax = snap.powerMax,
+        powerCur = MaskPlainNumber(snap.powerCur),
+        powerMax = MaskPlainNumber(snap.powerMax),
         isTarget = SafeReadIsTarget(unit),
         threatStatus = SafeReadThreatStatus(unit),
         hasIncomingRes = SafeReadIncomingRes(unit),
-        readyStatus = (type(ga.GetReadyCheckStatusSafe) == "function") and ga.GetReadyCheckStatusSafe(unit) or nil,
+        readyStatus = (ga and type(ga.GetReadyCheckStatusSafe) == "function") and ga.GetReadyCheckStatusSafe(unit) or nil,
         helpfulAuras = helpful,
         harmfulAuras = harmful,
-        aurasReadable = (hReadable == true) and (dReadable == true),
+        aurasReadable = aurasReadable,
     }
 end
 
@@ -275,6 +296,21 @@ function PartyGridHud:EnsureToolsPopup()
         self.markBtns[i] = btn
     end
 
+    if type(popup.HookScript) == "function" then
+        pcall(popup.HookScript, popup, "OnHide", function()
+            local bar = PartyGridHud.anchorFrame
+            local unlocked = ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() == true
+            local hovered = false
+            if bar and type(bar.IsMouseOver) == "function" then
+                local ok, over = pcall(bar.IsMouseOver, bar)
+                hovered = ok and over == true
+            end
+            if type(PartyGridHud._setHandleAlpha) == "function" then
+                PartyGridHud._setHandleAlpha((unlocked or hovered) and 1.0 or 0.28)
+            end
+        end)
+    end
+
     popup:Hide()
     self.toolsPopup = popup
     self.markPopup = popup
@@ -320,6 +356,7 @@ function PartyGridHud:Init()
         PartyGridHud:ToggleToolsPopup()
     end, "파티 도구 열기 (가로/세로 · 징표 · 준비확인 · 풀10 · 버프 · 리셋)", { ghost = true })
     gearBtn:SetPoint("RIGHT", bar, "RIGHT", -1, 0)
+    titleLbl:SetPoint("RIGHT", gearBtn, "LEFT", -2, 0)
     local gearTex = gearBtn:CreateTexture(nil, "ARTWORK")
     gearTex:SetSize(12, 12)
     gearTex:SetPoint("CENTER", gearBtn, "CENTER", 0, 0)
@@ -336,6 +373,8 @@ function PartyGridHud:Init()
             pcall(bar.SetAlpha, bar, a)
         end
     end
+    self._setHandleAlpha = SetHandleAlpha
+    self._auraCache = {}
     bar:SetScript("OnEnter", function() SetHandleAlpha(1.0) end)
     bar:SetScript("OnLeave", function()
         local unlocked = ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() == true
@@ -394,16 +433,35 @@ function PartyGridHud:StopRangeTicker()
     end
 end
 
+local function HasVisibleButtonsOnScreen()
+    local factory = ns.Secure and ns.Secure.PartyUnitButtonFactory
+    if not (factory and type(factory.buttons) == "table") then
+        return false
+    end
+    for i = 1, #factory.buttons do
+        local b = factory.buttons[i]
+        if b and type(b.IsShown) == "function" then
+            local ok, shown = pcall(b.IsShown, b)
+            if ok and shown == true then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function PartyGridHud:SyncRangeTicker()
-    local need = IsEnabled() and IsInPartyOnly() and (not self.previewMode)
+    local combatFallback = ns.Api.SafeAPI.InCombat() and HasVisibleButtonsOnScreen()
+    local need = ((IsEnabled() and IsInPartyOnly()) or combatFallback) and (not self.previewMode)
     if need then
         if not self.rangeTicker then
             self.rangeTicker = ns.Api.GameAdapters.StartTicker(RANGE_TICK_SEC, function()
-                if (not IsEnabled()) or (not IsInPartyOnly()) or PartyGridHud.previewMode then
+                local active = (IsEnabled() and IsInPartyOnly()) or (ns.Api.SafeAPI.InCombat() and HasVisibleButtonsOnScreen())
+                if (not active) or PartyGridHud.previewMode then
                     PartyGridHud:StopRangeTicker()
                     return
                 end
-                PartyGridHud:RefreshVisuals()
+                PartyGridHud:RefreshVisuals(false)
             end)
         end
     else
@@ -453,6 +511,12 @@ function PartyGridHud:SyncLayout()
     if self.anchorFrame and type(self.anchorFrame.SetWidth) == "function" and type(geo.toolbarWidth) == "number" then
         pcall(self.anchorFrame.SetWidth, self.anchorFrame, geo.toolbarWidth)
     end
+    -- Prevent edge drag pile-up: keep full 5-cell grid footprint clamped inside screen bounds
+    if self.anchorFrame and type(self.anchorFrame.SetClampRectInsets) == "function" then
+        local rightPad = math.max(0, (geo.totalWidth or 128) - (geo.toolbarWidth or 128))
+        local bottomPad = math.max(0, (geo.totalHeight or 290) - ANCHOR_H)
+        pcall(self.anchorFrame.SetClampRectInsets, self.anchorFrame, 0, rightPad, 0, -bottomPad)
+    end
 
     local slotExists = nil
     if mode == "group" then
@@ -484,10 +548,18 @@ function PartyGridHud:SyncLayout()
                 and (not ns.Api.SafeAPI.IsSecret(uL)) and (not ns.Api.SafeAPI.IsSecret(uT))
                 and type(l) == "number" and type(t) == "number" and type(uL) == "number" and type(uT) == "number"
             then
+                local effScale = 1.0
+                if type(self.anchorFrame.GetEffectiveScale) == "function" and type(_G.UIParent.GetEffectiveScale) == "function" then
+                    local okAS, aS = pcall(self.anchorFrame.GetEffectiveScale, self.anchorFrame)
+                    local okUS, uS = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+                    if okAS and okUS and type(aS) == "number" and type(uS) == "number" and aS > 0 and uS > 0 then
+                        effScale = aS / uS
+                    end
+                end
                 anchorPt = "TOPLEFT"
                 anchorRel = "TOPLEFT"
-                anchorX = l - uL
-                anchorY = t - uT
+                anchorX = l - (uL / effScale)
+                anchorY = t - (uT / effScale)
             end
         end
         ns.Secure.PartyUnitButtonFactory:ApplyLayout({
@@ -506,17 +578,29 @@ function PartyGridHud:SyncLayout()
 
     self:SyncBlizzardSuppression()
     self:SyncRangeTicker()
-    if mode ~= "hidden" then
-        self:RefreshVisuals()
+    if mode ~= "hidden" or (ns.Api.SafeAPI.InCombat() and HasVisibleButtonsOnScreen()) then
+        self:RefreshVisuals(true)
     end
     return mode
 end
 
-function PartyGridHud:RefreshVisuals()
+local PREVIEW_FALLBACK_CTX = {
+    dispelSet = { Magic = true, Curse = true, Poison = true, Disease = true },
+    partyBuffSpec = {
+        label = "인내",
+        requiresMana = false,
+        spellIds = { 1243, 21562 },
+        names = { "신의 권능: 인내", "인내의 기원" },
+        icon = "Interface\\Icons\\Spell_Holy_WordFortitude",
+    },
+}
+
+function PartyGridHud:RefreshVisuals(rescanAuras)
     if not self.anchorFrame then
         return 0
     end
-    if not IsEnabled() then
+    local combatFrozenGuard = ns.Api.SafeAPI.InCombat() and HasVisibleButtonsOnScreen()
+    if (not IsEnabled()) and (not combatFrozenGuard) then
         return 0
     end
     local factory = ns.Secure and ns.Secure.PartyUnitButtonFactory
@@ -529,8 +613,12 @@ function PartyGridHud:RefreshVisuals()
 
     if self.previewMode then
         local snaps = model.BuildPreviewSnapshots()
+        local pCtx = self.playerCtx
+        if type(pCtx) ~= "table" or (type(pCtx.dispelSet) ~= "table") or (not pCtx.dispelSet.Magic) then
+            pCtx = PREVIEW_FALLBACK_CTX
+        end
         for i = 1, #snaps do
-            local vis = model.EvaluateUnitVisual(snaps[i], self.playerCtx)
+            local vis = model.EvaluateUnitVisual(snaps[i], pCtx)
             if factory:RenderSlotVisual(i, vis) then
                 updated = updated + 1
             end
@@ -538,13 +626,15 @@ function PartyGridHud:RefreshVisuals()
         return updated
     end
 
-    if not IsInPartyOnly() then
+    if (not IsInPartyOnly()) and (not combatFrozenGuard) then
         return 0
     end
 
+    self._auraCache = self._auraCache or {}
+    local doAuras = (rescanAuras ~= false)
     for i = 1, #model.SLOTS do
         local unit = model.SLOTS[i]
-        local snap = CollectLiveUnitSnapshot(unit)
+        local snap = CollectLiveUnitSnapshot(unit, self._auraCache, doAuras)
         if snap and snap.exists then
             local vis = model.EvaluateUnitVisual(snap, self.playerCtx)
             local liveRaw = CollectRawLiveBars(unit)
@@ -556,17 +646,21 @@ function PartyGridHud:RefreshVisuals()
     return updated
 end
 
-function PartyGridHud:RefreshUnit(unit)
-    if self.previewMode or (not IsEnabled()) or (not IsInPartyOnly()) then
+function PartyGridHud:RefreshUnit(unit, rescanAuras)
+    local combatFrozenGuard = ns.Api.SafeAPI.InCombat() and HasVisibleButtonsOnScreen()
+    if self.previewMode or ((not IsEnabled() or not IsInPartyOnly()) and (not combatFrozenGuard)) then
         return 0
     end
     if ns.Api.SafeAPI.IsSecret(unit) or type(unit) ~= "string" then
         return 0
     end
+    self:ResolvePlayerContext()
+    self._auraCache = self._auraCache or {}
+    local doAuras = (rescanAuras == true)
     local slots = ns.Domain.PartyGridModel.SLOTS
     for i = 1, #slots do
         if slots[i] == unit then
-            local snap = CollectLiveUnitSnapshot(unit)
+            local snap = CollectLiveUnitSnapshot(unit, self._auraCache, doAuras)
             if snap and snap.exists then
                 local vis = ns.Domain.PartyGridModel.EvaluateUnitVisual(snap, self.playerCtx)
                 local liveRaw = CollectRawLiveBars(unit)
@@ -645,11 +739,19 @@ function PartyGridHud:HandleSlash(arg)
         self:SyncLayout()
         ns.Api.SafeAPI.Print("파티창 배치: 세로(5×1)")
     elseif sub == "off" or sub == "hide" then
+        if ns.Api.SafeAPI.InCombat() then
+            ns.Api.SafeAPI.Print("전투 중에는 파티창을 끄거나 켤 수 없습니다. 전투 종료 후 다시 시도하세요.")
+            return
+        end
         ns.Api.ProfileStore:Set("combat", "showPartyGrid", false)
         self.previewMode = false
         self:SyncLayout()
         ns.Api.SafeAPI.Print("독립 Cell/DandersFrames 파티창 OFF (블리자드 기본 파티창 복원)")
     elseif sub == "on" or sub == "show" then
+        if ns.Api.SafeAPI.InCombat() then
+            ns.Api.SafeAPI.Print("전투 중에는 파티창을 끄거나 켤 수 없습니다. 전투 종료 후 다시 시도하세요.")
+            return
+        end
         ns.Api.ProfileStore:Set("combat", "showPartyGrid", true)
         self:SyncLayout()
         ns.Api.SafeAPI.Print("독립 Cell/DandersFrames 파티창 ON")

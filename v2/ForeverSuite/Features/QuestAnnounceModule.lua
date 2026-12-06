@@ -32,7 +32,7 @@ local function GetNow()
 end
 
 local function CanAnnounceToParty()
-    if ns.Api.ProfileStore:Get("social", "questAnnounceParty") ~= true then
+    if ns.Api.ProfileStore:Get("social", "questAnnounceParty") == false then
         return false
     end
     if not ns.Api.GameAdapters.IsInGroupSafe() or ns.Api.GameAdapters.IsInRaidSafe() then
@@ -96,6 +96,8 @@ function QuestAnnounceModule:FlushPending()
                         self.sentCount = self.sentCount + 1
                     elseif status == "LOCKED" then
                         lockedMidFlush = true
+                        kept[#kept + 1] = entry
+                    else
                         kept[#kept + 1] = entry
                     end
                 end

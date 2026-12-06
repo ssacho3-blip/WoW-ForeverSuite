@@ -3,9 +3,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::env;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
+#[cfg(target_os = "windows")]
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+#[cfg(target_os = "windows")]
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 #[cfg(target_os = "windows")]
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -51,6 +55,8 @@ struct SwapJournal {
     parking_dir: String,
     staging_dir: String,
     addons: Vec<String>,
+    #[serde(default)]
+    preexisting_addons: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -277,21 +283,29 @@ fn verify_embedded_zip_structure<R: Read + Seek>(archive: &mut ZipArchive<R>) ->
                 bail!("보안 차단: 압축 해제 용량이 512MB 제한을 초과합니다.");
             }
             let norm = clean.to_string_lossy().replace('\\', "/");
-            for addon in EXPECTED_ADDONS {
-                let suffix = format!("/v2/{addon}/{addon}.toc");
-                if norm.ends_with(&suffix) {
-                    found_tocs.insert((*addon).to_string());
-                    if *addon == "ForeverSuite" {
-                        let mut text = String::new();
-                        entry.read_to_string(&mut text)?;
-                        for line in text.trim_start_matches('\u{feff}').lines() {
-                            if let Some(rest) = line.trim().strip_prefix("##") {
-                                if let Some(val) = rest.trim().strip_prefix("Version:") {
-                                    core_version = Some(val.trim().to_string());
-                                    break;
-                                }
+            let parts: Vec<&str> = norm.split('/').collect();
+            if parts.len() == 4 && parts[1] == "v2" {
+                let addon = parts[2];
+                if EXPECTED_ADDONS.contains(&addon) && parts[3] == format!("{addon}.toc") {
+                    found_tocs.insert(addon.to_string());
+                    let mut text = String::new();
+                    entry.read_to_string(&mut text)?;
+                    let mut toc_ver: Option<String> = None;
+                    for line in text.trim_start_matches('\u{feff}').lines() {
+                        if let Some(rest) = line.trim().strip_prefix("##") {
+                            if let Some(val) = rest.trim().strip_prefix("Version:") {
+                                toc_ver = Some(val.trim().to_string());
+                                break;
                             }
                         }
+                    }
+                    let ver = toc_ver.with_context(|| format!("TOC 버전 누락: {addon}.toc"))?;
+                    if let Some(ref existing) = core_version {
+                        if existing != &ver {
+                            bail!("내장 패키지 TOC 버전 불일치: {addon}.toc={ver} (기준={existing})");
+                        }
+                    } else {
+                        core_version = Some(ver);
                     }
                 }
             }
@@ -491,6 +505,108 @@ fn backup_wtf_to_zip(wtf_dir: &Path, backup_dir: &Path, ts: u64) -> Result<Optio
     Ok(Some(final_zip))
 }
 
+struct InstallerLock {
+    _file: File,
+    #[cfg(not(target_os = "windows"))]
+    path: PathBuf,
+}
+
+impl InstallerLock {
+    fn acquire(backup_dir: &Path) -> Result<Self> {
+        fs::create_dir_all(backup_dir)?;
+        let lock_path = backup_dir.join("installer.lock");
+        #[cfg(target_os = "windows")]
+        {
+            // share_mode(0) holds an OS kernel exclusive handle lock that auto-releases even on hard crash
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .share_mode(0)
+                .open(&lock_path)
+                .map_err(|e| {
+                    anyhow::anyhow!(
+                        "이미 ForeverSuite 설치 프로그램이 실행 중이거나 잠금 파일을 열 수 없습니다 ({e}). 기존 설치 창이 끝날 때까지 기다려 주세요."
+                    )
+                })?;
+            let _ = write!(file, "pid={}\n", std::process::id());
+            Ok(Self { _file: file })
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&lock_path)
+                .map_err(|e| {
+                    anyhow::anyhow!(
+                        "이미 ForeverSuite 설치 프로그램이 실행 중입니다 ({e})."
+                    )
+                })?;
+            let _ = write!(file, "pid={}\n", std::process::id());
+            Ok(Self {
+                _file: file,
+                path: lock_path,
+            })
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+impl Drop for InstallerLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+fn probe_dir_writable(dir: &Path, ts: u64) -> Result<()> {
+    fs::create_dir_all(dir).map_err(|e| {
+        if e.kind() == io::ErrorKind::PermissionDenied {
+            anyhow::anyhow!(
+                "설치 폴더 쓰기 권한이 없습니다 ({}). 설치 파일을 우클릭 → '관리자 권한으로 실행'해 주세요.",
+                dir.display()
+            )
+        } else {
+            anyhow::anyhow!("설치 폴더를 생성할 수 없습니다 ({}): {e}", dir.display())
+        }
+    })?;
+    let probe = dir.join(format!("._fs_write_probe_{}_{ts}.tmp", std::process::id()));
+    let write_res = File::create(&probe);
+    match write_res {
+        Ok(mut f) => {
+            let _ = f.write_all(b"ok");
+            drop(f);
+            let _ = fs::remove_file(&probe);
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+            bail!(
+                "설치 폴더 쓰기 권한이 없습니다 ({}). 설치 파일을 우클릭 → '관리자 권한으로 실행'해 주세요.",
+                dir.display()
+            );
+        }
+        Err(e) => bail!("설치 폴더 쓰기 점검 실패 ({}): {e}", dir.display()),
+    }
+}
+
+fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = target.parent().context("파일 상위 폴더를 확인할 수 없습니다.")?;
+    let name = target
+        .file_name()
+        .and_then(|s| s.to_str())
+        .context("잘못된 대상 파일 이름")?;
+    let tmp = parent.join(format!(".{name}.{}.tmp", std::process::id()));
+    {
+        let mut f = File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    if target.exists() {
+        let _ = fs::remove_file(target);
+    }
+    fs::rename(&tmp, target)?;
+    Ok(())
+}
+
 fn is_safe_direct_child_with_prefix(parent: &Path, child: &Path, prefix: &str) -> bool {
     let Some(name) = child.file_name().and_then(|s| s.to_str()) else {
         return false;
@@ -498,9 +614,28 @@ fn is_safe_direct_child_with_prefix(parent: &Path, child: &Path, prefix: &str) -
     if !name.starts_with(prefix) || name.contains("..") {
         return false;
     }
-    match (parent.canonicalize(), child.parent().and_then(|p| p.canonicalize().ok())) {
-        (Ok(p_can), Some(cp_can)) => p_can == cp_can,
-        _ => child.parent() == Some(parent),
+    // Reject symlinks and Windows NTFS Junctions (FILE_ATTRIBUTE_REPARSE_POINT = 0x0400)
+    if let Ok(meta) = fs::symlink_metadata(child) {
+        if meta.file_type().is_symlink() {
+            return false;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+            if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                return false;
+            }
+        }
+    }
+    match (parent.canonicalize(), child.canonicalize()) {
+        (Ok(p_can), Ok(c_can)) => c_can.parent() == Some(p_can.as_path()),
+        _ => match (
+            parent.canonicalize(),
+            child.parent().and_then(|p| p.canonicalize().ok()),
+        ) {
+            (Ok(p_can), Some(cp_can)) => p_can == cp_can,
+            _ => child.parent() == Some(parent),
+        },
     }
 }
 
@@ -510,37 +645,53 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
     }
     let raw = fs::read_to_string(journal_path)?;
     let expected_set: HashSet<&str> = EXPECTED_ADDONS.iter().copied().collect();
-    if let Ok(journal) = serde_json::from_str::<SwapJournal>(&raw) {
-        let parking = PathBuf::from(&journal.parking_dir);
-        if parking.is_dir() {
-            if !is_safe_direct_child_with_prefix(addons_dir, &parking, "._fs_parking_") {
-                bail!("보안 차단: swap_journal.json의 parking_dir 경로가 AddOns 내부가 아닙니다.");
+    // Fail-Closed: never silently discard a corrupt/tampered swap_journal.json
+    let journal: SwapJournal = serde_json::from_str(&raw).with_context(|| {
+        format!(
+            "보안/무결성 차단: 손상되었거나 변조된 swap_journal.json 감지 ({}). 이전 설치 상태를 확인한 뒤 수동 점검해 주세요.",
+            journal_path.display()
+        )
+    })?;
+    let preexisting_set: HashSet<&str> = journal.preexisting_addons.iter().map(String::as_str).collect();
+    let has_preexisting_record = !journal.preexisting_addons.is_empty();
+
+    let parking = PathBuf::from(&journal.parking_dir);
+    if parking.exists() {
+        if !is_safe_direct_child_with_prefix(addons_dir, &parking, "._fs_parking_") {
+            bail!("보안 차단: swap_journal.json의 parking_dir 경로가 AddOns 내부가 아닙니다.");
+        }
+        println!("[복구] 이전 설치 중단 저널을 감지하여 안전하게 전체 롤백합니다...");
+        for addon in &journal.addons {
+            if !expected_set.contains(addon.as_str()) {
+                bail!("보안 차단: swap_journal.json에 허용되지 않은 애드온 이름이 포함됨: {addon}");
             }
-            println!("[복구] 이전 설치 중단 저널을 감지하여 안전하게 전체 롤백합니다...");
-            for addon in &journal.addons {
-                if !expected_set.contains(addon.as_str()) {
-                    bail!("보안 차단: swap_journal.json에 허용되지 않은 애드온 이름이 포함됨: {addon}");
-                }
-                let live = addons_dir.join(addon);
-                let parked = parking.join(addon);
-                if parked.exists() {
-                    if live.exists() {
-                        // Mid-Phase-2 crash: remove partially promoted new folder before restoring old parked copy
-                        fs::remove_dir_all(&live).with_context(|| {
-                            format!("중단 복구 중 부분 교체 폴더 제거 실패: {}", live.display())
-                        })?;
-                    }
-                    fs::rename(&parked, &live).with_context(|| {
-                        format!("중단 복구 중 이전 애드온 복원 실패: {addon}")
+            let live = addons_dir.join(addon);
+            let parked = parking.join(addon);
+            if parked.exists() {
+                if live.exists() {
+                    // Mid-Phase-2 crash: remove partially promoted new folder before restoring old parked copy
+                    fs::remove_dir_all(&live).with_context(|| {
+                        format!("중단 복구 중 부분 교체 폴더 제거 실패: {}", live.display())
                     })?;
                 }
+                fs::rename(&parked, &live).with_context(|| {
+                    format!("중단 복구 중 이전 애드온 복원 실패: {addon}")
+                })?;
+            } else if has_preexisting_record && !preexisting_set.contains(addon.as_str()) && live.exists() {
+                // Mid-Phase-2 crash on a brand-new addon that did not exist before swap: remove orphan
+                fs::remove_dir_all(&live).with_context(|| {
+                    format!("중단 복구 중 신규 부분 승격 폴더 제거 실패: {}", live.display())
+                })?;
             }
-            let _ = fs::remove_dir_all(&parking);
         }
-        let staging = PathBuf::from(&journal.staging_dir);
-        if staging.is_dir() && is_safe_direct_child_with_prefix(addons_dir, &staging, "._fs_staging_") {
-            let _ = fs::remove_dir_all(&staging);
+        let _ = fs::remove_dir_all(&parking);
+    }
+    let staging = PathBuf::from(&journal.staging_dir);
+    if staging.exists() {
+        if !is_safe_direct_child_with_prefix(addons_dir, &staging, "._fs_staging_") {
+            bail!("보안 차단: swap_journal.json의 staging_dir 경로가 AddOns 내부가 아닙니다.");
         }
+        let _ = fs::remove_dir_all(&staging);
     }
     let _ = fs::remove_file(journal_path);
     Ok(())
@@ -559,32 +710,42 @@ fn atomic_swap_addons(
     recover_incomplete_journal(addons_dir, &journal_path)?;
 
     let pid = std::process::id();
+    // 1. Atomic external backup copy BEFORE writing swap journal or touching live AddOns
+    let ext_prev_tmp = backup_dir.join(format!(".prev_backup_{ts}_{pid}.tmp"));
+    let ext_prev = backup_dir.join(format!("prev_backup_{ts}_{pid}"));
+    let mut preexisting_addons: Vec<String> = Vec::new();
+    let backup_res: Result<()> = (|| {
+        for addon in EXPECTED_ADDONS {
+            let live = addons_dir.join(addon);
+            if live.is_dir() {
+                preexisting_addons.push((*addon).to_string());
+                copy_dir_recursive(&live, &ext_prev_tmp.join(addon))?;
+            }
+        }
+        Ok(())
+    })();
+    if let Err(err) = backup_res {
+        let _ = fs::remove_dir_all(&ext_prev_tmp);
+        return Err(err);
+    }
+    if !preexisting_addons.is_empty() {
+        fs::rename(&ext_prev_tmp, &ext_prev)?;
+        rotate_named_entries(backup_dir, "prev_backup_", KEEP_BACKUPS);
+    }
+
     let parking_dir = addons_dir.join(format!("._fs_parking_{pid}_{ts}"));
     fs::create_dir_all(&parking_dir)?;
 
-    // Persist crash-recovery journal before touching live AddOns
+    // 2. Persist crash-recovery journal atomically right before Phase 1 live mutation
     let journal = SwapJournal {
         pid,
         timestamp: ts,
         parking_dir: parking_dir.to_string_lossy().to_string(),
         staging_dir: staging_dir.to_string_lossy().to_string(),
         addons: EXPECTED_ADDONS.iter().map(|s| s.to_string()).collect(),
+        preexisting_addons,
     };
-    fs::write(&journal_path, serde_json::to_vec_pretty(&journal)?)?;
-
-    // Save external backup copy of existing ForeverSuite* before swap
-    let ext_prev = backup_dir.join(format!("prev_backup_{ts}"));
-    let mut had_existing = false;
-    for addon in EXPECTED_ADDONS {
-        let live = addons_dir.join(addon);
-        if live.is_dir() {
-            had_existing = true;
-            copy_dir_recursive(&live, &ext_prev.join(addon))?;
-        }
-    }
-    if had_existing {
-        rotate_named_entries(backup_dir, "prev_backup_", KEEP_BACKUPS);
-    }
+    write_file_atomic(&journal_path, &serde_json::to_vec_pretty(&journal)?)?;
 
     // Phase 1: Park existing live folders (same-volume atomic rename)
     let mut parked: Vec<&str> = Vec::new();
@@ -629,6 +790,12 @@ fn atomic_swap_addons(
     Ok(())
 }
 
+fn is_forever_leaf(p: &Path) -> bool {
+    p.file_name()
+        .map(|s| s.to_string_lossy().eq_ignore_ascii_case("_forever_"))
+        .unwrap_or(false)
+}
+
 fn resolve_forever_root(candidate: &Path) -> Option<PathBuf> {
     if !candidate.is_dir() {
         return None;
@@ -644,6 +811,18 @@ fn resolve_forever_root(candidate: &Path) -> Option<PathBuf> {
     if sub.is_dir() {
         return Some(sub);
     }
+    // Battle.net InstallPath often points to a sibling flavor (_retail_, _classic_, _classic_era_)
+    if matches!(
+        leaf.as_str(),
+        "_retail_" | "_classic_" | "_classic_era_" | "_classic_ptr_" | "_ptr_" | "_anniversary_"
+    ) {
+        if let Some(sibling) = candidate.parent().map(|p| p.join("_forever_")) {
+            if sibling.is_dir() {
+                return Some(sibling);
+            }
+        }
+    }
+    // Strictly require parent of Interface\AddOns or Interface to be `_forever_` (never install into _retail_)
     if leaf == "addons" {
         if let Some(iface) = candidate.parent() {
             if iface
@@ -651,19 +830,27 @@ fn resolve_forever_root(candidate: &Path) -> Option<PathBuf> {
                 .map(|s| s.to_string_lossy().eq_ignore_ascii_case("Interface"))
                 .unwrap_or(false)
             {
-                return iface.parent().map(Path::to_path_buf);
+                if let Some(root) = iface.parent() {
+                    if is_forever_leaf(root) {
+                        return Some(root.to_path_buf());
+                    }
+                }
             }
         }
     }
     if leaf == "interface" {
-        return candidate.parent().map(Path::to_path_buf);
+        if let Some(root) = candidate.parent() {
+            if is_forever_leaf(root) {
+                return Some(root.to_path_buf());
+            }
+        }
     }
     None
 }
 
 #[cfg(target_os = "windows")]
 fn is_wow_running() -> Result<bool> {
-    let targets = ["wowclassic.exe", "wow.exe", "wowb.exe", "wowclassict.exe"];
+    let targets = ["wowclassic.exe", "wow.exe", "wow-64.exe", "wowb.exe", "wowclassict.exe"];
     let out = Command::new("tasklist")
         .args(["/FO", "CSV", "/NH"])
         .output()
@@ -671,8 +858,16 @@ fn is_wow_running() -> Result<bool> {
     if !out.status.success() {
         bail!("tasklist 종료 코드가 비정상입니다 ({}) — WoW 실행 여부를 확인할 수 없어 설치를 중단합니다.", out.status);
     }
-    let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
-    Ok(targets.iter().any(|proc_name| text.contains(proc_name)))
+    let text = String::from_utf8_lossy(&out.stdout);
+    for line in text.lines() {
+        if let Some(first_col) = line.split(',').next() {
+            let proc_name = first_col.trim().trim_matches('"');
+            if targets.iter().any(|t| proc_name.eq_ignore_ascii_case(t)) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -681,36 +876,106 @@ fn is_wow_running() -> Result<bool> {
 }
 
 #[cfg(target_os = "windows")]
-fn find_wow_from_registry() -> Option<PathBuf> {
+#[link(name = "advapi32")]
+extern "system" {
+    fn RegOpenKeyExW(
+        hkey: isize,
+        lp_sub_key: *const u16,
+        ul_options: u32,
+        sam_desired: u32,
+        phk_result: *mut isize,
+    ) -> i32;
+    fn RegQueryValueExW(
+        hkey: isize,
+        lp_value_name: *const u16,
+        lp_reserved: *mut u32,
+        lp_type: *mut u32,
+        lp_data: *mut u8,
+        lpcb_data: *mut u32,
+    ) -> i32;
+    fn RegCloseKey(hkey: isize) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn query_reg_sz_utf16(root_hkey: isize, subkey: &str, value_name: &str) -> Option<PathBuf> {
+    const KEY_READ: u32 = 0x20019;
+    const REG_SZ: u32 = 1;
+    const REG_EXPAND_SZ: u32 = 2;
+    let sub_w: Vec<u16> = std::ffi::OsStr::new(subkey).encode_wide().chain(Some(0)).collect();
+    let val_w: Vec<u16> = std::ffi::OsStr::new(value_name).encode_wide().chain(Some(0)).collect();
+    let mut hkey: isize = 0;
+    let open_rc = unsafe { RegOpenKeyExW(root_hkey, sub_w.as_ptr(), 0, KEY_READ, &mut hkey) };
+    if open_rc != 0 || hkey == 0 {
+        return None;
+    }
+    let mut reg_type: u32 = 0;
+    let mut byte_len: u32 = 0;
+    let rc1 = unsafe {
+        RegQueryValueExW(
+            hkey,
+            val_w.as_ptr(),
+            std::ptr::null_mut(),
+            &mut reg_type,
+            std::ptr::null_mut(),
+            &mut byte_len,
+        )
+    };
+    if rc1 != 0 || byte_len < 2 || byte_len > 65536 || (reg_type != REG_SZ && reg_type != REG_EXPAND_SZ) {
+        unsafe { RegCloseKey(hkey); }
+        return None;
+    }
+    let mut buf = vec![0u8; (byte_len as usize) + 2];
+    let mut read_len = buf.len() as u32;
+    let rc2 = unsafe {
+        RegQueryValueExW(
+            hkey,
+            val_w.as_ptr(),
+            std::ptr::null_mut(),
+            &mut reg_type,
+            buf.as_mut_ptr(),
+            &mut read_len,
+        )
+    };
+    unsafe { RegCloseKey(hkey); }
+    if rc2 != 0 || read_len < 2 || (reg_type != REG_SZ && reg_type != REG_EXPAND_SZ) {
+        return None;
+    }
+    let usable = (read_len as usize).min(buf.len());
+    let u16s: Vec<u16> = buf[..usable]
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|&w| w != 0)
+        .collect();
+    if u16s.is_empty() {
+        return None;
+    }
+    Some(PathBuf::from(std::ffi::OsString::from_wide(&u16s)))
+}
+
+#[cfg(target_os = "windows")]
+fn find_wow_candidates_from_registry() -> Vec<PathBuf> {
+    // Win32 64-bit predefined HKEYs are sign-extended 32-bit LONG values (0xFFFFFFFF80000001 / ...02)
+    const HKEY_CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
+    const HKEY_LOCAL_MACHINE: isize = 0x8000_0002_u32 as i32 as isize;
     let keys = [
-        r"HKLM\SOFTWARE\WOW6432Node\Blizzard Entertainment\World of Warcraft",
-        r"HKLM\SOFTWARE\Blizzard Entertainment\World of Warcraft",
-        r"HKCU\Software\Blizzard Entertainment\World of Warcraft",
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Blizzard Entertainment\World of Warcraft"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Blizzard Entertainment\World of Warcraft"),
+        (HKEY_CURRENT_USER, r"Software\Blizzard Entertainment\World of Warcraft"),
     ];
-    for key in keys {
-        if let Ok(out) = Command::new("reg")
-            .args(["query", key, "/v", "InstallPath"])
-            .output()
-        {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout);
-                for line in text.lines() {
-                    if let Some(idx) = line.find("REG_SZ") {
-                        let raw = line[idx + 6..].trim().trim_matches('"');
-                        if let Some(root) = resolve_forever_root(Path::new(raw)) {
-                            return Some(root);
-                        }
-                    }
-                }
+    let mut found = Vec::new();
+    for (hive, subkey) in keys {
+        if let Some(raw_path) = query_reg_sz_utf16(hive, subkey, "InstallPath") {
+            if let Some(root) = resolve_forever_root(&raw_path) {
+                found.push(root);
             }
         }
     }
-    None
+    found
 }
 
 #[cfg(not(target_os = "windows"))]
-fn find_wow_from_registry() -> Option<PathBuf> {
-    None
+fn find_wow_candidates_from_registry() -> Vec<PathBuf> {
+    Vec::new()
 }
 
 fn find_wow_forever_root(explicit: Option<&Path>, interactive: bool) -> Result<PathBuf> {
@@ -720,8 +985,17 @@ fn find_wow_forever_root(explicit: Option<&Path>, interactive: bool) -> Result<P
         });
     }
 
-    if let Some(root) = find_wow_from_registry() {
-        return Ok(root);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let mut seen_canon: HashSet<PathBuf> = HashSet::new();
+    let mut push_unique = |cand: PathBuf| {
+        let key = cand.canonicalize().unwrap_or_else(|_| cand.clone());
+        if seen_canon.insert(key) {
+            candidates.push(cand);
+        }
+    };
+
+    for root in find_wow_candidates_from_registry() {
+        push_unique(root);
     }
 
     let rel_paths = [
@@ -732,7 +1006,7 @@ fn find_wow_forever_root(explicit: Option<&Path>, interactive: bool) -> Result<P
         r"Blizzard\World of Warcraft\_forever_",
         r"Battle.net\World of Warcraft\_forever_",
     ];
-    for drive in ['C', 'D', 'E', 'F', 'G', 'H'] {
+    for drive in 'C'..='Z' {
         let base = PathBuf::from(format!(r"{drive}:\"));
         if !base.exists() {
             continue;
@@ -740,9 +1014,30 @@ fn find_wow_forever_root(explicit: Option<&Path>, interactive: bool) -> Result<P
         for rp in rel_paths {
             let cand = base.join(rp);
             if cand.is_dir() {
-                return Ok(cand);
+                push_unique(cand);
             }
         }
+    }
+
+    if candidates.len() == 1 {
+        return Ok(candidates.remove(0));
+    }
+    if candidates.len() > 1 {
+        if interactive {
+            println!("[안내] 여러 개의 WoW '_forever_' 설치 경로가 발견되었습니다. 설치할 번호를 입력하세요 (기본: 1):");
+            for (i, c) in candidates.iter().enumerate() {
+                println!("  [{}] {}", i + 1, c.display());
+            }
+            print!("> ");
+            let _ = io::stdout().flush();
+            let mut line = String::new();
+            let _ = io::stdin().lock().read_line(&mut line);
+            let idx = line.trim().parse::<usize>().unwrap_or(1);
+            if idx >= 1 && idx <= candidates.len() {
+                return Ok(candidates.remove(idx - 1));
+            }
+        }
+        return Ok(candidates.remove(0));
     }
 
     if interactive {
@@ -753,7 +1048,11 @@ fn find_wow_forever_root(explicit: Option<&Path>, interactive: bool) -> Result<P
         let mut line = String::new();
         let stdin = io::stdin();
         stdin.lock().read_line(&mut line)?;
-        let cleaned = line.trim().trim_matches('"');
+        let cleaned = line
+            .trim()
+            .trim_start_matches("& ")
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\'');
         if let Some(root) = resolve_forever_root(Path::new(cleaned)) {
             return Ok(root);
         }
@@ -800,7 +1099,13 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
     let backup_dir = opts.backup_dir.clone().unwrap_or_else(user_backup_dir);
     println!("      감지 경로: {}", forever_root.display());
 
+    // Acquire single-instance exclusive OS lock BEFORE touching backups or live AddOns
+    let _instance_lock = InstallerLock::acquire(&backup_dir)?;
+
     let ts = unix_timestamp();
+    // Pre-flight UAC write permission probe BEFORE rotating WTF backups
+    probe_dir_writable(&addons_dir, ts)?;
+
     println!("[3/5] WTF 설정 백업 생성 중...");
     if let Some(wtf_zip) = backup_wtf_to_zip(&wtf_dir, &backup_dir, ts)? {
         println!("      WTF 백업 완료: {}", wtf_zip.display());
@@ -1071,11 +1376,37 @@ mod tests {
             parking_dir: outside.to_string_lossy().to_string(),
             staging_dir: outside.to_string_lossy().to_string(),
             addons: vec!["../OutsideDir".to_string()],
+            preexisting_addons: Vec::new(),
         };
         fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
 
         assert!(recover_incomplete_journal(&addons, &journal_path).is_err());
         assert!(outside.join("important.txt").is_file());
+
+        // Corrupt JSON journal MUST fail-closed (never silently deleted)
+        fs::write(&journal_path, b"{corrupt_truncated_json").unwrap();
+        assert!(recover_incomplete_journal(&addons, &journal_path).is_err());
+        assert!(journal_path.is_file());
+    }
+
+    #[test]
+    fn resolve_forever_root_rejects_retail_and_finds_sibling() {
+        let td = tempdir().unwrap();
+        let retail_addons = td.path().join("World of Warcraft").join("_retail_").join("Interface").join("AddOns");
+        fs::create_dir_all(&retail_addons).unwrap();
+        // Must NEVER accept _retail_/Interface/AddOns as _forever_
+        assert!(resolve_forever_root(&retail_addons).is_none());
+        // Once sibling _forever_ exists, pointing at _retail_ resolves to sibling _forever_
+        let forever = td.path().join("World of Warcraft").join("_forever_");
+        fs::create_dir_all(&forever).unwrap();
+        assert_eq!(
+            resolve_forever_root(&td.path().join("World of Warcraft").join("_retail_")),
+            Some(forever.clone())
+        );
+        // Pointing at _forever_/Interface/AddOns succeeds
+        let forever_addons = forever.join("Interface").join("AddOns");
+        fs::create_dir_all(&forever_addons).unwrap();
+        assert_eq!(resolve_forever_root(&forever_addons), Some(forever));
     }
 
     #[test]
@@ -1083,21 +1414,30 @@ mod tests {
         let td = tempdir().unwrap();
         let addons = td.path().join("AddOns");
         let parking = addons.join("._fs_parking_999_1");
-        // Simulate mid-Phase-2 crash: ForeverSuite already promoted (v6.13.0) while ForeverSuite_Data not yet promoted
+        let staging = addons.join("._fs_staging_999_1");
+        // Simulate mid-Phase-2 crash: ForeverSuite promoted + brand-new ForeverSuite_Media promoted, ForeverSuite_Data still parked
         fs::create_dir_all(addons.join("ForeverSuite")).unwrap();
         fs::write(addons.join("ForeverSuite").join("ver.txt"), "6.13.0-partial").unwrap();
+        fs::create_dir_all(addons.join("ForeverSuite_Media")).unwrap();
+        fs::write(addons.join("ForeverSuite_Media").join("ver.txt"), "6.13.0-new-orphan").unwrap();
         fs::create_dir_all(parking.join("ForeverSuite")).unwrap();
         fs::write(parking.join("ForeverSuite").join("ver.txt"), "6.12.0-old").unwrap();
         fs::create_dir_all(parking.join("ForeverSuite_Data")).unwrap();
         fs::write(parking.join("ForeverSuite_Data").join("ver.txt"), "6.12.0-old").unwrap();
+        fs::create_dir_all(&staging).unwrap();
 
         let journal_path = td.path().join("swap_journal.json");
         let j = SwapJournal {
             pid: 999,
             timestamp: 1,
             parking_dir: parking.to_string_lossy().to_string(),
-            staging_dir: td.path().join("staging").to_string_lossy().to_string(),
-            addons: vec!["ForeverSuite".to_string(), "ForeverSuite_Data".to_string()],
+            staging_dir: staging.to_string_lossy().to_string(),
+            addons: vec![
+                "ForeverSuite".to_string(),
+                "ForeverSuite_Data".to_string(),
+                "ForeverSuite_Media".to_string(),
+            ],
+            preexisting_addons: vec!["ForeverSuite".to_string(), "ForeverSuite_Data".to_string()],
         };
         fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
 
@@ -1110,6 +1450,8 @@ mod tests {
             fs::read_to_string(addons.join("ForeverSuite_Data").join("ver.txt")).unwrap(),
             "6.12.0-old"
         );
+        assert!(!addons.join("ForeverSuite_Media").exists(), "New orphan addon removed on rollback");
+        assert!(!staging.exists(), "Stale staging removed on rollback");
         assert!(!journal_path.exists());
     }
 }

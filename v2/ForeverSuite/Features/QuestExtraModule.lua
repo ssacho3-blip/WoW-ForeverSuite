@@ -63,6 +63,20 @@ local function IsQuestEffectivelyComplete(q)
     return false
 end
 
+function QuestExtraModule:PrimeCollectionBagBaseline()
+    local packs = self:EnsureExtraData()
+    local colRows = packs.quest_collection and packs.quest_collection.entries
+    if type(colRows) == "table" and #colRows > 0 and ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.ScanBagsAndBankCounts) == "function" then
+        local bagCounts = ns.Api.GameAdapters.ScanBagsAndBankCounts(false)
+        for _, item in ipairs(colRows) do
+            if type(item.itemID) == "number" and (bagCounts[item.itemID] or 0) > 0 then
+                self.notifiedCollectionItems[item.itemID] = bagCounts[item.itemID]
+            end
+        end
+    end
+    self.collectionBagsPrimed = true
+end
+
 function QuestExtraModule:PrimeCompletedQuests(questsOverride)
     if not questsOverride then
         self.loginAt = ns.Api.GameAdapters.GetMonotonicTime() or 0
@@ -190,23 +204,26 @@ function QuestExtraModule:CheckCollectionAlerts()
     local wantSound = (ns.Api.ProfileStore:Get("quest", "completionSound") ~= false)
     if (not showBanner) and (not wantSound) then return 0 end
     local quests = ns.Api.SafeAPI.CollectQuestLog()
+    local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
+    local elapsedSinceLogin = now - (self.loginAt or 0)
+    local inLoginHydrationWindow = (self.loginAt or 0) > 0 and elapsedSinceLogin >= 0 and elapsedSinceLogin < 5.0
     local skipQuestDiff = false
     -- B1: If login saw an empty quest log, silently prime bulk/early delayed quest log hydration without spamming!
     if not self.questLogPrimed then
         if type(quests) == "table" and #quests > 0 then
-            local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
-            local elapsedSinceLogin = now - (self.loginAt or 0)
             if (#quests >= 2) or (elapsedSinceLogin >= 0 and elapsedSinceLogin < 3.0) then
                 self:PrimeCompletedQuests(quests)
                 skipQuestDiff = true
             else
                 self.questLogPrimed = true
             end
+        elseif elapsedSinceLogin >= 3.0 then
+            self.questLogPrimed = true
         end
     end
     local presentIds = {}
     local triggered = 0
-    local completedQuestTitle = nil
+    local completedQuestTitles = {}
     local completedObjTitle, completedObjText = nil, nil
     if not skipQuestDiff then
     for _, q in ipairs(quests) do
@@ -231,13 +248,14 @@ function QuestExtraModule:CheckCollectionAlerts()
                     end
                 end
                 triggered = triggered + 1
-                completedQuestTitle = tostring(q.title or ("퀘스트 #" .. tostring(q.questID)))
+                local qTitle = tostring(q.title or ("퀘스트 #" .. tostring(q.questID)))
+                completedQuestTitles[#completedQuestTitles + 1] = qTitle
                 if showBanner then
-                    ns.Api.SafeAPI.Print("[퀘스트 완료] " .. completedQuestTitle .. " - 보고할 준비가 되었습니다.")
+                    ns.Api.SafeAPI.Print("[퀘스트 완료] " .. qTitle .. " - 보고할 준비가 되었습니다.")
                 end
-            elseif hasObjs then
-                if not self.primedObjectiveQuests[q.questID] then
-                    -- First time objectives hydrated for this quest: baseline silently (B1 partial-load guard)
+            elseif hasObjs and (not q.isFailed) then
+                if (not self.primedObjectiveQuests[q.questID]) and inLoginHydrationWindow then
+                    -- First time objectives hydrated during login window: baseline silently (B1 partial-load guard)
                     self.primedObjectiveQuests[q.questID] = true
                     for idx, o in ipairs(objs) do
                         if type(o) == "table" and o.finished == true then
@@ -245,6 +263,7 @@ function QuestExtraModule:CheckCollectionAlerts()
                         end
                     end
                 else
+                    self.primedObjectiveQuests[q.questID] = true
                     for idx, o in ipairs(objs) do
                         if type(o) == "table" and o.finished == true and not objMap[idx] then
                             objMap[idx] = true
@@ -257,47 +276,62 @@ function QuestExtraModule:CheckCollectionAlerts()
             end
         end
     end
-    -- N4: Prune abandoned/removed quests so re-accepting them triggers completion chimes again
-    if #quests > 0 then
-        for qid in pairs(self.notifiedCollections) do
-            if not presentIds[qid] then self.notifiedCollections[qid] = nil end
+    -- N4: Prune only truly abandoned/turned-in quests (IsQuestInLog == false), never collapsed region headers!
+    for qid in pairs(self.notifiedCollections) do
+        if (not presentIds[qid]) and (not ns.Api.SafeAPI.IsQuestInLog(qid)) then
+            self.notifiedCollections[qid] = nil
         end
-        for qid in pairs(self.notifiedObjectives) do
-            if not presentIds[qid] then self.notifiedObjectives[qid] = nil end
+    end
+    for qid in pairs(self.notifiedObjectives) do
+        if (not presentIds[qid]) and (not ns.Api.SafeAPI.IsQuestInLog(qid)) then
+            self.notifiedObjectives[qid] = nil
         end
-        for qid in pairs(self.primedObjectiveQuests) do
-            if not presentIds[qid] then self.primedObjectiveQuests[qid] = nil end
+    end
+    for qid in pairs(self.primedObjectiveQuests) do
+        if (not presentIds[qid]) and (not ns.Api.SafeAPI.IsQuestInLog(qid)) then
+            self.primedObjectiveQuests[qid] = nil
         end
     end
     end
-    if (completedQuestTitle or completedObjTitle) and wantSound then
+    if (#completedQuestTitles > 0 or completedObjTitle) and wantSound then
         self:PlayCompletionChime(false)
     end
     if not showBanner then return triggered end
     -- Also inspect ForeverSuite_Data_QuestExtra quest_collection items (63 curated dungeon/world collection drops)
-    local packs = self:EnsureExtraData()
-    local colRows = packs.quest_collection and packs.quest_collection.entries
-    if type(colRows) == "table" and #colRows > 0 then
-        local bagCounts = ns.Api.GameAdapters.ScanBagsAndBankCounts(false)
-        for _, item in ipairs(colRows) do
-            if type(item.itemID) == "number" and (bagCounts[item.itemID] or 0) > 0 then
-                local prev = self.notifiedCollectionItems[item.itemID] or 0
-                local cur = bagCounts[item.itemID]
-                if cur > prev then
-                    self.notifiedCollectionItems[item.itemID] = cur
-                    if prev > 0 or #quests > 0 then
-                        triggered = triggered + 1
-                        W.Toast("퀘스트 수집품 획득", tostring(item.title) .. " (보유 " .. tostring(cur) .. "개)", "INFO", 3.5)
+    if (not self.collectionBagsPrimed) and next(self.notifiedCollectionItems) == nil and inLoginHydrationWindow then
+        self:PrimeCollectionBagBaseline()
+    else
+        self.collectionBagsPrimed = true
+        local packs = self:EnsureExtraData()
+        local colRows = packs.quest_collection and packs.quest_collection.entries
+        if type(colRows) == "table" and #colRows > 0 then
+            local bagCounts = ns.Api.GameAdapters.ScanBagsAndBankCounts(false)
+            for _, item in ipairs(colRows) do
+                if type(item.itemID) == "number" and (bagCounts[item.itemID] or 0) > 0 then
+                    local prev = self.notifiedCollectionItems[item.itemID] or 0
+                    local cur = bagCounts[item.itemID]
+                    if cur > prev then
+                        self.notifiedCollectionItems[item.itemID] = cur
+                        if prev > 0 or #quests > 0 then
+                            triggered = triggered + 1
+                            W.Toast("퀘스트 수집품 획득", tostring(item.title) .. " (보유 " .. tostring(cur) .. "개)", "INFO", 3.5)
+                        end
                     end
                 end
             end
         end
     end
     -- N2: Render highest-priority Toast LAST so quest completion banner is never overwritten on the same tick
-    if completedQuestTitle then
-        W.Toast("★ 퀘스트 완료!", completedQuestTitle .. " - 보고할 준비가 되었습니다.", "SUCCESS", 5.0)
+    if #completedQuestTitles > 0 then
+        local firstTitle = completedQuestTitles[1]
+        local toastBody = (#completedQuestTitles == 1)
+            and (firstTitle .. " - 보고할 준비가 되었습니다.")
+            or (firstTitle .. " 외 " .. tostring(#completedQuestTitles - 1) .. "건 - 보고할 준비가 되었습니다.")
+        W.Toast("★ 퀘스트 완료!", toastBody, "SUCCESS", 5.0, { protectFromInfo = true })
         if _G.UIErrorsFrame and type(_G.UIErrorsFrame.AddMessage) == "function" then
-            pcall(_G.UIErrorsFrame.AddMessage, _G.UIErrorsFrame, "★ 퀘스트 완료: " .. completedQuestTitle .. " (보고 가능)", 0.40, 1.00, 0.60, 1.0)
+            for i = 1, #completedQuestTitles do
+                pcall(_G.UIErrorsFrame.AddMessage, _G.UIErrorsFrame, "★ 퀘스트 완료: " .. completedQuestTitles[i] .. " (보고 가능)", 0.40, 1.00, 0.60, 1.0)
+            end
         end
     elseif completedObjTitle then
         W.Toast("퀘스트 목표 달성!", completedObjTitle .. " · " .. tostring(completedObjText or ""), "INFO", 4.0)
@@ -407,14 +441,21 @@ function QuestExtraModule:BroadcastPartyQuestSync(force)
 
     local quests = ns.Api.SafeAPI.CollectQuestLog()
     local parts = {}
-    for i = 1, (#quests > 10 and 10 or #quests) do
+    local payloadLen = 2 -- "Q|"
+    for i = 1, (#quests > 25 and 25 or #quests) do
         local q = quests[i]
         local done = 0
         for _, o in ipairs(q.objectives or {}) do
             if o.finished then done = done + 1 end
         end
         local tot = #(q.objectives or {})
-        parts[#parts + 1] = tostring(q.questID) .. ":" .. (q.isComplete and "C" or (tostring(done) .. "/" .. tostring(tot)))
+        local token = tostring(q.questID) .. ":" .. (q.isComplete and "C" or (tostring(done) .. "/" .. tostring(tot)))
+        local addLen = (#parts > 0 and 1 or 0) + #token
+        if (payloadLen + addLen) > 240 then
+            break
+        end
+        parts[#parts + 1] = token
+        payloadLen = payloadLen + addLen
     end
     if #parts == 0 then return false, "EMPTY" end
     local payload = "Q|" .. table.concat(parts, ",")
@@ -426,9 +467,6 @@ end
 function QuestExtraModule:OnAddonMessage(prefix, msg, dist, sender)
     if ns.Api.SafeAPI.IsSecret(prefix) or ns.Api.SafeAPI.IsSecret(msg) or ns.Api.SafeAPI.IsSecret(dist) or ns.Api.SafeAPI.IsSecret(sender) then
         return false, "SECRET"
-    end
-    if ns.Api.SafeAPI.InCombat() then
-        return false, "IN_COMBAT"
     end
     if prefix ~= SYNC_PREFIX or type(msg) ~= "string" or type(sender) ~= "string" or sender == "" then
         return false, "IGNORED"

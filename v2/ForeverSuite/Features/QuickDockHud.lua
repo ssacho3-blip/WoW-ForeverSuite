@@ -78,8 +78,11 @@ local DOCK_ACTIONS = {
         tip = "채팅 빠른 채널 바 표시/숨김 전환",
         run = function()
             if ns.Api and ns.Api.ProfileStore then
-                local cur = ns.Api.ProfileStore:Get("social", "showChatButtons") == true
+                local cur = ns.Api.ProfileStore:Get("social", "showChatButtons") ~= false
                 ns.Api.ProfileStore:Set("social", "showChatButtons", not cur)
+                if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.RefreshChannelBar) == "function" then
+                    ns.Features.ChatToolsModule:RefreshChannelBar()
+                end
             end
         end,
     },
@@ -94,6 +97,9 @@ local DOCK_ACTIONS = {
                     ns.Api.SafeAPI.Print("전투 중에는 HUD 이동 모드를 켤 수 없습니다.")
                 else
                     ns.Api.SafeAPI.Print(unlocked and "HUD 이동 모드 활성화" or "HUD 위치 잠금")
+                    if not unlocked then
+                        QuickDockHud:SyncPartyAvoidance()
+                    end
                 end
             end
         end,
@@ -158,22 +164,48 @@ function QuickDockHud:SyncPartyAvoidance()
     if type(saved) == "table" and type(saved.point) == "string" then
         return false
     end
+    -- Include Blizzard frames (filtered by effectiveAlpha > 0.01 so SetAlpha(0)-hidden frames are ignored!)
+    -- plus ForeverSuite's own active PartyGridHud frames.
     local partyFrames = { _G.CompactPartyFrame, _G.PartyFrame, _G.PartyMemberFrame1 }
+    if ns.Features and ns.Features.PartyGridHud and ns.Features.PartyGridHud.anchorFrame then
+        partyFrames[#partyFrames + 1] = ns.Features.PartyGridHud.anchorFrame
+    end
+    if ns.Secure and ns.Secure.PartyUnitButtonFactory and type(ns.Secure.PartyUnitButtonFactory.buttons) == "table" then
+        partyFrames[#partyFrames + 1] = ns.Secure.PartyUnitButtonFactory.buttons[1]
+    end
     local maxRight = nil
     local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
     local uiScale = 1.0
+    local uiTop = nil
     if _G.UIParent and type(_G.UIParent.GetEffectiveScale) == "function" then
         local okU, u = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
         if okU and (not (isSec and isSec(u))) and type(u) == "number" and u > 0 then
             uiScale = u
         end
     end
+    if _G.UIParent and type(_G.UIParent.GetTop) == "function" then
+        local okUT, ut = pcall(_G.UIParent.GetTop, _G.UIParent)
+        if okUT and (not (isSec and isSec(ut))) and type(ut) == "number" and ut > 0 then
+            uiTop = ut
+        end
+    end
     for i = 1, #partyFrames do
         local pf = partyFrames[i]
         if type(pf) == "table" and type(pf.IsVisible) == "function" and type(pf.GetRight) == "function" then
             local okV, vis = pcall(pf.IsVisible, pf)
-            if okV and (not (isSec and isSec(vis))) and vis == true then
-                local okR, pr = pcall(pf.GetRight, pf)
+            local effAlpha = 1.0
+            if type(pf.GetEffectiveAlpha) == "function" then
+                local okA, a = pcall(pf.GetEffectiveAlpha, pf)
+                if okA and (not (isSec and isSec(a))) and type(a) == "number" then
+                    effAlpha = a
+                end
+            elseif type(pf.GetAlpha) == "function" then
+                local okA, a = pcall(pf.GetAlpha, pf)
+                if okA and (not (isSec and isSec(a))) and type(a) == "number" then
+                    effAlpha = a
+                end
+            end
+            if okV and (not (isSec and isSec(vis))) and vis == true and effAlpha > 0.01 then
                 local pfScale = uiScale
                 if type(pf.GetEffectiveScale) == "function" then
                     local okS, s = pcall(pf.GetEffectiveScale, pf)
@@ -181,10 +213,30 @@ function QuickDockHud:SyncPartyAvoidance()
                         pfScale = s
                     end
                 end
-                if okR and type(pr) == "number" and (not (isSec and isSec(pr))) and pr > 0 then
-                    local scaledRight = pr * (pfScale / uiScale)
-                    if (not maxRight) or scaledRight > maxRight then
-                        maxRight = scaledRight
+                -- Verify vertical overlap with QuickDock band (-188 .. -214 from UIParent top) when coordinates exist
+                local yOverlaps = true
+                if uiTop and type(pf.GetTop) == "function" and type(pf.GetBottom) == "function" then
+                    local okT, pt = pcall(pf.GetTop, pf)
+                    local okB, pb = pcall(pf.GetBottom, pf)
+                    if okT and okB and (not (isSec and isSec(pt))) and (not (isSec and isSec(pb)))
+                        and type(pt) == "number" and type(pb) == "number"
+                    then
+                        local sTop = pt * (pfScale / uiScale)
+                        local sBot = pb * (pfScale / uiScale)
+                        local dockTop = uiTop - 184
+                        local dockBot = uiTop - 218
+                        if sBot > dockTop or sTop < dockBot then
+                            yOverlaps = false
+                        end
+                    end
+                end
+                if yOverlaps then
+                    local okR, pr = pcall(pf.GetRight, pf)
+                    if okR and type(pr) == "number" and (not (isSec and isSec(pr))) and pr > 0 then
+                        local scaledRight = pr * (pfScale / uiScale)
+                        if (not maxRight) or scaledRight > maxRight then
+                            maxRight = scaledRight
+                        end
                     end
                 end
             end
@@ -251,7 +303,10 @@ function QuickDockHud:ApplyVisibility()
         self.bar:Show()
         return
     end
-    local shouldHide = (ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function" and ns.UI.HudLayout:IsHudHidden("quickDock"))
+    local allDisabled = ns.UI.HudLayout and type(ns.UI.HudLayout.IsAllHudsEnabled) == "function"
+        and (not ns.UI.HudLayout:IsAllHudsEnabled())
+    local shouldHide = allDisabled
+        or (ns.UI.HudLayout and type(ns.UI.HudLayout.IsHudHidden) == "function" and ns.UI.HudLayout:IsHudHidden("quickDock"))
         or (ns.Api.ProfileStore:Get("ui", "showQuickDock") == false)
     if shouldHide then
         if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() and type(self.bar.IsProtected) == "function" and self.bar:IsProtected() then

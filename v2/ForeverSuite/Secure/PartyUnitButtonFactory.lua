@@ -18,7 +18,7 @@ local math_floor = math.floor
 
 local MAX_SLOTS = 5
 local CORNER_SLOTS = 3
-local CORNER_SIZE = 16
+local CORNER_SIZE = 14
 
 local SATIN_BAR_TEX = "Interface\\AddOns\\ForeverSuite_Media_Assets\\UI\\FS-StatusBar-Fill.tga"
 local FALLBACK_BAR_TEX = "Interface\\TargetingFrame\\UI-StatusBar"
@@ -46,30 +46,40 @@ local PartyUnitButtonFactory = {
 }
 ns.Secure.PartyUnitButtonFactory = PartyUnitButtonFactory
 
-local function ResolveBarTexture()
-    if ns.UI and ns.UI.Tokens and ns.UI.Tokens.UI_ART and type(ns.UI.Tokens.UI_ART.statusFill) == "string" then
-        return ns.UI.Tokens.UI_ART.statusFill
+local function IsMediaAssetsLoaded()
+    if type(_G.C_AddOns) == "table" and type(_G.C_AddOns.IsAddOnLoaded) == "function" then
+        local ok, loaded = pcall(_G.C_AddOns.IsAddOnLoaded, "ForeverSuite_Media_Assets")
+        return ok and loaded == true
     end
-    return SATIN_BAR_TEX or FALLBACK_BAR_TEX
+    return true
 end
 
-local function TruncateUtf8(str, maxChars)
-    local s = tostring(str or "")
-    local limit = maxChars or 6
-    if #s <= limit then return s end
-    local i, count, len = 1, 0, #s
-    while i <= len and count < limit do
-        local b = string.byte(s, i)
-        local step = 1
-        if b >= 240 then step = 4
-        elseif b >= 224 then step = 3
-        elseif b >= 192 then step = 2
+local function ResolveBarTexture()
+    if IsMediaAssetsLoaded() then
+        if ns.UI and ns.UI.Tokens and ns.UI.Tokens.UI_ART and type(ns.UI.Tokens.UI_ART.statusFill) == "string" then
+            return ns.UI.Tokens.UI_ART.statusFill
         end
-        if (i + step - 1) > len then
+        return SATIN_BAR_TEX
+    end
+    return FALLBACK_BAR_TEX
+end
+
+local function TruncateUtf8(str, maxCols)
+    local s = tostring(str or "")
+    local limit = maxCols or 12
+    local i, cols, len = 1, 0, #s
+    while i <= len do
+        local b = string.byte(s, i)
+        local step, w = 1, 1
+        if b >= 240 then step, w = 4, 2
+        elseif b >= 224 then step, w = 3, 2
+        elseif b >= 192 then step, w = 2, 2
+        end
+        if (i + step - 1) > len or (cols + w) > limit then
             break
         end
         i = i + step
-        count = count + 1
+        cols = cols + w
     end
     return string.sub(s, 1, i - 1)
 end
@@ -348,10 +358,21 @@ function PartyUnitButtonFactory:EnsureButtons()
         aggroPip:Hide()
         btn._aggroPip = aggroPip
 
-        -- Real Graphical Raid Target Icon (15x15, straddling top center border just like Cell!)
-        local raidIconTex = overlay:CreateTexture(nil, "OVERLAY", nil, 6)
+        -- Dedicated high-level text/center-icon layer so labels & marks always render above framed HoT child frames
+        local textLayer = CreateFrame("Frame", nil, overlay)
+        textLayer:SetAllPoints(overlay)
+        if type(textLayer.EnableMouse) == "function" then
+            textLayer:EnableMouse(false)
+        end
+        if type(textLayer.SetFrameLevel) == "function" and type(overlay.GetFrameLevel) == "function" then
+            pcall(textLayer.SetFrameLevel, textLayer, (overlay:GetFrameLevel() or 2) + 3)
+        end
+        btn._textLayer = textLayer
+
+        -- Real Graphical Raid Target Icon (15x15, straddling top center border without colliding with handle)
+        local raidIconTex = textLayer:CreateTexture(nil, "OVERLAY", nil, 6)
         raidIconTex:SetSize(15, 15)
-        raidIconTex:SetPoint("TOP", overlay, "TOP", 0, 5)
+        raidIconTex:SetPoint("TOP", textLayer, "TOP", 0, 2)
         if type(raidIconTex.SetTexture) == "function" then
             pcall(raidIconTex.SetTexture, raidIconTex, RAID_MARK_TEX)
         end
@@ -359,16 +380,16 @@ function PartyUnitButtonFactory:EnsureButtons()
         btn._raidIconTex = raidIconTex
 
         -- Real Graphical Ready Check Icon (20x20, CENTER)
-        local readyTex = overlay:CreateTexture(nil, "OVERLAY", nil, 7)
+        local readyTex = textLayer:CreateTexture(nil, "OVERLAY", nil, 7)
         readyTex:SetSize(20, 20)
-        readyTex:SetPoint("CENTER", overlay, "CENTER", 0, 2)
+        readyTex:SetPoint("CENTER", textLayer, "CENTER", 0, 2)
         readyTex:Hide()
         btn._readyTex = readyTex
 
         -- Real Graphical Incoming Resurrection Icon (18x18, CENTER)
-        local rezTex = overlay:CreateTexture(nil, "OVERLAY", nil, 6)
+        local rezTex = textLayer:CreateTexture(nil, "OVERLAY", nil, 6)
         rezTex:SetSize(18, 18)
-        rezTex:SetPoint("CENTER", overlay, "CENTER", 0, 10)
+        rezTex:SetPoint("CENTER", textLayer, "CENTER", 0, 6)
         if type(rezTex.SetTexture) == "function" then
             pcall(rezTex.SetTexture, rezTex, REZ_TEX)
         end
@@ -385,19 +406,19 @@ function PartyUnitButtonFactory:EnsureButtons()
         missingIcon:SetPoint("BOTTOMLEFT", 3, 6)
         btn._missingIcon = missingIcon
 
-        -- 3 Framed HoT / Defensive Corner Icons (16x16 with crisp 1px black pixel frame, BOTTOMRIGHT)
+        -- 3 Framed HoT / Defensive Corner Icons (14x14 with crisp 1px black pixel frame, BOTTOMRIGHT)
         local c1 = CreateFramedIcon(overlay, CORNER_SIZE, { 0.0, 0.0, 0.0, 1.0 })
         c1:SetPoint("BOTTOMRIGHT", -3, 6)
         local c2 = CreateFramedIcon(overlay, CORNER_SIZE, { 0.0, 0.0, 0.0, 1.0 })
-        c2:SetPoint("BOTTOMRIGHT", -21, 6)
+        c2:SetPoint("BOTTOMRIGHT", -19, 6)
         local c3 = CreateFramedIcon(overlay, CORNER_SIZE, { 0.0, 0.0, 0.0, 1.0 })
-        c3:SetPoint("BOTTOMRIGHT", -39, 6)
+        c3:SetPoint("BOTTOMRIGHT", -35, 6)
         btn._corners = { c1, c2, c3 }
 
         -- Clean Centered Typography (Cell / DandersFrames signature!)
-        local nameLbl = overlay:CreateFontString(nil, "OVERLAY", fontBody)
-        nameLbl:SetPoint("LEFT", overlay, "LEFT", 6, 4)
-        nameLbl:SetPoint("RIGHT", overlay, "RIGHT", -6, 4)
+        local nameLbl = textLayer:CreateFontString(nil, "OVERLAY", fontBody)
+        nameLbl:SetPoint("LEFT", textLayer, "LEFT", 6, 4)
+        nameLbl:SetPoint("RIGHT", textLayer, "RIGHT", -6, 4)
         if type(nameLbl.SetJustifyH) == "function" then
             pcall(nameLbl.SetJustifyH, nameLbl, "CENTER")
         end
@@ -410,9 +431,9 @@ function PartyUnitButtonFactory:EnsureButtons()
         btn._nameLbl = nameLbl
 
         -- Sub-status / Damaged HP% (hidden when 100% full HP so cells stay whisper-clean!)
-        local statusLbl = overlay:CreateFontString(nil, "OVERLAY", fontSmall)
-        statusLbl:SetPoint("LEFT", overlay, "LEFT", 6, -11)
-        statusLbl:SetPoint("RIGHT", overlay, "RIGHT", -6, -11)
+        local statusLbl = textLayer:CreateFontString(nil, "OVERLAY", fontSmall)
+        statusLbl:SetPoint("LEFT", textLayer, "LEFT", 6, -11)
+        statusLbl:SetPoint("RIGHT", textLayer, "RIGHT", -6, -11)
         if type(statusLbl.SetJustifyH) == "function" then
             pcall(statusLbl.SetJustifyH, statusLbl, "CENTER")
         end
@@ -556,7 +577,7 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
             pcall(hpBar.SetStatusBarColor, hpBar, hc[1], hc[2], hc[3], 1.0)
         end
         local appliedRawHp = false
-        if type(liveRaw) == "table" and liveRaw.hpCur ~= nil and liveRaw.hpMax ~= nil
+        if type(liveRaw) == "table" and type(liveRaw.hpCur) ~= "nil" and type(liveRaw.hpMax) ~= "nil"
             and visual.statusKind ~= "dead" and visual.statusKind ~= "ghost" and visual.statusKind ~= "offline"
             and type(hpBar.SetMinMaxValues) == "function" and type(hpBar.SetValue) == "function"
         then
@@ -582,7 +603,7 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
             pcall(pwrBar.SetStatusBarColor, pwrBar, pc[1], pc[2], pc[3], 1.0)
         end
         local appliedRawPwr = false
-        if type(liveRaw) == "table" and liveRaw.powerCur ~= nil and liveRaw.powerMax ~= nil
+        if type(liveRaw) == "table" and type(liveRaw.powerCur) ~= "nil" and type(liveRaw.powerMax) ~= "nil"
             and visual.statusKind ~= "dead" and visual.statusKind ~= "ghost" and visual.statusKind ~= "offline"
             and type(pwrBar.SetMinMaxValues) == "function" and type(pwrBar.SetValue) == "function"
         then
@@ -609,9 +630,15 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
         end
     end
 
-    -- Real graphical Leader crown icon
+    -- Real graphical Leader crown icon (shifts cleanly to left edge when no role icon is shown)
     if btn._leaderTex then
         if visual.isLeader then
+            btn._leaderTex:ClearAllPoints()
+            if rc then
+                btn._leaderTex:SetPoint("TOPLEFT", 17, -3)
+            else
+                btn._leaderTex:SetPoint("TOPLEFT", 3, -3)
+            end
             btn._leaderTex:Show()
         else
             btn._leaderTex:Hide()
@@ -725,9 +752,13 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
         end
     end
 
-    -- Clean Centered Name + Sub-status (at 100% HP, status is empty and name sits gracefully centered!)
-    local maxChars = (cellW >= 120) and 6 or 5
-    btn._nameLbl:SetText(TruncateUtf8(visual.name, maxChars))
+    -- Clean Centered Name + Sub-status (visual column width: CJK=2, ASCII=1; dims softly when center icon active)
+    local maxCols = (cellW >= 120) and 12 or 10
+    btn._nameLbl:SetText(TruncateUtf8(visual.name, maxCols))
+    local centerIconActive = (btn._readyTex and btn._readyTex:IsShown()) or (btn._rezTex and btn._rezTex:IsShown())
+    if type(btn._nameLbl.SetAlpha) == "function" then
+        pcall(btn._nameLbl.SetAlpha, btn._nameLbl, centerIconActive and 0.35 or 1.0)
+    end
     local subTxt = visual.statusText or ""
     btn._statusLbl:SetText(subTxt)
     if visual.statusKind == "dead" or visual.statusKind == "ghost" or visual.statusKind == "low_hp" then

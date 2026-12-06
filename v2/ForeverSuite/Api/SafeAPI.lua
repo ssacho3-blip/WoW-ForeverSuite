@@ -238,7 +238,7 @@ function SafeAPI.GetAddonVersion()
             return v
         end
     end
-    return "6.14.1"
+    return "6.15.0"
 end
 
 function SafeAPI.IsAddOnLoadedByName(name)
@@ -309,6 +309,14 @@ function SafeAPI.CollectQuestLog()
                             local o = rawObjs[j]
                             if type(o) == "table" and not SafeAPI.IsSecret(o.text) then
                                 local fin = (not SafeAPI.IsSecret(o.finished)) and (o.finished == true)
+                                if (not fin)
+                                    and (not SafeAPI.IsSecret(o.numFulfilled))
+                                    and (not SafeAPI.IsSecret(o.numRequired))
+                                    and type(o.numRequired) == "number" and o.numRequired > 0
+                                    and type(o.numFulfilled) == "number" and o.numFulfilled >= o.numRequired
+                                then
+                                    fin = true
+                                end
                                 objs[#objs + 1] = { text = tostring(o.text or ""), finished = fin }
                             end
                         end
@@ -329,13 +337,19 @@ function SafeAPI.CollectQuestLog()
                 end
                 local isFailed = (not SafeAPI.IsSecret(info.isFailed)) and (info.isFailed == true)
                 local isComplete = false
-                if type(C_QuestLog.IsComplete) == "function" then
+                if (not isFailed) and type(C_QuestLog.IsComplete) == "function" then
                     local comp = SafeAPI.SafeRead(C_QuestLog.IsComplete, qid)
                     if comp ~= UNAVAILABLE then
                         isComplete = (comp == true)
                     end
                 end
-                if (not isComplete) and (not SafeAPI.IsSecret(info.isComplete)) and (info.isComplete == true) then
+                if (not isComplete) and (not isFailed) and type(C_QuestLog.ReadyForTurnIn) == "function" then
+                    local ready = SafeAPI.SafeRead(C_QuestLog.ReadyForTurnIn, qid)
+                    if ready ~= UNAVAILABLE and ready == true then
+                        isComplete = true
+                    end
+                end
+                if (not isComplete) and (not isFailed) and (not SafeAPI.IsSecret(info.isComplete)) and (info.isComplete == true) then
                     isComplete = true
                 end
                 if (not isComplete) and (not isFailed) and #objs > 0 then

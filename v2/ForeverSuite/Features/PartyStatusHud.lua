@@ -61,8 +61,11 @@ local function TruncateUtf8(str, maxChars)
 end
 
 local function IsEnabled()
-    if ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.IsAllHudsEnabled) == "function" then
-        if not ns.UI.HudLayout:IsAllHudsEnabled() then
+    if ns.UI and ns.UI.HudLayout then
+        if type(ns.UI.HudLayout.IsAllHudsEnabled) == "function" and (not ns.UI.HudLayout:IsAllHudsEnabled()) then
+            return false
+        end
+        if type(ns.UI.HudLayout.IsHudHidden) == "function" and ns.UI.HudLayout:IsHudHidden("partyStatusHud") then
             return false
         end
     end
@@ -551,6 +554,9 @@ function PartyStatusHud:OnGroupRosterUpdate()
 end
 
 function PartyStatusHud:OnUnitUpdate(unit)
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(unit) then
+        return
+    end
     if (not IsEnabled()) or not (self.pill and self.pill:IsShown()) then
         return
     end
@@ -558,6 +564,19 @@ function PartyStatusHud:OnUnitUpdate(unit)
         return
     end
     if unit == "player" or string.match(unit, "^party%d+$") or string.match(unit, "^raid%d+$") then
-        self:Refresh()
+        if self._pendingUnitRefresh then
+            return
+        end
+        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
+            self._pendingUnitRefresh = true
+            ns.Api.GameAdapters.RunAfter(0.20, function()
+                PartyStatusHud._pendingUnitRefresh = false
+                if IsEnabled() and PartyStatusHud.pill and PartyStatusHud.pill:IsShown() then
+                    PartyStatusHud:Refresh()
+                end
+            end)
+        else
+            self:Refresh()
+        end
     end
 end

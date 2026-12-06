@@ -391,8 +391,15 @@ end
 
 local sharedToast = nil
 local toastGen = 0
+local toastProtectFromInfoUntil = 0
 
-function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
+function Widgets.Toast(titleText, bodyText, semanticKey, durationSec, opts)
+    local now = (ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function"
+        and ns.Api.GameAdapters.GetMonotonicTime()) or 0
+    -- Prevent lower-priority INFO toasts (e.g., BAG_UPDATE_DELAYED collection pickup) from clobbering a protected quest-complete banner
+    if sharedToast and sharedToast:IsShown() and semanticKey == "INFO" and now > 0 and now < toastProtectFromInfoUntil then
+        return sharedToast
+    end
     local col = T.SEMANTIC[semanticKey] or T.BORDER.GOLD
     if not sharedToast then
         local card = Widgets.PopupCard(_G.UIParent, 356, 60, "ForeverSuiteV5Toast", T.ELEVATION.L1_CARD, { specialFrame = false })
@@ -459,9 +466,15 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
     end
     sharedToast:SetHeight(math_max(60, math_min(160, 40 + math_floor(bodyH + 0.5))))
     local sec = (type(durationSec) == "number" and durationSec > 0) and durationSec or 4.5
+    if type(opts) == "table" and opts.protectFromInfo == true and now > 0 then
+        toastProtectFromInfoUntil = now + sec
+    else
+        toastProtectFromInfoUntil = 0
+    end
     if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
         ns.Api.GameAdapters.RunAfter(sec, function()
             if toastGen == myGen and sharedToast then
+                toastProtectFromInfoUntil = 0
                 sharedToast:Hide()
             end
         end)
@@ -471,6 +484,7 @@ end
 
 function Widgets.HideToastIfGen(gen)
     if sharedToast and gen and toastGen == gen then
+        toastProtectFromInfoUntil = 0
         sharedToast:Hide()
         return true
     end

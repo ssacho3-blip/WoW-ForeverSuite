@@ -1666,6 +1666,10 @@ function UnitRaidFrameAdapter:ApplyConfig(opts)
             end
             if (not hookedPartyUpdate) and type(_G.PartyFrame) == "table" and type(_G.PartyFrame.UpdatePartyFrames) == "function" then
                 local ok = pcall(_G.hooksecurefunc, _G.PartyFrame, "UpdatePartyFrames", function()
+                    if UnitRaidFrameAdapter.blizzardPartyHidden then
+                        UnitRaidFrameAdapter:SetBlizzardPartyHidden(true)
+                        return
+                    end
                     if UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
                         UnitRaidFrameAdapter:ScanCompactFrames()
                         UnitRaidFrameAdapter:RefreshAllSelectionAndThreat()
@@ -1733,6 +1737,7 @@ end
 -- when ForeverSuite's independent Cell/IRF3 PartyGridHud is active (never calls SetScript or mutates frame fields).
 local hookedPartySuppress = setmetatable({}, { __mode = "k" })
 local suppressedPartyFrames = setmetatable({}, { __mode = "k" })
+local origMouseByFrame = setmetatable({}, { __mode = "k" })
 
 local function IsFrameObject(frame)
     local t = type(frame)
@@ -1755,20 +1760,44 @@ local function ApplyFrameHideState(frame, hidden, allowMouseMutation)
         pcall(frame.SetAlpha, frame, hidden and 0 or 1)
     end
     if allowMouseMutation ~= false and type(frame.EnableMouse) == "function" then
-        pcall(frame.EnableMouse, frame, not hidden)
+        if hidden then
+            if origMouseByFrame[frame] == nil then
+                if type(frame.IsMouseEnabled) == "function" then
+                    local okM, wasEnabled = pcall(frame.IsMouseEnabled, frame)
+                    if okM and type(wasEnabled) == "boolean" then
+                        origMouseByFrame[frame] = wasEnabled
+                    else
+                        origMouseByFrame[frame] = true
+                    end
+                else
+                    origMouseByFrame[frame] = true
+                end
+            end
+            if origMouseByFrame[frame] == true then
+                pcall(frame.EnableMouse, frame, false)
+            end
+        else
+            local orig = origMouseByFrame[frame]
+            origMouseByFrame[frame] = nil
+            if orig ~= nil then
+                pcall(frame.EnableMouse, frame, orig == true)
+            elseif type(frame.IsMouseEnabled) ~= "function" then
+                pcall(frame.EnableMouse, frame, true)
+            end
+        end
     end
     if hidden then
         suppressedPartyFrames[frame] = true
     else
         suppressedPartyFrames[frame] = nil
     end
-    -- v6.13.2: Also hide/restore any UIParent-parented Cell-Lite sibling overlay attached to this Blizzard party frame!
+    -- v6.15.0: Route overlay restore through LayoutCompactOverlay so enabled/yieldedRaid gates are never bypassed
     local ov = overlayByFrame[frame]
     if ov and ov.holder then
         if hidden and type(ov.holder.Hide) == "function" then
             pcall(ov.holder.Hide, ov.holder)
-        elseif (not hidden) and SafeIsShown(frame) and type(ov.holder.Show) == "function" then
-            pcall(ov.holder.Show, ov.holder)
+        elseif not hidden then
+            LayoutCompactOverlay(frame)
         end
     end
     return true
@@ -1802,13 +1831,33 @@ ApplyBlizzardPartyHiddenNow = function(hidden)
         HideOwnPartyOverlays()
     end
     if inCombat then
-        -- Combat-legal top-level container alpha suppression prevents mid-combat pop-back of pooled frames
+        -- Combat-legal alpha symmetry: hide OR restore alpha immediately without touching EnableMouse
         if hidden then
             if IsFrameObject(_G.PartyFrame) and not SafeIsForbidden(_G.PartyFrame) then
                 ApplyFrameHideState(_G.PartyFrame, true, false)
             end
             if IsFrameObject(_G.CompactPartyFrame) and not SafeIsForbidden(_G.CompactPartyFrame) then
                 ApplyFrameHideState(_G.CompactPartyFrame, true, false)
+            end
+            for i = 1, 4 do
+                local leg = _G["PartyMemberFrame" .. tostring(i)]
+                if IsFrameObject(leg) and not SafeIsForbidden(leg) then
+                    ApplyFrameHideState(leg, true, false)
+                end
+            end
+        else
+            local toRestore = {}
+            for f in pairs(suppressedPartyFrames) do
+                toRestore[#toRestore + 1] = f
+            end
+            for i = 1, #toRestore do
+                ApplyFrameHideState(toRestore[i], false, false)
+            end
+            if IsFrameObject(_G.PartyFrame) and not SafeIsForbidden(_G.PartyFrame) then
+                ApplyFrameHideState(_G.PartyFrame, false, false)
+            end
+            if IsFrameObject(_G.CompactPartyFrame) and not SafeIsForbidden(_G.CompactPartyFrame) then
+                ApplyFrameHideState(_G.CompactPartyFrame, false, false)
             end
         end
         return false
@@ -1845,16 +1894,21 @@ ApplyBlizzardPartyHiddenNow = function(hidden)
         ApplyFrameHideState(cpf, hidden, true)
         if hidden then HookSuppressOnce(cpf) end
         if IsFrameObject(_G.CompactPartyFrameTitle) then
-            ApplyFrameHideState(_G.CompactPartyFrameTitle, hidden, true)
+            ApplyFrameHideState(_G.CompactPartyFrameTitle, hidden, false)
         end
         if IsFrameObject(_G.CompactPartyFrameBorderFrame) then
-            ApplyFrameHideState(_G.CompactPartyFrameBorderFrame, hidden, true)
+            ApplyFrameHideState(_G.CompactPartyFrameBorderFrame, hidden, false)
         end
         for i = 1, 5 do
             local mem = _G["CompactPartyFrameMember" .. tostring(i)]
             if IsFrameObject(mem) then
                 ApplyFrameHideState(mem, hidden, true)
                 if hidden then HookSuppressOnce(mem) end
+            end
+            local pet = _G["CompactPartyFramePet" .. tostring(i)]
+            if IsFrameObject(pet) then
+                ApplyFrameHideState(pet, hidden, true)
+                if hidden then HookSuppressOnce(pet) end
             end
         end
     end

@@ -240,9 +240,10 @@ jobs:
             "dist/${SFX_VER_NAME}" "dist/${SFX_VER_SHA}"
             "dist/${SFX_LATEST_NAME}" "dist/${SFX_LATEST_SHA}"
           )
+          EXISTING_DRAFT=""
           if gh release view "$TAG" --repo "$REPO_SLUG" >/dev/null 2>&1; then
-            # Move existing release to draft while replacing paired assets so partial failure never exposes mismatched ZIP/SHA
-            gh release edit "$TAG" --repo "$REPO_SLUG" --draft=true
+            EXISTING_DRAFT=$(gh release view "$TAG" --repo "$REPO_SLUG" --json isDraft --jq '.isDraft')
+            # Never take a live published release offline into draft (prevents 404 on fixed latest URL); clobber in-place
             gh release upload "$TAG" "${ALL_PATHS[@]}" --repo "$REPO_SLUG" --clobber
           else
             gh release create "$TAG" "${ALL_PATHS[@]}" \
@@ -252,6 +253,7 @@ jobs:
               --title "ForeverSuite ${TAG}" \
               --generate-notes \
               --draft
+            EXISTING_DRAFT="true"
           fi
           # Verify all 10 paired assets exist with non-zero size before publishing live
           for ASSET in \
@@ -264,4 +266,17 @@ jobs:
             test -n "$ASSET_SIZE"
             [ "$ASSET_SIZE" -gt 0 ]
           done
-          gh release edit "$TAG" --repo "$REPO_SLUG" --title "ForeverSuite ${TAG}" --draft=false --latest
+          # Promote --latest ONLY if TAG >= current latest published release (prevents old-tag republish downgrade)
+          CUR_LATEST=$(gh release view --repo "$REPO_SLUG" --json tagName --jq '.tagName' 2>/dev/null || echo "")
+          SET_LATEST="true"
+          if [ -n "$CUR_LATEST" ] && [ "$CUR_LATEST" != "$TAG" ]; then
+            HIGHEST=$(printf '%s\n%s\n' "$CUR_LATEST" "$TAG" | sort -V | tail -n 1)
+            if [ "$HIGHEST" != "$TAG" ]; then
+              SET_LATEST="false"
+            fi
+          fi
+          if [ "$SET_LATEST" = "true" ]; then
+            gh release edit "$TAG" --repo "$REPO_SLUG" --title "ForeverSuite ${TAG}" --draft=false --latest
+          elif [ "$EXISTING_DRAFT" = "true" ]; then
+            gh release edit "$TAG" --repo "$REPO_SLUG" --title "ForeverSuite ${TAG}" --draft=false
+          fi

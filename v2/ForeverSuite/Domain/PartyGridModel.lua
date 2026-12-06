@@ -29,7 +29,7 @@ PartyGridModel.DEFAULT_LAYOUT = {
     gap = 2,
     powerBarHeight = 3,
     toolbarHeight = 16,
-    toolbarGap = 2,
+    toolbarGap = 4,
     lowHpThresholdPct = 35,
     lowManaThresholdPct = 20,
 }
@@ -212,12 +212,15 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
 
     local hpColor = PartyGridModel.GetClassColor(snap.classFile)
     local hpLossColor = PartyGridModel.GetLossColor(hpColor)
+    local powerColor = PartyGridModel.GetPowerColor(snap.powerType, snap.usesMana == true)
+    local powerLossColor = PartyGridModel.GetLossColor(powerColor)
     if (not connected) or isDead or isGhost then
         hpColor = { 0.22, 0.23, 0.27 }
         hpLossColor = { 0.10, 0.11, 0.14 }
+        powerRatio = 0
+        powerColor = { 0.16, 0.17, 0.20 }
+        powerLossColor = { 0.08, 0.09, 0.11 }
     end
-    local powerColor = PartyGridModel.GetPowerColor(snap.powerType, snap.usesMana == true)
-    local powerLossColor = PartyGridModel.GetLossColor(powerColor)
 
     -- Aura evaluations (strictly fail-closed when aurasReadable ~= true)
     local missingBuff = nil
