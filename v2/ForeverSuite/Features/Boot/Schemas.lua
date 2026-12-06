@@ -83,9 +83,9 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
         section = "quest",
         key = "combatFade",
         type = "boolean",
-        default = true,
+        default = false,
         label = "퀘스트 추적기: 전투 중 반투명 페이드",
-        desc = "전투 시 투명도 35%로 낮춤 (보안 프레임 비간섭)",
+        desc = "켜면 전투 시 투명도를 낮춤 (기본 OFF · 선명한 밝기 유지)",
         combatSafe = true,
     },
     {

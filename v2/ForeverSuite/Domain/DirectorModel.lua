@@ -41,7 +41,7 @@ DirectorModel.ALPHA_MATRIX = {
         chatBackdrop = 0.85,
     },
     FISHING = {
-        questTracker = 0.45,
+        questTracker = 0.95,
         navArrow     = 0.85,
         fishingCard  = 1.00,
         statusPill   = 0.55,
@@ -51,7 +51,7 @@ DirectorModel.ALPHA_MATRIX = {
         chatBackdrop = 0.55,
     },
     DIALOGUE = {
-        questTracker = 0.35,
+        questTracker = 0.85,
         navArrow     = 0.00,
         fishingCard  = 0.00,
         statusPill   = 0.40,
@@ -71,7 +71,7 @@ DirectorModel.ALPHA_MATRIX = {
         chatBackdrop = 0.72,
     },
     DEAD = {
-        questTracker = 0.25,
+        questTracker = 0.75,
         navArrow     = 1.00,
         fishingCard  = 0.00,
         statusPill   = 0.50,

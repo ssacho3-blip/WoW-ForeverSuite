@@ -238,7 +238,7 @@ function SafeAPI.GetAddonVersion()
             return v
         end
     end
-    return "6.13.0"
+    return "6.13.1"
 end
 
 function SafeAPI.IsAddOnLoadedByName(name)
@@ -327,11 +327,27 @@ function SafeAPI.CollectQuestLog()
                         end
                     end
                 end
+                local isFailed = (not SafeAPI.IsSecret(info.isFailed)) and (info.isFailed == true)
                 local isComplete = false
                 if type(C_QuestLog.IsComplete) == "function" then
                     local comp = SafeAPI.SafeRead(C_QuestLog.IsComplete, qid)
                     if comp ~= UNAVAILABLE then
                         isComplete = (comp == true)
+                    end
+                end
+                if (not isComplete) and (not SafeAPI.IsSecret(info.isComplete)) and (info.isComplete == true) then
+                    isComplete = true
+                end
+                if (not isComplete) and (not isFailed) and #objs > 0 then
+                    local allDone = true
+                    for j = 1, #objs do
+                        if objs[j].finished ~= true then
+                            allDone = false
+                            break
+                        end
+                    end
+                    if allDone then
+                        isComplete = true
                     end
                 end
                 local isForever = false
@@ -356,7 +372,6 @@ function SafeAPI.CollectQuestLog()
                         isWatched = true
                     end
                 end
-                local isFailed = (not SafeAPI.IsSecret(info.isFailed)) and (info.isFailed == true)
                 local questMapID, primaryMapID = nil, nil
                 if type(_G.GetQuestUiMapID) == "function" then
                     local mCur = SafeAPI.SafeRead(_G.GetQuestUiMapID, qid, true)

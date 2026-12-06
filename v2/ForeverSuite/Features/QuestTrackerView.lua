@@ -23,18 +23,18 @@ local PADDING_X = 6
 local PADDING_BOTTOM = 6
 local MAX_VISIBLE_ROWS = 18
 
--- High-contrast obsidian scrim + outlined typography for effortless legibility over sunny bright terrain
+-- High-contrast obsidian scrim + bright outlined typography for effortless legibility
 local ROW_THEMES = {
-    group_current  = { bg = { 1.00, 0.90, 0.62, 0.96 }, accent = { 0.98, 0.82, 0.30, 1.00 }, ax = 0, aw = 3, sep = { 0.78, 0.62, 0.22, 0.55 }, pad = 10, tc = T.TEXT.GOLD, rc = T.TEXT.GOLD, fadeRight = true, useZoneRibbon = true },
-    group_other    = { bg = { 0.76, 0.78, 0.86, 0.86 }, accent = { 0.58, 0.70, 0.88, 0.90 }, ax = 0, aw = 2, sep = { 0.36, 0.32, 0.24, 0.44 }, pad = 10, tc = { 0.97, 0.96, 0.94, 1.00 }, rc = { 0.86, 0.84, 0.80, 1.00 }, fadeRight = true, useZoneRibbon = true },
-    quest_super    = { bg = { 0.32, 0.24, 0.06, 0.58 }, accent = { 1.00, 0.84, 0.28, 1.00 }, ax = 0, aw = 3, sep = nil, pad = 10, tc = T.TEXT.GOLD, rc = T.TEXT.GOLD, fadeRight = true },
-    quest_complete = { bg = { 0.05, 0.24, 0.12, 0.48 }, accent = { 0.32, 0.92, 0.54, 0.96 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = T.SEMANTIC.SUCCESS, rc = T.SEMANTIC.SUCCESS, fadeRight = true },
-    quest_failed   = { bg = { 0.30, 0.06, 0.08, 0.52 }, accent = { 0.98, 0.44, 0.44, 0.96 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = T.SEMANTIC.DANGER, rc = T.SEMANTIC.DANGER, fadeRight = true },
-    quest_active   = { bg = { 0.06, 0.06, 0.08, 0.38 }, accent = { 0.58, 0.70, 0.88, 0.84 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = { 0.98, 0.96, 0.90, 1.00 }, rc = { 0.86, 0.83, 0.78, 1.00 }, fadeRight = true },
-    obj_done       = { bg = { 0.03, 0.10, 0.06, 0.28 }, accent = { 0.30, 0.82, 0.48, 0.78 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 0.42, 0.96, 0.58, 1.00 }, rc = { 0.42, 0.96, 0.58, 1.00 } },
-    obj_progress   = { bg = { 0.08, 0.07, 0.03, 0.32 }, accent = { 1.00, 0.80, 0.26, 0.86 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 1.00, 0.90, 0.45, 1.00 }, rc = { 1.00, 0.88, 0.38, 1.00 } },
-    obj_pending    = { bg = { 0.04, 0.04, 0.05, 0.26 }, accent = { 0.48, 0.46, 0.42, 0.62 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 0.96, 0.95, 0.92, 1.00 }, rc = { 0.88, 0.86, 0.80, 1.00 } },
-    empty          = { bg = { 0.04, 0.04, 0.05, 0.24 }, accent = nil, ax = 0, aw = 0, sep = nil, pad = 10, tc = T.TEXT.SECONDARY, rc = T.TEXT.GOLD },
+    group_current  = { bg = { 1.00, 0.92, 0.66, 0.98 }, accent = { 1.00, 0.86, 0.34, 1.00 }, ax = 0, aw = 3, sep = { 0.84, 0.68, 0.26, 0.62 }, pad = 10, tc = T.TEXT.GOLD, rc = T.TEXT.GOLD, fadeRight = true, useZoneRibbon = true },
+    group_other    = { bg = { 0.80, 0.82, 0.90, 0.90 }, accent = { 0.66, 0.78, 0.96, 0.96 }, ax = 0, aw = 2, sep = { 0.44, 0.40, 0.30, 0.50 }, pad = 10, tc = { 1.00, 0.99, 0.96, 1.00 }, rc = { 0.94, 0.92, 0.88, 1.00 }, fadeRight = true, useZoneRibbon = true },
+    quest_super    = { bg = { 0.38, 0.29, 0.08, 0.68 }, accent = { 1.00, 0.88, 0.34, 1.00 }, ax = 0, aw = 3, sep = nil, pad = 10, tc = T.TEXT.GOLD, rc = T.TEXT.GOLD, fadeRight = true },
+    quest_complete = { bg = { 0.08, 0.30, 0.16, 0.64 }, accent = { 0.42, 1.00, 0.62, 1.00 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = { 0.44, 1.00, 0.64, 1.00 }, rc = { 0.44, 1.00, 0.64, 1.00 }, fadeRight = true },
+    quest_failed   = { bg = { 0.36, 0.08, 0.10, 0.62 }, accent = { 1.00, 0.48, 0.48, 1.00 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = T.SEMANTIC.DANGER, rc = T.SEMANTIC.DANGER, fadeRight = true },
+    quest_active   = { bg = { 0.10, 0.11, 0.15, 0.56 }, accent = { 0.66, 0.78, 0.96, 0.92 }, ax = 0, aw = 2, sep = nil, pad = 10, tc = { 1.00, 0.99, 0.94, 1.00 }, rc = { 0.95, 0.93, 0.88, 1.00 }, fadeRight = true },
+    obj_done       = { bg = { 0.05, 0.16, 0.09, 0.42 }, accent = { 0.38, 0.92, 0.56, 0.88 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 0.48, 1.00, 0.64, 1.00 }, rc = { 0.48, 1.00, 0.64, 1.00 } },
+    obj_progress   = { bg = { 0.14, 0.12, 0.05, 0.46 }, accent = { 1.00, 0.84, 0.32, 0.94 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 1.00, 0.95, 0.56, 1.00 }, rc = { 1.00, 0.92, 0.46, 1.00 } },
+    obj_pending    = { bg = { 0.09, 0.09, 0.12, 0.42 }, accent = { 0.64, 0.62, 0.56, 0.76 }, ax = 8, aw = 2, sep = nil, pad = 16, tc = { 1.00, 0.99, 0.96, 1.00 }, rc = { 0.95, 0.94, 0.90, 1.00 } },
+    empty          = { bg = { 0.06, 0.06, 0.08, 0.34 }, accent = nil, ax = 0, aw = 0, sep = nil, pad = 10, tc = { 0.92, 0.91, 0.88, 1.00 }, rc = T.TEXT.GOLD },
 }
 
 local QuestTrackerView = {
@@ -266,7 +266,7 @@ function QuestTrackerView:UpdateCombatVisuals(inCombatOverride)
     else
         inCombat = ns.Api.SafeAPI.InCombat()
     end
-    local fadeEnabled = GetSetting("combatFade", true) ~= false
+    local fadeEnabled = GetSetting("combatFade", false) == true
     -- Invariant I2: Combat fade mutates ONLY the card's SetAlpha (never touches QuestItemDock); synced with DirectorModel
     local combatAlpha = (ns.Domain and ns.Domain.DirectorModel and ns.Domain.DirectorModel.ALPHA_MATRIX
         and ns.Domain.DirectorModel.ALPHA_MATRIX.COMBAT and ns.Domain.DirectorModel.ALPHA_MATRIX.COMBAT.questTracker) or 0.48
@@ -982,9 +982,16 @@ function QuestTrackerView:Render(quests, opts)
             end
             local marker = item.isSuperTracked and "★ " or (item.isComplete and "V " or "")
             local diffCol = (type(item.difficultyColor) == "table") and item.difficultyColor or nil
-            -- Classic Original Quest Difficulty Colors for title & level badge; preserve accent/badge cues for super/complete/failed
-            local titleCol = item.isFailed and T.SEMANTIC.DANGER or (diffCol or theme.tc)
-            local rightCol = item.isComplete and T.SEMANTIC.SUCCESS
+            -- Lift low-contrast gray/dark-green difficulty tints for crisp legibility on obsidian scrim
+            if diffCol and item.difficultyTone == "gray" then
+                diffCol = { 0.82, 0.84, 0.88, 1.00 }
+            elseif diffCol and item.difficultyTone == "green" then
+                diffCol = { 0.40, 0.94, 0.44, 1.00 }
+            end
+            -- Classic Original Quest Difficulty Colors for title & level badge; preserve bright cues for complete/failed
+            local titleCol = item.isFailed and T.SEMANTIC.DANGER
+                or (item.isComplete and { 0.44, 1.00, 0.64, 1.00 } or (diffCol or theme.tc))
+            local rightCol = item.isComplete and { 0.44, 1.00, 0.64, 1.00 }
                 or (item.isFailed and T.SEMANTIC.DANGER or (diffCol or theme.rc))
             if item.visualState == "quest_active" and diffCol then
                 row:SetRowStyle(theme.bg, diffCol, theme.ax, theme.aw, theme.sep, theme.pad, theme.fadeRight)

@@ -75,6 +75,12 @@ function Bootstrap:Init()
             ns.Api.ProfileStore:SetState("v6130PartyGridDefaultMigrated", true)
         end
     end
+    -- v6.13.1: One-time migration keeping Quest Tracker at full 100% brightness in combat by default
+    if ns.Api.ProfileStore:CanWrite() and ns.Api.ProfileStore:GetState("v6131QuestBrightnessMigrated") ~= true then
+        if ns.Api.ProfileStore:Set("quest", "combatFade", false) then
+            ns.Api.ProfileStore:SetState("v6131QuestBrightnessMigrated", true)
+        end
+    end
     -- Phase 1 (C7): Recover any crash-interrupted CVar mutations before mounting features
     ns.Api.ProfileStore:RestoreCvarJournal(function(k, fn)
         return ns.Secure.CombatQueue:RunOrDefer(k, fn)

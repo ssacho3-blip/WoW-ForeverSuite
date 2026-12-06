@@ -51,8 +51,12 @@ class WindowsSfxTests(unittest.TestCase):
 
             exe_sha = hashlib.sha256(ver_bytes).hexdigest()
             self.assertEqual(res["exe_sha256"], exe_sha)
-            self.assertEqual(ver_sha.read_text(encoding="utf-8"), f"{exe_sha}  {ver_exe.name}\n")
-            self.assertEqual(latest_sha.read_text(encoding="utf-8"), f"{exe_sha}  {latest_exe.name}\n")
+            ver_sha_bytes = ver_sha.read_bytes()
+            latest_sha_bytes = latest_sha.read_bytes()
+            self.assertNotIn(b"\r", ver_sha_bytes, ".sha256 must use LF only (no Windows CRLF)")
+            self.assertNotIn(b"\r", latest_sha_bytes, ".sha256 must use LF only (no Windows CRLF)")
+            self.assertEqual(ver_sha_bytes.decode("utf-8"), f"{exe_sha}  {ver_exe.name}\n")
+            self.assertEqual(latest_sha_bytes.decode("utf-8"), f"{exe_sha}  {latest_exe.name}\n")
 
             # Verify 56-byte trailer parses & matches embedded ZIP SHA-256
             meta = build_windows_sfx.verify_sfx_file(ver_exe)

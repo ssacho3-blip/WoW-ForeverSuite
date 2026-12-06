@@ -217,7 +217,7 @@ do
     assert(type(Dir.GetCurrentAlpha) == "function", "Director:GetCurrentAlpha must exist")
     Dir:ApplySignals({ inCombat = false, isDialogueShown = false, hasFishingPole = true }, true)
     local fishAlpha = Dir:GetCurrentAlpha("questTracker")
-    assertEq(fishAlpha, 0.45, "Director:GetCurrentAlpha reflects FISHING opacity (0.45)")
+    assertEq(fishAlpha, 0.95, "Director:GetCurrentAlpha reflects bright FISHING opacity (0.95)")
     Dir:ApplySignals({ inCombat = false, isDialogueShown = false, hasFishingPole = false }, true)
 
     -- EventBus:OnEvent returns false and does not leak handler when RegisterEvent fails

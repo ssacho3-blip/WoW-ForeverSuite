@@ -337,13 +337,15 @@ do
     ns.Api.ProfileStore:SetState("fontSizeDelta", prevDelta or 0)
     ns.Features.FontsPage:ApplySavedFonts()
 
-    -- B1 regression: Real PLAYER_REGEN_DISABLED keeps QuestTracker alpha == 0.48 (DirectorModel + QuestTrackerView unified)
+    -- B1 regression: Real PLAYER_REGEN_DISABLED keeps QuestTracker alpha == 0.48 when combatFade=true (DirectorModel + QuestTrackerView unified)
     local prevCombat = _G.__FS_MOCK.inCombat
+    ns.Api.ProfileStore:Set("quest", "combatFade", true)
     _G.__FS_MOCK.inCombat = true
     __FS_FIRE_EVENT("PLAYER_REGEN_DISABLED")
     assertEq(ns.Features.QuestTrackerView.container:GetAlpha(), 0.48, "v6.5.6 B1: Real combat event keeps QuestTracker alpha at 0.48 (no Director 0.35 overwrite)")
     _G.__FS_MOCK.inCombat = prevCombat
     __FS_FIRE_EVENT("PLAYER_REGEN_ENABLED")
+    ns.Api.ProfileStore:Set("quest", "combatFade", false)
 
     local snapCol = ns.Domain.QuestTrackerModel.BuildSnapshot({
         { questID = 72, title = "스톰윈드 정찰", zone = "스톰윈드", level = 28, isComplete = false, objectives = {} },

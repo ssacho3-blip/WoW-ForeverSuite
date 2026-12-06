@@ -392,7 +392,8 @@ DBP:SetQuickLootPinned(false)
 DBP:OnCombatChanged(true)
 Assert(not DBP.quickLootPopup:IsShown(), "Unpinned checklist hides on combat enter")
 
--- Pinned: stays visible on combat enter in L0_HUD strata with combat fade alpha
+-- Pinned: stays visible on combat enter in L0_HUD strata with combat fade alpha (when combatFade=true)
+ns.Api.ProfileStore:Set("quest", "combatFade", true)
 DBP:ToggleQuickLootPopup()
 DBP:SetQuickLootPinned(true)
 DBP:OnCombatChanged(true)
@@ -401,6 +402,7 @@ Assert(DBP.quickLootPopup:GetFrameStrata() == ns.UI.Tokens.ELEVATION.L0_HUD, "Pi
 Assert(DBP.quickLootPopup:GetAlpha() < 0.6, "Pinned checklist fades alpha in combat")
 DBP:OnCombatChanged(false)
 Assert(DBP.quickLootPopup:GetAlpha() == 1.0, "Pinned checklist restores alpha out of combat")
+ns.Api.ProfileStore:Set("quest", "combatFade", false)
 DBP:SetQuickLootPinned(false)
 DBP.quickLootPopup:Hide()
 

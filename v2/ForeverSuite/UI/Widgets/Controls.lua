@@ -431,15 +431,24 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
     if editUnlocked or topWidgetVis then
         toastY = -68
     end
+    if type(sharedToast.SetFrameStrata) == "function" then
+        pcall(sharedToast.SetFrameStrata, sharedToast, "DIALOG")
+    end
+    if type(sharedToast.SetAlpha) == "function" then
+        pcall(sharedToast.SetAlpha, sharedToast, 1.0)
+    end
     sharedToast:SetPoint("TOP", _G.UIParent, "TOP", 0, toastY)
     sharedToast._accent:SetColorTexture(col[1], col[2], col[3], 1)
     sharedToast._title:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
-    sharedToast._body:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+    sharedToast._body:SetTextColor(T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], 1)
     sharedToast._title:SetText(tostring(titleText or ""))
     local bodyStr = tostring(bodyText or "")
     sharedToast._body:SetWidth(328)
     sharedToast._body:SetText(bodyStr)
     sharedToast:Show()
+    if type(sharedToast.Raise) == "function" then
+        pcall(sharedToast.Raise, sharedToast)
+    end
     local bodyH = (type(sharedToast._body.GetStringHeight) == "function" and sharedToast._body:GetStringHeight()) or 0
     if type(bodyH) ~= "number" or bodyH <= 0 then
         local estLines = math_max(1, math_floor((#bodyStr / 44) + 0.99))

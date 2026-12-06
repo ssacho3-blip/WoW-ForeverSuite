@@ -206,4 +206,50 @@ do
     _G.PartyFrame = origPartyFrame
 end
 
-print("PASS: 63_v613_party_grid_and_mini_toolbar (Cell/IRF3 PartyGrid, SecureUnitButtonTemplate, Mini Toolbar & OOC Hide verified)")
+--------------------------------------------------------------------------------
+-- 8. v6.13.1 Quest Brightness & Quest Completion Banner / Party Announce Fixes
+--------------------------------------------------------------------------------
+do
+    -- 8.1 Quest tracker default brightness (no dim in combat / fishing / dialogue)
+    assertEq(ns.Api.ProfileStore:Get("quest", "combatFade"), false, "quest.combatFade defaults to false for bright visibility")
+    assert(ns.Domain.DirectorModel.ALPHA_MATRIX.FISHING.questTracker >= 0.90, "FISHING questTracker stays bright (>=0.90)")
+    assert(ns.Domain.DirectorModel.ALPHA_MATRIX.DIALOGUE.questTracker >= 0.80, "DIALOGUE questTracker stays legible (>=0.80)")
+    assert(ns.Domain.DirectorModel.ALPHA_MATRIX.DEAD.questTracker >= 0.70, "DEAD questTracker stays legible (>=0.70)")
+
+    -- 8.2 SafeAPI.CollectQuestLog derives isComplete=true when all objectives finished even if C_QuestLog.IsComplete lags (false)
+    local origCQL = _G.C_QuestLog
+    _G.C_QuestLog = {
+        GetNumQuestLogEntries = function() return 1 end,
+        GetInfo = function() return { questID = 7771, title = "멧돼지 사냥", level = 15, isHeader = false, isHidden = false, isFailed = false, isComplete = false } end,
+        GetQuestObjectives = function() return { { text = "멧돼지 8/8", finished = true } } end,
+        IsComplete = function() return false end,
+    }
+    local collected = ns.Api.SafeAPI.CollectQuestLog()
+    _G.C_QuestLog = origCQL
+    assertEq(#collected, 1, "CollectQuestLog reads quest entry")
+    assertEq(collected[1].isComplete, true, "CollectQuestLog derives isComplete=true when all objectives finished")
+
+    -- 8.3 QuestExtraModule emits center-screen UIErrorsFrame banner on quest completion
+    local errMsgs = {}
+    local origUIErrors = _G.UIErrorsFrame
+    _G.UIErrorsFrame = {
+        AddMessage = function(_, txt) errMsgs[#errMsgs + 1] = txt end,
+    }
+    local origCollect = ns.Api.SafeAPI.CollectQuestLog
+    ns.Features.QuestExtraModule.questLogPrimed = true
+    ns.Features.QuestExtraModule.notifiedCollections = {}
+    ns.Features.QuestExtraModule.notifiedObjectives = {}
+    ns.Features.QuestExtraModule.primedObjectiveQuests = { [7772] = true }
+    ns.Api.SafeAPI.CollectQuestLog = function()
+        return {
+            { questID = 7772, title = "도둑 소굴 소탕", isComplete = false, isFailed = false, objectives = { { text = "두목 처치 1/1", finished = true } } },
+        }
+    end
+    ns.Features.QuestExtraModule:CheckCollectionAlerts()
+    assertEq(#errMsgs, 1, "UIErrorsFrame receives center-screen quest completion banner")
+    assert(string.find(errMsgs[1], "도둑 소굴 소탕", 1, true) ~= nil, "UIErrorsFrame message contains quest title")
+    ns.Api.SafeAPI.CollectQuestLog = origCollect
+    _G.UIErrorsFrame = origUIErrors
+end
+
+print("PASS: 63_v613_party_grid_and_mini_toolbar (Cell/IRF3 PartyGrid, SecureUnitButtonTemplate, Mini Toolbar, OOC Hide & v6.13.1 Quest Fixes verified)")

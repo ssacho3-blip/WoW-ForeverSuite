@@ -296,6 +296,9 @@ function QuestExtraModule:CheckCollectionAlerts()
     -- N2: Render highest-priority Toast LAST so quest completion banner is never overwritten on the same tick
     if completedQuestTitle then
         W.Toast("★ 퀘스트 완료!", completedQuestTitle .. " - 보고할 준비가 되었습니다.", "SUCCESS", 5.0)
+        if _G.UIErrorsFrame and type(_G.UIErrorsFrame.AddMessage) == "function" then
+            pcall(_G.UIErrorsFrame.AddMessage, _G.UIErrorsFrame, "★ 퀘스트 완료: " .. completedQuestTitle .. " (보고 가능)", 0.40, 1.00, 0.60, 1.0)
+        end
     elseif completedObjTitle then
         W.Toast("퀘스트 목표 달성!", completedObjTitle .. " · " .. tostring(completedObjText or ""), "INFO", 4.0)
     end

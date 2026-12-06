@@ -93,14 +93,18 @@ assert(qtv.detailCard ~= nil and qtv.detailCard:IsShown() == true)
 assert(string.find(qtv.detailCard._meta:GetText(), "#201", 1, true))
 qtv.detailCard:Hide()
 
--- Combat fade mutates ONLY card alpha; scrolling/minimizing/dock-anchor in combat defer cleanly & flush OOC
+-- Combat fade defaults to OFF (full 1.0 brightness in combat), and lowers alpha when explicitly enabled
 _G.__FS_MOCK.inCombat = true
 __FS_FIRE_EVENT("PLAYER_REGEN_DISABLED")
-assert(qtv.container:GetAlpha() < 0.5, "combatFade must lower card alpha in combat")
+assert(qtv.container:GetAlpha() == 1.0, "default combatFade=false must keep questTracker bright (1.0) in combat")
+ns.Api.ProfileStore:Set("quest", "combatFade", true)
+qtv:UpdateCombatVisuals(true)
+assert(qtv.container:GetAlpha() < 0.5, "combatFade=true must lower card alpha in combat")
 qtv:UpdateCombatVisuals(false)
 assert(qtv.container:GetAlpha() == 1.0, "explicit false override must restore alpha")
 qtv:UpdateCombatVisuals(true)
 assert(qtv.container:GetAlpha() < 0.5)
+ns.Api.ProfileStore:Set("quest", "combatFade", false)
 qtv:SyncDockAnchor({ point = "TOPLEFT", x = 32, y = -32 })
 assert(qtv._pendingDockAnchor ~= nil, "dock anchor must queue during combat")
 qtv:ToggleMinimized()

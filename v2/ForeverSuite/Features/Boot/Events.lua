@@ -144,6 +144,7 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:bags", "BAG_UPDATE_DELAYED", function()
         ns.Features.StatusPillHud:RefreshLive()
         ns.Features.ProfessionPage:RecordBagBankMaterials(false)
+        ns.Features.QuestAnnounceModule:OnQuestLogUpdate()
         ns.Features.QuestExtraModule:CheckCollectionAlerts()
         if type(ns.Features.QuestExtraModule.CheckQuestStarterDrops) == "function" then
             ns.Features.QuestExtraModule:CheckQuestStarterDrops()

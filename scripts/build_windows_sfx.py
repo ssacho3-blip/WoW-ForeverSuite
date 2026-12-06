@@ -142,8 +142,8 @@ def build_windows_sfx(
     if latest_sha_hex != exe_sha_hex:
         raise RuntimeError("Latest alias EXE SHA-256 diverged from versioned EXE")
 
-    versioned_sha.write_text(f"{exe_sha_hex}  {versioned_name}\n", encoding="utf-8")
-    latest_sha.write_text(f"{exe_sha_hex}  {latest_name}\n", encoding="utf-8")
+    versioned_sha.write_bytes(f"{exe_sha_hex}  {versioned_name}\n".encode("utf-8"))
+    latest_sha.write_bytes(f"{exe_sha_hex}  {latest_name}\n".encode("utf-8"))
 
     return {
         "versioned_exe": versioned_exe,
