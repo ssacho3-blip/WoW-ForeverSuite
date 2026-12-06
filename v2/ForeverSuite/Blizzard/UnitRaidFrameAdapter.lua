@@ -609,6 +609,28 @@ local function CreateCompactOverlay(frame)
     return rec
 end
 
+local function IsPartyStyleFrame(frame, fallbackUnit)
+    if type(fallbackUnit) == "string" and string_find(fallbackUnit, "^party") then
+        return true
+    end
+    if type(frame) == "table" then
+        local okN, fname = pcall(function() return type(frame.GetName) == "function" and frame:GetName() or nil end)
+        if okN and type(fname) == "string" then
+            if string_find(fname, "CompactPartyFrame", 1, true)
+                or string_find(fname, "PartyMemberFrame", 1, true)
+                or fname == "PartyFrame"
+            then
+                return true
+            end
+        end
+        local okP, par = pcall(function() return type(frame.GetParent) == "function" and frame:GetParent() or nil end)
+        if okP and par ~= nil and (par == _G.PartyFrame or par == _G.CompactPartyFrame) then
+            return true
+        end
+    end
+    return false
+end
+
 LayoutCompactOverlay = function(frame)
     local rec = overlayByFrame[frame]
     if not rec then return end
@@ -696,7 +718,8 @@ LayoutCompactOverlay = function(frame)
     end
 
     SyncOverlayStrata(rec.holder, frame, "LOW")
-    if SafeIsShown(frame) and UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
+    local hiddenParty = (UnitRaidFrameAdapter.blizzardPartyHidden == true) and IsPartyStyleFrame(frame, rec.fallbackUnit)
+    if (not hiddenParty) and SafeIsShown(frame) and UnitRaidFrameAdapter.enabled and not UnitRaidFrameAdapter.opts.yieldedRaid then
         pcall(rec.holder.Show, rec.holder)
     else
         pcall(rec.holder.Hide, rec.holder)
@@ -1725,53 +1748,98 @@ local function ApplyFrameHideState(frame, hidden)
     if type(frame.EnableMouse) == "function" then
         pcall(frame.EnableMouse, frame, not hidden)
     end
+    -- v6.13.2: Also hide/restore any UIParent-parented Cell-Lite sibling overlay attached to this Blizzard party frame!
+    local ov = overlayByFrame[frame]
+    if ov and ov.holder then
+        if hidden and type(ov.holder.Hide) == "function" then
+            pcall(ov.holder.Hide, ov.holder)
+        elseif (not hidden) and SafeIsShown(frame) and type(ov.holder.Show) == "function" then
+            pcall(ov.holder.Show, ov.holder)
+        end
+    end
     return true
 end
 
-local function ApplyBlizzardPartyHiddenNow(hidden)
+local ApplyBlizzardPartyHiddenNow
+
+local function HookSuppressOnce(frame)
+    if (not IsFrameObject(frame)) or hookedPartySuppress[frame] or type(frame.HookScript) ~= "function" then
+        return
+    end
+    hookedPartySuppress[frame] = true
+    pcall(frame.HookScript, frame, "OnShow", function()
+        if UnitRaidFrameAdapter.blizzardPartyHidden then
+            if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+                UnitRaidFrameAdapter:SetBlizzardPartyHidden(true)
+            else
+                ApplyBlizzardPartyHiddenNow(true)
+            end
+        end
+    end)
+end
+
+ApplyBlizzardPartyHiddenNow = function(hidden)
     if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
         return false
     end
     local pf = _G.PartyFrame
     if IsFrameObject(pf) and not SafeIsForbidden(pf) then
         ApplyFrameHideState(pf, hidden)
+        if hidden then HookSuppressOnce(pf) end
         for i = 1, 4 do
             local mem = pf["MemberFrame" .. tostring(i)]
             if IsFrameObject(mem) then
                 ApplyFrameHideState(mem, hidden)
+                if hidden then HookSuppressOnce(mem) end
             end
         end
-        if hidden and (not hookedPartySuppress[pf]) and type(pf.HookScript) == "function" then
-            hookedPartySuppress[pf] = true
-            pcall(pf.HookScript, pf, "OnShow", function()
-                if UnitRaidFrameAdapter.blizzardPartyHidden and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat()) then
-                    ApplyBlizzardPartyHiddenNow(true)
-                end
-            end)
+        -- Modern 12.1 PartyFrame.PartyMemberFramePool active members
+        local okPool, pool = pcall(function() return pf.PartyMemberFramePool end)
+        if okPool and type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+            local okEnum, iter, state, initVal = pcall(pool.EnumerateActive, pool)
+            if okEnum and type(iter) == "function" then
+                pcall(function()
+                    for mf in iter, state, initVal do
+                        if IsFrameObject(mf) and not SafeIsForbidden(mf) then
+                            ApplyFrameHideState(mf, hidden)
+                            if hidden then HookSuppressOnce(mf) end
+                        end
+                    end
+                end)
+            end
         end
     end
     local cpf = _G.CompactPartyFrame
     if IsFrameObject(cpf) and not SafeIsForbidden(cpf) then
         ApplyFrameHideState(cpf, hidden)
+        if hidden then HookSuppressOnce(cpf) end
+        if IsFrameObject(_G.CompactPartyFrameTitle) then
+            ApplyFrameHideState(_G.CompactPartyFrameTitle, hidden)
+        end
+        if IsFrameObject(_G.CompactPartyFrameBorderFrame) then
+            ApplyFrameHideState(_G.CompactPartyFrameBorderFrame, hidden)
+        end
         for i = 1, 5 do
             local mem = _G["CompactPartyFrameMember" .. tostring(i)]
             if IsFrameObject(mem) then
                 ApplyFrameHideState(mem, hidden)
+                if hidden then HookSuppressOnce(mem) end
             end
-        end
-        if hidden and (not hookedPartySuppress[cpf]) and type(cpf.HookScript) == "function" then
-            hookedPartySuppress[cpf] = true
-            pcall(cpf.HookScript, cpf, "OnShow", function()
-                if UnitRaidFrameAdapter.blizzardPartyHidden and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat()) then
-                    ApplyBlizzardPartyHiddenNow(true)
-                end
-            end)
         end
     end
     for i = 1, 4 do
         local leg = _G["PartyMemberFrame" .. tostring(i)]
         if IsFrameObject(leg) then
             ApplyFrameHideState(leg, hidden)
+            if hidden then HookSuppressOnce(leg) end
+        end
+    end
+    -- Sweep any previously-attached party overlays in overlayByFrame so zero ghost overlays remain floating
+    if hidden then
+        for f, ov in pairs(overlayByFrame) do
+            if ov and ov.holder and IsPartyStyleFrame(f, ov.fallbackUnit) then
+                pcall(ov.holder.Hide, ov.holder)
+            end
         end
     end
     return true

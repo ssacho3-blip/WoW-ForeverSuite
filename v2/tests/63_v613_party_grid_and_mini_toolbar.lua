@@ -84,7 +84,8 @@ do
     }
     local vSecret = PGM.EvaluateUnitVisual(secretSnap, playerCtx)
     assertEq(vSecret.hpPct, nil, "Secret health yields nil hpPct (unknown)")
-    assertEq(vSecret.statusText, "?", "Secret health displays unknown '?'")
+    assertEq(vSecret.statusKind, "unknown", "Secret health sets unknown statusKind")
+    assertEq(vSecret.statusText, "", "Secret health omits noisy '?' text while native StatusBar animates")
     assertEq(vSecret.missingBuff, nil, "Secret auras MUST NOT produce false missing buff")
     assertEq(vSecret.dispel, nil, "Secret auras MUST NOT produce false dispel")
 
@@ -181,8 +182,25 @@ do
         EnableMouse = function(_, en) mockMemberMouse = en end,
         IsForbidden = function() return false end,
     }
+    local mockPoolAlpha = 1
+    local mockPoolMouse = true
+    local mockPoolMember = {
+        SetAlpha = function(_, a) mockPoolAlpha = a end,
+        EnableMouse = function(_, en) mockPoolMouse = en end,
+        IsForbidden = function() return false end,
+        HookScript = function() end,
+    }
     _G.PartyFrame = {
         MemberFrame1 = mockMember,
+        PartyMemberFramePool = {
+            EnumerateActive = function()
+                local sent = false
+                return function()
+                    if not sent then sent = true; return mockPoolMember end
+                    return nil
+                end
+            end,
+        },
         SetAlpha = function(_, a) mockAlpha = a end,
         EnableMouse = function(_, en) mockMouse = en end,
         IsForbidden = function() return false end,
@@ -195,6 +213,8 @@ do
     assertEq(mockMouse, false, "PartyFrame mouse disabled")
     assertEq(mockMemberAlpha, 0, "Child MemberFrame1 alpha set to 0")
     assertEq(mockMemberMouse, false, "Child MemberFrame1 mouse disabled")
+    assertEq(mockPoolAlpha, 0, "12.1 PartyMemberFramePool active member alpha set to 0")
+    assertEq(mockPoolMouse, false, "12.1 PartyMemberFramePool active member mouse disabled")
 
     local okShow = Adapter:SetBlizzardPartyHidden(false)
     assertEq(okShow, true, "OOC restore of Blizzard PartyFrame succeeds")
@@ -202,6 +222,8 @@ do
     assertEq(mockMouse, true, "PartyFrame mouse restored")
     assertEq(mockMemberAlpha, 1, "Child MemberFrame1 alpha restored to 1")
     assertEq(mockMemberMouse, true, "Child MemberFrame1 mouse restored")
+    assertEq(mockPoolAlpha, 1, "12.1 PartyMemberFramePool active member alpha restored to 1")
+    assertEq(mockPoolMouse, true, "12.1 PartyMemberFramePool active member mouse restored")
 
     _G.PartyFrame = origPartyFrame
 end

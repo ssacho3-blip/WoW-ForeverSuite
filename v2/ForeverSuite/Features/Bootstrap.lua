@@ -81,6 +81,14 @@ function Bootstrap:Init()
             ns.Api.ProfileStore:SetState("v6131QuestBrightnessMigrated", true)
         end
     end
+    -- v6.13.2: One-time migration moving PartyGridHud from old y=-134 (collided with QuickDock) to clean y=-236
+    if ns.Api.ProfileStore:CanWrite() and ns.Api.ProfileStore:GetState("v6132PartyGridAnchorMigrated") ~= true then
+        local savedPg = ns.Api.ProfileStore:GetLayout("partyGridHud")
+        if type(savedPg) == "table" and savedPg.point == "TOPLEFT" and savedPg.x == 24 and savedPg.y == -134 then
+            ns.Api.ProfileStore:SetLayout("partyGridHud", nil)
+        end
+        ns.Api.ProfileStore:SetState("v6132PartyGridAnchorMigrated", true)
+    end
     -- Phase 1 (C7): Recover any crash-interrupted CVar mutations before mounting features
     ns.Api.ProfileStore:RestoreCvarJournal(function(k, fn)
         return ns.Secure.CombatQueue:RunOrDefer(k, fn)

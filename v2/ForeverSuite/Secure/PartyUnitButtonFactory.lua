@@ -1,8 +1,9 @@
 -- Module: Secure/PartyUnitButtonFactory.lua
 -- Responsibility: UIParent-direct 5-slot SecureUnitButtonTemplate pool for Cell/IRF3-style Party Grid HUD.
---                 Left-click targets unit, right-click opens unit menu, registered in _G.ClickCastFrames.
---                 All protected layout / Show / Hide / RegisterUnitWatch mutations route through CombatQueue;
---                 in-combat visual updates touch ONLY non-protected textures & FontStrings (Zero-Taint).
+--                 Uses native WoW StatusBar for HP & Power (12.1 Secret-Value native C++ animation),
+--                 high-level non-interactive overlay layer for crisp OUTLINE + drop-shadow typography
+--                 (zero overlap between Name/HP% and Alert/Corners), Left-click target, Right-click menu,
+--                 _G.ClickCastFrames compatibility, and CombatQueue-routed protected layout mutations.
 -- Layer: Secure (CreateFrame with SecureUnitButtonTemplate MUST parent to _G.UIParent; SetPoint relativeTo MUST be _G.UIParent or proven child->parent).
 local _, ns = ...
 ns.Secure = ns.Secure or {}
@@ -15,7 +16,8 @@ local math_max = math.max
 
 local MAX_SLOTS = 5
 local CORNER_SLOTS = 3
-local CORNER_SIZE = 13
+local CORNER_SIZE = 14
+local BAR_TEX = "Interface\\Buttons\\WHITE8x8"
 
 local PartyUnitButtonFactory = {
     buttons = {},
@@ -27,7 +29,7 @@ ns.Secure.PartyUnitButtonFactory = PartyUnitButtonFactory
 
 local function TruncateUtf8(str, maxChars)
     local s = tostring(str or "")
-    local limit = maxChars or 7
+    local limit = maxChars or 8
     if #s <= limit then return s end
     local i, count, len = 1, 0, #s
     while i <= len and count < limit do
@@ -46,28 +48,44 @@ local function TruncateUtf8(str, maxChars)
     return string.sub(s, 1, i - 1)
 end
 
-local function BuildEdges(btn)
-    local top = btn:CreateTexture(nil, "OVERLAY")
-    top:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
-    top:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
+local function StyleCrispFont(fs, sizeHint)
+    if type(fs) ~= "table" then return end
+    if type(fs.GetFont) == "function" and type(fs.SetFont) == "function" then
+        local ok, path, sz = pcall(fs.GetFont, fs)
+        if ok and type(path) == "string" and path ~= "" then
+            pcall(fs.SetFont, fs, path, sizeHint or sz or 11, "OUTLINE")
+        end
+    end
+    if type(fs.SetShadowColor) == "function" then
+        pcall(fs.SetShadowColor, fs, 0, 0, 0, 0.95)
+    end
+    if type(fs.SetShadowOffset) == "function" then
+        pcall(fs.SetShadowOffset, fs, 1, -1)
+    end
+end
+
+local function BuildEdges(layer)
+    local top = layer:CreateTexture(nil, "OVERLAY", nil, 5)
+    top:SetPoint("TOPLEFT", layer, "TOPLEFT", 0, 0)
+    top:SetPoint("TOPRIGHT", layer, "TOPRIGHT", 0, 0)
     top:SetHeight(1)
     top:SetColorTexture(0.08, 0.09, 0.12, 0.96)
 
-    local bottom = btn:CreateTexture(nil, "OVERLAY")
-    bottom:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
-    bottom:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
+    local bottom = layer:CreateTexture(nil, "OVERLAY", nil, 5)
+    bottom:SetPoint("BOTTOMLEFT", layer, "BOTTOMLEFT", 0, 0)
+    bottom:SetPoint("BOTTOMRIGHT", layer, "BOTTOMRIGHT", 0, 0)
     bottom:SetHeight(1)
     bottom:SetColorTexture(0.08, 0.09, 0.12, 0.96)
 
-    local left = btn:CreateTexture(nil, "OVERLAY")
-    left:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, -1)
-    left:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 1)
+    local left = layer:CreateTexture(nil, "OVERLAY", nil, 5)
+    left:SetPoint("TOPLEFT", layer, "TOPLEFT", 0, -1)
+    left:SetPoint("BOTTOMLEFT", layer, "BOTTOMLEFT", 0, 1)
     left:SetWidth(1)
     left:SetColorTexture(0.08, 0.09, 0.12, 0.96)
 
-    local right = btn:CreateTexture(nil, "OVERLAY")
-    right:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, -1)
-    right:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 1)
+    local right = layer:CreateTexture(nil, "OVERLAY", nil, 5)
+    right:SetPoint("TOPRIGHT", layer, "TOPRIGHT", 0, -1)
+    right:SetPoint("BOTTOMRIGHT", layer, "BOTTOMRIGHT", 0, 1)
     right:SetWidth(1)
     right:SetColorTexture(0.08, 0.09, 0.12, 0.96)
 
@@ -101,7 +119,7 @@ function PartyUnitButtonFactory:EnsureButtons()
         local unitToken = slots[i]
         local name = "ForeverSuiteV613PartyUnit" .. tostring(i)
         local btn = CreateFrame("Button", name, _G.UIParent, "SecureUnitButtonTemplate")
-        btn:SetSize(128, 46)
+        btn:SetSize(160, 48)
         btn:SetFrameStrata("LOW")
         btn:SetClampedToScreen(true)
         btn:RegisterForClicks("AnyUp")
@@ -110,6 +128,8 @@ function PartyUnitButtonFactory:EnsureButtons()
         btn:SetAttribute("*type2", "togglemenu")
         btn._unitToken = unitToken
         btn._slotIndex = i
+        btn._cellWidth = 160
+        btn._cellHeight = 48
 
         -- Register for Blizzard Click-Casting / Clique compatibility
         if type(_G.ClickCastFrames) ~= "table" then
@@ -117,37 +137,34 @@ function PartyUnitButtonFactory:EnsureButtons()
         end
         _G.ClickCastFrames[btn] = true
 
-        -- Dark obsidian card background (shows as missing-health track)
+        -- Dark obsidian card background (missing-health track)
         local bg = btn:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints(btn)
         bg:SetColorTexture(0.06, 0.07, 0.09, 0.94)
         btn._bg = bg
 
-        -- Health bar fill (left-anchored, width updated from ratio)
-        local hpFill = btn:CreateTexture(nil, "ARTWORK")
-        hpFill:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
-        hpFill:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 7)
-        hpFill:SetWidth(126)
-        hpFill:SetColorTexture(0.32, 0.54, 0.78, 0.92)
-        btn._hpFill = hpFill
+        -- Native StatusBar for Health (handles WoW 12.1 Secret Values natively in C++)
+        local hpBar = CreateFrame("StatusBar", nil, btn)
+        hpBar:SetPoint("TOPLEFT", 1, -1)
+        hpBar:SetPoint("BOTTOMRIGHT", -1, 7)
+        if type(hpBar.SetStatusBarTexture) == "function" then
+            pcall(hpBar.SetStatusBarTexture, hpBar, BAR_TEX)
+        end
+        if type(hpBar.SetMinMaxValues) == "function" then
+            pcall(hpBar.SetMinMaxValues, hpBar, 0, 1)
+        end
+        if type(hpBar.SetValue) == "function" then
+            pcall(hpBar.SetValue, hpBar, 1)
+        end
+        if type(hpBar.SetStatusBarColor) == "function" then
+            pcall(hpBar.SetStatusBarColor, hpBar, 0.32, 0.54, 0.78, 0.92)
+        end
+        if type(hpBar.EnableMouse) == "function" then
+            hpBar:EnableMouse(false)
+        end
+        btn._hpBar = hpBar
 
-        -- Subtle top gloss sheen on health bar (Cell/IRF3 crisp feel)
-        local sheen = btn:CreateTexture(nil, "ARTWORK", nil, 1)
-        sheen:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
-        sheen:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -1, -1)
-        sheen:SetHeight(1)
-        sheen:SetColorTexture(1.0, 1.0, 1.0, 0.16)
-        btn._sheen = sheen
-
-        -- 1px separator above power bar
-        local sep = btn:CreateTexture(nil, "ARTWORK", nil, 2)
-        sep:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 6)
-        sep:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 6)
-        sep:SetHeight(1)
-        sep:SetColorTexture(0.02, 0.02, 0.03, 0.95)
-        btn._sep = sep
-
-        -- Power bar track + fill (5px bottom strip)
+        -- Power bar track + native StatusBar (5px bottom strip)
         local pwrBg = btn:CreateTexture(nil, "BACKGROUND", nil, 1)
         pwrBg:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
         pwrBg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
@@ -155,44 +172,76 @@ function PartyUnitButtonFactory:EnsureButtons()
         pwrBg:SetColorTexture(0.03, 0.04, 0.06, 0.96)
         btn._pwrBg = pwrBg
 
-        local pwrFill = btn:CreateTexture(nil, "ARTWORK", nil, 1)
-        pwrFill:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
-        pwrFill:SetHeight(5)
-        pwrFill:SetWidth(126)
-        pwrFill:SetColorTexture(0.16, 0.52, 0.96, 0.95)
-        btn._pwrFill = pwrFill
+        local pwrBar = CreateFrame("StatusBar", nil, btn)
+        pwrBar:SetPoint("BOTTOMLEFT", 1, 1)
+        pwrBar:SetPoint("BOTTOMRIGHT", -1, 1)
+        pwrBar:SetHeight(5)
+        if type(pwrBar.SetStatusBarTexture) == "function" then
+            pcall(pwrBar.SetStatusBarTexture, pwrBar, BAR_TEX)
+        end
+        if type(pwrBar.SetMinMaxValues) == "function" then
+            pcall(pwrBar.SetMinMaxValues, pwrBar, 0, 1)
+        end
+        if type(pwrBar.SetValue) == "function" then
+            pcall(pwrBar.SetValue, pwrBar, 1)
+        end
+        if type(pwrBar.SetStatusBarColor) == "function" then
+            pcall(pwrBar.SetStatusBarColor, pwrBar, 0.16, 0.52, 0.96, 0.96)
+        end
+        if type(pwrBar.EnableMouse) == "function" then
+            pwrBar:EnableMouse(false)
+        end
+        btn._pwrBar = pwrBar
 
-        -- Hover highlight veil
+        -- Dedicated high-level overlay frame so typography, scrim, borders & corner icons ALWAYS render above StatusBars
+        local textLayer = CreateFrame("Frame", nil, btn)
+        textLayer:SetAllPoints(btn)
+        if type(btn.GetFrameLevel) == "function" and type(textLayer.SetFrameLevel) == "function" then
+            pcall(textLayer.SetFrameLevel, textLayer, (btn:GetFrameLevel() or 1) + 4)
+        end
+        if type(textLayer.EnableMouse) == "function" then
+            textLayer:EnableMouse(false)
+        end
+        btn._textLayer = textLayer
+
+        -- Subtle top gloss + dark legibility veil over bright class bars (Priest white / Rogue yellow / Paladin pink)
+        local sheen = textLayer:CreateTexture(nil, "BACKGROUND")
+        sheen:SetPoint("TOPLEFT", textLayer, "TOPLEFT", 1, -1)
+        sheen:SetPoint("TOPRIGHT", textLayer, "TOPRIGHT", -1, -1)
+        sheen:SetHeight(1)
+        sheen:SetColorTexture(1.0, 1.0, 1.0, 0.18)
+
+        local legibilityScrim = textLayer:CreateTexture(nil, "BACKGROUND", nil, 1)
+        legibilityScrim:SetPoint("TOPLEFT", textLayer, "TOPLEFT", 1, -1)
+        legibilityScrim:SetPoint("BOTTOMRIGHT", textLayer, "BOTTOMRIGHT", -1, 7)
+        legibilityScrim:SetColorTexture(0.0, 0.0, 0.0, 0.28)
+
+        -- 1px separator above power bar
+        local sep = textLayer:CreateTexture(nil, "ARTWORK")
+        sep:SetPoint("BOTTOMLEFT", textLayer, "BOTTOMLEFT", 1, 6)
+        sep:SetPoint("BOTTOMRIGHT", textLayer, "BOTTOMRIGHT", -1, 6)
+        sep:SetHeight(1)
+        sep:SetColorTexture(0.02, 0.02, 0.03, 0.96)
+
+        -- Hover highlight veil (on btn so native Button HIGHLIGHT triggers)
         local hover = btn:CreateTexture(nil, "HIGHLIGHT")
         hover:SetAllPoints(btn)
-        hover:SetColorTexture(1.0, 1.0, 1.0, 0.10)
+        hover:SetColorTexture(1.0, 1.0, 1.0, 0.12)
         btn._hover = hover
 
         -- 1px / 2px priority border edges
-        btn._edges = BuildEdges(btn)
+        btn._edges = BuildEdges(textLayer)
 
-        -- Role badge + Name (top-left)
-        local roleLbl = btn:CreateFontString(nil, "OVERLAY", fontSmall)
-        roleLbl:SetPoint("TOPLEFT", btn, "TOPLEFT", 5, -5)
+        -- TOP ROW: Role badge (left) + Name (strictly clipped before statusLbl) + HP%/Status (right)
+        local roleLbl = textLayer:CreateFontString(nil, "OVERLAY", fontSmall)
+        roleLbl:SetPoint("TOPLEFT", textLayer, "TOPLEFT", 6, -5)
+        roleLbl:SetWidth(14)
+        StyleCrispFont(roleLbl, 11)
         roleLbl:SetText("")
         btn._roleLbl = roleLbl
 
-        local nameLbl = btn:CreateFontString(nil, "OVERLAY", fontBody)
-        nameLbl:SetPoint("TOPLEFT", btn, "TOPLEFT", 20, -4)
-        nameLbl:SetWidth(68)
-        if type(nameLbl.SetJustifyH) == "function" then
-            pcall(nameLbl.SetJustifyH, nameLbl, "LEFT")
-        end
-        if type(nameLbl.SetWordWrap) == "function" then
-            pcall(nameLbl.SetWordWrap, nameLbl, false)
-        end
-        nameLbl:SetText(unitToken)
-        nameLbl:SetTextColor(0.98, 0.98, 1.0, 1)
-        btn._nameLbl = nameLbl
-
-        -- HP% or Status tag (top-right)
-        local statusLbl = btn:CreateFontString(nil, "OVERLAY", fontSmall)
-        statusLbl:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -5, -5)
+        local statusLbl = textLayer:CreateFontString(nil, "OVERLAY", fontSmall)
+        statusLbl:SetPoint("TOPRIGHT", textLayer, "TOPRIGHT", -6, -5)
         statusLbl:SetWidth(44)
         if type(statusLbl.SetJustifyH) == "function" then
             pcall(statusLbl.SetJustifyH, statusLbl, "RIGHT")
@@ -200,35 +249,44 @@ function PartyUnitButtonFactory:EnsureButtons()
         if type(statusLbl.SetWordWrap) == "function" then
             pcall(statusLbl.SetWordWrap, statusLbl, false)
         end
+        StyleCrispFont(statusLbl, 11)
         statusLbl:SetText("100%")
-        statusLbl:SetTextColor(0.96, 0.97, 1.0, 1)
+        statusLbl:SetTextColor(1.0, 1.0, 1.0, 1)
         btn._statusLbl = statusLbl
 
-        -- Bottom-left micro alert badge (Dispel / Missing Buff / Low Mana)
-        local alertLbl = btn:CreateFontString(nil, "OVERLAY", fontSmall)
-        alertLbl:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 5, 9)
-        alertLbl:SetWidth(72)
+        local nameLbl = textLayer:CreateFontString(nil, "OVERLAY", fontBody)
+        nameLbl:SetPoint("TOPLEFT", textLayer, "TOPLEFT", 21, -5)
+        nameLbl:SetPoint("TOPRIGHT", textLayer, "TOPRIGHT", -52, -5)
+        if type(nameLbl.SetJustifyH) == "function" then
+            pcall(nameLbl.SetJustifyH, nameLbl, "LEFT")
+        end
+        if type(nameLbl.SetWordWrap) == "function" then
+            pcall(nameLbl.SetWordWrap, nameLbl, false)
+        end
+        StyleCrispFont(nameLbl, 12)
+        nameLbl:SetText(unitToken)
+        nameLbl:SetTextColor(1.0, 1.0, 1.0, 1)
+        btn._nameLbl = nameLbl
+
+        -- BOTTOM ROW: Unified alert / ready badge (left, strictly clear of corners) + 3 corner HoT icons (right)
+        local alertLbl = textLayer:CreateFontString(nil, "OVERLAY", fontSmall)
+        alertLbl:SetPoint("BOTTOMLEFT", textLayer, "BOTTOMLEFT", 6, 9)
+        alertLbl:SetPoint("BOTTOMRIGHT", textLayer, "BOTTOMRIGHT", -56, 9)
         if type(alertLbl.SetJustifyH) == "function" then
             pcall(alertLbl.SetJustifyH, alertLbl, "LEFT")
         end
         if type(alertLbl.SetWordWrap) == "function" then
             pcall(alertLbl.SetWordWrap, alertLbl, false)
         end
+        StyleCrispFont(alertLbl, 10)
         alertLbl:SetText("")
         btn._alertLbl = alertLbl
 
-        -- Ready check badge (center-top subtle tag)
-        local rcLbl = btn:CreateFontString(nil, "OVERLAY", fontSmall)
-        rcLbl:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -5, 22)
-        rcLbl:SetText("")
-        btn._rcLbl = rcLbl
-
-        -- Corner HoT / Shield / Defensive micro icons (max 3, bottom-right above power bar)
         local corners = {}
         for cIdx = 1, CORNER_SLOTS do
-            local tex = btn:CreateTexture(nil, "OVERLAY", nil, 2)
+            local tex = textLayer:CreateTexture(nil, "OVERLAY", nil, 3)
             tex:SetSize(CORNER_SIZE, CORNER_SIZE)
-            tex:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -4 - (cIdx - 1) * (CORNER_SIZE + 2), 9)
+            tex:SetPoint("BOTTOMRIGHT", textLayer, "BOTTOMRIGHT", -5 - (cIdx - 1) * (CORNER_SIZE + 2), 9)
             if type(tex.SetTexCoord) == "function" then
                 pcall(tex.SetTexCoord, tex, 0.08, 0.92, 0.08, 0.92)
             end
@@ -236,6 +294,11 @@ function PartyUnitButtonFactory:EnsureButtons()
             corners[cIdx] = tex
         end
         btn._corners = corners
+
+        -- Legacy field compatibility for unit tests
+        btn._hpFill = hpBar
+        btn._pwrFill = pwrBar
+        btn._rcLbl = alertLbl
 
         -- Safe read-only Unit Tooltip on hover
         btn:SetScript("OnEnter", function(self)
@@ -295,7 +358,7 @@ function PartyUnitButtonFactory:ApplyLayout(opts)
         end
         local buttons = PartyUnitButtonFactory:EnsureButtons()
         local geo = cfg.geometry
-        local anc = cfg.anchor or { point = "TOPLEFT", relPoint = "TOPLEFT", x = 24, y = -134 }
+        local anc = cfg.anchor or { point = "TOPLEFT", relPoint = "TOPLEFT", x = 24, y = -215 }
         local sc = (type(cfg.scale) == "number" and cfg.scale >= 0.50 and cfg.scale <= 1.80) and cfg.scale or 1.0
         PartyUnitButtonFactory.scale = sc
         local mode = cfg.mode or "hidden"
@@ -309,7 +372,7 @@ function PartyUnitButtonFactory:ApplyLayout(opts)
                     pcall(btn.SetScale, btn, sc)
                 end
                 btn:ClearAllPoints()
-                btn:SetPoint(anc.point or "TOPLEFT", _G.UIParent, anc.relPoint or "TOPLEFT", (anc.x or 24) + slot.dx, (anc.y or -134) + slot.dy)
+                btn:SetPoint(anc.point or "TOPLEFT", _G.UIParent, anc.relPoint or "TOPLEFT", (anc.x or 24) + slot.dx, (anc.y or -215) + slot.dy)
                 btn._cellWidth = slot.w
                 btn._cellHeight = slot.h
 
@@ -334,7 +397,8 @@ function PartyUnitButtonFactory:ApplyLayout(opts)
 end
 
 -- Non-protected visual update: 100% safe to call during combat!
-function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual)
+-- liveRaw (optional) = { hpCur, hpMax, powerCur, powerMax } passed directly to C++ StatusBar for 12.1 Secret-Value support.
+function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
     local btn = self.buttons[slotIdx]
     if not btn or type(visual) ~= "table" then
         return false
@@ -343,32 +407,53 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual)
         return false
     end
 
-    local cellW = btn._cellWidth or 128
-    local innerW = math_max(4, cellW - 2)
+    local cellW = btn._cellWidth or 160
 
-    -- Health fill
-    local hpW = math_floor(innerW * (visual.hpRatio or 0) + 0.5)
-    if hpW < 1 then
-        btn._hpFill:Hide()
-    else
-        btn._hpFill:SetWidth(hpW)
-        local hc = visual.hpColor or { 0.32, 0.54, 0.78 }
-        btn._hpFill:SetColorTexture(hc[1], hc[2], hc[3], 0.90)
-        btn._hpFill:Show()
+    -- Health bar (native C++ StatusBar supports 12.1 Secret values when liveRaw is provided!)
+    local hpBar = btn._hpBar
+    local hc = visual.hpColor or { 0.32, 0.54, 0.78 }
+    if hpBar then
+        if type(hpBar.SetStatusBarColor) == "function" then
+            pcall(hpBar.SetStatusBarColor, hpBar, hc[1], hc[2], hc[3], 0.92)
+        end
+        local appliedRawHp = false
+        if type(liveRaw) == "table" and liveRaw.hpCur ~= nil and liveRaw.hpMax ~= nil
+            and visual.statusKind ~= "dead" and visual.statusKind ~= "ghost" and visual.statusKind ~= "offline"
+            and type(hpBar.SetMinMaxValues) == "function" and type(hpBar.SetValue) == "function"
+        then
+            local ok1 = pcall(hpBar.SetMinMaxValues, hpBar, 0, liveRaw.hpMax)
+            local ok2 = ok1 and pcall(hpBar.SetValue, hpBar, liveRaw.hpCur)
+            appliedRawHp = ok2 == true
+        end
+        if not appliedRawHp then
+            if type(hpBar.SetMinMaxValues) == "function" then pcall(hpBar.SetMinMaxValues, hpBar, 0, 1) end
+            if type(hpBar.SetValue) == "function" then pcall(hpBar.SetValue, hpBar, visual.hpRatio or 0) end
+        end
     end
 
-    -- Power fill
-    local pwrW = math_floor(innerW * (visual.powerRatio or 0) + 0.5)
-    if pwrW < 1 then
-        btn._pwrFill:Hide()
-    else
-        btn._pwrFill:SetWidth(pwrW)
-        local pc = visual.powerColor or { 0.16, 0.52, 0.96 }
-        btn._pwrFill:SetColorTexture(pc[1], pc[2], pc[3], 0.96)
-        btn._pwrFill:Show()
+    -- Power bar (native C++ StatusBar supports 12.1 Secret values!)
+    local pwrBar = btn._pwrBar
+    local pc = visual.powerColor or { 0.16, 0.52, 0.96 }
+    if pwrBar then
+        if type(pwrBar.SetStatusBarColor) == "function" then
+            pcall(pwrBar.SetStatusBarColor, pwrBar, pc[1], pc[2], pc[3], 0.96)
+        end
+        local appliedRawPwr = false
+        if type(liveRaw) == "table" and liveRaw.powerCur ~= nil and liveRaw.powerMax ~= nil
+            and visual.statusKind ~= "dead" and visual.statusKind ~= "ghost" and visual.statusKind ~= "offline"
+            and type(pwrBar.SetMinMaxValues) == "function" and type(pwrBar.SetValue) == "function"
+        then
+            local ok1 = pcall(pwrBar.SetMinMaxValues, pwrBar, 0, liveRaw.powerMax)
+            local ok2 = ok1 and pcall(pwrBar.SetValue, pwrBar, liveRaw.powerCur)
+            appliedRawPwr = ok2 == true
+        end
+        if not appliedRawPwr then
+            if type(pwrBar.SetMinMaxValues) == "function" then pcall(pwrBar.SetMinMaxValues, pwrBar, 0, 1) end
+            if type(pwrBar.SetValue) == "function" then pcall(pwrBar.SetValue, pwrBar, visual.powerRatio or 0) end
+        end
     end
 
-    -- Role + Leader + Name
+    -- Role + Leader + Name (strictly anchored clear of statusLbl)
     local roleTxt = ""
     if visual.isLeader then
         roleTxt = "★"
@@ -377,53 +462,48 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual)
     end
     btn._roleLbl:SetText(roleTxt)
     if visual.isLeader then
-        btn._roleLbl:SetTextColor(1.0, 0.85, 0.32, 1)
+        btn._roleLbl:SetTextColor(1.0, 0.88, 0.34, 1)
     elseif type(visual.roleColor) == "table" then
         btn._roleLbl:SetTextColor(visual.roleColor[1], visual.roleColor[2], visual.roleColor[3], 1)
     else
-        btn._roleLbl:SetTextColor(0.82, 0.86, 0.92, 1)
+        btn._roleLbl:SetTextColor(0.92, 0.94, 0.98, 1)
     end
 
-    btn._nameLbl:SetWidth(math_max(40, cellW - 60))
-    btn._nameLbl:SetText(TruncateUtf8(visual.name, (cellW >= 120) and 7 or 5))
+    local maxChars = (cellW >= 150) and 8 or 5
+    btn._nameLbl:SetText(TruncateUtf8(visual.name, maxChars))
 
     -- Status / HP%
     btn._statusLbl:SetText(visual.statusText or "")
     if visual.statusKind == "dead" or visual.statusKind == "ghost" or visual.statusKind == "low_hp" then
-        btn._statusLbl:SetTextColor(1.0, 0.42, 0.42, 1)
+        btn._statusLbl:SetTextColor(1.0, 0.44, 0.44, 1)
     elseif visual.statusKind == "offline" then
-        btn._statusLbl:SetTextColor(0.62, 0.66, 0.74, 1)
+        btn._statusLbl:SetTextColor(0.72, 0.76, 0.84, 1)
     elseif visual.statusKind == "rez" then
-        btn._statusLbl:SetTextColor(0.46, 0.96, 0.62, 1)
+        btn._statusLbl:SetTextColor(0.46, 0.98, 0.64, 1)
     else
-        btn._statusLbl:SetTextColor(0.96, 0.97, 1.0, 1)
+        btn._statusLbl:SetTextColor(1.0, 1.0, 1.0, 1)
     end
 
-    -- Alert badge (Dispel > Missing Buff > Low Mana)
+    -- Unified bottom-left badge (Dispel > Missing Buff > Low Mana > Ready Check) — zero overlap!
     if visual.dispel then
         btn._alertLbl:SetText("해제:" .. tostring(visual.dispel.label or visual.dispel.type))
-        local dc = visual.dispel.color or { 0.35, 0.75, 1.0 }
+        local dc = visual.dispel.color or { 0.40, 0.80, 1.0 }
         btn._alertLbl:SetTextColor(dc[1], dc[2], dc[3], 1)
     elseif visual.missingBuff then
         btn._alertLbl:SetText(tostring(visual.missingBuff.label or "버프") .. "X")
-        btn._alertLbl:SetTextColor(1.0, 0.56, 0.50, 1)
+        btn._alertLbl:SetTextColor(1.0, 0.64, 0.56, 1)
     elseif visual.lowMana then
         btn._alertLbl:SetText("마나부족")
-        btn._alertLbl:SetTextColor(0.42, 0.74, 1.0, 1)
+        btn._alertLbl:SetTextColor(0.48, 0.78, 1.0, 1)
+    elseif visual.readyMark then
+        btn._alertLbl:SetText("준비:" .. tostring(visual.readyMark.text or ""))
+        local rc = visual.readyMark.color or { 0.9, 0.9, 0.9 }
+        btn._alertLbl:SetTextColor(rc[1], rc[2], rc[3], 1)
     else
         btn._alertLbl:SetText("")
     end
 
-    -- Ready check indicator
-    if visual.readyMark then
-        btn._rcLbl:SetText(visual.readyMark.text or "")
-        local rc = visual.readyMark.color or { 0.9, 0.9, 0.9 }
-        btn._rcLbl:SetTextColor(rc[1], rc[2], rc[3], 1)
-    else
-        btn._rcLbl:SetText("")
-    end
-
-    -- Corner HoTs / Defensives (max 3)
+    -- Corner HoTs / Defensives (max 3, bottom-right clear of alertLbl)
     local ca = visual.cornerAuras or {}
     for cIdx = 1, CORNER_SLOTS do
         local tex = btn._corners[cIdx]

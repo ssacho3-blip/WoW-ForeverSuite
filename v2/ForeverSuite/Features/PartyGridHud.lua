@@ -13,7 +13,7 @@ local type = type
 local pcall = pcall
 local tostring = tostring
 
-local ANCHOR_W = 152
+local ANCHOR_W = 216
 local ANCHOR_H = 22
 local RANGE_TICK_SEC = 0.50
 
@@ -95,6 +95,27 @@ local function SafeReadIncomingRes(unit)
     if type(_G.UnitHasIncomingResurrection) ~= "function" then return false end
     local v = ns.Api.SafeAPI.SafeRead(_G.UnitHasIncomingResurrection, unit)
     return v ~= ns.Api.SafeAPI.UNAVAILABLE and (v == true or v == 1)
+end
+
+local function CollectRawLiveBars(unit)
+    local raw = {}
+    if type(_G.UnitHealth) == "function" and type(_G.UnitHealthMax) == "function" then
+        local okC, hc = pcall(_G.UnitHealth, unit)
+        local okM, hm = pcall(_G.UnitHealthMax, unit)
+        if okC and okM and hc ~= nil and hm ~= nil then
+            raw.hpCur = hc
+            raw.hpMax = hm
+        end
+    end
+    if type(_G.UnitPower) == "function" and type(_G.UnitPowerMax) == "function" then
+        local okC, pc = pcall(_G.UnitPower, unit)
+        local okM, pm = pcall(_G.UnitPowerMax, unit)
+        if okC and okM and pc ~= nil and pm ~= nil then
+            raw.powerCur = pc
+            raw.powerMax = pm
+        end
+    end
+    return raw
 end
 
 local function CollectLiveUnitSnapshot(unit)
@@ -217,36 +238,36 @@ function PartyGridHud:Init()
     })
     bar:EnableMouse(true)
 
-    local orientBtn = W.MiniButton(bar, "세로", 24, 16, function()
+    local orientBtn = W.MiniButton(bar, "세로", 36, 18, function()
         PartyGridHud:ToggleOrientation()
     end, "파티창 세로/가로 배치 전환 (Shift+드래그로 이동)", { ghost = true })
-    orientBtn:SetPoint("LEFT", bar, "LEFT", 3, 0)
+    orientBtn:SetPoint("LEFT", bar, "LEFT", 4, 0)
     self.orientBtn = orientBtn
 
-    local markBtn = W.MiniButton(bar, "징", 18, 16, function()
+    local markBtn = W.MiniButton(bar, "징", 24, 18, function()
         PartyGridHud:ToggleMarkPopup()
     end, "대상 공격대 징표 지정 (8종 + 해제)", { ghost = true })
-    markBtn:SetPoint("LEFT", bar, "LEFT", 29, 0)
+    markBtn:SetPoint("LEFT", bar, "LEFT", 42, 0)
 
-    local readyBtn = W.MiniButton(bar, "준비", 24, 16, function()
+    local readyBtn = W.MiniButton(bar, "준비", 34, 18, function()
         if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerReadyCheck() end
     end, "전투 준비 확인 (/readycheck)", { ghost = true })
-    readyBtn:SetPoint("LEFT", bar, "LEFT", 49, 0)
+    readyBtn:SetPoint("LEFT", bar, "LEFT", 68, 0)
 
-    local pullBtn = W.MiniButton(bar, "풀10", 24, 16, function()
+    local pullBtn = W.MiniButton(bar, "풀10", 36, 18, function()
         if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerPullTimer() end
     end, "10초 풀링 카운트다운", { ghost = true })
-    pullBtn:SetPoint("LEFT", bar, "LEFT", 75, 0)
+    pullBtn:SetPoint("LEFT", bar, "LEFT", 104, 0)
 
-    local buffBtn = W.MiniButton(bar, "버프", 24, 16, function()
+    local buffBtn = W.MiniButton(bar, "버프", 34, 18, function()
         if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:ReportMissingBuffs() end
     end, "누락된 직업 버프/도핑 파티창 보고", { ghost = true })
-    buffBtn:SetPoint("LEFT", bar, "LEFT", 101, 0)
+    buffBtn:SetPoint("LEFT", bar, "LEFT", 142, 0)
 
-    local resetBtn = W.MiniButton(bar, "리셋", 24, 16, function()
+    local resetBtn = W.MiniButton(bar, "리셋", 34, 18, function()
         if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerResetInstances() end
     end, "인스턴스 던전 초기화", { ghost = true })
-    resetBtn:SetPoint("LEFT", bar, "LEFT", 127, 0)
+    resetBtn:SetPoint("LEFT", bar, "LEFT", 178, 0)
 
     self.anchorFrame = bar
     self._initializing = true
@@ -254,12 +275,12 @@ function PartyGridHud:Init()
         point = "TOPLEFT",
         relPoint = "TOPLEFT",
         x = 24,
-        y = -134,
+        y = -215,
     }, "파티창 (Cell/IRF3 그리드)", function()
         if not PartyGridHud._initializing then
             PartyGridHud:SyncLayout()
         end
-    end)
+    end, { pinTop = true })
     self._initializing = false
 
     if type(ns.UI.HudLayout.EnableDirectDrag) == "function" then
@@ -354,17 +375,42 @@ function PartyGridHud:SyncLayout()
     end
 
     if ns.Secure and ns.Secure.PartyUnitButtonFactory then
+        local anchorX = effAnchor.x or 24
+        local anchorY = effAnchor.y or -215
+        local anchorPt = effAnchor.point or "TOPLEFT"
+        local anchorRel = effAnchor.relPoint or "TOPLEFT"
+        local sc = effAnchor.scale or 1.0
+        -- Always resolve exact TOPLEFT coordinates from anchorFrame when live geometry exists (prevents detach after drag!)
+        if self.anchorFrame and type(self.anchorFrame.GetLeft) == "function" and type(self.anchorFrame.GetTop) == "function"
+            and _G.UIParent and type(_G.UIParent.GetHeight) == "function"
+        then
+            local okL, l = pcall(self.anchorFrame.GetLeft, self.anchorFrame)
+            local okT, t = pcall(self.anchorFrame.GetTop, self.anchorFrame)
+            local okH, uiH = pcall(_G.UIParent.GetHeight, _G.UIParent)
+            if okL and okT and okH
+                and (not ns.Api.SafeAPI.IsSecret(l)) and (not ns.Api.SafeAPI.IsSecret(t)) and (not ns.Api.SafeAPI.IsSecret(uiH))
+                and type(l) == "number" and type(t) == "number" and type(uiH) == "number" and uiH > 0
+            then
+                local effSc = (type(self.anchorFrame.GetScale) == "function" and self.anchorFrame:GetScale()) or sc
+                if type(effSc) ~= "number" or effSc <= 0 then effSc = 1.0 end
+                anchorPt = "TOPLEFT"
+                anchorRel = "TOPLEFT"
+                anchorX = l
+                anchorY = t - (uiH / effSc)
+                sc = effSc
+            end
+        end
         ns.Secure.PartyUnitButtonFactory:ApplyLayout({
             anchor = {
-                point = effAnchor.point or "TOPLEFT",
-                relPoint = effAnchor.relPoint or "TOPLEFT",
-                x = effAnchor.x or 24,
-                y = effAnchor.y or -134,
+                point = anchorPt,
+                relPoint = anchorRel,
+                x = anchorX,
+                y = anchorY,
             },
             geometry = geo,
             mode = mode,
             slotExists = slotExists,
-            scale = effAnchor.scale or 1.0,
+            scale = sc,
         })
     end
 
@@ -407,10 +453,12 @@ function PartyGridHud:RefreshVisuals()
     end
 
     for i = 1, #model.SLOTS do
-        local snap = CollectLiveUnitSnapshot(model.SLOTS[i])
+        local unit = model.SLOTS[i]
+        local snap = CollectLiveUnitSnapshot(unit)
         if snap and snap.exists then
             local vis = model.EvaluateUnitVisual(snap, self.playerCtx)
-            if factory:RenderSlotVisual(i, vis) then
+            local liveRaw = CollectRawLiveBars(unit)
+            if factory:RenderSlotVisual(i, vis, liveRaw) then
                 updated = updated + 1
             end
         end
@@ -431,7 +479,8 @@ function PartyGridHud:RefreshUnit(unit)
             local snap = CollectLiveUnitSnapshot(unit)
             if snap and snap.exists then
                 local vis = ns.Domain.PartyGridModel.EvaluateUnitVisual(snap, self.playerCtx)
-                if ns.Secure.PartyUnitButtonFactory:RenderSlotVisual(i, vis) then
+                local liveRaw = CollectRawLiveBars(unit)
+                if ns.Secure.PartyUnitButtonFactory:RenderSlotVisual(i, vis, liveRaw) then
                     return 1
                 end
             end

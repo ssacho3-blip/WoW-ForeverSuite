@@ -21,9 +21,9 @@ PartyGridModel.SLOTS = { "player", "party1", "party2", "party3", "party4" }
 
 PartyGridModel.DEFAULT_LAYOUT = {
     orientation = "vertical", -- "vertical" | "horizontal"
-    cellWidth = 128,
-    cellHeight = 46,
-    horizontalCellWidth = 112,
+    cellWidth = 160,
+    cellHeight = 48,
+    horizontalCellWidth = 124,
     gap = 4,
     powerBarHeight = 5,
     toolbarHeight = 22,
@@ -154,10 +154,10 @@ function PartyGridModel.ComputeGridGeometry(opts)
         gap = gap,
         toolbarHeight = toolbarH,
         toolbarGap = toolbarGap,
-        toolbarWidth = math_max(cellW, 152),
+        toolbarWidth = math_max(cellW, 216),
         gridWidth = gridW,
         gridHeight = gridH,
-        totalWidth = math_max(gridW, 152),
+        totalWidth = math_max(gridW, 216),
         totalHeight = toolbarH + toolbarGap + gridH,
         slots = slots,
     }
@@ -257,7 +257,7 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         statusText = tostring(hpPct) .. "%"
         statusKind = (hpPct <= PartyGridModel.DEFAULT_LAYOUT.lowHpThresholdPct) and "low_hp" or "hp"
     else
-        statusText = "?"
+        statusText = ""
         statusKind = "unknown"
     end
 
