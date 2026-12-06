@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="gold">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ForeverSuite v6.16 ~ v7.0 — 딥리서치 · 유명 애드온 업데이트 · DB 감사 &amp; 구현 청사진 대시보드</title>
+<style>
+  :root {
+    --bg0: #0c0b0e;
+    --bg1: #131116;
+    --bg2: #1a171f;
+    --bg3: #24202b;
+    --border-subtle: rgba(218, 177, 65, 0.22);
+    --border-strong: rgba(218, 177, 65, 0.54);
+    --gold: #e6c36a;
+    --gold-dim: #b49448;
+    --text-primary: #f3ede0;
+    --text-secondary: #b7afa0;
+    --text-muted: #7f786d;
+    --hover: rgba(255, 255, 255, 0.055);
+    --selected: rgba(230, 195, 106, 0.14);
+    --success: #4ade80;
+    --info: #60a5fa;
+    --warn: #fbbf24;
+    --danger: #f87171;
+    --radius-lg: 10px;
+    --radius-md: 6px;
+    --radius-sm: 4px;
+  }
+
+  [data-theme="dark"] {
+    --bg0: #0b0d11;
+    --bg1: #11151c;
+    --bg2: #171d27;
+    --bg3: #202836;
+    --border-subtle: rgba(148, 163, 184, 0.20);
+    --border-strong: rgba(138, 166, 255, 0.52);
+    --gold: #9db6ff;
+    --gold-dim: #6f86cc;
+    --text-primary: #eef2f8;
+    --text-secondary: #aab4c4;
+    --text-muted: #768091;
+    --selected: rgba(138, 166, 255, 0.15);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg0);
+    color: var(--text-primary);
+    font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.58;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    max-width: 1420px;
+    margin: 0 auto;
+    padding: 24px 26px 56px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 24px;
+    background: var(--bg1);
+    border: 1px solid var(--border-subtle);
+    border-top: 2px solid var(--gold);
+    border-radius: var(--radius-lg);
+    margin-bottom: 18px;
+  }
+  .brand h1 {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+  }
+  .brand .sub {
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .meta-pill {
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: var(--bg2);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+  }
+  .meta-pill.alert {
+    border-color: rgba(248, 113, 113, 0.55);
+    color: var(--danger);
+    background: rgba(248, 113, 113, 0.08);
+  }
+  .theme-btn {
+    padding: 6px 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg2);
+    border: 1px solid var(--border-strong);
+    color: var(--gold);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .theme-btn:hover { background: var(--selected); }
+
+  /* Alert Banner */
+  .alert-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 15px 18px;
+    background: rgba(248, 113, 113, 0.08);
+    border: 1px solid rgba(248, 113, 113, 0.42);
+    border-left: 4px solid var(--danger);
+    border-radius: var(--radius-md);
+    margin-bottom: 18px;
+  }
+  .alert-banner strong { color: #fca5a5; }
+  .alert-banner .tag {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(248, 113, 113, 0.20);
+    color: #fecaca;
+    font-size: 11px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--bg1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 15px 17px;
+  }
+  .kpi .label {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .kpi .val {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .kpi .val.danger { color: var(--danger); }
+  .kpi .val.success { color: var(--success); }
+  .kpi .desc {
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+
+  /* Navigation Tabs */
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+  }
+  .tab-btn {
+    padding: 8px 14px;
+    background: var(--bg1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .tab-btn:hover { background: var(--hover); color: var(--text-primary); }
+  .tab-btn.active {
+    background: var(--selected);
+    border-color: var(--border-strong);
+    color: var(--gold);
+  }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Section Cards */
+  .card {
+    background: var(--bg1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .card-head h2 {
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--gold);
+  }
+  .card-head .hint {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  /* Filter Toolbar */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+    align-items: center;
+  }
+  .search-input {
+    flex: 1;
+    min-width: 220px;
+    padding: 7px 12px;
+    background: var(--bg2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 12.5px;
+  }
+  .search-input:focus { outline: none; border-color: var(--border-strong); }
+  .filter-chip {
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--bg2);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .filter-chip.active {
+    background: var(--selected);
+    border-color: var(--border-strong);
+    color: var(--gold);
+  }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 9px 11px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    vertical-align: top;
+  }
+  th {
+    color: var(--gold-dim);
+    font-weight: 700;
+    font-size: 11.5px;
+    background: var(--bg2);
+    white-space: nowrap;
+  }
+  tr:hover td { background: var(--hover); }
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 11.5px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.07);
+    color: #e9d9a4;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .b-p0 { background: rgba(248,113,113,0.18); color: #fca5a5; border: 1px solid rgba(248,113,113,0.45); }
+  .b-p1 { background: rgba(251,191,36,0.16); color: #fde68a; border: 1px solid rgba(251,191,36,0.42); }
+  .b-p2 { background: rgba(96,165,250,0.16); color: #93c5fd; border: 1px solid rgba(96,165,250,0.40); }
+  .b-p3 { background: rgba(148,163,184,0.16); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.35); }
+  .b-native { background: rgba(74,222,128,0.14); color: #86efac; border: 1px solid rgba(74,222,128,0.38); }
+  .b-bridge { background: rgba(96,165,250,0.14); color: #93c5fd; border: 1px solid rgba(96,165,250,0.38); }
+  .b-coexist { background: rgba(230,195,106,0.14); color: var(--gold); border: 1px solid var(--border-strong); }
+  .b-grade-a { background: rgba(74,222,128,0.16); color: #86efac; }
+  .b-grade-b { background: rgba(251,191,36,0.16); color: #fde68a; }
+
+  /* Two-column layout */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 14px;
+  }
+
+  /* Blueprint Accordion Cards */
+  .bp-item {
+    background: var(--bg2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  .bp-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 16px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .bp-summary:hover { background: var(--hover); }
+  .bp-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--text-primary);
+  }
+  .bp-body {
+    display: none;
+    padding: 14px 16px 16px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+    background: var(--bg1);
+  }
+  .bp-item.open .bp-body { display: block; }
+  .bp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .bp-box {
+    background: var(--bg2);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: var(--radius-sm);
+    padding: 11px 13px;
+  }
+  .bp-box h4 {
+    font-size: 11.5px;
+    color: var(--gold);
+    margin-bottom: 6px;
+  }
+  .bp-box ul {
+    padding-left: 16px;
+    font-size: 12.2px;
+    color: var(--text-secondary);
+  }
+  .bp-box li { margin-bottom: 4px; }
+  pre.code-snip {
+    margin-top: 10px;
+    padding: 10px 12px;
+    background: #0a090d;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: var(--radius-sm);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 11.5px;
+    color: #dbe7ff;
+    overflow-x: auto;
+    line-height: 1.5;
+  }
+
+  /* TOC list */
+  .toc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px;
+  }
+  .toc-item {
+    padding: 11px 14px;
+    background: var(--bg2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+  }
+  .toc-item:hover { border-color: var(--border-strong); background: var(--selected); }
+  .toc-num { font-size: 11px; font-weight: 700; color: var(--gold); }
+  .toc-name { font-size: 13px; font-weight: 700; margin-top: 2px; }
+  .toc-desc { font-size: 11.5px; color: var(--text-secondary); margin-top: 3px; }
+
+  /* Bar Chart */
+  .bar-row {
+    display: grid;
+    grid-template-columns: 185px 1fr 78px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 7px;
+    font-size: 12px;
+  }
+  .bar-track {
+    height: 10px;
+    background: var(--bg3);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    background: var(--gold);
+    border-radius: 5px;
+  }
+  .bar-fill.danger { background: var(--danger); }
+  .bar-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+
+  /* Roadmap timeline */
+  .roadmap {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 12px;
+  }
+  .phase {
+    background: var(--bg2);
+    border: 1px solid var(--border-subtle);
+    border-top: 3px solid var(--gold);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+  }
+  .phase.urgent { border-top-color: var(--danger); }
+  .phase .p-ver { font-size: 15px; font-weight: 700; color: var(--gold); }
+  .phase.urgent .p-ver { color: var(--danger); }
+  .phase .p-date { font-size: 11.5px; color: var(--text-muted); margin-bottom: 8px; }
+  .phase ul { padding-left: 16px; font-size: 12.3px; color: var(--text-secondary); }
+  .phase li { margin-bottom: 5px; }
+
+  .footer-note {
+    margin-top: 24px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 11.5px;
+    color: var(--text-muted);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>ForeverSuite v6.16 ~ v7.0 — 딥리서치 · 유명 애드온 업데이트 · DB 감사 &amp; 구현 청사진</h1>
+      <div class="sub">기준: ForeverSuite v6.15.0 (WoW Forever 1.60.1 · Interface 16001 · 12.1 C_Secrets 엔진) · 2026-12-07 02:00 KST · GitHub API + CurseForge + 로컬 41팩 실측 + GLM-5.3 적대적 교차감사</div>
+    </div>
+    <div class="top-actions">
+      <span class="meta-pill alert">D-2 Tier 1 레이드 (12/09) DB 0건</span>
+      <span class="meta-pill">로컬 41팩 · 46,327행 실측</span>
+      <span class="meta-pill">Notion &amp; Repo 개발노트 동기화 완료</span>
+      <button class="theme-btn" id="themeToggle" onclick="toggleTheme()">테마 전환 (Gold / Dark)</button>
+    </div>
+  </header>
+
+  <div class="alert-banner">
+    <span class="tag">P0 긴급 발견</span>
+    <div>
+      <strong>2026년 12월 9일(모레) 오픈하는 WoW Forever Tier 1 신규 레이드 2종 — <code>Barrow Deeps</code>(10인 · 8보스) 및 <code>Hyjal Summit</code>(20인 · 13보스)</strong> 데이터가 현재 <code>ForeverSuite_Data_Dungeon</code>(35개 던전, 8,323행)에 <strong>0건</strong>입니다. 5인 신규 던전 9개는 100% 확보되어 있으나, 레이드 오픈 전 <code>v6.16.0</code>으로 <strong>D4(1.60.1 핫픽스 데이터) + D1(Tier 1 레이드 LoD DB + Override 핫스왑) + F1 Phase 1(수신 치유 예측바 &amp; 변신 마나 고정)</strong> 3종을 최우선 투입해야 합니다.
+    </div>
+  </div>
+
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="label">현재 ForeverSuite 기준선</div>
+      <div class="val">v6.15.0</div>
+      <div class="desc">Lua 157파일(0위반) · 43 Domain · 52 Features · 테스트 63/63 PASS</div>
+    </div>
+    <div class="kpi">
+      <div class="label">정적 DB 41팩 실측 규모</div>
+      <div class="val">46,327행</div>
+      <div class="desc">11개 데이터 애드온 · 135샤드 · 7.28 MB Lua (기준: GodJohnson-6.12)</div>
+    </div>
+    <div class="kpi">
+      <div class="label">12/09 Tier 1 신규 레이드 DB</div>
+      <div class="val danger">0 / 21 보스</div>
+      <div class="desc">Barrow Deeps(8) · Hyjal Summit(13) 미수록 → v6.16.0 P0 최우선</div>
+    </div>
+    <div class="kpi">
+      <div class="label">12.1 네이티브 C++ API 활용률</div>
+      <div class="val">1 / 5 종</div>
+      <div class="desc">C_CurveUtil만 사용 중 · HealPrediction/DamageMeter/Cooldown/Timeline 미연동</div>
+    </div>
+    <div class="kpi">
+      <div class="label">유명 애드온 전수 감사</div>
+      <div class="val success">16종 완료</div>
+      <div class="desc">DandersFrames v6.2 · RareScanner .18+ · Questie 12.18 · DBM/BigWigs 12.1</div>
+    </div>
+    <div class="kpi">
+      <div class="label">도출된 핵심 실행 백로그</div>
+      <div class="val">DB 5 · 기능 5</div>
+      <div class="desc">적대적 감사(GLM-5.3) 통과 · ROI Top 5 로드맵 확정</div>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" onclick="openTab('overview', this)">1. 목차 &amp; 종합 요약</button>
+    <button class="tab-btn" onclick="openTab('addons', this)">2. 유명 애드온 16종 최신 현황</button>
+    <button class="tab-btn" onclick="openTab('db', this)">3. DB 정밀 감사 &amp; D1~D5</button>
+    <button class="tab-btn" onclick="openTab('blueprints', this)">4. 기능별 상세 구현 설계 (F1~F5)</button>
+    <button class="tab-btn" onclick="openTab('audit', this)">5. 적대적 감사 · 증거원장 · 로드맵</button>
+  </nav>
+
+  <!-- TAB 1: OVERVIEW -->
+  <section id="tab-overview" class="panel active">
+    <div class="card">
+      <div class="card-head">
+        <h2>📑 딥리서치 7장 목차 (클릭 시 해당 섹션 이동)</h2>
+        <span class="hint">개발노트 정본: <code>docs/V7_DEEP_RESEARCH_AND_DEV_NOTE.md</code> &amp; Notion 마스터 하위 페이지 동기화 완료</span>
+      </div>
+      <div class="toc-grid">
+        <div class="toc-item" onclick="openTab('db', document.querySelectorAll('.tab-btn')[2])">
+          <div class="toc-num">제1장 · 내부 전수 진단</div>
+          <div class="toc-name">v6.15.0 코드 · 41팩 46,327행 실측</div>
+          <div class="toc-desc">157개 Lua 파일, 7개 브리지, 12.1 API 활용률(1/5) 진단</div>
+        </div>
+        <div class="toc-item" onclick="openTab('addons', document.querySelectorAll('.tab-btn')[1])">
+          <div class="toc-num">제2장 · 생태계 &amp; 애드온 16종</div>
+          <div class="toc-name">2026-12 최신 릴리스 &amp; 1.60.1 패치</div>
+          <div class="toc-desc">DandersFrames v6.2, RareScanner .18+, Questie 12.18, 12/09 레이드</div>
+        </div>
+        <div class="toc-item" onclick="openTab('db', document.querySelectorAll('.tab-btn')[2])">
+          <div class="toc-num">제3장 · DB 업데이트 리스트</div>
+          <div class="toc-name">D1~D5 결손·신선도·라이선스 판정</div>
+          <div class="toc-desc">Tier 1 레이드 0건, RareScanner 라이선스, 1.60.1 밸런스 핫픽스</div>
+        </div>
+        <div class="toc-item" onclick="openTab('blueprints', document.querySelectorAll('.tab-btn')[3])">
+          <div class="toc-num">제4장 · 기능 격차 &amp; 전략 매트릭스</div>
+          <div class="toc-name">NATIVE_CORE / ENGINE_BRIDGE / COEXIST</div>
+          <div class="toc-desc">중복 구현 차단, 공존 자동 양보, 제로-CLEU 원칙 수립</div>
+        </div>
+        <div class="toc-item" onclick="openTab('blueprints', document.querySelectorAll('.tab-btn')[3])">
+          <div class="toc-num">제5장 · 기능별 상세 구현 청사진</div>
+          <div class="toc-name">F1~F5 계층별 모듈·API·ATDD 설계</div>
+          <div class="toc-desc">Domain / Adapter / Secure / UI 파일 경로 및 Lua 12.1 코드 계약</div>
+        </div>
+        <div class="toc-item" onclick="openTab('audit', document.querySelectorAll('.tab-btn')[4])">
+          <div class="toc-num">제6~7장 · 적대적 감사 &amp; 로드맵</div>
+          <div class="toc-name">증거원장(A/B) · 안티패턴 3종 · v6.16~v7.0</div>
+          <div class="toc-desc">GLM-5.3 교차감사 리스크 차단 및 12/07~12월 말 4단계 출하 계획</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>🧭 ForeverSuite v6.15 → v7.0 아키텍처 진화 다이어그램 (WoW 12.1 C_Secrets Native First)</h2>
+        <span class="hint">Zero-Taint · 0-CLEU · LoD Data Isolation · Coexistence Handshake</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <svg viewBox="0 0 1120 260" width="100%" style="max-width:1120px;display:block;margin:0 auto;" aria-label="ForeverSuite v7.0 아키텍처 진화도">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#e6c36a" />
+            </marker>
+          </defs>
+          <!-- Layer 1: WoW 1.60.1 / 12.1 Native Engine -->
+          <rect x="16" y="22" width="235" height="216" rx="8" fill="#1a171f" stroke="rgba(96,165,250,0.5)" stroke-width="1.4" />
+          <text x="133" y="46" text-anchor="middle" fill="#93c5fd" font-size="13" font-weight="700">WoW Forever 1.60.1 / 12.1 C++</text>
+          <rect x="30" y="60" width="207" height="30" rx="5" fill="#131116" stroke="rgba(96,165,250,0.3)" />
+          <text x="133" y="79" text-anchor="middle" fill="#e2e8f0" font-size="11.5">UnitHealPredictionCalculator</text>
+          <rect x="30" y="98" width="207" height="30" rx="5" fill="#131116" stroke="rgba(96,165,250,0.3)" />
+          <text x="133" y="117" text-anchor="middle" fill="#e2e8f0" font-size="11.5">C_CurveUtil.CreateColorCurve</text>
+          <rect x="30" y="136" width="207" height="30" rx="5" fill="#131116" stroke="rgba(96,165,250,0.3)" />
+          <text x="133" y="155" text-anchor="middle" fill="#e2e8f0" font-size="11.5">C_EncounterTimeline / Warnings</text>
+          <rect x="30" y="174" width="207" height="30" rx="5" fill="#131116" stroke="rgba(96,165,250,0.3)" />
+          <text x="133" y="193" text-anchor="middle" fill="#e2e8f0" font-size="11.5">C_CooldownViewer / C_DamageMeter</text>
+          <text x="133" y="224" text-anchor="middle" fill="#7f786d" font-size="10.5">Secret Values · 0-CLEU · Zero-Taint</text>
+
+          <!-- Arrow 1 -->
+          <line x1="251" y1="130" x2="298" y2="130" stroke="#e6c36a" stroke-width="1.8" marker-end="url(#arr)" />
+
+          <!-- Layer 2: Compat121 + Bridges + LoD DB -->
+          <rect x="304" y="22" width="255" height="216" rx="8" fill="#1a171f" stroke="rgba(230,195,106,0.5)" stroke-width="1.4" />
+          <text x="431" y="46" text-anchor="middle" fill="#e6c36a" font-size="13" font-weight="700">Compat121 · Bridges · LoD DB</text>
+          <rect x="318" y="60" width="227" height="34" rx="5" fill="#131116" stroke="rgba(230,195,106,0.32)" />
+          <text x="431" y="75" text-anchor="middle" fill="#f3ede0" font-size="11.5" font-weight="600">Api/Compat121.lua (1회 감지+폴백)</text>
+          <text x="431" y="89" text-anchor="middle" fill="#94a3b8" font-size="10">SafeAPI · IsSecret · type(x)~="nil"</text>
+          <rect x="318" y="102" width="227" height="58" rx="5" fill="#131116" stroke="rgba(248,113,113,0.45)" />
+          <text x="431" y="120" text-anchor="middle" fill="#fca5a5" font-size="11.5" font-weight="700">신규 LoD DB + Override 핫스왑</text>
+          <text x="431" y="135" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Barrow Deeps(8) · Hyjal Summit(13)</text>
+          <text x="431" y="150" text-anchor="middle" fill="#e2e8f0" font-size="10.5">1.60.1 핫픽스 보정 · GJ 6.12 메타 4종</text>
+          <rect x="318" y="168" width="227" height="54" rx="5" fill="#131116" stroke="rgba(74,222,128,0.35)" />
+          <text x="431" y="186" text-anchor="middle" fill="#86efac" font-size="11.5" font-weight="700">Coexistence Bridges (9종)</text>
+          <text x="431" y="201" text-anchor="middle" fill="#cbd5e1" font-size="10.2">+ RareScanner · ForeverTotems</text>
+          <text x="431" y="214" text-anchor="middle" fill="#94a3b8" font-size="10">DBM/BigWigs/Details 자동 YIELDED</text>
+
+          <!-- Arrow 2 -->
+          <line x1="559" y1="130" x2="606" y2="130" stroke="#e6c36a" stroke-width="1.8" marker-end="url(#arr)" />
+
+          <!-- Layer 3: Pure Domain -->
+          <rect x="612" y="22" width="220" height="216" rx="8" fill="#1a171f" stroke="rgba(74,222,128,0.45)" stroke-width="1.4" />
+          <text x="722" y="46" text-anchor="middle" fill="#86efac" font-size="13" font-weight="700">Pure Domain (43+ Models)</text>
+          <text x="722" y="75" text-anchor="middle" fill="#f3ede0" font-size="11.5">PartyGridModel (치유예측·마나고정)</text>
+          <text x="722" y="101" text-anchor="middle" fill="#f3ede0" font-size="11.5">DungeonChecklist &amp; BiSModel (T1)</text>
+          <text x="722" y="127" text-anchor="middle" fill="#f3ede0" font-size="11.5">LedgerModel (GPH 30세션 링버퍼)</text>
+          <text x="722" y="153" text-anchor="middle" fill="#f3ede0" font-size="11.5">QuestTrackerModel (독립정렬)</text>
+          <text x="722" y="179" text-anchor="middle" fill="#f3ede0" font-size="11.5">TooltipModel (▲ +iLvl &amp; 메타4종)</text>
+          <text x="722" y="218" text-anchor="middle" fill="#7f786d" font-size="10.5">100% 순수 Lua 5.1 · _G 접근 0건</text>
+
+          <!-- Arrow 3 -->
+          <line x1="832" y1="130" x2="879" y2="130" stroke="#e6c36a" stroke-width="1.8" marker-end="url(#arr)" />
+
+          <!-- Layer 4: HUD & Delivery -->
+          <rect x="885" y="22" width="219" height="216" rx="8" fill="#1a171f" stroke="rgba(251,191,36,0.5)" stroke-width="1.4" />
+          <text x="994" y="46" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="700">Zero-Taint HUD &amp; SFX 배포</text>
+          <text x="994" y="75" text-anchor="middle" fill="#f3ede0" font-size="11.5">PartyGridHud (Cell/Danders급)</text>
+          <text x="994" y="101" text-anchor="middle" fill="#f3ede0" font-size="11.5">Encounter / Cooldown / DPS HUD</text>
+          <text x="994" y="127" text-anchor="middle" fill="#f3ede0" font-size="11.5">QuestTracker + 침낭/모닥불 배지</text>
+          <text x="994" y="153" text-anchor="middle" fill="#f3ede0" font-size="11.5">StatusPill GPH &amp; Tooltip ▲ iLvl</text>
+          <rect x="900" y="174" width="189" height="44" rx="5" fill="#131116" stroke="rgba(251,191,36,0.35)" />
+          <text x="994" y="193" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700">fsx AST + 70+ Tests</text>
+          <text x="994" y="209" text-anchor="middle" fill="#b7afa0" font-size="10">Mac 자동설치 · Win 1-Click SFX</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2>🔥 ROI Top 5 실행 우선순위 (D-2 레이드 오픈 기준)</h2>
+          <span class="hint">적대적 감사(GLM-5.3) 반영 확정안</span>
+        </div>
+        <table>
+          <thead><tr><th>순위</th><th>과제</th><th>목표일</th><th>핵심 효과</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge b-p0">#1</span></td><td><strong>D4</strong> 1.60.1 핫픽스 데이터 보정</td><td>12/07</td><td>코드 0행 · 체력 15HP/피해 +20%/던전퀘 XP 반영</td></tr>
+            <tr><td><span class="badge b-p0">#2</span></td><td><strong>D1</strong> Tier 1 신규 레이드 2종 DB</td><td>12/08</td><td>Barrow(8)+Hyjal(13) LoD + Override 핫스왑</td></tr>
+            <tr><td><span class="badge b-p0">#3</span></td><td><strong>F1 Ph1</strong> 치유예측바 + 변신 마나 고정</td><td>12/08</td><td>레이드 힐러 체감 1위 · 12.1 Secret-Safe</td></tr>
+            <tr><td><span class="badge b-p1">#4</span></td><td><strong>D3 + F3 + F4</strong> 메타 4종 · GPH · 독립정렬</td><td>12/10</td><td>육성/파밍/퀘스트 일상 체감 즉시 상승</td></tr>
+            <tr><td><span class="badge b-p1">#5</span></td><td><strong>F2 + D2 + F5</strong> 12.1 브리지 3종 · RareScanner</td><td>12/16</td><td>네이티브 엔진 승격 &amp; 라이선스 안전 공존</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>📦 현재 11개 데이터 애드온 규모 분포 (46,327행)</h2>
+          <span class="hint">총 7.28 MB Lua (LoD) + 263.8 MB Media</span>
+        </div>
+        <div id="dbBars"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: FAMOUS ADDONS -->
+  <section id="tab-addons" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <h2>🌐 2026년 12월 유명 WoW Forever / 12.1 애드온 16종 최신 업데이트 현황</h2>
+        <span class="hint">GitHub Releases 1차 API + CurseForge 패치노트 교차 검증</span>
+      </div>
+      <div class="toolbar">
+        <input type="text" class="search-input" id="addonSearch" placeholder="애드온명, 버전, 기능 키워드 검색 (예: DandersFrames, RareScanner, 12.1, 마나)..." oninput="renderAddons()" />
+        <button class="filter-chip active" onclick="setAddonFilter('ALL', this)">전체 (16)</button>
+        <button class="filter-chip" onclick="setAddonFilter('BM_NATIVE', this)">자체 도입 (BM)</button>
+        <button class="filter-chip" onclick="setAddonFilter('ENGINE_BRIDGE', this)">12.1 엔진 브리지</button>
+        <button class="filter-chip" onclick="setAddonFilter('COEXIST_EXT', this)">외부 공존</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>분류</th>
+              <th>애드온명</th>
+              <th>최신 버전 (확인일)</th>
+              <th>핵심 최신 변경점 &amp; 12.1 대응</th>
+              <th>전략 판정</th>
+              <th>ForeverSuite 액션</th>
+            </tr>
+          </thead>
+          <tbody id="addonTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: DB AUDIT -->
+  <section id="tab-db" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <h2>🗄️ DB 정밀 감사 &amp; 업데이트 필수 리스트 (D1 ~ D5)</h2>
+        <span class="hint">기준선: GodJohnson-6.12.zip (2026-12-03) · 41개 팩 · 46,327행</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>우선순위</th>
+              <th>DB 영역</th>
+              <th>현재 결손 / 문제 실측</th>
+              <th>적대적 감사 판정 &amp; 해결 설계</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>D1</strong></td>
+              <td><span class="badge b-p0">P0 · D-2</span></td>
+              <td><strong>Tier 1 신규 레이드 2종</strong><br/>(<code>Barrow Deeps</code> · <code>Hyjal Summit</code>)</td>
+              <td><code>Pack_dungeons_01.lua</code> 35개 던전 중 5인 신규 9개는 100% 있으나, <strong>12/09 오픈 레이드 2종(8보스+13보스)은 0건</strong></td>
+              <td><strong>채택</strong>: <code>Pack_raid_t1_forever_01.lua</code>(LoD) + <strong>단일 Override 핫스왑 파일</strong> 분리. 12/09 3보스 실클라이언트 스모크 후 보정. 정적 폴백 타이머 동봉.</td>
+            </tr>
+            <tr>
+              <td><strong>D4</strong></td>
+              <td><span class="badge b-p0">P0 · 즉시</span></td>
+              <td><strong>1.60.1 밸런스 핫픽스 보정</strong><br/>(체력/피해/던전퀘 XP)</td>
+              <td>체력 20초과 15HP, 음식·물약 +25%, 야외몹 +20%, Lv50+ 던전 +10%, 던전 퀘스트 XP 대폭 상향 미반영</td>
+              <td><strong>채택 (코드 0행)</strong>: <code>Pack_balance_1601.lua</code> 버전 스탬프 데이터로 격리. <code>BiSBrowserModel</code> 가중치 + <code>DungeonBrowserPage</code> "퀘스트 XP 추천" 배지. 오픈 후 2회 재보정.</td>
+            </tr>
+            <tr>
+              <td><strong>D3</strong></td>
+              <td><span class="badge b-p1">P1</span></td>
+              <td><strong>GodJohnson 6.12 메타 4종 + 델타 감지</strong></td>
+              <td>영액 제작 의뢰, 유령 탐색기, 순결한 피 소환, 야영 공유 쿨타임 메타 미반영 · CurseForge 12월 신규 파일 수동 추적 중</td>
+              <td><strong>축소 채택</strong>: 툴팁 메타 4종 즉시 데이터 추가. 파이프라인은 과잉 자동 병합 대신 <strong>SHA-256 해시 Diff → 수동 승인 → 스키마 타입 게이트 → compile-gj</strong>로 경량화.</td>
+            </tr>
+            <tr>
+              <td><strong>D2</strong></td>
+              <td><span class="badge b-p1">P1 · 공존</span></td>
+              <td><strong>RareScanner_FOREVER</strong><br/>(<code>.15</code> 캐시 → <code>.18+</code>)</td>
+              <td>희귀몹·보물(<code>Dented Chest</code> 등) DB 미통합. 원작은 <strong>All Rights Reserved</strong> 라이선스!</td>
+              <td><strong>공존전환</strong>: 정적 DB 무단 추출 <strong>금지</strong>! <code>Bridges/RareScanner.lua</code> 신설(이중 핀 방지 + <code>/rs route</code> 단축 버튼 + 자체 <code>TooltipModel</code> ilvl 업그레이드 화살표).</td>
+            </tr>
+            <tr>
+              <td><strong>D5</strong></td>
+              <td><span class="badge b-p2">P2 / P3 분할</span></td>
+              <td><strong>어군 검증 좌표 + 텔레메트리</strong></td>
+              <td><code>Pack_fishing_pools.lua</code>에 동부역병/아즈샤라/하이잘 고레벨 레이드 수역 어군 보강 여지</td>
+              <td><strong>분할</strong>: 고레벨 어군 검증 좌표 확장은 <strong>P2 채택</strong> / 리스폰 텔레메트리 내보내기는 <strong>opt-in 기본 OFF + 2MB 링버퍼 + 익명화</strong> 요건으로 <strong>P3 보류</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>🏰 WoW Forever 1.60.1 신규 던전(9) &amp; Tier 1 레이드(3) DB 커버리지 실측표</h2>
+        <span class="hint"><code>Pack_dungeons_01.lua</code> 실측 대조 완료 (2026-12-07)</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>인스턴스 (영문 / 한글)</th><th>구분 / 레벨</th><th>보스 수</th><th>현재 DB 상태</th><th>필요 작업</th></tr></thead>
+          <tbody>
+            <tr><td><strong>The Barrow Deeps</strong> (지하감옥/묘실 심연)</td><td>10인 레이드 · Lv.60 (12/09 오픈)</td><td>8 보스</td><td><span class="badge b-p0">❌ 0건 (누락)</span></td><td>입구 3곳(하이잘/여명의설원/검은아귀) · 보스 8체 · 드랍 · 체크리스트 추가</td></tr>
+            <tr><td><strong>Hyjal Summit</strong> (하이잘 정상)</td><td>20인 레이드 · Lv.60 (12/09 오픈)</td><td>13 보스</td><td><span class="badge b-p0">❌ 0건 (누락)</span></td><td>노르드랏실 입구 · 보스 13체 · 드랍 · T1 BiS · 체크리스트 추가</td></tr>
+            <tr><td><strong>Onyxia's Lair</strong> (오닉시아의 둥지)</td><td>40인 레이드 · Lv.60 (T1 편성)</td><td>1 보스</td><td><span class="badge b-native">✅ 수록됨</span></td><td>Tier 1 레이드 묶음 태그 &amp; 1.60.1 드랍 델타 검증</td></tr>
+            <tr><td>신규 5인 던전 9종 (<code>영주의 전당</code> · <code>로데론의 폐허</code> · <code>저습지 발굴 현장</code> · <code>달라란 시가지</code> · <code>가라앉은 도시</code> · <code>크롤도크 보루</code> · <code>알카즈 감옥</code> · <code>검은아귀 요새</code> · <code>구체자의 정원</code>)</td><td>5인 던전 · Lv.13~60</td><td>전원 수록</td><td><span class="badge b-native">✅ 9/9 수록 완료</span></td><td>1.60.1 Lv50+ 피해 +10% &amp; 던전 퀘스트 XP 대폭 상향 배지 추가</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: IMPLEMENTATION BLUEPRINTS -->
+  <section id="tab-blueprints" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <h2>🛠️ 기능별 상세 구현 청사진 (클릭하여 모듈 경로 · 12.1 API 스니펫 · ATDD 테스트 펼치기)</h2>
+        <span class="hint">Clean / Hexagonal / Zero-Taint / Fail-Closed 아키텍처 불변식 100% 준수</span>
+      </div>
+      <div id="blueprintList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 5: AUDIT, EVIDENCE & ROADMAP -->
+  <section id="tab-audit" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <h2>🗓️ v6.16 ~ v7.0 단계별 실행 로드맵</h2>
+        <span class="hint">12/09 Tier 1 레이드 오픈 일정 역산 스케줄</span>
+      </div>
+      <div class="roadmap">
+        <div class="phase urgent">
+          <div class="p-ver">v6.16.0 (레이드 D-1 긴급)</div>
+          <div class="p-date">2026-12-07 ~ 12-08</div>
+          <ul>
+            <li><strong>D4</strong>: <code>Pack_balance_1601.lua</code> 핫픽스 데이터 보정 (코드 0행)</li>
+            <li><strong>D1</strong>: <code>Barrow Deeps</code>(8) + <code>Hyjal Summit</code>(13) LoD DB + Override 핫스왑</li>
+            <li><strong>F1 Phase 1</strong>: <code>PartyGridHud</code> <code>UnitHealPredictionCalculator</code> 치유예측바 + 변신 마나 고정</li>
+            <li><strong>게이트</strong>: <code>fsx check</code> 0위반 · <code>fsx test</code> 64/64 PASS</li>
+          </ul>
+        </div>
+        <div class="phase">
+          <div class="p-ver">v6.16.1 (오픈 주간 보강)</div>
+          <div class="p-date">2026-12-09 ~ 12-11</div>
+          <ul>
+            <li><strong>D1 스모크</strong>: 오픈 직후 3보스 검증 → Override 핫픽스 1차 반영</li>
+            <li><strong>D3</strong>: GodJohnson 6.12 특수 툴팁 메타 4종 + <code>fsx data diff-upstream</code></li>
+            <li><strong>F3</strong>: 실시간 GPH 미터(30세션 링버퍼) + 툴팁 <code>▲ +iLvl</code> 화살표</li>
+            <li><strong>F4 + D2</strong>: 퀘스트 추적기 지역/퀘스트 독립 정렬 + 침낭 1줄 위젯 + <code>RareScanner</code> 브리지</li>
+          </ul>
+        </div>
+        <div class="phase">
+          <div class="p-ver">v6.17.0 (12.1 네이티브 승격)</div>
+          <div class="p-date">2026-12-14 ~ 12-18</div>
+          <ul>
+            <li><strong>F1 Phase 2</strong>: 사냥꾼 펫 행복도/충성도 아이콘 + <code>C_CurveUtil</code> 저체력 곡선</li>
+            <li><strong>F2</strong>: <code>Compat121.lua</code> + <code>EncounterTimeline</code> / <code>CooldownViewer</code> / <code>DamageMeter</code> 3종 브리지</li>
+            <li><strong>F5</strong>: 고정 3종 스키마 Proc 추적기 + 주술사 토템 바(<code>ForeverTotems</code> 양보)</li>
+            <li><strong>D5</strong>: 고레벨 레이드 수역 어군 검증 좌표 확장</li>
+          </ul>
+        </div>
+        <div class="phase">
+          <div class="p-ver">v7.0.0 (마일스톤 완성)</div>
+          <div class="p-date">2026-12 말</div>
+          <ul>
+            <li>Tier 1 레이드 실전 로그 기반 BiS 2차 확정 보정</li>
+            <li><code>fsx</code> 원클릭 빌드 + GitHub Release + 테스터 메일 파이프라인 통합</li>
+            <li>Carbon + Codex + Grok 3패밀리 최종 릴리스 감사 (100/100 PASS)</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>🛡️ 적대적 감사(GLM-5.3) 확정 — 절대 금지 안티패턴 3원칙</h2>
+        <span class="hint">위반 시 PR 및 fsx AST 게이트에서 즉시 차단</span>
+      </div>
+      <div class="bp-grid">
+        <div class="bp-box">
+          <h4>1. 전투 중 블리자드 Secure 프레임 변이 금지</h4>
+          <ul>
+            <li>기본 퀘스트 추적기 정렬 훅 금지 → 자체 <code>QuestTrackerModel</code>만 수정</li>
+            <li>블리자드 파티 프레임 재도색 금지 → 자체 <code>PartyGridHud</code> 오버레이만 사용</li>
+            <li><code>C_CooldownViewer</code> 보호 프레임 쓰기 금지 → 읽기전용 데이터 소비만</li>
+          </ul>
+        </div>
+        <div class="bp-box">
+          <h4>2. 모놀리식 DB &amp; 무제한 SavedVariables 금지</h4>
+          <ul>
+            <li>신규 레이드·어군 DB는 반드시 LoD 팩 분리 (코어 상주 &lt; 2MB 유지)</li>
+            <li>GPH 히스토리 최대 30세션, 텔레메트리(P3) 최대 2MB 링버퍼 + opt-in OFF</li>
+            <li>Override 핫스왑 파일로 서버 튜닝 시 코어 무수정 5분 배포</li>
+          </ul>
+        </div>
+        <div class="bp-box">
+          <h4>3. 무검증 C_* 직호출 &amp; 무단 DB 추출 금지</h4>
+          <ul>
+            <li>모든 12.1 <code>C_*</code> API는 <code>Compat121</code> feature-detect → 폴백 → 조용한 비활성</li>
+            <li>네이티브 집계 존재 시 <code>CLEU</code> 이중 파싱 영구 금지</li>
+            <li><code>RareScanner</code> 등 All Rights Reserved DB 추출 금지 → 공존 브리지로 연동</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>📚 검증된 출처 원장 (Evidence Ledger · 신뢰도 등급)</h2>
+        <span class="hint">Grade A: 공식 코드·GitHub API·로컬 실측 / Grade B: 공신력 패치 요약·CurseForge</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>핵심 주장 (Claim)</th><th>1차 근거</th><th>리스크 / 반론</th><th>등급</th></tr></thead>
+          <tbody>
+            <tr><td><strong>E1</strong></td><td><code>Barrow Deeps</code>(8보스)·<code>Hyjal Summit</code>(13보스) 12/09 오픈, 현재 DB 0건</td><td>로컬 <code>Pack_dungeons_01.lua</code> 35개 실측 + Method/Mobalytics 1.60.1 자료</td><td>오픈 직후 튜닝 변동 가능 → Override 파일 분리</td><td><span class="badge b-grade-a">Grade A</span></td></tr>
+            <tr><td><strong>E2</strong></td><td><code>DandersFrames v6.2.0</code>(12/02) Forever 전용 펫 행복도·변신 마나 고정·치유예측</td><td><code>gh api repos/DanderBot/DandersFrames/releases</code> 원문 실측</td><td><code>UNIT_HAPPINESS</code> 미노출 시 2초 비전투 폴링 폴백</td><td><span class="badge b-grade-a">Grade A</span></td></tr>
+            <tr><td><strong>E3</strong></td><td><code>Questie v12.18.0</code>(12/02) · <code>BigWigs v429.1</code>(11/28) · <code>DBM 12.1.26</code>(11/27) · <code>Plater v664</code>(11/15)</td><td>GitHub Releases API 직접 조회</td><td><code>Cell</code> GitHub은 8월 이후 둔화, CurseForge 병행 확인</td><td><span class="badge b-grade-a">Grade A</span></td></tr>
+            <tr><td><strong>E4</strong></td><td><code>RareScanner_FOREVER 1.60.1.18+</code> `/rs route`·Soft Target·ilvl 화살표</td><td>CurseForge 패치노트 + 로컬 <code>.upstream_cache/.15.zip</code></td><td>All Rights Reserved → DB 추출 금지, 공존 브리지</td><td><span class="badge b-grade-a">Grade A</span></td></tr>
+            <tr><td><strong>E5</strong></td><td><code>GodJohnson 6.12</code>(12/02) 기준선 + 12월 초 신규 파일 갱신</td><td>로컬 <code>GodJohnson-6.12.zip</code> + <code>gj_lod_manifest.json</code> + CurseForge</td><td>웹 검색 버전 시차 → 수동 승인 SHA-256 Diff 도입</td><td><span class="badge b-grade-b">Grade B</span></td></tr>
+            <tr><td><strong>E6</strong></td><td>WoW Forever 1.60.1 밸런스 핫픽스(체력 15HP · 회복 +25% · 몹 피해 +20%/+10% · 던전퀘 XP 상향)</td><td>WoW Forever 1.60.1 핫픽스 정리(Reddit/MMOEXP/WCLBox)</td><td>오픈 주간 재조정 가능 → 데이터 스탬프 분리</td><td><span class="badge b-grade-b">Grade B</span></td></tr>
+            <tr><td><strong>E7</strong></td><td>12.1 네이티브 C++ 5대 API가 <code>C_Secrets</code> 시대 표준</td><td>Blizzard 12.1 API 문서 + <code>tools/fsx/src/manifest.rs</code></td><td>빌드별 시그니처 편차 → <code>Compat121</code> feature-detect</td><td><span class="badge b-grade-a">Grade A</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer-note">
+    <span>ForeverSuite Engineering Intelligence · 생성 시각: 2026-12-07 02:00 KST</span>
+    <span>개발노트: <code>docs/V7_DEEP_RESEARCH_AND_DEV_NOTE.md</code> · Notion: <code>42ee1e1a-1037-810c-8f3d-c9a0e9d9877f</code></span>
+  </footer>
+</div>
+
+<script>
+const DB_STATS = [
+  { name: "ForeverSuite_Data_Items", rows: 17506, kb: 1829.9 },
+  { name: "ForeverSuite_Data_Dungeon", rows: 8323, kb: 1906.5 },
+  { name: "ForeverSuite_Data_Atlas", rows: 4744, kb: 691.0 },
+  { name: "ForeverSuite_Data_MapPins", rows: 3708, kb: 552.1 },
+  { name: "ForeverSuite_Data_QuestExtra", rows: 3595, kb: 449.2 },
+  { name: "ForeverSuite_Data_Profession", rows: 3284, kb: 590.9 },
+  { name: "ForeverSuite_Data_MapExtra", rows: 2151, kb: 334.6 },
+  { name: "ForeverSuite_Data_Reward", rows: 1540, kb: 455.8 },
+  { name: "ForeverSuite_Data_Pet", rows: 770, kb: 264.1 },
+  { name: "ForeverSuite_Data_BiS", rows: 601, kb: 210.1 },
+  { name: "Tier 1 신규 레이드 (12/09)", rows: 0, kb: 0, danger: true },
+];
+
+const ADDONS = [
+  { cat:"파티/공대", name:"DandersFrames", ver:"v6.2.0 (2026-12-02)", desc:"해제유형별 디버프 테두리, 드루/암사/정술 변신 시 마나바 고정, Forever 전용 펫 행복도·충성도 경고, UnitHealPredictionCalculator 치유예측", strat:"BM_NATIVE", stratLabel:"자체 도입 (BM)", action:"F1: PartyGridHud에 치유예측바·변신 마나 고정·펫 행복도 도입" },
+  { cat:"올인원(KR)", name:"GodJohnson", ver:"6.12 (12/02 로컬) · 12월 신규 추적", desc:"던전 퀘스트 보상 843개 검색·고정/선택 구분, 선행퀘 306건, 가방 툴팁 4종(영액 의뢰·유령 탐색기·순결한 피·야영 공유쿨), 무기명 Proc", strat:"BM_NATIVE", stratLabel:"자체 도입 (BM)", action:"D3: 툴팁 메타 4종 즉시 추가 + 수동 승인 SHA-256 Diff 파이프라인" },
+  { cat:"희귀/보물", name:"RareScanner (FOREVER)", ver:"1.60.1.18+ (로컬 .15)", desc:"최단 경로(/rs route), Soft Target 추적, 직업/미니맵 블립, ilvl 업그레이드 초록 화살표, Dented Chest 등 신규 컨테이너 (All Rights Reserved)", strat:"COEXIST_EXT", stratLabel:"외부 공존", action:"D2: 라이선스 준수 공존 브리지 신설(이중 핀 방지 + /rs route 연동)" },
+  { cat:"퀘스트", name:"Questie", ver:"v12.18.0 + DB 1.1.10 (12/02)", desc:"추적기 지역(Zone)과 퀘스트 정렬 독립 설정, 오픈월드 DB 지속 확장 (12.1 Secret 영향 최소)", strat:"BM_NATIVE", stratLabel:"자체 도입 (BM)", action:"F4: 독립 QuestTrackerModel에 지역/퀘스트 독립 정렬 Zero-Taint 반영" },
+  { cat:"파티/공대", name:"Cell", ver:"r274-rel / r279-beta (08/09)", desc:"Cell.isMidnight 12.1 분기, UnitHealPredictionCalculator + C_CurveUtil 치유예측, CLEU 제거 후 UNIT_AURA/HEALTH 전용화", strat:"BM_NATIVE", stratLabel:"자체 도입 (BM)", action:"F1: 12.1 Secret-Safe 치유 예측 파이프라인 레퍼런스 반영" },
+  { cat:"보스 모드", name:"BigWigs / LittleWigs", ver:"v429.1 / v12.1.25 (11/28)", desc:"12.1 네이티브 C_EncounterTimeline·경고 통합, 신규 인던/레이드 보스 모듈 업데이트", strat:"ENGINE_BRIDGE", stratLabel:"12.1 엔진 브리지", action:"F2: EncounterTimeline 브리지 구축 (BigWigs 로드 시 자동 양보)" },
+  { cat:"보스 모드", name:"DBM (DeadlyBossMods)", ver:"12.1.26 (11/27)", desc:"Midnight/Forever AFK 체력 체크 에러 핫픽스, C_EncounterTimeline 중심 전환 (자동 풀이 폐기)", strat:"ENGINE_BRIDGE", stratLabel:"12.1 엔진 브리지", action:"F2: DBM-Core 공존 자동 양보 + 미설치자용 정적/네이티브 보스 바" },
+  { cat:"미터기", name:"Details! / Forever Meter", ver:"12.1 C_DamageMeter 세대", desc:"CLEU 차단 이후 C_DamageMeter 기반 0-CLEU 초경량 미터기(TomoDamageMeter/Forever Meter) 급부상", strat:"ENGINE_BRIDGE", stratLabel:"12.1 엔진 브리지", action:"F2: 실클라이언트 계약 검증 후 초경량 C_DamageMeter 미니 HUD(옵션)" },
+  { cat:"쿨다운/오라", name:"WeakAuras / Coolinator", ver:"WA 5.22.1 (10/10) → C_CooldownViewer", desc:"12.1 전투 오라 수학 차단으로 범용 WA 둔화, 네이티브 C_CooldownViewer 기반 경량 매니저 부상", strat:"ENGINE_BRIDGE", stratLabel:"12.1 엔진 브리지", action:"F2: C_CooldownViewer 읽기전용 브리지 + F5 고정 3종 Proc 추적기" },
+  { cat:"경제/파밍", name:"GoldPerHour / Blackwater", ver:"Interface 16001 신흥 (12월)", desc:"세션 시간당 골드(현금/루팅/채집 분리), Auctionator 시세 연동, 제작·플리핑 수익률 계산", strat:"BM_NATIVE", stratLabel:"자체 도입 (BM)", action:"F3: LedgerModel에 GPH 3분류 + 30세션 링버퍼 + 툴팁 ▲ +iLvl" },
+  { cat:"육성/캠프", name:"Snuggies / BuffCheck Plus", ver:"Interface 16001 신흥 (12월)", desc:"침낭(Sleeping Bag) 경험치 버프 스택 & 모닥불 쿨타임 추적, 공대 버프 체크(/bc)", strat:"BM_NATIVE", stratLabel:"자체 도입 (BM)", action:"F4: 기존 만료 알림에 침낭 스택·모닥불 1줄 배지 통합(프레임 0개 증설)" },
+  { cat:"직업(주술)", name:"ForeverTotems", ver:"1.5.4 (12월 · Forever 전용)", desc:"주술사 토템 플라이아웃, 세트 저장, 무기 부여, 소용돌이·보호막 추적", strat:"COEXIST_EXT", stratLabel:"외부 공존", action:"F5: 공존 시 자동 YIELDED · 미설치 주술사용 읽기전용 토템 바" },
+  { cat:"가방/인벤", name:"Baganator + Syndicator", ver:"871 / 294 (12월)", desc:"다중 플레이버(Forever 포함) 통합 가방·부캐 인벤/은행/우편/경매장 인덱싱", strat:"COEXIST_EXT", stratLabel:"외부 공존", action:"기존 Baganator/Syndicator 브리지 유지 및 안정성 모니터링" },
+  { cat:"이름표", name:"Platynator / Plater", ver:"552 (12월) / v664 (11/15)", desc:"12.1 고성능 이름표, 블리자드 고급 색상, 픽셀 퍼펙트 레이아웃, 차단 쿨다운", strat:"COEXIST_EXT", stratLabel:"외부 공존", action:"기존 Platynator 브리지 유지 (이름표 재작성 불필요)" },
+  { cat:"파티(KR)", name:"InvenRaidFrames3", ver:"Forever 커뮤니티 팬픽스", desc:"공식 유지보수 중단, 1.60.1 예측 힐 랙/오프라인 색상 버그 팬픽스 의존", strat:"BM_NATIVE", stratLabel:"자체 도입 (BM)", action:"ForeverSuite PartyGridHud로 완전 대체 (설치 시 자동 양보 유지)" },
+  { cat:"종합 QoL", name:"Leatrix Plus / Maps", ver:"1.60.x-forever (12월)", desc:"자동 수리, 잡템, 빠른 루팅, 지도 포그 제거 — 12.1 Secret 무영향", strat:"COEXIST_EXT", stratLabel:"외부 공존", action:"핵심 QoL 이미 내장 · 동시 설치 시 자동 공존 유지" },
+];
+
+const BLUEPRINTS = [
+  {
+    id:"F1", prio:"P0/P1", tag:"b-p0", strat:"NATIVE_CORE",
+    title:"PartyGridHud 12.1 레이드 고도화 — 수신 치유 예측바 · 변신 마나 고정 · 펫 행복도",
+    target:"v6.16.0 (Phase 1: 12/08) → v6.17.0 (Phase 2)",
+    domain:[
+      "Domain/PartyGridModel.lua: EvaluateUnitVisual에 lockManaBarClasses(DRUID/PRIEST/SHAMAN) 추가",
+      "변신(곰/표범/어둠 등) 시에도 하단 3px 바를 마나(powerType=0) 고정 옵션 지원",
+      "비-Secret 환경용 healPredictRatio / absorbRatio 순수 클램프(0..1)"
+    ],
+    api:[
+      "Api/Adapters/Unit.lua: CreateUnitHealPredictionCalculator() 1회 feature-detect + 재사용",
+      "UnitGetDetailedHealPrediction(unit, 'player', calc) → liveRaw.inHeal/absorb (type(v)~='nil'만 검사)",
+      "Phase 2: GetPetHappiness() (UNIT_HAPPINESS 우선, 미노출 시 2초 비전투 폴링 폴백 · CLEU 금지)"
+    ],
+    ui:[
+      "Secure/PartyUnitButtonFactory.lua: hpBar 직속 자식 StatusBar(_healPredBar 녹색 / _absorbBar 시안, EnableMouse=false)",
+      "0.1초 리페인트 스로틀 + Events.lua에 UNIT_HEAL_PREDICTION · UNIT_ABSORB_AMOUNT_CHANGED 배선",
+      "fsx check AST 0위반 준수 (numeric literal SetPoint · 블리자드 프레임 무수정)"
+    ],
+    atdd:[
+      "Secret hpMax/inHeal 전달 시 Lua 에러 0건 & StatusBar:SetValue 직결 검증",
+      "드루이드 분노 변신 + lockMana=true 시 파란 마나바 유지 검증",
+      "오라 재스캔 없이 치유예측 이벤트만 갱신되어 레이드 프레임 드랍 0%"
+    ],
+    code:`-- Api/Adapters/Unit.lua (12.1 Secret-Safe Heal Prediction)
+local healCalc = (type(_G.CreateUnitHealPredictionCalculator) == "function")
+    and _G.CreateUnitHealPredictionCalculator() or nil
+
+function UnitAdapter.CollectRawHealPrediction(unit)
+    if not (healCalc and type(_G.UnitGetDetailedHealPrediction) == "function") then return nil end
+    local ok = pcall(_G.UnitGetDetailedHealPrediction, unit, "player", healCalc)
+    if not ok then return nil end
+    local okH, inHeal = pcall(healCalc.GetIncomingHeals, healCalc)
+    local okA, absorb = pcall(healCalc.GetTotalAbsorbs, healCalc)
+    return {
+        inHeal = (okH and type(inHeal) ~= "nil") and inHeal or nil,
+        absorb = (okA and type(absorb) ~= "nil") and absorb or nil,
+    }
+end`
+  },
+  {
+    id:"D1+D4", prio:"P0 · D-2", tag:"b-p0", strat:"NATIVE_CORE",
+    title:"Tier 1 신규 레이드 2종 DB (Barrow Deeps · Hyjal Summit) + 1.60.1 핫픽스 밸런스 보정",
+    target:"v6.16.0 (2026-12-07 ~ 12-08 마감)",
+    domain:[
+      "Domain/DungeonChecklistModel.lua: raid10 / raid20 필터 및 Override 병합 우선순위(override > base)",
+      "Domain/BiSBrowserModel.lua: Tier 1 (Barrow/Hyjal/Onyxia) 탭 + 1.60.1 체력(15HP/pt) 가중치 반영",
+      "QuestGuideModel / DungeonBrowserModel: 던전 퀘스트 XP 대폭 상향 '1.60.1 추천' 배지"
+    ],
+    api:[
+      "v2/ForeverSuite_Data_Dungeon/Pack_raid_t1_forever_01.lua (LoD: 8+13보스 · 입구 좌표 · 공략 · 드랍)",
+      "v2/ForeverSuite_Data_Dungeon/Pack_raid_t1_overrides.lua (단일 핫스왑 파일 — 오픈 후 5분 패치)",
+      "v2/ForeverSuite_Data/Pack_balance_1601.lua (코드 0행 버전 스탬프 밸런스 메타)"
+    ],
+    ui:[
+      "DungeonBrowserPage: 10인(Barrow Deeps)·20인(Hyjal Summit) 입구 길안내 원클릭 + 보스 21체 체크리스트",
+      "정적 폴백 보스 타이머 내장 (C_EncounterTimeline 커스텀 보스 미등록 시 자동 작동)",
+      "DbIntegrityAuditor: 21보스 누락·중복 ID·좌표 범위(0..1) 자동 감사 추가"
+    ],
+    atdd:[
+      "Barrow Deeps 8보스 + Hyjal Summit 13보스 + 다중 입구 좌표 0 hardIssues 통과",
+      "Override 파일 수정 시 코어 코드 변경 없이 보스 드랍/스펙 즉시 덮어쓰기 검증",
+      "12/09 레이드 오픈 직후 3보스 인게임 스모크 체크리스트 완비"
+    ],
+    code:`-- ForeverSuite_Data_Dungeon/Pack_raid_t1_overrides.lua (핫스왑 단일 파일)
+_G.ForeverSuite_RegisterPack("raid_t1_overrides", 6, {
+    title = "Tier 1 레이드 핫픽스 오버라이드",
+    patch = "1.60.1-t1-launch",
+}, 1, 1, {
+    -- 오픈 당일 서버 튜닝 발생 시 해당 bossID / itemID만 5분 내 교정
+})`
+  },
+  {
+    id:"F2", prio:"P1/P2", tag:"b-p1", strat:"ENGINE_BRIDGE",
+    title:"WoW 12.1 네이티브 C++ 엔진 브리지 3종 (EncounterTimeline · CooldownViewer · DamageMeter)",
+    target:"v6.17.0 (오픈 후 1주 · /fs diag 계약 덤프 선행)",
+    domain:[
+      "Domain/EncounterTimerModel.lua: 네이티브 타임라인 이벤트 → 정렬된 3슬롯 바 뷰모델 변환",
+      "Domain/CombatHudModel.lua: C_CooldownViewer 3카테고리(Essential/Utility/TrackedBuff) 정규화",
+      "Domain/DamageMeterModel.lua (신규): 순수 DPS/HPS 상위 5인 포맷팅"
+    ],
+    api:[
+      "Api/Compat121.lua (신규): 5대 12.1 C_* 네임스페이스 1회 feature-detect + pcall 래퍼 공통화",
+      "Bridges/EncounterTimelineBridge.lua: DBM-Core / BigWigs 로드 시 자동 YIELDED",
+      "Bridges/DamageMeterBridge.lua: Details! 로드 시 자동 YIELDED · 0-CLEU 보장 시에만 활성화"
+    ],
+    ui:[
+      "EncounterTimerHud: 풀링 타이머 + 네이티브 보스 스킬 카운트다운 통합 표시",
+      "CooldownViewer: 보호 프레임 쓰기 0건, 오직 읽기전용 소비로 CombatAssistHud 보강",
+      "MiniDamageHud (기본 OFF): 180x96 초경량 DPS/HPS 바 (원클릭 ON)"
+    ],
+    atdd:[
+      "12.1 API 미존재(구형/목업) 환경에서 에러 0건 및 조용한 비활성(Fail-Closed)",
+      "DBM/BigWigs/Details 설치 시 0 훅·0 중복 렌더(Coexistence DDT 검증)",
+      "전투 중 Secure 프레임 속성 변이 0건 (fsx check PASS)"
+    ],
+    code:`-- Api/Compat121.lua (Feature-Detect + Fail-Closed Contract)
+ns.Api.Compat121 = {
+    hasEncounterTimeline = (type(_G.C_EncounterTimeline) == "table"),
+    hasEncounterWarnings = (type(_G.C_EncounterWarnings) == "table"),
+    hasCooldownViewer    = (type(_G.C_CooldownViewer) == "table"),
+    hasDamageMeter       = (type(_G.C_DamageMeter) == "table"),
+    hasHealPrediction    = (type(_G.CreateUnitHealPredictionCalculator) == "function"),
+}`
+  },
+  {
+    id:"F3", prio:"P1", tag:"b-p1", strat:"NATIVE_CORE",
+    title:"실시간 GPH(시간당 골드) 파밍 미터 + 아이템 툴팁 ▲ +iLvl 업그레이드 화살표",
+    target:"v6.16.1 (2026-12-09 ~ 12-11)",
+    domain:[
+      "Domain/LedgerModel.lua: ComputeGphBreakdown(session) → 현금/루팅/채집 3분류 GPH + 30세션 링버퍼 캡",
+      "Domain/TooltipModel.lua: EvaluateItemUpgrade(item, equipped) → 직업 방어구 타입 필터 + +N iLvl 계산",
+      "가짜 시세 금지: Auctionator 미설치 시 상점가 폴백 + '[상점가]' 라벨 명시"
+    ],
+    api:[
+      "Bridges/Auctionator.lua: GetAuctionPriceByItemID(itemID) 쓰로틀 조회",
+      "Api/Adapters/Item.lua: 착용 슬롯(1..18) itemLevel 캐시 (UNIT_INVENTORY_CHANGED 시만 갱신)"
+    ],
+    ui:[
+      "StatusPillHud / LedgerPage: 컴팩트 GPH 토글(시간당 총골드 · 현금 · 루팅 · 채집)",
+      "TooltipEnhanceModule: TooltipDataProcessor 후처리로 '▲ +6 iLvl 업그레이드' 1줄 삽입 (프레임 레이아웃 무수정)"
+    ],
+    atdd:[
+      "30세션 초과 시 오래된 세션 자동 회전(SavedVariables 비대화 차단)",
+      "착용 장비보다 낮은 iLvl 또는 타 방어구 타입(판금 vs 천)에는 화살표 미표시",
+      "Auctionator 미설치 시 상점가 폴백 및 0 크래시 검증"
+    ],
+    code:`-- Domain/TooltipModel.lua (Pure iLvl Upgrade Check)
+function TooltipModel.EvaluateItemUpgrade(candIlvl, equipIlvl, armorMatch)
+    if not armorMatch or type(candIlvl) ~= "number" or type(equipIlvl) ~= "number" then return nil end
+    local delta = candIlvl - equipIlvl
+    if delta <= 0 then return nil end
+    return { delta = delta, text = string.format("▲ +%d iLvl 업그레이드", delta) }
+end`
+  },
+  {
+    id:"F4+D2+D3", prio:"P1/P2", tag:"b-p1", strat:"NATIVE_CORE",
+    title:"독립 퀘스트 추적기 지역/퀘스트 독립 정렬 · 침낭/모닥불 위젯 · RareScanner 브리지 · GJ 메타 4종",
+    target:"v6.16.1 (2026-12-09 ~ 12-11)",
+    domain:[
+      "Domain/QuestTrackerModel.lua: zoneSortMode(current_first/alpha/turnin_first) × questSortMode(level/complete/distance) 독립 정렬",
+      "Domain/CombatAlertModel.lua: 침낭(Sleeping Bag) 1~3중첩·잔여시간·모닥불 쿨타임 상태 계산",
+      "Domain/TooltipModel.lua: GodJohnson 6.12 특수 메타 4종(영액 의뢰·유령 탐색기·순결한 피·야영 공유쿨)"
+    ],
+    api:[
+      "Bridges/RareScanner.lua (신규): All Rights Reserved DB 추출 금지 → RareScanner 로드 감지 시 이중 핀 차단 + /rs route 단축 실행",
+      "tools/fsx: fsx data diff-upstream (SHA-256 해시 비교 → 수동 승인 컴파일 게이트)"
+    ],
+    ui:[
+      "QuestTrackerView: 자체 Zero-Taint 프레임이라 블리자드 트래커 훅 0%로 독립 정렬 즉시 적용",
+      "StatusPillHud / QuestTrackerView 상단: 침낭·모닥불 1줄 미니 배지(추가 프레임 0개)"
+    ],
+    atdd:[
+      "zoneSortMode와 questSortMode 조합 9종 결정론적 정렬 DDT 통과",
+      "RareScanner 공존 시 WorldMap 희귀 핀 중복 0건 검증",
+      "특수 아이템 4종 툴팁 메타 출력 및 미매칭 아이템 무출력(Fail-Closed) 검증"
+    ],
+    code:`-- Domain/QuestTrackerModel.lua (Zero-Taint Independent Sort)
+-- zoneSortMode:  "current_first" | "turnin_first" | "alpha"
+-- questSortMode: "complete_first" | "level_asc" | "distance" | "alpha"`
+  },
+  {
+    id:"F5", prio:"P2", tag:"b-p2", strat:"NATIVE_CORE",
+    title:"고정 3종 스키마 Proc 추적기 + 주술사 경량 토템 바 (ForeverTotems 공존 자동 양보)",
+    target:"v6.17.0 (2026-12-14 ~ 12-18)",
+    domain:[
+      "Domain/CombatAlertModel.lua: mini-WeakAuras 금지 → 고정 3종 스키마(aura / weapon_enchant / spell_proc)만 허용",
+      "예: '외팔이 에드워드의 손' 집중 버프, 사용자 지정 무기 발동 오라",
+      "주술사 4속성 토템(GetTotemInfo 1..4) + 보호막 스택 순수 뷰모델"
+    ],
+    api:[
+      "Bridges/ForeverTotems.lua (신규): ForeverTotems 로드 감지 시 즉시 YIELDED (중복 바 숨김)",
+      "UNIT_AURA('player') + WEAPON_ENCHANT_CHANGED + PLAYER_TOTEM_UPDATE만 구독 (CLEU 0%)"
+    ],
+    ui:[
+      "ProcCooldownHud: 고정 스키마 항목만 아이콘+남은시간 표시 (임의 Lua 코드 실행 0%)",
+      "CombatAssistHud 하단: 미설치 주술사 전용 4토템 읽기전용 타이머 스트립"
+    ],
+    atdd:[
+      "ForeverTotems 로드 시 주술사 토템 바 완전 숨김(YIELDED) 검증",
+      "허용 스키마(3종) 외 입력 Fail-Closed 거부 검증",
+      "CLEU 이벤트 등록 0건 유지 검증"
+    ],
+    code:`-- Fixed 3-Type Proc Schema (No arbitrary scripts, Zero CLEU)
+-- { kind = "aura" | "weapon_enchant" | "spell_proc", id = 12345, label = "집중", slot = 16 }`
+  }
+];
+
+let addonFilter = "ALL";
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const cur = html.getAttribute("data-theme") || "gold";
+  html.setAttribute("data-theme", cur === "gold" ? "dark" : "gold");
+}
+
+function openTab(id, btn) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  const el = document.getElementById("tab-" + id);
+  if (el) el.classList.add("active");
+  if (btn) btn.classList.add("active");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function setAddonFilter(f, btn) {
+  addonFilter = f;
+  document.querySelectorAll(".filter-chip").forEach(c => c.classList.remove("active"));
+  btn.classList.add("active");
+  renderAddons();
+}
+
+function renderDbBars() {
+  const maxRows = 17506;
+  const host = document.getElementById("dbBars");
+  host.innerHTML = DB_STATS.map(d => {
+    const pct = d.danger ? 100 : Math.max(2, Math.round((d.rows / maxRows) * 100));
+    const cls = d.danger ? "bar-fill danger" : "bar-fill";
+    const val = d.danger ? "0건 (누락)" : d.rows.toLocaleString() + "행";
+    return `<div class="bar-row">
+      <div style="color:${d.danger ? '#fca5a5' : 'var(--text-primary)'};font-weight:${d.danger ? 700 : 500};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${d.name}</div>
+      <div class="bar-track"><div class="${cls}" style="width:${pct}%"></div></div>
+      <div class="bar-val" style="color:${d.danger ? '#fca5a5' : 'var(--text-secondary)'}">${val}</div>
+    </div>`;
+  }).join("");
+}
+
+function renderAddons() {
+  const q = (document.getElementById("addonSearch").value || "").trim().toLowerCase();
+  const tbody = document.getElementById("addonTbody");
+  const filtered = ADDONS.filter(a => {
+    if (addonFilter !== "ALL" && a.strat !== addonFilter) return false;
+    if (!q) return true;
+    return (a.cat + " " + a.name + " " + a.ver + " " + a.desc + " " + a.action).toLowerCase().includes(q);
+  });
+  tbody.innerHTML = filtered.map(a => {
+    const badgeCls = a.strat === "BM_NATIVE" ? "b-native" : (a.strat === "ENGINE_BRIDGE" ? "b-bridge" : "b-coexist");
+    return `<tr>
+      <td>${a.cat}</td>
+      <td><strong>${a.name}</strong></td>
+      <td><code>${a.ver}</code></td>
+      <td>${a.desc}</td>
+      <td><span class="badge ${badgeCls}">${a.stratLabel}</span></td>
+      <td>${a.action}</td>
+    </tr>`;
+  }).join("");
+}
+
+function renderBlueprints() {
+  const host = document.getElementById("blueprintList");
+  host.innerHTML = BLUEPRINTS.map((bp, idx) => {
+    const stratCls = bp.strat === "ENGINE_BRIDGE" ? "b-bridge" : "b-native";
+    return `<div class="bp-item ${idx < 2 ? 'open' : ''}">
+      <div class="bp-summary" onclick="this.parentElement.classList.toggle('open')">
+        <div class="bp-title">
+          <span class="badge ${bp.tag}">${bp.id} · ${bp.prio}</span>
+          <span class="badge ${stratCls}">${bp.strat}</span>
+          <span>${bp.title}</span>
+        </div>
+        <span style="font-size:12px;color:var(--text-muted);">${bp.target} ▾</span>
+      </div>
+      <div class="bp-body">
+        <div class="bp-grid">
+          <div class="bp-box"><h4>1. Domain (순수 Lua)</h4><ul>${bp.domain.map(x => `<li>${x}</li>`).join("")}</ul></div>
+          <div class="bp-box"><h4>2. Api / Bridges / Data (Hexagonal)</h4><ul>${bp.api.map(x => `<li>${x}</li>`).join("")}</ul></div>
+          <div class="bp-box"><h4>3. UI / Secure (Zero-Taint)</h4><ul>${bp.ui.map(x => `<li>${x}</li>`).join("")}</ul></div>
+          <div class="bp-box"><h4>4. ATDD &amp; 회귀 검증 계약</h4><ul>${bp.atdd.map(x => `<li>${x}</li>`).join("")}</ul></div>
+        </div>
+        <pre class="code-snip">${bp.code.replace(/</g, "&lt;")}</pre>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+renderDbBars();
+renderAddons();
+renderBlueprints();
+</script>
+</body>
+</html>
