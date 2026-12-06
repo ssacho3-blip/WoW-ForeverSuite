@@ -1,0 +1,209 @@
+-- Test 63: ForeverSuite v6.13.0 Cell/IRF3-Style Independent Party Grid HUD & Docked Mini Toolbar
+-- Covers:
+--   1. Domain/PartyGridModel pure geometry (vertical & horizontal, 0 overlap) & unit visual evaluator
+--      (border priority: dispel > aggro > low-HP <= 35% > target > default, status tags, Secret-safe unknown).
+--   2. Secure/PartyUnitButtonFactory: 5 UIParent-direct SecureUnitButtonTemplate frames, ClickCastFrames,
+--      left-click target / right-click togglemenu, combat-deferred layout vs instant visual refresh.
+--   3. Features/PartyGridHud: default-on grid, solo hidden / group visible / 5-man preview mode,
+--      vertical<->horizontal orientation toggle, docked mini party toolbar (marks, ready, pull, buff report, reset).
+--   4. PartyStatusHud default hidden (showPartyStatusHud == false) + Blizzard party frame OOC hide/restore.
+local ns = _G.ForeverSuite
+__FS_FIRE_EVENT("PLAYER_LOGIN")
+
+local function assertEq(actual, expected, msg)
+    assert(actual == expected, (msg or "assertEq failed") .. " (got=" .. tostring(actual) .. ", expected=" .. tostring(expected) .. ")")
+end
+
+------------------------------------------------------------------------
+-- 1. Domain/PartyGridModel Pure Geometry & Visual Evaluator
+------------------------------------------------------------------------
+do
+    local PGM = ns.Domain and ns.Domain.PartyGridModel
+    assert(type(PGM) == "table", "Domain.PartyGridModel must exist")
+    assertEq(#PGM.SLOTS, 5, "PartyGridModel must define 5 canonical unit slots")
+    assertEq(PGM.SLOTS[1], "player", "Slot 1 is player")
+    assertEq(PGM.SLOTS[5], "party4", "Slot 5 is party4")
+
+    -- Vertical & horizontal geometry (zero overlap)
+    local geoV = PGM.ComputeGridGeometry({ orientation = "vertical", cellWidth = 128, cellHeight = 46, gap = 4, toolbarHeight = 22 })
+    assertEq(#geoV.slots, 5, "5 vertical slots")
+    assert(geoV.slots[2].dy < geoV.slots[1].dy, "Vertical slots grow downward")
+    assertEq(geoV.slots[1].dx, geoV.slots[2].dx, "Vertical slots share X")
+    assert(math.abs(geoV.slots[1].dy - geoV.slots[2].dy) >= 50, "Vertical slot pitch >= cellHeight + gap")
+
+    local geoH = PGM.ComputeGridGeometry({ orientation = "horizontal", cellWidth = 112, cellHeight = 46, gap = 4, toolbarHeight = 22 })
+    assertEq(#geoH.slots, 5, "5 horizontal slots")
+    assert(geoH.slots[2].dx > geoH.slots[1].dx, "Horizontal slots grow rightward")
+    assertEq(geoH.slots[1].dy, geoH.slots[2].dy, "Horizontal slots share Y")
+    assert((geoH.slots[2].dx - geoH.slots[1].dx) >= 116, "Horizontal slot pitch >= cellWidth + gap")
+
+    -- Border priority: Dispel > Aggro > LowHP > Target > Default
+    local playerCtx = {
+        partyBuffSpec = { label = "지능", requiresMana = true, spellIds = { 1459 }, names = { "신비한 지능" } },
+        dispelSet = { Magic = true, Curse = true },
+    }
+    local baseSnap = {
+        exists = true, unit = "party1", name = "빛의사제", classFile = "PRIEST", role = "HEALER",
+        connected = true, alive = true, dead = false, ghost = false, inRange = true,
+        hpCur = 800, hpMax = 1000, powerType = 0, usesMana = true, powerCur = 700, powerMax = 1000,
+        isTarget = false, threatStatus = 0, isLeader = false, readyStatus = nil,
+        helpfulAuras = { { spellId = 1459, name = "신비한 지능" } },
+        harmfulAuras = {},
+        aurasReadable = true,
+    }
+    local vNormal = PGM.EvaluateUnitVisual(baseSnap, playerCtx)
+    assertEq(vNormal.borderKind, "default", "Normal unit uses default border")
+    assertEq(vNormal.hpPct, 80, "80% HP computed")
+    assertEq(vNormal.statusText, "80%", "Healthy unit displays HP%")
+    assertEq(vNormal.roleTag, "H", "Healer role tag is H")
+
+    -- Target highlight
+    baseSnap.isTarget = true
+    assertEq(PGM.EvaluateUnitVisual(baseSnap, playerCtx).borderKind, "target", "Targeted unit gets target border")
+
+    -- Low HP overrides target
+    baseSnap.hpCur = 300
+    assertEq(PGM.EvaluateUnitVisual(baseSnap, playerCtx).borderKind, "low_hp", "Low HP (<=35%) overrides target border")
+
+    -- Aggro overrides low HP
+    baseSnap.threatStatus = 3
+    assertEq(PGM.EvaluateUnitVisual(baseSnap, playerCtx).borderKind, "aggro", "Aggro overrides low HP border")
+
+    -- Dispel overrides aggro
+    baseSnap.harmfulAuras = { { dispelName = "Magic", name = "마법 디버프", icon = "Interface\\Icons\\Spell_Shadow_ShadowBolt" } }
+    local vDispel = PGM.EvaluateUnitVisual(baseSnap, playerCtx)
+    assertEq(vDispel.borderKind, "dispel", "Dispellable debuff overrides aggro border")
+    assert(vDispel.dispel ~= nil and vDispel.dispel.type == "Magic", "Dispel metadata populated")
+
+    -- Secret-safe Fail-Closed: nil hpCur/hpMax & aurasReadable=false -> unknown state, zero crash, no false missing buff
+    local secretSnap = {
+        exists = true, unit = "party2", name = "비밀법사", classFile = "MAGE", role = "DAMAGER",
+        connected = true, alive = true, dead = false, ghost = false, inRange = true,
+        hpCur = nil, hpMax = nil, powerType = 0, usesMana = true, powerCur = nil, powerMax = nil,
+        helpfulAuras = {}, harmfulAuras = {}, aurasReadable = false,
+    }
+    local vSecret = PGM.EvaluateUnitVisual(secretSnap, playerCtx)
+    assertEq(vSecret.hpPct, nil, "Secret health yields nil hpPct (unknown)")
+    assertEq(vSecret.statusText, "?", "Secret health displays unknown '?'")
+    assertEq(vSecret.missingBuff, nil, "Secret auras MUST NOT produce false missing buff")
+    assertEq(vSecret.dispel, nil, "Secret auras MUST NOT produce false dispel")
+
+    -- Dead / Offline / Out-of-range states
+    local deadSnap = { exists = true, unit = "party3", name = "전사", classFile = "WARRIOR", connected = true, dead = true, alive = false, inRange = true }
+    local vDead = PGM.EvaluateUnitVisual(deadSnap, playerCtx)
+    assertEq(vDead.statusText, "사망", "Dead unit shows 사망")
+    assert(vDead.alpha < 0.7, "Dead unit dimmed")
+
+    local oorSnap = { exists = true, unit = "party4", name = "도적", classFile = "ROGUE", connected = true, alive = true, dead = false, inRange = false, hpCur = 1000, hpMax = 1000 }
+    local vOor = PGM.EvaluateUnitVisual(oorSnap, playerCtx)
+    assert(vOor.alpha <= 0.52, "Out-of-range unit fades to ~0.48 alpha")
+
+    -- 5-man Preview snapshots
+    local preview = PGM.BuildPreviewSnapshots()
+    assertEq(#preview, 5, "Preview mode returns 5 synthetic party members")
+end
+
+------------------------------------------------------------------------
+-- 2. Default Settings (PartyStatusHud hidden by default, PartyGrid ON)
+------------------------------------------------------------------------
+do
+    assertEq(ns.Api.ProfileStore:Get("social", "showPartyStatusHud"), false, "Text PartyStatusHud table MUST default to false in v6.13.0")
+    assertEq(ns.Api.ProfileStore:Get("combat", "showPartyGrid"), true, "Cell/IRF3 PartyGrid MUST default to true in v6.13.0")
+    assertEq(ns.Api.ProfileStore:Get("combat", "partyGridOrientation"), "vertical", "Default orientation is vertical")
+    assertEq(ns.Api.ProfileStore:Get("combat", "partyGridHideBlizzard"), true, "Default hides Blizzard party frame when PartyGrid is active")
+    assertEq(ns.Api.ProfileStore:Get("combat", "partyGridShowToolbar"), true, "Default shows docked mini party toolbar")
+end
+
+------------------------------------------------------------------------
+-- 3. Secure PartyUnitButtonFactory & PartyGridHud Lifecycle
+------------------------------------------------------------------------
+do
+    local Factory = ns.Secure and ns.Secure.PartyUnitButtonFactory
+    local GridHud = ns.Features and ns.Features.PartyGridHud
+    assert(type(Factory) == "table", "Secure.PartyUnitButtonFactory must exist")
+    assert(type(GridHud) == "table", "Features.PartyGridHud must exist")
+
+    local btns = Factory:EnsureButtons()
+    assertEq(#btns, 5, "5 SecureUnitButtonTemplate frames created")
+    for i = 1, 5 do
+        local b = btns[i]
+        assertEq(b:GetParent(), _G.UIParent, "Party secure button must be direct child of UIParent")
+        assertEq(b:GetAttribute("unit"), ns.Domain.PartyGridModel.SLOTS[i], "Button unit attribute matches slot")
+        assertEq(b:GetAttribute("*type1"), "target", "Left click targets unit")
+        assertEq(b:GetAttribute("*type2"), "togglemenu", "Right click opens unit menu")
+        assert(_G.ClickCastFrames and _G.ClickCastFrames[b] == true, "Button registered in ClickCastFrames")
+    end
+
+    -- Preview mode works while solo
+    GridHud:SetPreview(true)
+    assertEq(GridHud.previewMode, true, "Preview mode enabled")
+    assertEq(GridHud.anchorFrame:IsShown(), true, "Anchor/mini toolbar visible in preview mode")
+    assertEq(btns[1]:IsShown(), true, "Player cell visible in preview mode")
+    assertEq(btns[5]:IsShown(), true, "Party4 cell visible in preview mode")
+
+    -- Orientation toggle vertical <-> horizontal
+    GridHud:ToggleOrientation()
+    assertEq(ns.Api.ProfileStore:Get("combat", "partyGridOrientation"), "horizontal", "Toggled to horizontal")
+    GridHud:ToggleOrientation()
+    assertEq(ns.Api.ProfileStore:Get("combat", "partyGridOrientation"), "vertical", "Toggled back to vertical")
+
+    -- Combat deferral for layout changes vs instant visual refresh
+    local origCombat = _G.InCombatLockdown
+    _G.InCombatLockdown = function() return true end
+    local okComb, combReason = GridHud:ToggleOrientation()
+    assertEq(okComb, false, "Orientation toggle refused during combat")
+    assertEq(combReason, "IN_COMBAT", "Returns IN_COMBAT")
+    -- Visual update in combat succeeds cleanly
+    local updated = GridHud:RefreshVisuals()
+    assert(updated >= 1, "Visual refresh runs safely during combat")
+    _G.InCombatLockdown = origCombat
+
+    -- Turning off preview hides solo grid
+    GridHud:SetPreview(false)
+    assertEq(GridHud.previewMode, false, "Preview disabled")
+    assertEq(btns[1]:IsShown(), false, "Solo hides grid when preview is off")
+end
+
+------------------------------------------------------------------------
+-- 4. Blizzard PartyFrame OOC Zero-Taint Hide & Restore
+------------------------------------------------------------------------
+do
+    local Adapter = ns.Blizzard and ns.Blizzard.UnitRaidFrameAdapter
+    assert(type(Adapter.SetBlizzardPartyHidden) == "function", "UnitRaidFrameAdapter:SetBlizzardPartyHidden must exist")
+
+    local origPartyFrame = _G.PartyFrame
+    local mockAlpha = 1
+    local mockMouse = true
+    local mockMemberAlpha = 1
+    local mockMemberMouse = true
+    local mockMember = {
+        SetAlpha = function(_, a) mockMemberAlpha = a end,
+        EnableMouse = function(_, en) mockMemberMouse = en end,
+        IsForbidden = function() return false end,
+    }
+    _G.PartyFrame = {
+        MemberFrame1 = mockMember,
+        SetAlpha = function(_, a) mockAlpha = a end,
+        EnableMouse = function(_, en) mockMouse = en end,
+        IsForbidden = function() return false end,
+        HookScript = function() end,
+    }
+
+    local okHide = Adapter:SetBlizzardPartyHidden(true)
+    assertEq(okHide, true, "OOC hide of Blizzard PartyFrame succeeds")
+    assertEq(mockAlpha, 0, "PartyFrame alpha set to 0")
+    assertEq(mockMouse, false, "PartyFrame mouse disabled")
+    assertEq(mockMemberAlpha, 0, "Child MemberFrame1 alpha set to 0")
+    assertEq(mockMemberMouse, false, "Child MemberFrame1 mouse disabled")
+
+    local okShow = Adapter:SetBlizzardPartyHidden(false)
+    assertEq(okShow, true, "OOC restore of Blizzard PartyFrame succeeds")
+    assertEq(mockAlpha, 1, "PartyFrame alpha restored to 1")
+    assertEq(mockMouse, true, "PartyFrame mouse restored")
+    assertEq(mockMemberAlpha, 1, "Child MemberFrame1 alpha restored to 1")
+    assertEq(mockMemberMouse, true, "Child MemberFrame1 mouse restored")
+
+    _G.PartyFrame = origPartyFrame
+end
+
+print("PASS: 63_v613_party_grid_and_mini_toolbar (Cell/IRF3 PartyGrid, SecureUnitButtonTemplate, Mini Toolbar & OOC Hide verified)")

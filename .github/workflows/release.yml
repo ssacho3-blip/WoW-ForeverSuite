@@ -72,7 +72,8 @@ jobs:
           ./tools/fsx/target/release/fsx check v2/ForeverSuite_Data
           ./tools/fsx/target/release/fsx check v2/ForeverSuite_Media
           ./tools/fsx/target/release/fsx test v2
-          python3 -m unittest tests/test_windows_packaging.py
+          python3 -m unittest tests/test_windows_packaging.py tests/test_windows_sfx.py
+          cargo test --manifest-path tools/win-sfx-stub/Cargo.toml
 
       - name: Build verified Core (<= 18 MB) & separate DataPack (<= 30 MB) release ZIPs & SHA-256
         env:
@@ -109,8 +110,64 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  publish:
+  build-windows-sfx:
     needs: build-and-test
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.build-and-test.outputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Rust toolchain (Windows MSVC)
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+
+      - name: Download verified Windows ZIP artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: foreversuite-release-dist
+          path: dist
+
+      - name: Test and build native Windows offline SFX stub
+        run: |
+          cargo test --manifest-path tools/win-sfx-stub/Cargo.toml
+          cargo build --release --manifest-path tools/win-sfx-stub/Cargo.toml
+
+      - name: Assemble and self-verify offline 1-click Setup.exe (versioned + stable latest)
+        shell: pwsh
+        env:
+          VER: ${{ needs.build-and-test.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          python scripts/build_windows_sfx.py `
+            --stub tools/win-sfx-stub/target/release/win-sfx-stub.exe `
+            --zip "dist/ForeverSuite-Windows-v$env:VER.zip" `
+            --out dist-sfx `
+            --version "$env:VER"
+          & ".\dist-sfx\ForeverSuite-Setup-Windows-v$env:VER.exe" --verify-only --no-pause
+          if ($LASTEXITCODE -ne 0) { throw "Versioned Setup.exe self-verification failed" }
+          & ".\dist-sfx\ForeverSuite-Setup-Windows.exe" --verify-only --no-pause
+          if ($LASTEXITCODE -ne 0) { throw "Latest alias Setup.exe self-verification failed" }
+
+      - name: Upload verified Windows SFX artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: foreversuite-windows-sfx
+          path: |
+            dist-sfx/ForeverSuite-Setup-Windows-v*.exe
+            dist-sfx/ForeverSuite-Setup-Windows-v*.exe.sha256
+            dist-sfx/ForeverSuite-Setup-Windows.exe
+            dist-sfx/ForeverSuite-Setup-Windows.exe.sha256
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [build-and-test, build-windows-sfx]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -121,27 +178,41 @@ jobs:
           name: foreversuite-release-dist
           path: dist
 
-      - name: Re-verify SHA-256 digests before publishing
+      - name: Download verified Windows SFX artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: foreversuite-windows-sfx
+          path: dist
+
+      - name: Re-verify SHA-256 digests and versioned/latest EXE parity before publishing
         env:
           VER: ${{ needs.build-and-test.outputs.version }}
         run: |
           set -euo pipefail
           cd dist
-          for ZIP in "ForeverSuite-v${VER}.zip" "ForeverSuite-DataPack-v${VER}.zip" "ForeverSuite-Windows-v${VER}.zip"; do
-            SHA_FILE="${ZIP}.sha256"
-            test -s "$ZIP"
+          for ASSET in \
+            "ForeverSuite-v${VER}.zip" \
+            "ForeverSuite-DataPack-v${VER}.zip" \
+            "ForeverSuite-Windows-v${VER}.zip" \
+            "ForeverSuite-Setup-Windows-v${VER}.exe" \
+            "ForeverSuite-Setup-Windows.exe"; do
+            SHA_FILE="${ASSET}.sha256"
+            test -s "$ASSET"
             test -s "$SHA_FILE"
             LINE_COUNT=$(wc -l < "$SHA_FILE" | tr -d ' ')
             [ "$LINE_COUNT" -eq 1 ]
             LINE=$(cat "$SHA_FILE")
-            if ! printf '%s\n' "$LINE" | grep -Eq "^[0-9a-f]{64}  ${ZIP}$"; then
+            if ! printf '%s\n' "$LINE" | grep -Eq "^[0-9a-f]{64}  ${ASSET}$"; then
               echo "::error::Malformed sidecar checksum line in ${SHA_FILE}: ${LINE}"
               exit 1
             fi
             EXPECTED="${LINE%% *}"
-            ACTUAL=$(sha256sum "$ZIP" | awk '{print $1}')
+            ACTUAL=$(sha256sum "$ASSET" | awk '{print $1}')
             [ "$ACTUAL" = "$EXPECTED" ]
           done
+          VER_EXE_SHA=$(sha256sum "ForeverSuite-Setup-Windows-v${VER}.exe" | awk '{print $1}')
+          LATEST_EXE_SHA=$(sha256sum "ForeverSuite-Setup-Windows.exe" | awk '{print $1}')
+          [ "$VER_EXE_SHA" = "$LATEST_EXE_SHA" ]
 
       - name: Publish or update GitHub Release atomically (Draft -> Upload -> Verify Assets -> Publish)
         env:
@@ -158,18 +229,23 @@ jobs:
           DP_SHA_NAME="ForeverSuite-DataPack-v${VER}.zip.sha256"
           WIN_ZIP_NAME="ForeverSuite-Windows-v${VER}.zip"
           WIN_SHA_NAME="ForeverSuite-Windows-v${VER}.zip.sha256"
-          ZIP_PATH="dist/${ZIP_NAME}"
-          SHA_PATH="dist/${SHA_NAME}"
-          DP_ZIP_PATH="dist/${DP_ZIP_NAME}"
-          DP_SHA_PATH="dist/${DP_SHA_NAME}"
-          WIN_ZIP_PATH="dist/${WIN_ZIP_NAME}"
-          WIN_SHA_PATH="dist/${WIN_SHA_NAME}"
+          SFX_VER_NAME="ForeverSuite-Setup-Windows-v${VER}.exe"
+          SFX_VER_SHA="ForeverSuite-Setup-Windows-v${VER}.exe.sha256"
+          SFX_LATEST_NAME="ForeverSuite-Setup-Windows.exe"
+          SFX_LATEST_SHA="ForeverSuite-Setup-Windows.exe.sha256"
+          ALL_PATHS=(
+            "dist/${ZIP_NAME}" "dist/${SHA_NAME}"
+            "dist/${DP_ZIP_NAME}" "dist/${DP_SHA_NAME}"
+            "dist/${WIN_ZIP_NAME}" "dist/${WIN_SHA_NAME}"
+            "dist/${SFX_VER_NAME}" "dist/${SFX_VER_SHA}"
+            "dist/${SFX_LATEST_NAME}" "dist/${SFX_LATEST_SHA}"
+          )
           if gh release view "$TAG" --repo "$REPO_SLUG" >/dev/null 2>&1; then
             # Move existing release to draft while replacing paired assets so partial failure never exposes mismatched ZIP/SHA
             gh release edit "$TAG" --repo "$REPO_SLUG" --draft=true
-            gh release upload "$TAG" "$ZIP_PATH" "$SHA_PATH" "$DP_ZIP_PATH" "$DP_SHA_PATH" "$WIN_ZIP_PATH" "$WIN_SHA_PATH" --repo "$REPO_SLUG" --clobber
+            gh release upload "$TAG" "${ALL_PATHS[@]}" --repo "$REPO_SLUG" --clobber
           else
-            gh release create "$TAG" "$ZIP_PATH" "$SHA_PATH" "$DP_ZIP_PATH" "$DP_SHA_PATH" "$WIN_ZIP_PATH" "$WIN_SHA_PATH" \
+            gh release create "$TAG" "${ALL_PATHS[@]}" \
               --repo "$REPO_SLUG" \
               --target "$TARGET_SHA" \
               --verify-tag \
@@ -177,8 +253,13 @@ jobs:
               --generate-notes \
               --draft
           fi
-          # Verify all 6 paired assets exist with non-zero size before publishing live
-          for ASSET in "$ZIP_NAME" "$SHA_NAME" "$DP_ZIP_NAME" "$DP_SHA_NAME" "$WIN_ZIP_NAME" "$WIN_SHA_NAME"; do
+          # Verify all 10 paired assets exist with non-zero size before publishing live
+          for ASSET in \
+            "$ZIP_NAME" "$SHA_NAME" \
+            "$DP_ZIP_NAME" "$DP_SHA_NAME" \
+            "$WIN_ZIP_NAME" "$WIN_SHA_NAME" \
+            "$SFX_VER_NAME" "$SFX_VER_SHA" \
+            "$SFX_LATEST_NAME" "$SFX_LATEST_SHA"; do
             ASSET_SIZE=$(gh release view "$TAG" --repo "$REPO_SLUG" --json assets --jq ".assets[] | select(.name == \"${ASSET}\") | .size")
             test -n "$ASSET_SIZE"
             [ "$ASSET_SIZE" -gt 0 ]

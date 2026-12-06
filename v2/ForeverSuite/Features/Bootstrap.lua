@@ -67,6 +67,14 @@ function Bootstrap:Init()
             ns.Api.ProfileStore:SetState("v6105QuestAnnounceDefaultMigrated", true)
         end
     end
+    -- v6.13.0: One-time migration switching default from text PartyStatusHud table to independent Cell/IRF3 PartyGridHud
+    if ns.Api.ProfileStore:CanWrite() and ns.Api.ProfileStore:GetState("v6130PartyGridDefaultMigrated") ~= true then
+        local ok1 = ns.Api.ProfileStore:Set("social", "showPartyStatusHud", false)
+        local ok2 = ns.Api.ProfileStore:Set("combat", "showPartyGrid", true)
+        if ok1 and ok2 then
+            ns.Api.ProfileStore:SetState("v6130PartyGridDefaultMigrated", true)
+        end
+    end
     -- Phase 1 (C7): Recover any crash-interrupted CVar mutations before mounting features
     ns.Api.ProfileStore:RestoreCvarJournal(function(k, fn)
         return ns.Secure.CombatQueue:RunOrDefer(k, fn)
@@ -190,6 +198,9 @@ function Bootstrap:Init()
         if ns.Features.RaidFrameSuite and type(ns.Features.RaidFrameSuite.RenderTargetedCasts) == "function" then
             ns.Features.RaidFrameSuite:RenderTargetedCasts()
         end
+        if ns.Features.PartyGridHud and type(ns.Features.PartyGridHud.SyncLayout) == "function" then
+            ns.Features.PartyGridHud:SyncLayout()
+        end
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnInstanceChanged) == "function" then
             ns.Features.DungeonBrowserPage:OnInstanceChanged()
         end
@@ -296,6 +307,12 @@ function Bootstrap:Init()
             ns.Features.ProcCooldownHud:RefreshCooldowns()
         elseif sec == "combat" and (key == "showComboHud" or key == "showRangeHud" or key == "showShortBuffHud") then
             ns.Features.CombatHudPack:RefreshAll()
+        elseif sec == "combat" and (key == "showPartyGrid" or key == "partyGridOrientation"
+            or key == "partyGridHideBlizzard" or key == "partyGridShowToolbar")
+        then
+            if ns.Features.PartyGridHud then
+                ns.Features.PartyGridHud:SyncLayout()
+            end
         elseif sec == "combat" and (key == "enhanceUnitRaidFrames" or key == "raidLowHealthGlow" or key == "raidFullHpFade"
             or key == "raidRangeFade" or key == "playerDispelGlow" or key == "targetCombatIcon" or key == "personalTargetedCastAlert"
             or key == "raidPartyBuffMissing" or key == "raidPartyDispelAlert" or key == "raidPartyStatusTags" or key == "raidPartyCornerAuras"
@@ -341,6 +358,10 @@ function Bootstrap:Init()
     if ns.Features.PartyStatusHud then
         ns.Features.PartyStatusHud:Init()
         ns.Features.PartyStatusHud:Refresh()
+    end
+    if ns.Features.PartyGridHud then
+        ns.Features.PartyGridHud:Init()
+        ns.Features.PartyGridHud:SyncLayout()
     end
     ns.Features.ProcCooldownHud:Init()
     ns.Features.EncounterTimerHud:Init()

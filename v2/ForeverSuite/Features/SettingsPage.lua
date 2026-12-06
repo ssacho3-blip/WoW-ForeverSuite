@@ -63,6 +63,10 @@ local PRESETS = {
             { "combat", "raidPartyCornerAuras", true },
             { "combat", "raidPartyClassAccent", true },
             { "combat", "raidPartyHealthPct", true },
+            { "combat", "showPartyGrid", true },
+            { "combat", "partyGridOrientation", "vertical" },
+            { "combat", "partyGridHideBlizzard", true },
+            { "combat", "partyGridShowToolbar", true },
             { "combat", "personalTargetedCastAlert", true },
             { "profession", "showFishingCard", true },
             { "profession", "gatheringTrackAlert", true },
@@ -71,7 +75,7 @@ local PRESETS = {
             { "social", "autoGreetWelcome", false },
             { "social", "autoThankBuff", true },
             { "social", "questAnnounceParty", true },
-            { "social", "showPartyStatusHud", true },
+            { "social", "showPartyStatusHud", false },
             { "social", "partyStatusCombatCollapse", true },
         },
     },
@@ -110,13 +114,17 @@ local PRESETS = {
             { "combat", "raidPartyCornerAuras", true },
             { "combat", "raidPartyClassAccent", true },
             { "combat", "raidPartyHealthPct", true },
+            { "combat", "showPartyGrid", true },
+            { "combat", "partyGridOrientation", "horizontal" },
+            { "combat", "partyGridHideBlizzard", true },
+            { "combat", "partyGridShowToolbar", true },
             { "combat", "personalTargetedCastAlert", true },
             { "profession", "showFishingCard", false },
             { "qol", "fastLoot", true },
             { "social", "autoGreetJoin", false },
             { "social", "autoGreetWelcome", false },
             { "social", "questAnnounceParty", false },
-            { "social", "showPartyStatusHud", true },
+            { "social", "showPartyStatusHud", false },
             { "social", "partyStatusCombatCollapse", true },
         },
     },
@@ -280,11 +288,15 @@ function SettingsPage:Build(parent)
     end)
     pMin:SetPoint("LEFT", pRaid, "RIGHT", 6, 0)
 
-    local pCell = W.Button(parent, "파티창 Cell 스타일", 132, 24, function()
+    local pCell = W.Button(parent, "파티창 Cell 미리보기", 132, 24, function()
         if ns.Features.RaidFrameSuite and type(ns.Features.RaidFrameSuite.ApplyCellGridPreset) == "function" then
             ns.Features.RaidFrameSuite:ApplyCellGridPreset()
-            SettingsPage:SyncControlsFromStore()
         end
+        if ns.Features.PartyGridHud then
+            ns.Api.ProfileStore:Set("combat", "showPartyGrid", true)
+            ns.Features.PartyGridHud:TogglePreview()
+        end
+        SettingsPage:SyncControlsFromStore()
     end)
     pCell:SetPoint("LEFT", pMin, "RIGHT", 6, 0)
     self.presetBtns = { standard = pStd, raid = pRaid, minimal = pMin }

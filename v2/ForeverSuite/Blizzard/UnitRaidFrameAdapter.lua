@@ -1706,6 +1706,91 @@ function UnitRaidFrameAdapter:ApplyConfig(opts)
     return true
 end
 
+-- v6.13.0: Zero-Taint OOC suppression for Blizzard default PartyFrame / CompactPartyFrame / PartyMemberFrame1..4
+-- when ForeverSuite's independent Cell/IRF3 PartyGridHud is active (never calls SetScript or mutates frame fields).
+local hookedPartySuppress = setmetatable({}, { __mode = "k" })
+
+local function IsFrameObject(frame)
+    local t = type(frame)
+    return t == "table" or t == "userdata"
+end
+
+local function ApplyFrameHideState(frame, hidden)
+    if (not IsFrameObject(frame)) or SafeIsForbidden(frame) then
+        return false
+    end
+    if type(frame.SetAlpha) == "function" then
+        pcall(frame.SetAlpha, frame, hidden and 0 or 1)
+    end
+    if type(frame.EnableMouse) == "function" then
+        pcall(frame.EnableMouse, frame, not hidden)
+    end
+    return true
+end
+
+local function ApplyBlizzardPartyHiddenNow(hidden)
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        return false
+    end
+    local pf = _G.PartyFrame
+    if IsFrameObject(pf) and not SafeIsForbidden(pf) then
+        ApplyFrameHideState(pf, hidden)
+        for i = 1, 4 do
+            local mem = pf["MemberFrame" .. tostring(i)]
+            if IsFrameObject(mem) then
+                ApplyFrameHideState(mem, hidden)
+            end
+        end
+        if hidden and (not hookedPartySuppress[pf]) and type(pf.HookScript) == "function" then
+            hookedPartySuppress[pf] = true
+            pcall(pf.HookScript, pf, "OnShow", function()
+                if UnitRaidFrameAdapter.blizzardPartyHidden and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat()) then
+                    ApplyBlizzardPartyHiddenNow(true)
+                end
+            end)
+        end
+    end
+    local cpf = _G.CompactPartyFrame
+    if IsFrameObject(cpf) and not SafeIsForbidden(cpf) then
+        ApplyFrameHideState(cpf, hidden)
+        for i = 1, 5 do
+            local mem = _G["CompactPartyFrameMember" .. tostring(i)]
+            if IsFrameObject(mem) then
+                ApplyFrameHideState(mem, hidden)
+            end
+        end
+        if hidden and (not hookedPartySuppress[cpf]) and type(cpf.HookScript) == "function" then
+            hookedPartySuppress[cpf] = true
+            pcall(cpf.HookScript, cpf, "OnShow", function()
+                if UnitRaidFrameAdapter.blizzardPartyHidden and not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat()) then
+                    ApplyBlizzardPartyHiddenNow(true)
+                end
+            end)
+        end
+    end
+    for i = 1, 4 do
+        local leg = _G["PartyMemberFrame" .. tostring(i)]
+        if IsFrameObject(leg) then
+            ApplyFrameHideState(leg, hidden)
+        end
+    end
+    return true
+end
+
+function UnitRaidFrameAdapter:SetBlizzardPartyHidden(hidden)
+    local wantHide = (hidden == true)
+    self.blizzardPartyHidden = wantHide
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("raid:hideBlizzParty", function()
+                ApplyBlizzardPartyHiddenNow(UnitRaidFrameAdapter.blizzardPartyHidden == true)
+            end)
+        end
+        return false, "IN_COMBAT"
+    end
+    return ApplyBlizzardPartyHiddenNow(wantHide)
+end
+
 function UnitRaidFrameAdapter:GetStats()
     local tracked = 0
     for _ in pairs(overlayByFrame) do

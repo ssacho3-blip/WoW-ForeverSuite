@@ -160,6 +160,10 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             else
                 ns.Api.SafeAPI.Print("사용법: /fs cd <add <spellID>|clear>")
             end
+        elseif cmd == "pg" or cmd == "partygrid" then
+            if ns.Features.PartyGridHud then
+                ns.Features.PartyGridHud:HandleSlash(rest)
+            end
         elseif cmd == "party" then
             ns.Features.ChatToolsModule:PrintPartyClassRoster()
             if ns.Features.PartyStatusHud and ns.Api.GameAdapters.IsInGroupSafe() then
