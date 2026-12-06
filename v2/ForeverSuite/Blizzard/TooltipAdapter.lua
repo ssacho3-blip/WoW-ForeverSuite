@@ -12,10 +12,12 @@ local string_match = string.match
 local TooltipAdapter = {
     hooked = false,
     cursorHooked = false,
+    worldTitleHooked = false,
     cursorAnchorPredicate = nil,
     onItemCallback = nil,
     onSpellCallback = nil,
     onUnitCallback = nil,
+    onWorldTitleCallback = nil,
 }
 ns.Blizzard.TooltipAdapter = TooltipAdapter
 
@@ -337,6 +339,54 @@ function TooltipAdapter:Init(onItem, onSpell, onUnit)
     if hookedItem or hookedSpell or hookedUnit then
         self.hooked = true
         return true
+    end
+    return false
+end
+
+-- Zero-Taint read-only world-object tooltip title observer (never mutates GameTooltip; guards IsForbidden & C_Secrets).
+function TooltipAdapter:InitWorldTooltipHook(callback)
+    self.onWorldTitleCallback = callback
+    if self.worldTitleHooked then
+        return true
+    end
+    local gt = _G.GameTooltip
+    if type(gt) == "table" and type(gt.HookScript) == "function" then
+        local ok = pcall(gt.HookScript, gt, "OnShow", function(tt)
+            if type(TooltipAdapter.onWorldTitleCallback) ~= "function" then return end
+            if IsTooltipForbidden(tt) then return end
+            -- Strictly ignore Item / Spell / Unit tooltips so bag fish or NPCs never trigger world pool alerts
+            if type(tt.GetItem) == "function" then
+                local okI, itemName = pcall(tt.GetItem, tt)
+                if okI and (not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(itemName))) and itemName ~= nil then
+                    return
+                end
+            end
+            if type(tt.GetSpell) == "function" then
+                local okS, spellName = pcall(tt.GetSpell, tt)
+                if okS and (not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(spellName))) and spellName ~= nil then
+                    return
+                end
+            end
+            if type(tt.GetUnit) == "function" then
+                local okU, unitName = pcall(tt.GetUnit, tt)
+                if okU and (not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(unitName))) and unitName ~= nil then
+                    return
+                end
+            end
+            local okName, ttName = pcall(tt.GetName, tt)
+            if (not okName) or (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(ttName)) or type(ttName) ~= "string" or ttName == "" then
+                return
+            end
+            local fs = _G[ttName .. "TextLeft1"]
+            if type(fs) == "table" and type(fs.GetText) == "function" then
+                local okT, title = pcall(fs.GetText, fs)
+                if okT and (not (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(title))) and type(title) == "string" and title ~= "" then
+                    pcall(TooltipAdapter.onWorldTitleCallback, title)
+                end
+            end
+        end)
+        self.worldTitleHooked = ok == true
+        return self.worldTitleHooked
     end
     return false
 end

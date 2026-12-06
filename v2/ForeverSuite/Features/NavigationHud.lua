@@ -163,11 +163,14 @@ function NavigationHud:SetTarget(mapID, x, y, label, opts)
         questID = type(opts) == "table" and opts.questID or nil,
         isComplete = type(opts) == "table" and opts.isComplete == true or false,
         waypointText = type(opts) == "table" and opts.waypointText or nil,
+        tourId = type(opts) == "table" and opts.tourId or nil,
+        tourRev = type(opts) == "table" and opts.tourRev or nil,
+        stopIndex = type(opts) == "table" and opts.stopIndex or nil,
     }
 
     -- Check arrival BEFORE creating native waypoint so already-arrived manual targets don't leave a stale pin!
     local g = self:Refresh()
-    if g and g.arrived and source ~= "quest" then
+    if g and g.arrived and source ~= "quest" and source ~= "fishing_tour" then
         return true, "ARRIVED"
     end
 
@@ -441,6 +444,24 @@ function NavigationHud:Refresh()
     })
     if not g then
         return nil
+    end
+    -- FishRadar tour: evaluate metric arrival (30m) directly with valid world size (fail-closed when world size missing)
+    if self.target.source == "fishing_tour" then
+        if ns.Domain and ns.Domain.FishingPoolModel and type(ns.Domain.FishingPoolModel.CheckMetricArrival) == "function" then
+            local metricArrived = ns.Domain.FishingPoolModel.CheckMetricArrival(pos.x, pos.y, self.target.x, self.target.y, wYards, hYards, 30)
+            if metricArrived then
+                if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.OnTourStopArrived) == "function" then
+                    ns.Features.FishingPoolRadar:OnTourStopArrived(self.target.tourId, self.target.tourRev, self.target.stopIndex)
+                end
+                return g
+            end
+        end
+        if g.arrived then
+            self:StopSmoothUpdater()
+            self.titleLbl:SetText(self.target.label)
+            self.distLbl:SetText("어군 도착 (수동 [다음] 클릭)")
+            return g
+        end
     end
     if g.arrived then
         self:StopSmoothUpdater()

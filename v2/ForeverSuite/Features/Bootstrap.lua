@@ -252,7 +252,7 @@ function Bootstrap:Init()
             ns.Features.StatusPillHud:ApplyVisibility()
         elseif sec == "ui" and key == "showQuickDock" then
             ns.Features.QuickDockHud:ApplyVisibility()
-        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapPreset" or key == "worldMapQuestLevelFilter" or key == "worldMapClickNav" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap") then
+        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapPreset" or key == "worldMapQuestLevelFilter" or key == "worldMapClickNav" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap" or key == "worldMapFishingPools") then
             ns.Features.WorldMapOverlay:InvalidatePinCache()
             ns.Features.WorldMapOverlay:SyncHeaderHint()
             ns.Features.WorldMapOverlay:ApplyVisibility()
@@ -347,6 +347,9 @@ function Bootstrap:Init()
     ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
     ns.Features.FishingCardHud:Init()
     ns.Features.FishingCardHud:Refresh()
+    if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.Init) == "function" then
+        ns.Features.FishingPoolRadar:Init()
+    end
     if ns.Bridges and ns.Bridges.Spoken and type(ns.Bridges.Spoken.OnPlaybackChange) == "function" then
         ns.Bridges.Spoken:OnPlaybackChange(function(isPlaying)
             if ns.Features.FishingCardHud and type(ns.Features.FishingCardHud.OnSpokenPlaybackChanged) == "function" then
@@ -392,6 +395,7 @@ function Bootstrap:Init()
                 (ns.Api.GameAdapters.IsFishingPoleEquipped and ns.Api.GameAdapters.IsFishingPoleEquipped())
                 or (ns.Features.FishingCardHud and ns.Features.FishingCardHud.pinned == true)
             ) and true or false,
+            isFishingPinned = (ns.Features.FishingCardHud and ns.Features.FishingCardHud.pinned == true) and true or false,
             isMounted       = (ns.Api.GameAdapters.IsPlayerMounted and ns.Api.GameAdapters.IsPlayerMounted()) and true or false,
             isDialogueShown = directorInDialogue == true,
         }

@@ -217,25 +217,31 @@ function GameAdapters.GetGatheringTrackers()
         return out
     end
     for i = 1, n do
-        local ok, infoOrName, _, active, category = pcall(C_Minimap.GetTrackingInfo, i)
+        local ok, infoOrName, _, active, category, _, spellIDArg = pcall(C_Minimap.GetTrackingInfo, i)
         if ok then
-            local name, isActive, isSpell
+            local name, isActive, isSpell, spellID
             if type(infoOrName) == "table" then
                 name = infoOrName.name
                 isActive = infoOrName.active == true
                 isSpell = infoOrName.type == "spell" or infoOrName.subType == 1
+                spellID = infoOrName.spellID
             else
                 name = infoOrName
                 isActive = active == true
                 isSpell = (category == "spell")
+                spellID = spellIDArg
             end
-            if type(name) == "string" and name ~= "" and isSpell then
-                if string.find(name, "약초", 1, true) or string.find(name, "광맥", 1, true)
+            if SafeAPI.IsSecret(name) then name = nil end
+            if SafeAPI.IsSecret(spellID) or type(spellID) ~= "number" then spellID = nil end
+            if type(name) == "string" and name ~= "" and (isSpell or spellID == 43308) then
+                if spellID == 43308
+                    or string.find(name, "약초", 1, true) or string.find(name, "광맥", 1, true)
                     or string.find(name, "광물", 1, true) or string.find(name, "보물", 1, true)
+                    or string.find(name, "물고기", 1, true)
                     or string.find(name, "Herb", 1, true) or string.find(name, "Mineral", 1, true)
-                    or string.find(name, "Treasure", 1, true)
+                    or string.find(name, "Treasure", 1, true) or string.find(name, "Fish", 1, true)
                 then
-                    out[#out + 1] = { index = i, name = name, active = isActive }
+                    out[#out + 1] = { index = i, name = name, active = isActive, spellID = spellID }
                 end
             end
         end

@@ -100,6 +100,8 @@ local FishingCardHud = {
     soundBtn = nil,
     closeBtn = nil,
     swapBtn = nil,
+    tourBtn = nil,
+    nextPoolBtn = nil,
     dblBtn = nil,
     guideModal = nil,
     guideKeyBtns = nil,
@@ -184,9 +186,23 @@ function FishingCardHud:Init()
     title:SetPoint("LEFT", hdr, "LEFT", 8, 0)
     title:SetPoint("RIGHT", pinBtn, "LEFT", -6, 0)
 
+    local nextPoolBtn = W.MiniButton(card, "다음", 32, 16, function()
+        if ns.Features.FishingPoolRadar then
+            ns.Features.FishingPoolRadar:NextStop()
+        end
+    end, "다음 어군 포인트로 내비게이션 이동 (/fs fish next)", { ghost = true })
+    nextPoolBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -28)
+
+    local tourBtn = W.MiniButton(card, "순회", 42, 16, function()
+        if ns.Features.FishingPoolRadar then
+            ns.Features.FishingPoolRadar:ToggleTour()
+        end
+    end, "현재 지역 어군 최단 해안 순회 시작/종료 (/fs fish tour)", { ghost = true })
+    tourBtn:SetPoint("RIGHT", nextPoolBtn, "LEFT", -3, 0)
+
     local meta = W.Label(card, "", "small", T.SEMANTIC.INFO, { justifyH = "LEFT", wordWrap = false })
     meta:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -30)
-    meta:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -30)
+    meta:SetPoint("RIGHT", tourBtn, "LEFT", -4, 0)
 
     local fishRows = {}
     for i = 1, MAX_FISH_ROWS do
@@ -223,7 +239,7 @@ function FishingCardHud:Init()
     body:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -50)
     body:SetHeight(56)
 
-    -- Middle row left: Fishing Pole <-> Combat Weapon swap (Middle row right hosts Secure Lure button)
+    -- Middle row left: Fishing Pole <-> Combat Weapon swap (Middle row right hosts Secure Lure button at BOTTOM +40)
     local swapBtn = W.Button(card, "낚싯대 장착", 134, 24, function()
         FishingCardHud:SwapFishingPole()
     end)
@@ -267,6 +283,8 @@ function FishingCardHud:Init()
     self.soundBtn = soundBtn
     self.closeBtn = closeBtn
     self.swapBtn = swapBtn
+    self.tourBtn = tourBtn
+    self.nextPoolBtn = nextPoolBtn
 
     ns.UI.HudLayout:Register("fishingCard", card, {
         point = "BOTTOMLEFT",
@@ -749,6 +767,18 @@ function FishingCardHud:HandleCommand(raw)
         self:ToggleOneKeyInteract()
     elseif arg == "help" or arg == "guide" then
         self:ToggleGuideModal()
+    elseif arg == "tour" or arg == "radar" then
+        if ns.Features.FishingPoolRadar then
+            ns.Features.FishingPoolRadar:ToggleTour()
+        end
+    elseif arg == "next" then
+        if ns.Features.FishingPoolRadar then
+            ns.Features.FishingPoolRadar:NextStop()
+        end
+    elseif arg == "stop" then
+        if ns.Features.FishingPoolRadar then
+            ns.Features.FishingPoolRadar:StopTour()
+        end
     else
         self:Toggle()
     end
@@ -874,6 +904,15 @@ function FishingCardHud:Refresh()
     end
     if self.swapBtn and self.swapBtn._label then
         self.swapBtn._label:SetText(poleEquipped and "전투 무기 복원" or "낚싯대 장착")
+    end
+    if self.tourBtn and self.tourBtn._label then
+        local ts = ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.GetTourStatus) == "function"
+            and ns.Features.FishingPoolRadar:GetTourStatus() or nil
+        if ts and ts.active then
+            self.tourBtn._label:SetText(tostring(ts.index) .. "/" .. tostring(ts.total))
+        else
+            self.tourBtn._label:SetText("순회")
+        end
     end
     if self.guideModal and self.guideModal:IsShown() then
         self:RefreshGuideModal()

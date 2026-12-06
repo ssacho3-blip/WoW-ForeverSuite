@@ -158,6 +158,16 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.FishingCardHud:OnLootMessage(msg)
         end
     end)
+    ns.Api.EventBus:OnEvent("v6:fishCastSent", "UNIT_SPELLCAST_SENT", function(_, unit, _, castGUID, spellID)
+        if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.OnSpellCastSent) == "function" then
+            ns.Features.FishingPoolRadar:OnSpellCastSent(unit, castGUID, spellID)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v6:fishChannelStart", "UNIT_SPELLCAST_CHANNEL_START", function(_, unit, castGUID, spellID)
+        if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.OnSpellChannelStart) == "function" then
+            ns.Features.FishingPoolRadar:OnSpellChannelStart(unit, castGUID, spellID)
+        end
+    end)
     ns.Api.EventBus:OnEvent("v6:logoutCleanup", "PLAYER_LOGOUT", function()
         if ns.Features.ProfessionPage and type(ns.Features.ProfessionPage.SyncAltCooldowns) == "function" then
             pcall(ns.Features.ProfessionPage.SyncAltCooldowns, ns.Features.ProfessionPage, false, true)
@@ -550,6 +560,10 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
         if unit == "player" then
             ns.Features.FishingCardHud:Refresh()
+            if ns.Features.TrackingSwitcher and type(ns.Features.TrackingSwitcher.SyncFishingTracker) == "function" then
+                local poleNow = ns.Api.GameAdapters.IsFishingPoleEquipped and ns.Api.GameAdapters.IsFishingPoleEquipped() == true
+                ns.Features.TrackingSwitcher:SyncFishingTracker(poleNow)
+            end
             SyncDirectorState(nil, false)
             if ns.Features.BiSBrowserPage and ns.Features.BiSBrowserPage.host
                 and type(ns.Features.BiSBrowserPage.host.IsVisible) == "function"
@@ -599,6 +613,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         ns.Features.QuestTrackerView:RefreshLive()
         ns.Features.FishingCardHud:Refresh()
+        if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.OnZoneChanged) == "function" then
+            ns.Features.FishingPoolRadar:OnZoneChanged()
+        end
         ns.Features.NavigationHud:Refresh()
         ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnInstanceChanged) == "function" then

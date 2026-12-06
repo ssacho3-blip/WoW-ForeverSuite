@@ -239,7 +239,7 @@ end
 do
     local origMeta = C_AddOns.GetAddOnMetadata
     C_AddOns.GetAddOnMetadata = nil
-    assertEq(ns.Api.SafeAPI.GetAddonVersion(), "6.11.1", "Addon fallback version synced to 6.11.1")
+    assertEq(ns.Api.SafeAPI.GetAddonVersion(), "6.12.0", "Addon fallback version synced to 6.12.0")
     C_AddOns.GetAddOnMetadata = origMeta
 end
 

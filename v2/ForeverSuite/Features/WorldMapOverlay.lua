@@ -45,6 +45,7 @@ local WorldMapOverlay = {
     showFogReveal = nil,
     showGatherHeatmap = nil,
     showPetHeatmap = nil,
+    showFishingPools = nil,
     collapsed = true,
     presetBar = nil,
     filterBar = nil,
@@ -177,9 +178,9 @@ function WorldMapOverlay:EnsureCard()
     end, "켜면 월드맵 아무 곳이나 일반 좌클릭으로 바로 내비게이션 지정 (Ctrl+좌클릭 기본 핀도 자동 연동)")
     pinModeBtn:SetPoint("LEFT", wayClearBtn, "RIGHT", 4, 0)
 
-    -- Layer toggles: Fog-of-War Reveal (default ON!), Gather Heatmap, Pet Heatmap, Quest Level Filter
+    -- Layer toggles: Fog-of-War Reveal (default ON!), Gather Heatmap, Pet Heatmap, Fishing Pools, Quest Level Filter
     local revealDefaultOn = (ns.Api.ProfileStore:Get("ui", "worldMapReveal") ~= false)
-    local revealBtn = W.MiniButton(card, "안개제거", 72, 18, function(btn)
+    local revealBtn = W.MiniButton(card, "안개제거", 60, 18, function(btn)
         local nextVal = not (ns.Api.ProfileStore:Get("ui", "worldMapReveal") ~= false)
         ns.Api.ProfileStore:Set("ui", "worldMapReveal", nextVal)
         WorldMapOverlay.showFogReveal = nextVal
@@ -190,7 +191,7 @@ function WorldMapOverlay:EnsureCard()
     revealBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -100)
     revealBtn:SetActive(revealDefaultOn)
 
-    local heatBtn = W.MiniButton(card, "채집맵", 64, 18, function(btn)
+    local heatBtn = W.MiniButton(card, "채집맵", 50, 18, function(btn)
         local nextVal = not (ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true)
         ns.Api.ProfileStore:Set("ui", "worldMapHeatmap", nextVal)
         WorldMapOverlay.showGatherHeatmap = nextVal
@@ -201,7 +202,7 @@ function WorldMapOverlay:EnsureCard()
     heatBtn:SetPoint("LEFT", revealBtn, "RIGHT", 4, 0)
     heatBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true)
 
-    local petHeatBtn = W.MiniButton(card, "야수맵", 64, 18, function(btn)
+    local petHeatBtn = W.MiniButton(card, "야수맵", 50, 18, function(btn)
         local nextVal = not (ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true)
         ns.Api.ProfileStore:Set("ui", "worldMapPetHeatmap", nextVal)
         WorldMapOverlay.showPetHeatmap = nextVal
@@ -212,6 +213,19 @@ function WorldMapOverlay:EnsureCard()
     petHeatBtn:SetPoint("LEFT", heatBtn, "RIGHT", 4, 0)
     petHeatBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true)
 
+    local fishPoolDefaultOn = (ns.Api.ProfileStore:Get("ui", "worldMapFishingPools") ~= false)
+    local fishPoolBtn = W.MiniButton(card, "어군핀", 50, 18, function(btn)
+        local nextVal = not (ns.Api.ProfileStore:Get("ui", "worldMapFishingPools") ~= false)
+        ns.Api.ProfileStore:Set("ui", "worldMapFishingPools", nextVal)
+        WorldMapOverlay.showFishingPools = nextVal
+        btn:SetActive(nextVal)
+        WorldMapOverlay.cachedPinKey = nil
+        WorldMapOverlay.lastCanvasSig = nil
+        WorldMapOverlay:Tick()
+    end, "현재 지역 어군(물고기 떼·표류 잔해) 스폰 핀 표시 토글")
+    fishPoolBtn:SetPoint("LEFT", petHeatBtn, "RIGHT", 4, 0)
+    fishPoolBtn:SetActive(fishPoolDefaultOn)
+
     local function SyncQuestLvButton(btn, mode)
         if not btn then return end
         local m = mode or "appropriate"
@@ -221,7 +235,7 @@ function WorldMapOverlay:EnsureCard()
     end
     self._syncQuestLvButton = SyncQuestLvButton
 
-    local questLvBtn = W.MiniButton(card, "적정퀘만", 76, 18, function(btn)
+    local questLvBtn = W.MiniButton(card, "적정퀘만", 68, 18, function(btn)
         local cur = ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate"
         local nextMode = (cur == "appropriate") and "available" or ((cur == "available") and "all" or "appropriate")
         local ok = ns.Api.ProfileStore:Set("ui", "worldMapQuestLevelFilter", nextMode)
@@ -229,7 +243,7 @@ function WorldMapOverlay:EnsureCard()
             SyncQuestLvButton(btn, nextMode)
         end
     end, "월드맵 퀘스트 레벨 필터 순환: 적정퀘만(-5/+3 · 60Lv은 53~60) → 회색제외 → 전체퀘")
-    questLvBtn:SetPoint("LEFT", petHeatBtn, "RIGHT", 4, 0)
+    questLvBtn:SetPoint("LEFT", fishPoolBtn, "RIGHT", 4, 0)
     SyncQuestLvButton(questLvBtn, ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate")
 
     local filterBar = W.PillBar(card, {
@@ -292,6 +306,7 @@ function WorldMapOverlay:EnsureCard()
     self.revealBtn = revealBtn
     self.heatBtn = heatBtn
     self.petHeatBtn = petHeatBtn
+    self.fishPoolBtn = fishPoolBtn
     self.questLvBtn = questLvBtn
     self.collapseBtn = collapseBtn
     self:SyncHeaderHint()
@@ -392,6 +407,7 @@ function WorldMapOverlay:SetCollapsed(flag)
         if self.revealBtn then self.revealBtn:Hide() end
         if self.heatBtn then self.heatBtn:Hide() end
         if self.petHeatBtn then self.petHeatBtn:Hide() end
+        if self.fishPoolBtn then self.fishPoolBtn:Hide() end
         if self.questLvBtn then self.questLvBtn:Hide() end
         if self.filterBar then self.filterBar:Hide() end
         for i = 1, MAX_POI_ROWS do
@@ -408,6 +424,7 @@ function WorldMapOverlay:SetCollapsed(flag)
         if self.revealBtn then self.revealBtn:Show() end
         if self.heatBtn then self.heatBtn:Show() end
         if self.petHeatBtn then self.petHeatBtn:Show() end
+        if self.fishPoolBtn then self.fishPoolBtn:Show() end
         if self.questLvBtn then self.questLvBtn:Show() end
         if self.filterBar then self.filterBar:Show() end
         self:RefreshPOIs(self.lastMapID)
@@ -803,6 +820,7 @@ local PIN_ICON_BY_KIND = {
     quest_turnin = "Interface\\GossipFrame\\ActiveQuestIcon",
     quest_active = "Interface\\Icons\\INV_Scroll_03",
     dungeon = "Interface\\Icons\\INV_Misc_Map_01",
+    fishing_pool = "Interface\\Icons\\Trade_Fishing",
     trainer = "Interface\\Icons\\Trade_BlackSmithing",
     transport = T.ICON.CUSTOM.transport,
     service = T.ICON.CUSTOM.coinGold,
@@ -868,7 +886,9 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
             .. ":" .. tostring(ap.objectiveSummary or "")
     end
     local factionKey = tostring(ns.Api.GameAdapters.GetPlayerFaction() or "")
+    local allowFishPools = (ns.Api.ProfileStore:Get("ui", "worldMapFishingPools") ~= false)
     local cacheKey = tostring(mapID) .. "|" .. tostring(preset) .. "|" .. tostring(self.activeCategory) .. "|" .. tostring(allowQuests)
+        .. "|" .. tostring(allowFishPools)
         .. "|" .. tostring(playerLv or 0) .. "|" .. tostring(levelFilter) .. "|" .. factionKey
         .. "|" .. tostring(qReady) .. "|" .. tostring(atlasReady)
         .. "|" .. tostring(dataEpoch) .. "|" .. table.concat(activeSigParts, ",")
@@ -981,6 +1001,29 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
                     label = tostring(p.name or "NPC"),
                 }
             end
+        end
+    end
+
+    -- 3. FishRadar: Verified Static + Personal Fishing Pool pins (toggleable via [어군핀])
+    if allowFishPools and ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.GetMergedPoolsForMap) == "function" then
+        local fPools = ns.Features.FishingPoolRadar:GetMergedPoolsForMap(mapID)
+        local poolCap = 40
+        for i = 1, #fPools do
+            if i > poolCap then break end
+            local fp = fPools[i]
+            local skillNote = (type(fp.minSkill) == "number" and fp.minSkill > 0) and (" · 숙련 " .. tostring(fp.minSkill)) or ""
+            local obsNote = (type(fp.seenCount) == "number" and fp.seenCount > 0) and (" · 관측 " .. tostring(fp.seenCount) .. "회") or ""
+            combined[#combined + 1] = {
+                mapID = mapID,
+                x = fp.x,
+                y = fp.y,
+                kind = "fishing_pool",
+                glyph = "F",
+                icon = PIN_ICON_BY_KIND.fishing_pool,
+                borderCol = (fp.kind == "wreckage") and T.BORDER.GOLD or T.SEMANTIC.INFO,
+                active = false,
+                label = "[어군] " .. tostring(fp.name or "물고기 떼") .. skillNote .. obsNote,
+            }
         end
     end
 
@@ -1151,6 +1194,10 @@ function WorldMapOverlay:OnWorldMapShown()
         self.showPetHeatmap = (ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true)
         self.petHeatBtn:SetActive(self.showPetHeatmap)
     end
+    if self.fishPoolBtn then
+        self.showFishingPools = (ns.Api.ProfileStore:Get("ui", "worldMapFishingPools") ~= false)
+        self.fishPoolBtn:SetActive(self.showFishingPools)
+    end
     if self.questLvBtn and type(self._syncQuestLvButton) == "function" then
         self._syncQuestLvButton(self.questLvBtn, ns.Api.ProfileStore:Get("ui", "worldMapQuestLevelFilter") or "appropriate")
     end
@@ -1193,6 +1240,7 @@ function WorldMapOverlay:ApplyVisibility()
     self.showFogReveal = nil
     self.showGatherHeatmap = nil
     self.showPetHeatmap = nil
+    self.showFishingPools = nil
     self.activePreset = nil
     if self.presetBar and type(self.presetBar.SetValue) == "function" then
         self.presetBar:SetValue(self:GetActivePreset())
@@ -1200,6 +1248,7 @@ function WorldMapOverlay:ApplyVisibility()
     if self.revealBtn then self.revealBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapReveal") ~= false) end
     if self.heatBtn then self.heatBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapHeatmap") == true) end
     if self.petHeatBtn then self.petHeatBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapPetHeatmap") == true) end
+    if self.fishPoolBtn then self.fishPoolBtn:SetActive(ns.Api.ProfileStore:Get("ui", "worldMapFishingPools") ~= false) end
     if ns.Api.ProfileStore:Get("ui", "showWorldMapOverlay") == false then
         self:StopAndHide()
     elseif ns.Api.SafeAPI.IsWorldMapShown() then

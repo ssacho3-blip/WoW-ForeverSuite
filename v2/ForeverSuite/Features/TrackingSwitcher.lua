@@ -15,8 +15,101 @@ local TrackingSwitcher = {
     lastIndex = 0,
     lastAlertAt = 0,
     autoTicker = nil,
+    lastFishingPoleState = false,
+    fishingPrevTrackerIndex = nil,
+    fishingPrevTrackerName = nil,
+    fishingTrackAutoSwitched = false,
+    fishingAutoTargetIndex = nil,
 }
 ns.Features.TrackingSwitcher = TrackingSwitcher
+
+local function IsFindFishTracker(rec)
+    if type(rec) ~= "table" then return false end
+    if rec.spellID == 43308 then return true end
+    local name = rec.name
+    if type(name) ~= "string" then return false end
+    return (string.find(name, "물고기", 1, true) ~= nil) or (string.find(name, "Find Fish", 1, true) ~= nil)
+end
+
+-- Edge-triggered Find Fish auto-switch on pole equip + safe restore on unequip (respects user manual override & manual disable).
+function TrackingSwitcher:SyncFishingTracker(poleEquipped)
+    local want = (poleEquipped == true)
+    if want and ns.Api and ns.Api.ProfileStore and ns.Api.ProfileStore:Get("profession", "autoTrackFindFish") == false then
+        self.lastFishingPoleState = true
+        return false, "DISABLED"
+    end
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("fishing:findFishTrack", function()
+                local livePole = ns.Api.GameAdapters.IsFishingPoleEquipped and ns.Api.GameAdapters.IsFishingPoleEquipped() == true
+                TrackingSwitcher:SyncFishingTracker(livePole)
+            end)
+        end
+        return false, "DEFERRED_COMBAT"
+    end
+
+    -- Edge check: if pole was ALREADY equipped on previous check, never re-force Find Fish over a manual user switch!
+    if want and self.lastFishingPoleState == true then
+        return true, "ALREADY_HANDLED"
+    end
+    self.lastFishingPoleState = want
+
+    local list = ns.Api.GameAdapters.GetGatheringTrackers and ns.Api.GameAdapters.GetGatheringTrackers() or {}
+    local fishEntry = nil
+    local activeEntry = nil
+    for i = 1, #list do
+        local t = list[i]
+        if IsFindFishTracker(t) then
+            fishEntry = t
+        end
+        if t.active then
+            activeEntry = t
+        end
+    end
+
+    if want then
+        if not fishEntry then
+            return false, "NO_FIND_FISH"
+        end
+        if fishEntry.active then
+            return true, "ALREADY_ACTIVE"
+        end
+        if not self.fishingTrackAutoSwitched then
+            self.fishingPrevTrackerIndex = activeEntry and activeEntry.index or nil
+            self.fishingPrevTrackerName = activeEntry and activeEntry.name or nil
+        end
+        local ok = ns.Api.GameAdapters.SetTrackingSafe and ns.Api.GameAdapters.SetTrackingSafe(fishEntry.index, true) or false
+        if ok then
+            self.fishingTrackAutoSwitched = true
+            self.fishingAutoTargetIndex = fishEntry.index
+            return true, "SWITCHED_TO_FIND_FISH"
+        end
+        return false, "SWITCH_FAILED"
+    else
+        if not self.fishingTrackAutoSwitched then
+            return true, "NOOP"
+        end
+        local prevIdx = self.fishingPrevTrackerIndex
+        local targetIdx = self.fishingAutoTargetIndex
+        self.fishingTrackAutoSwitched = false
+        self.fishingPrevTrackerIndex = nil
+        self.fishingPrevTrackerName = nil
+        self.fishingAutoTargetIndex = nil
+
+        -- Respect user manual change OR manual tracking disable (activeEntry == nil): only restore if Find Fish is still active!
+        if (not activeEntry) or (targetIdx and activeEntry.index ~= targetIdx) then
+            return false, "USER_CHANGED_SKIP_RESTORE"
+        end
+        if type(prevIdx) == "number" and prevIdx >= 1 then
+            local ok = ns.Api.GameAdapters.SetTrackingSafe and ns.Api.GameAdapters.SetTrackingSafe(prevIdx, true) or false
+            if ok then
+                return true, "RESTORED_PREVIOUS"
+            end
+            return false, "RESTORE_FAILED"
+        end
+        return true, "CLEARED_NO_PREVIOUS"
+    end
+end
 
 function TrackingSwitcher:StopAutoCycle()
     if self.autoTicker then

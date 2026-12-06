@@ -94,7 +94,7 @@ function DirectorModel.ResolveState(signals)
     if s.isDeadOrGhost == true and s.isFeignDeath ~= true then
         return "DEAD"
     end
-    if s.hasFishingPole == true and s.isMounted ~= true then
+    if s.hasFishingPole == true and (s.isMounted ~= true or s.isFishingPinned == true) then
         return "FISHING"
     end
     if s.isDialogueShown == true then

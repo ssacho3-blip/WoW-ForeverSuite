@@ -464,6 +464,7 @@ local PIN_VISUAL_BASE = {
     quest_active = { priority = 85,  size = 16, alpha = 0.94, fadeAlpha = 0.55, trim = true },
     quest        = { priority = 70,  size = 15, alpha = 0.86, fadeAlpha = 0.45, trim = false },
     dungeon      = { priority = 60,  size = 15, alpha = 0.84, fadeAlpha = 0.50, trim = true },
+    fishing_pool = { priority = 58,  size = 14, alpha = 0.90, fadeAlpha = 0.48, trim = true },
     transport    = { priority = 55,  size = 14, alpha = 0.80, fadeAlpha = 0.48, trim = true },
     trainer      = { priority = 40,  size = 13, alpha = 0.74, fadeAlpha = 0.45, trim = true },
     service      = { priority = 40,  size = 13, alpha = 0.74, fadeAlpha = 0.45, trim = true },
