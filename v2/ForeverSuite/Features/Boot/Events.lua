@@ -428,6 +428,11 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.DungeonBrowserPage:OnUnitMayHaveDied("target")
         end
     end)
+    ns.Api.EventBus:OnEvent("v614:raidTarget", "RAID_TARGET_UPDATE", function()
+        if ns.Features.PartyGridHud then
+            ns.Features.PartyGridHud:RefreshVisuals()
+        end
+    end)
     ns.Api.EventBus:OnEvent("v69:focusChanged", "PLAYER_FOCUS_CHANGED", function()
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()

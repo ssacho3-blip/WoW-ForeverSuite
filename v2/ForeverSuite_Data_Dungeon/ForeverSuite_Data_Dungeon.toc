@@ -2,7 +2,7 @@
 ## Title: |cffd4af37Forever|rSuite · Dungeon & Loot DB (LoD)
 ## Notes: ForeverSuite LoadOnDemand 던전·보스·퀘스트·드랍·내부지도·단계별 체크리스트 전체 DB
 ## Author: Youngseo Cho (Derived from local personal archive)
-## Version: 6.13.2
+## Version: 6.14.0
 ## LoadOnDemand: 1
 ## Dependencies: ForeverSuite
 

@@ -97,11 +97,15 @@ do
 
     local oorSnap = { exists = true, unit = "party4", name = "도적", classFile = "ROGUE", connected = true, alive = true, dead = false, inRange = false, hpCur = 1000, hpMax = 1000 }
     local vOor = PGM.EvaluateUnitVisual(oorSnap, playerCtx)
-    assert(vOor.alpha <= 0.52, "Out-of-range unit fades to ~0.48 alpha")
+    assert(vOor.alpha <= 0.52, "Out-of-range unit fades to ~0.45 alpha")
+    assertEq(vOor.statusKind, "full", "Full 100% HP uses clean 'full' statusKind")
+    assertEq(vOor.statusText, "", "Full 100% HP hides noisy '100%' text (Cell/DandersFrames clean style)")
+    assert(type(vOor.hpLossColor) == "table" and vOor.hpLossColor[1] < vOor.hpColor[1], "Darkened class-color loss track computed")
 
     -- 5-man Preview snapshots
     local preview = PGM.BuildPreviewSnapshots()
     assertEq(#preview, 5, "Preview mode returns 5 synthetic party members")
+    assertEq(preview[1].raidTargetIndex, 6, "Preview tank carries graphical raid mark")
 end
 
 ------------------------------------------------------------------------
@@ -138,9 +142,19 @@ do
     -- Preview mode works while solo
     GridHud:SetPreview(true)
     assertEq(GridHud.previewMode, true, "Preview mode enabled")
-    assertEq(GridHud.anchorFrame:IsShown(), true, "Anchor/mini toolbar visible in preview mode")
+    assertEq(GridHud.anchorFrame:IsShown(), true, "Whisper handle visible in preview mode")
     assertEq(btns[1]:IsShown(), true, "Player cell visible in preview mode")
     assertEq(btns[5]:IsShown(), true, "Party4 cell visible in preview mode")
+    -- Real graphical textures (Cell / DandersFrames): role, leader, raid mark, dispel icon, rez icon
+    assert(btns[1]._roleTex and btns[1]._roleTex:IsShown(), "Role icon texture shown on tank")
+    assert(btns[1]._leaderTex and btns[1]._leaderTex:IsShown(), "Leader crown texture shown on party leader")
+    assert(btns[1]._raidIconTex and btns[1]._raidIconTex:IsShown(), "Raid target mark texture shown on tank")
+    assert(btns[5]._rezTex and btns[5]._rezTex:IsShown(), "Incoming rez icon texture shown on dead unit being rezzed")
+    -- Collapsible [≡] Party Tools popover (hidden by default; opens cleanly on toggle)
+    assertEq(GridHud.toolsPopup == nil or not GridHud.toolsPopup:IsShown(), true, "Tools popover hidden by default")
+    assertEq(GridHud:ToggleToolsPopup(), true, "Tools popover opens on toggle")
+    assertEq(GridHud.toolsPopup:IsShown(), true, "Tools popover visible after toggle")
+    assertEq(GridHud:ToggleToolsPopup(), false, "Tools popover closes on second toggle")
 
     -- Orientation toggle vertical <-> horizontal
     GridHud:ToggleOrientation()

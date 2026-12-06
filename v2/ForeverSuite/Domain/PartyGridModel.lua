@@ -1,9 +1,10 @@
 -- Module: Domain/PartyGridModel.lua
--- Responsibility: Pure domain rules for ForeverSuite v6.13.0 Cell/IRF3-style Independent Party Grid HUD:
---                 5-slot (player, party1..party4) vertical/horizontal grid geometry with docked mini toolbar,
---                 class-colored health/power visual model, border priority (dispel > aggro > lowHP > target > default),
---                 status tag precedence (offline > ghost > dead > rez > hp%), Secret-safe unknown fallback,
---                 and deterministic 5-man preview snapshots.
+-- Responsibility: Pure domain rules for ForeverSuite v6.14.0 Cell / DandersFrames-grade Independent Party Grid HUD:
+--                 5-slot (player, party1..4) compact 128x56 vertical / 124x58 horizontal grid with 2px tight spacing,
+--                 3px slim power bar, darkened class-color health-loss track, hide-if-100% clean typography,
+--                 border priority (dispel > aggro > lowHP <=35% > target > default),
+--                 real graphical indicator states (role, leader, raidTargetIndex, readyCheck, incomingRez, dispel, missingBuff, HoTs),
+--                 Secret-safe unknown fallback, and realistic 5-man solo preview snapshots.
 -- Layer: Domain (100% pure Lua 5.1; zero WoW API, zero _G, zero CreateFrame).
 local _, ns = ...
 ns.Domain = ns.Domain or {}
@@ -21,23 +22,25 @@ PartyGridModel.SLOTS = { "player", "party1", "party2", "party3", "party4" }
 
 PartyGridModel.DEFAULT_LAYOUT = {
     orientation = "vertical", -- "vertical" | "horizontal"
-    cellWidth = 160,
-    cellHeight = 48,
+    cellWidth = 128,
+    cellHeight = 56,
     horizontalCellWidth = 124,
-    gap = 4,
-    powerBarHeight = 5,
-    toolbarHeight = 22,
-    toolbarGap = 4,
+    horizontalCellHeight = 58,
+    gap = 2,
+    powerBarHeight = 3,
+    toolbarHeight = 16,
+    toolbarGap = 2,
     lowHpThresholdPct = 35,
     lowManaThresholdPct = 20,
 }
 
+-- Vivid WoW Class Colors (matches Cell / DandersFrames satin bars)
 PartyGridModel.CLASS_COLORS = {
     WARRIOR = { 0.78, 0.61, 0.43 },
     PALADIN = { 0.96, 0.55, 0.73 },
     HUNTER  = { 0.67, 0.83, 0.45 },
     ROGUE   = { 1.00, 0.96, 0.41 },
-    PRIEST  = { 0.95, 0.96, 0.98 },
+    PRIEST  = { 0.92, 0.94, 0.98 },
     SHAMAN  = { 0.00, 0.44, 0.87 },
     MAGE    = { 0.25, 0.78, 0.92 },
     WARLOCK = { 0.53, 0.53, 0.93 },
@@ -45,17 +48,17 @@ PartyGridModel.CLASS_COLORS = {
 }
 
 PartyGridModel.POWER_COLORS = {
-    [0] = { 0.16, 0.52, 0.96 }, -- Mana
-    [1] = { 0.86, 0.22, 0.22 }, -- Rage
-    [2] = { 0.96, 0.54, 0.18 }, -- Focus
-    [3] = { 0.96, 0.84, 0.22 }, -- Energy
+    [0] = { 0.14, 0.54, 0.98 }, -- Mana
+    [1] = { 0.90, 0.22, 0.22 }, -- Rage
+    [2] = { 0.98, 0.56, 0.18 }, -- Focus
+    [3] = { 0.98, 0.86, 0.22 }, -- Energy
 }
 
 PartyGridModel.BORDER_COLORS = {
-    default = { 0.08, 0.09, 0.12, 0.96 },
-    target  = { 0.98, 0.88, 0.46, 0.98 },
-    low_hp  = { 0.94, 0.22, 0.22, 0.98 },
-    aggro   = { 1.00, 0.34, 0.12, 1.00 },
+    default = { 0.00, 0.00, 0.00, 1.00 }, -- Crisp 1px pure black outer border (Cell / DandersFrames)
+    target  = { 1.00, 0.96, 0.82, 1.00 }, -- Bright champagne-white target selection border
+    low_hp  = { 0.96, 0.22, 0.22, 1.00 }, -- Crimson critical health border
+    aggro   = { 1.00, 0.20, 0.14, 1.00 }, -- Vivid aggro crimson border
 }
 
 PartyGridModel.ROLE_META = {
@@ -91,7 +94,19 @@ function PartyGridModel.GetClassColor(classFile)
     if c then
         return { c[1], c[2], c[3] }
     end
-    return { 0.32, 0.54, 0.78 }
+    return { 0.32, 0.56, 0.82 }
+end
+
+-- Cell-style class_color_dark health loss background (22% brightness of class color, rich contrast)
+function PartyGridModel.GetLossColor(baseColor)
+    if type(baseColor) == "table" then
+        return {
+            math_max(0.05, (baseColor[1] or 0.2) * 0.22),
+            math_max(0.05, (baseColor[2] or 0.2) * 0.22),
+            math_max(0.06, (baseColor[3] or 0.2) * 0.22),
+        }
+    end
+    return { 0.08, 0.09, 0.11 }
 end
 
 function PartyGridModel.GetPowerColor(powerType, usesMana)
@@ -100,7 +115,7 @@ function PartyGridModel.GetPowerColor(powerType, usesMana)
         return { c[1], c[2], c[3] }
     end
     if usesMana then
-        return { 0.16, 0.52, 0.96 }
+        return { 0.14, 0.54, 0.98 }
     end
     return { 0.48, 0.54, 0.64 }
 end
@@ -110,11 +125,12 @@ function PartyGridModel.ComputeGridGeometry(opts)
     local def = PartyGridModel.DEFAULT_LAYOUT
     local orientation = (opts.orientation == "horizontal") and "horizontal" or "vertical"
     local defaultW = (orientation == "horizontal") and def.horizontalCellWidth or def.cellWidth
-    local cellW = math_floor(ClampNumber(opts.cellWidth, 84, 220, defaultW))
-    local cellH = math_floor(ClampNumber(opts.cellHeight, 32, 84, def.cellHeight))
-    local gap = math_floor(ClampNumber(opts.gap, 1, 16, def.gap))
-    local toolbarH = math_floor(ClampNumber(opts.toolbarHeight, 0, 36, def.toolbarHeight))
-    local toolbarGap = (toolbarH > 0) and math_floor(ClampNumber(opts.toolbarGap, 0, 12, def.toolbarGap)) or 0
+    local defaultH = (orientation == "horizontal") and def.horizontalCellHeight or def.cellHeight
+    local cellW = math_floor(ClampNumber(opts.cellWidth, 88, 220, defaultW))
+    local cellH = math_floor(ClampNumber(opts.cellHeight, 36, 88, defaultH))
+    local gap = math_floor(ClampNumber(opts.gap, 1, 12, def.gap))
+    local toolbarH = math_floor(ClampNumber(opts.toolbarHeight, 0, 28, def.toolbarHeight))
+    local toolbarGap = (toolbarH > 0) and math_floor(ClampNumber(opts.toolbarGap, 0, 8, def.toolbarGap)) or 0
     local startY = -(toolbarH + toolbarGap)
 
     local slots = {}
@@ -152,12 +168,13 @@ function PartyGridModel.ComputeGridGeometry(opts)
         cellWidth = cellW,
         cellHeight = cellH,
         gap = gap,
+        powerBarHeight = def.powerBarHeight,
         toolbarHeight = toolbarH,
         toolbarGap = toolbarGap,
-        toolbarWidth = math_max(cellW, 216),
+        toolbarWidth = cellW, -- Exact match to cell width: zero ugly protrusion!
         gridWidth = gridW,
         gridHeight = gridH,
-        totalWidth = math_max(gridW, 216),
+        totalWidth = gridW,
         totalHeight = toolbarH + toolbarGap + gridH,
         slots = slots,
     }
@@ -194,10 +211,13 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
     local powerRatio = (type(powerPct) == "number") and (powerPct / 100) or 0.0
 
     local hpColor = PartyGridModel.GetClassColor(snap.classFile)
+    local hpLossColor = PartyGridModel.GetLossColor(hpColor)
     if (not connected) or isDead or isGhost then
-        hpColor = { 0.24, 0.25, 0.29 }
+        hpColor = { 0.22, 0.23, 0.27 }
+        hpLossColor = { 0.10, 0.11, 0.14 }
     end
     local powerColor = PartyGridModel.GetPowerColor(snap.powerType, snap.usesMana == true)
+    local powerLossColor = PartyGridModel.GetLossColor(powerColor)
 
     -- Aura evaluations (strictly fail-closed when aurasReadable ~= true)
     local missingBuff = nil
@@ -241,7 +261,7 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         end
     end
 
-    -- Status tag precedence: Offline > Ghost > Dead > Incoming Res > HP% > Unknown(?)
+    -- Status tag precedence (Cell / DandersFrames clean look: hide 100% HP text so full-HP cells show crisp name only!)
     local statusText
     local statusKind = "hp"
     if not connected then
@@ -254,15 +274,21 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         statusText = hasRes and "부활중" or "사망"
         statusKind = hasRes and "rez" or "dead"
     elseif type(hpPct) == "number" then
-        statusText = tostring(hpPct) .. "%"
-        statusKind = (hpPct <= PartyGridModel.DEFAULT_LAYOUT.lowHpThresholdPct) and "low_hp" or "hp"
+        if hpPct >= 100 then
+            statusText = ""
+            statusKind = "full"
+        else
+            statusText = tostring(hpPct) .. "%"
+            statusKind = (hpPct <= PartyGridModel.DEFAULT_LAYOUT.lowHpThresholdPct) and "low_hp" or "hp"
+        end
     else
         statusText = ""
         statusKind = "unknown"
     end
 
-    -- Border priority: Dispel > Aggro > LowHP (<=35%) > Target > Default
+    -- Border priority: Dispel > Aggro > LowHP (<=35%) > Target > Default (1px pure black)
     local threatStatus = (type(snap.threatStatus) == "number") and snap.threatStatus or 0
+    local hasAggro = (threatStatus >= 2 and connected and (not isDead) and (not isGhost))
     local isLowHp = (connected and (not isDead) and (not isGhost) and type(hpPct) == "number"
         and hpPct <= PartyGridModel.DEFAULT_LAYOUT.lowHpThresholdPct)
     local borderKind = "default"
@@ -270,7 +296,7 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
     if dispel ~= nil then
         borderKind = "dispel"
         borderColor = dispel.color
-    elseif threatStatus >= 2 and connected and (not isDead) then
+    elseif hasAggro then
         borderKind = "aggro"
         borderColor = PartyGridModel.BORDER_COLORS.aggro
     elseif isLowHp then
@@ -285,25 +311,34 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
     local lowMana = (connected and (not isDead) and (not isGhost) and snap.usesMana == true
         and type(powerPct) == "number" and powerPct <= PartyGridModel.DEFAULT_LAYOUT.lowManaThresholdPct)
 
-    -- Opacity
+    -- Opacity (Cell standard outOfRangeAlpha = 0.45)
     local alpha = 1.0
     if not connected then
         alpha = 0.45
     elseif isDead or isGhost then
-        alpha = 0.55
+        alpha = 0.58
     elseif not inRange then
-        alpha = 0.48
+        alpha = 0.45
     end
 
-    local roleInfo = (type(snap.role) == "string") and PartyGridModel.ROLE_META[snap.role] or nil
+    local role = (type(snap.role) == "string" and PartyGridModel.ROLE_META[snap.role]) and snap.role or nil
+    local roleInfo = role and PartyGridModel.ROLE_META[role] or nil
+
+    local readyStatus = nil
     local readyMark = nil
     if snap.readyStatus == "ready" then
+        readyStatus = "ready"
         readyMark = { text = "OK", color = { 0.36, 0.92, 0.56 } }
     elseif snap.readyStatus == "notready" then
+        readyStatus = "notready"
         readyMark = { text = "X", color = { 0.96, 0.34, 0.34 } }
     elseif snap.readyStatus == "waiting" then
+        readyStatus = "waiting"
         readyMark = { text = "?", color = { 0.96, 0.82, 0.32 } }
     end
+
+    local raidTargetIndex = (type(snap.raidTargetIndex) == "number" and snap.raidTargetIndex >= 1 and snap.raidTargetIndex <= 8)
+        and math_floor(snap.raidTargetIndex) or nil
 
     return {
         visible = true,
@@ -311,14 +346,20 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         name = (type(snap.name) == "string" and snap.name ~= "") and snap.name or tostring(snap.unit or ""),
         classFile = snap.classFile,
         isLeader = snap.isLeader == true,
+        role = role,
         roleTag = roleInfo and roleInfo.tag or nil,
         roleColor = roleInfo and roleInfo.color or nil,
+        raidTargetIndex = raidTargetIndex,
+        hasAggro = hasAggro,
+        hasIncomingRes = hasRes,
         hpPct = hpPct,
         hpRatio = hpRatio,
         hpColor = hpColor,
+        hpLossColor = hpLossColor,
         powerPct = powerPct,
         powerRatio = powerRatio,
         powerColor = powerColor,
+        powerLossColor = powerLossColor,
         lowMana = lowMana,
         statusText = statusText,
         statusKind = statusKind,
@@ -327,6 +368,7 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         missingBuff = missingBuff,
         dispel = dispel,
         cornerAuras = cornerAuras,
+        readyStatus = readyStatus,
         readyMark = readyMark,
         alpha = alpha,
     }
@@ -336,25 +378,28 @@ function PartyGridModel.BuildPreviewSnapshots()
     return {
         {
             exists = true, unit = "player", name = "철벽전사", classFile = "WARRIOR", role = "TANK",
-            isLeader = true, connected = true, alive = true, dead = false, ghost = false, inRange = true,
-            hpCur = 9200, hpMax = 10000, powerType = 1, usesMana = false, powerCur = 65, powerMax = 100,
-            isTarget = false, threatStatus = 3, readyStatus = "ready",
-            helpfulAuras = { { spellId = 17, name = "신의 권능: 보호막" }, { spellId = 139, name = "소생" } },
+            isLeader = true, raidTargetIndex = 6, connected = true, alive = true, dead = false, ghost = false, inRange = true,
+            hpCur = 10000, hpMax = 10000, powerType = 1, usesMana = false, powerCur = 72, powerMax = 100,
+            isTarget = false, threatStatus = 3, readyStatus = nil,
+            helpfulAuras = {
+                { spellId = 17, name = "신의 권능: 보호막", icon = "Interface\\Icons\\Spell_Holy_PowerWordShield" },
+                { spellId = 139, name = "소생", icon = "Interface\\Icons\\Spell_Holy_Renew" },
+            },
             harmfulAuras = {}, aurasReadable = true,
         },
         {
             exists = true, unit = "party1", name = "빛의사제", classFile = "PRIEST", role = "HEALER",
             isLeader = false, connected = true, alive = true, dead = false, ghost = false, inRange = true,
-            hpCur = 7400, hpMax = 8000, powerType = 0, usesMana = true, powerCur = 6400, powerMax = 8000,
-            isTarget = true, threatStatus = 0, readyStatus = "ready",
-            helpfulAuras = { { spellId = 1243, name = "신의 권능: 인내" } },
+            hpCur = 6400, hpMax = 8000, powerType = 0, usesMana = true, powerCur = 5800, powerMax = 8000,
+            isTarget = true, threatStatus = 0, readyStatus = nil,
+            helpfulAuras = { { spellId = 1243, name = "신의 권능: 인내", icon = "Interface\\Icons\\Spell_Holy_WordFortitude" } },
             harmfulAuras = {}, aurasReadable = true,
         },
         {
             exists = true, unit = "party2", name = "냉기법사", classFile = "MAGE", role = "DAMAGER",
             isLeader = false, connected = true, alive = true, dead = false, ghost = false, inRange = true,
-            hpCur = 2400, hpMax = 7500, powerType = 0, usesMana = true, powerCur = 1200, powerMax = 8000,
-            isTarget = false, threatStatus = 0, readyStatus = "waiting",
+            hpCur = 2500, hpMax = 7500, powerType = 0, usesMana = true, powerCur = 1200, powerMax = 8000,
+            isTarget = false, threatStatus = 0, readyStatus = nil,
             helpfulAuras = {},
             harmfulAuras = { { dispelName = "Magic", name = "변이", icon = "Interface\\Icons\\Spell_Nature_Polymorph" } },
             aurasReadable = true,
@@ -362,16 +407,17 @@ function PartyGridModel.BuildPreviewSnapshots()
         {
             exists = true, unit = "party3", name = "암살도적", classFile = "ROGUE", role = "DAMAGER",
             isLeader = false, connected = true, alive = true, dead = false, ghost = false, inRange = false,
-            hpCur = 6800, hpMax = 7200, powerType = 3, usesMana = false, powerCur = 80, powerMax = 100,
+            hpCur = 7200, hpMax = 7200, powerType = 3, usesMana = false, powerCur = 85, powerMax = 100,
             isTarget = false, threatStatus = 0, readyStatus = nil,
-            helpfulAuras = { { spellId = 774, name = "회복" } },
+            helpfulAuras = { { spellId = 774, name = "회복", icon = "Interface\\Icons\\Spell_Nature_Rejuvenation" } },
             harmfulAuras = {}, aurasReadable = true,
         },
         {
             exists = true, unit = "party4", name = "야수냥꾼", classFile = "HUNTER", role = "DAMAGER",
             isLeader = false, connected = true, alive = false, dead = true, ghost = false, inRange = true,
+            hasIncomingRes = true,
             hpCur = 0, hpMax = 7800, powerType = 0, usesMana = true, powerCur = 0, powerMax = 5000,
-            isTarget = false, threatStatus = 0, readyStatus = "notready",
+            isTarget = false, threatStatus = 0, readyStatus = nil,
             helpfulAuras = {}, harmfulAuras = {}, aurasReadable = true,
         },
     }

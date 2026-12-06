@@ -1,8 +1,10 @@
 -- Module: Features/PartyGridHud.lua
--- Responsibility: ForeverSuite v6.13.0 Cell/IRF3-style Independent Rectangular Party Grid HUD
---                 with docked slim mini party toolbar (orientation toggle, raid marks popover,
---                 ready check, 10s pull, missing buff report, instance reset), 5-man solo preview mode,
---                 12.1 Secret-Safe unit rendering, and Zero-Taint Blizzard PartyFrame suppression.
+-- Responsibility: ForeverSuite v6.14.0 Cell / DandersFrames-grade Independent Party Grid HUD
+--                 - Clean 128x56 (vertical) / 124x58 (horizontal) 5-slot grid with 2px spacing
+--                 - Whisper-clean hover-fade handle (exact 128px width matching grid, zero protrusion)
+--                   with subtle [⚙] gear toggle opening a sleek floating Party Tools popover
+--                   (세로/가로, 준비확인, 풀10, 버프보고, 던전리셋 + graphical 8-mark raid icons)
+--                 - 12.1 Secret-Safe native StatusBar animation + Zero-Taint OOC Blizzard PartyFrame hide
 -- Layer: Features (uses UI/Widgets + Domain/PartyGridModel + Secure/PartyUnitButtonFactory + Api/GameAdapters).
 local _, ns = ...
 ns.Features = ns.Features or {}
@@ -12,15 +14,19 @@ local T = ns.UI.Tokens
 local type = type
 local pcall = pcall
 local tostring = tostring
+local math_floor = math.floor
 
-local ANCHOR_W = 216
-local ANCHOR_H = 22
+local ANCHOR_W = 128
+local ANCHOR_H = 16
 local RANGE_TICK_SEC = 0.50
+local RAID_MARK_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
 
 local PartyGridHud = {
     anchorFrame = nil,
+    gearBtn = nil,
     orientBtn = nil,
-    markPopup = nil,
+    toolsPopup = nil,
+    markPopup = nil, -- alias to toolsPopup for backward test compatibility
     markBtns = {},
     previewMode = false,
     rangeTicker = nil,
@@ -97,6 +103,15 @@ local function SafeReadIncomingRes(unit)
     return v ~= ns.Api.SafeAPI.UNAVAILABLE and (v == true or v == 1)
 end
 
+local function SafeReadRaidTargetIndex(unit)
+    if type(_G.GetRaidTargetIndex) ~= "function" then return nil end
+    local v = ns.Api.SafeAPI.SafeRead(_G.GetRaidTargetIndex, unit)
+    if v ~= ns.Api.SafeAPI.UNAVAILABLE and type(v) == "number" and v >= 1 and v <= 8 then
+        return math_floor(v)
+    end
+    return nil
+end
+
 local function CollectRawLiveBars(unit)
     local raw = {}
     if type(_G.UnitHealth) == "function" and type(_G.UnitHealthMax) == "function" then
@@ -148,6 +163,7 @@ local function CollectLiveUnitSnapshot(unit)
         classFile = snap.classFile,
         role = snap.role,
         isLeader = snap.isLeader == true,
+        raidTargetIndex = SafeReadRaidTargetIndex(unit),
         connected = snap.connected ~= false,
         alive = snap.alive ~= false,
         dead = snap.dead == true,
@@ -182,43 +198,98 @@ function PartyGridHud:GetOrientation()
     return (o == "horizontal") and "horizontal" or "vertical"
 end
 
-function PartyGridHud:EnsureMarkPopup()
-    if self.markPopup then
-        return self.markPopup
+function PartyGridHud:EnsureToolsPopup()
+    if self.toolsPopup then
+        return self.toolsPopup
     end
-    local popup = W.PopupCard(_G.UIParent, 260, 28, "ForeverSuiteV613PartyMarkPopup", T.ELEVATION.L1_PANEL, {
+    -- Sleek 2-row floating Party Tools card (only shown on [⚙] click — zero resting clutter!)
+    local popup = W.PopupCard(_G.UIParent, 232, 62, "ForeverSuiteV614PartyToolsPopup", T.ELEVATION.L1_PANEL, {
         specialFrame = false,
     })
     popup:SetClampedToScreen(true)
     popup:EnableMouse(true)
 
+    -- Row 1: Action tools (배치, 준비, 풀10, 버프, 리셋)
+    local orientBtn = W.MiniButton(popup, "세로", 40, 22, function()
+        PartyGridHud:ToggleOrientation()
+    end, "파티창 세로(5×1) ↔ 가로(1×5) 전환")
+    orientBtn:SetPoint("TOPLEFT", popup, "TOPLEFT", 6, -6)
+    self.orientBtn = orientBtn
+
+    local readyBtn = W.MiniButton(popup, "준비", 40, 22, function()
+        if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerReadyCheck() end
+        popup:Hide()
+    end, "전투 준비 확인 (/readycheck)")
+    readyBtn:SetPoint("LEFT", orientBtn, "RIGHT", 4, 0)
+
+    local pullBtn = W.MiniButton(popup, "풀10", 42, 22, function()
+        if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerPullTimer() end
+        popup:Hide()
+    end, "10초 풀링 카운트다운")
+    pullBtn:SetPoint("LEFT", readyBtn, "RIGHT", 4, 0)
+
+    local buffBtn = W.MiniButton(popup, "버프", 40, 22, function()
+        if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:ReportMissingBuffs() end
+        popup:Hide()
+    end, "누락된 직업 버프 파티 보고")
+    buffBtn:SetPoint("LEFT", pullBtn, "RIGHT", 4, 0)
+
+    local resetBtn = W.MiniButton(popup, "리셋", 42, 22, function()
+        if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerResetInstances() end
+        popup:Hide()
+    end, "인스턴스 던전 초기화")
+    resetBtn:SetPoint("LEFT", buffBtn, "RIGHT", 4, 0)
+
+    -- Row 2: Real graphical Raid Target Icons (8 marks + clear X)
     local marks = (ns.Domain and ns.Domain.PartyStatusModel and ns.Domain.PartyStatusModel.RAID_MARKS) or {}
     self.markBtns = {}
     for i = 1, #marks do
         local m = marks[i]
-        local tip = (m.index == 0) and "대상 징표 해제" or ("대상에 [" .. m.name .. "] 징표")
-        local btn = W.MiniButton(popup, m.short, 26, 20, function()
+        local tip = (m.index == 0) and "대상 징표 해제" or ("대상에 [" .. m.name .. "] 징표 지정")
+        local labelTxt = (m.index == 0) and "×" or ""
+        local btn = W.MiniButton(popup, labelTxt, 22, 22, function()
             if ns.Features.PartyStatusHud and type(ns.Features.PartyStatusHud.ApplyTargetMark) == "function" then
                 ns.Features.PartyStatusHud:ApplyTargetMark(m.index, m.name)
             end
             popup:Hide()
-        end, tip)
-        btn:SetPoint("LEFT", popup, "LEFT", 4 + (i - 1) * 28, 0)
-        if btn._label and type(m.color) == "table" then
-            btn._label:SetTextColor(m.color[1], m.color[2], m.color[3], 1)
+        end, tip, { ghost = true })
+        btn:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", 6 + (i - 1) * 24, 6)
+        if m.index >= 1 and m.index <= 8 then
+            local tex = btn:CreateTexture(nil, "ARTWORK")
+            tex:SetSize(15, 15)
+            tex:SetPoint("CENTER", btn, "CENTER", 0, 0)
+            if type(tex.SetTexture) == "function" then
+                pcall(tex.SetTexture, tex, RAID_MARK_TEX)
+            end
+            if type(_G.SetRaidTargetIconTexture) == "function" then
+                pcall(_G.SetRaidTargetIconTexture, tex, m.index)
+            else
+                local col = (m.index - 1) % 4
+                local row = math_floor((m.index - 1) / 4)
+                if type(tex.SetTexCoord) == "function" then
+                    pcall(tex.SetTexCoord, tex, col * 0.25, (col + 1) * 0.25, row * 0.25, (row + 1) * 0.25)
+                end
+            end
+            btn._markTex = tex
         end
         self.markBtns[i] = btn
     end
+
     popup:Hide()
+    self.toolsPopup = popup
     self.markPopup = popup
     return popup
 end
 
-function PartyGridHud:ToggleMarkPopup()
-    local popup = self:EnsureMarkPopup()
+function PartyGridHud:ToggleToolsPopup()
+    local popup = self:EnsureToolsPopup()
     if popup:IsShown() then
         popup:Hide()
         return false
+    end
+    local orient = self:GetOrientation()
+    if self.orientBtn and self.orientBtn._label then
+        self.orientBtn._label:SetText(orient == "horizontal" and "가로" or "세로")
     end
     if self.anchorFrame then
         popup:ClearAllPoints()
@@ -232,42 +303,53 @@ function PartyGridHud:Init()
     if self.anchorFrame then
         return self.anchorFrame
     end
-    local bar = W.HudGlass(_G.UIParent, ANCHOR_W, ANCHOR_H, "ForeverSuiteV613PartyGridAnchor", T.ELEVATION.L0_HUD, {
-        bg = { 0.055, 0.062, 0.082, 0.88 },
-        border = T.BORDER.GOLD_SOFT,
-    })
+    -- Whisper-clean 128x16 hover-fade handle matching grid width (no ugly protruding bar!)
+    local bar = W.HudFloating(_G.UIParent, ANCHOR_W, ANCHOR_H, "ForeverSuiteV613PartyGridAnchor", T.ELEVATION.L0_HUD)
     bar:EnableMouse(true)
 
-    local orientBtn = W.MiniButton(bar, "세로", 36, 18, function()
-        PartyGridHud:ToggleOrientation()
-    end, "파티창 세로/가로 배치 전환 (Shift+드래그로 이동)", { ghost = true })
-    orientBtn:SetPoint("LEFT", bar, "LEFT", 4, 0)
-    self.orientBtn = orientBtn
+    local dragPill = bar:CreateTexture(nil, "BACKGROUND")
+    dragPill:SetAllPoints(bar)
+    dragPill:SetColorTexture(0.06, 0.07, 0.10, 0.55)
+    bar._dragPill = dragPill
 
-    local markBtn = W.MiniButton(bar, "징", 24, 18, function()
-        PartyGridHud:ToggleMarkPopup()
-    end, "대상 공격대 징표 지정 (8종 + 해제)", { ghost = true })
-    markBtn:SetPoint("LEFT", bar, "LEFT", 42, 0)
+    local titleLbl = W.Label(bar, "PARTY · Shift이동", "small", { 0.86, 0.88, 0.94, 0.90 }, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
+    titleLbl:SetPoint("LEFT", bar, "LEFT", 4, 0)
+    bar._titleLbl = titleLbl
 
-    local readyBtn = W.MiniButton(bar, "준비", 34, 18, function()
-        if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerReadyCheck() end
-    end, "전투 준비 확인 (/readycheck)", { ghost = true })
-    readyBtn:SetPoint("LEFT", bar, "LEFT", 68, 0)
+    local gearBtn = W.MiniButton(bar, "", 18, 14, function()
+        PartyGridHud:ToggleToolsPopup()
+    end, "파티 도구 열기 (가로/세로 · 징표 · 준비확인 · 풀10 · 버프 · 리셋)", { ghost = true })
+    gearBtn:SetPoint("RIGHT", bar, "RIGHT", -1, 0)
+    local gearTex = gearBtn:CreateTexture(nil, "ARTWORK")
+    gearTex:SetSize(12, 12)
+    gearTex:SetPoint("CENTER", gearBtn, "CENTER", 0, 0)
+    if type(gearTex.SetTexture) == "function" then
+        pcall(gearTex.SetTexture, gearTex, "Interface\\Buttons\\UI-OptionsButton")
+    end
+    gearBtn._gearTex = gearTex
+    self.gearBtn = gearBtn
 
-    local pullBtn = W.MiniButton(bar, "풀10", 36, 18, function()
-        if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerPullTimer() end
-    end, "10초 풀링 카운트다운", { ghost = true })
-    pullBtn:SetPoint("LEFT", bar, "LEFT", 104, 0)
-
-    local buffBtn = W.MiniButton(bar, "버프", 34, 18, function()
-        if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:ReportMissingBuffs() end
-    end, "누락된 직업 버프/도핑 파티창 보고", { ghost = true })
-    buffBtn:SetPoint("LEFT", bar, "LEFT", 142, 0)
-
-    local resetBtn = W.MiniButton(bar, "리셋", 34, 18, function()
-        if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:TriggerResetInstances() end
-    end, "인스턴스 던전 초기화", { ghost = true })
-    resetBtn:SetPoint("LEFT", bar, "LEFT", 178, 0)
+    -- Idle state: subtle whisper alpha (0.28) so the Cell/DandersFrames grid silhouette stays 100% clean;
+    -- lights up to 1.0 on hover or when HUD edit mode / tools popover is active.
+    local function SetHandleAlpha(a)
+        if type(bar.SetAlpha) == "function" then
+            pcall(bar.SetAlpha, bar, a)
+        end
+    end
+    bar:SetScript("OnEnter", function() SetHandleAlpha(1.0) end)
+    bar:SetScript("OnLeave", function()
+        local unlocked = ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() == true
+        local popOpen = PartyGridHud.toolsPopup and PartyGridHud.toolsPopup:IsShown()
+        SetHandleAlpha((unlocked or popOpen) and 1.0 or 0.28)
+    end)
+    if type(gearBtn.HookScript) == "function" then
+        pcall(gearBtn.HookScript, gearBtn, "OnEnter", function() SetHandleAlpha(1.0) end)
+        pcall(gearBtn.HookScript, gearBtn, "OnLeave", function()
+            local unlocked = ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() == true
+            local popOpen = PartyGridHud.toolsPopup and PartyGridHud.toolsPopup:IsShown()
+            SetHandleAlpha((unlocked or popOpen) and 1.0 or 0.28)
+        end)
+    end
 
     self.anchorFrame = bar
     self._initializing = true
@@ -276,7 +358,7 @@ function PartyGridHud:Init()
         relPoint = "TOPLEFT",
         x = 24,
         y = -215,
-    }, "파티창 (Cell/IRF3 그리드)", function()
+    }, "파티창 (Cell/DandersFrames 그리드)", function()
         if not PartyGridHud._initializing then
             PartyGridHud:SyncLayout()
         end
@@ -351,10 +433,14 @@ function PartyGridHud:SyncLayout()
     local showBar = unlocked or (mode ~= "hidden" and showToolbar)
     if showBar then
         self.anchorFrame:Show()
+        local popOpen = self.toolsPopup and self.toolsPopup:IsShown()
+        if type(self.anchorFrame.SetAlpha) == "function" then
+            pcall(self.anchorFrame.SetAlpha, self.anchorFrame, (unlocked or popOpen) and 1.0 or 0.28)
+        end
     else
         self.anchorFrame:Hide()
-        if self.markPopup then
-            self.markPopup:Hide()
+        if self.toolsPopup then
+            self.toolsPopup:Hide()
         end
     end
 
@@ -364,6 +450,9 @@ function PartyGridHud:SyncLayout()
         orientation = orient,
         toolbarHeight = toolbarH,
     })
+    if self.anchorFrame and type(self.anchorFrame.SetWidth) == "function" and type(geo.toolbarWidth) == "number" then
+        pcall(self.anchorFrame.SetWidth, self.anchorFrame, geo.toolbarWidth)
+    end
 
     local slotExists = nil
     if mode == "group" then
@@ -380,7 +469,6 @@ function PartyGridHud:SyncLayout()
         local anchorPt = effAnchor.point or "TOPLEFT"
         local anchorRel = effAnchor.relPoint or "TOPLEFT"
         local sc = effAnchor.scale or 1.0
-        -- Always resolve exact TOPLEFT coordinates from anchorFrame when live geometry exists (prevents detach after drag!)
         if self.anchorFrame and type(self.anchorFrame.GetLeft) == "function" and type(self.anchorFrame.GetTop) == "function"
             and _G.UIParent and type(_G.UIParent.GetHeight) == "function"
         then
@@ -389,7 +477,7 @@ function PartyGridHud:SyncLayout()
             local okH, uiH = pcall(_G.UIParent.GetHeight, _G.UIParent)
             if okL and okT and okH
                 and (not ns.Api.SafeAPI.IsSecret(l)) and (not ns.Api.SafeAPI.IsSecret(t)) and (not ns.Api.SafeAPI.IsSecret(uiH))
-                and type(l) == "number" and type(t) == "number" and type(uiH) == "number" and uiH > 0
+                and type(l) == "number" and type(t) == "number" and type(uiH) == "number" and uiH > 0 and l > 0 and t > 0
             then
                 local effSc = (type(self.anchorFrame.GetScale) == "function" and self.anchorFrame:GetScale()) or sc
                 if type(effSc) ~= "number" or effSc <= 0 then effSc = 1.0 end
@@ -498,7 +586,7 @@ function PartyGridHud:ToggleOrientation()
     local nextOrient = (self:GetOrientation() == "horizontal") and "vertical" or "horizontal"
     ns.Api.ProfileStore:Set("combat", "partyGridOrientation", nextOrient)
     self:SyncLayout()
-    ns.Api.SafeAPI.Print("파티창 배치 전환: " .. (nextOrient == "horizontal" and "가로(1x5)" or "세로(5x1)"))
+    ns.Api.SafeAPI.Print("파티창 배치 전환: " .. (nextOrient == "horizontal" and "가로(1×5)" or "세로(5×1)"))
     return true, nextOrient
 end
 
@@ -521,8 +609,8 @@ function PartyGridHud:OnGroupRosterUpdate()
 end
 
 function PartyGridHud:OnCombatStart()
-    if self.markPopup then
-        self.markPopup:Hide()
+    if self.toolsPopup then
+        self.toolsPopup:Hide()
     end
     self:RefreshVisuals()
 end
@@ -545,7 +633,7 @@ function PartyGridHud:HandleSlash(arg)
         end
         ns.Api.ProfileStore:Set("combat", "partyGridOrientation", "horizontal")
         self:SyncLayout()
-        ns.Api.SafeAPI.Print("파티창 배치: 가로(1x5)")
+        ns.Api.SafeAPI.Print("파티창 배치: 가로(1×5)")
     elseif sub == "v" or sub == "vertical" or sub == "세로" then
         if ns.Api.SafeAPI.InCombat() then
             ns.Api.SafeAPI.Print("전투 중에는 파티창 배치를 바꿀 수 없습니다.")
@@ -553,16 +641,16 @@ function PartyGridHud:HandleSlash(arg)
         end
         ns.Api.ProfileStore:Set("combat", "partyGridOrientation", "vertical")
         self:SyncLayout()
-        ns.Api.SafeAPI.Print("파티창 배치: 세로(5x1)")
+        ns.Api.SafeAPI.Print("파티창 배치: 세로(5×1)")
     elseif sub == "off" or sub == "hide" then
         ns.Api.ProfileStore:Set("combat", "showPartyGrid", false)
         self.previewMode = false
         self:SyncLayout()
-        ns.Api.SafeAPI.Print("독립 Cell/IRF3 파티창 OFF (블리자드 기본 파티창 복원)")
+        ns.Api.SafeAPI.Print("독립 Cell/DandersFrames 파티창 OFF (블리자드 기본 파티창 복원)")
     elseif sub == "on" or sub == "show" then
         ns.Api.ProfileStore:Set("combat", "showPartyGrid", true)
         self:SyncLayout()
-        ns.Api.SafeAPI.Print("독립 Cell/IRF3 파티창 ON")
+        ns.Api.SafeAPI.Print("독립 Cell/DandersFrames 파티창 ON")
     else
         self:TogglePreview()
     end
