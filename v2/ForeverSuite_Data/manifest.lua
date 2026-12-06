@@ -2,7 +2,7 @@
 -- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).
 --                 Auto-synced by fsx data compile-gj.
 _G.ForeverSuiteData = _G.ForeverSuiteData or { epoch = 0, packs = {} }
-_G.ForeverSuiteData.version = "6.15.0"
+_G.ForeverSuiteData.version = "6.16.0"
 
 _G.ForeverSuiteData.manifest = {
 schema = 6,
@@ -49,6 +49,10 @@ packs = {
         quest_routes = { shards = 3, ttlDays = 365 },
         quest_starters = { shards = 1, ttlDays = 365 },
         quest_tips = { shards = 1, ttlDays = 365 },
+        raid_t1_bosses = { shards = 1, ttlDays = 365 },
+        raid_t1_dungeons = { shards = 1, ttlDays = 365 },
+        raid_t1_entrances = { shards = 1, ttlDays = 365 },
+        raid_t1_overrides = { shards = 1, ttlDays = 365 },
         rewards = { shards = 4, ttlDays = 365 },
         special_guides = { shards = 1, ttlDays = 365 },
         training_prices = { shards = 4, ttlDays = 365 },

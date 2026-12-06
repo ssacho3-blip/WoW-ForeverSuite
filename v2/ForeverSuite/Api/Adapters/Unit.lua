@@ -835,15 +835,22 @@ function GameAdapters.GetRaidUnitSnapshot(unit)
             powerType = pt
         end
     end
-    if powerType == 0 and type(_G.UnitPower) == "function" and type(_G.UnitPowerMax) == "function" then
+    local manaCur, manaMax = nil, nil
+    local wantMana = (powerType == 0)
+        or (classFile == "DRUID" or classFile == "PRIEST" or classFile == "SHAMAN")
+    if wantMana and type(_G.UnitPower) == "function" and type(_G.UnitPowerMax) == "function" then
         local cur = SafeAPI.SafeRead(_G.UnitPower, unit, 0)
         local maxP = SafeAPI.SafeRead(_G.UnitPowerMax, unit, 0)
         if cur ~= UNAVAILABLE and maxP ~= UNAVAILABLE
             and type(cur) == "number" and cur == cur
             and type(maxP) == "number" and maxP == maxP and maxP > 0
         then
-            powerCur = cur
-            powerMax = maxP
+            manaCur = cur
+            manaMax = maxP
+            if powerType == 0 then
+                powerCur = cur
+                powerMax = maxP
+            end
         end
     end
     local usesMana = nil
@@ -867,7 +874,125 @@ function GameAdapters.GetRaidUnitSnapshot(unit)
         usesMana = usesMana,
         powerCur = powerCur,
         powerMax = powerMax,
+        manaCur = manaCur,
+        manaMax = manaMax,
     }
+end
+
+-- ============================================================================
+-- v6.16.0 Party/Raid 12.1 Secret-Safe Heal Prediction Calculator & Mana Bar Lock
+-- ============================================================================
+local _healPredMode = nil -- nil (unprobed) | "calculator" | "legacy" | "none"
+local _healPredCalc = nil
+
+function GameAdapters.ResetHealPredictionCapability()
+    _healPredMode = nil
+    _healPredCalc = nil
+end
+
+local function EnsureHealPredictionMode()
+    if _healPredMode ~= nil then
+        return _healPredMode
+    end
+    if type(_G.CreateUnitHealPredictionCalculator) == "function"
+        and type(_G.UnitGetDetailedHealPrediction) == "function"
+    then
+        local ok, calc = pcall(_G.CreateUnitHealPredictionCalculator)
+        if ok and calc ~= nil and (type(calc) == "table" or type(calc) == "userdata") then
+            _healPredCalc = calc
+            _healPredMode = "calculator"
+            return _healPredMode
+        end
+        -- Transient creation failure: do NOT cache permanent "none"; fall back cleanly for this call
+        return "none"
+    end
+    if type(_G.UnitGetIncomingHeals) == "function" or type(_G.UnitGetTotalAbsorbs) == "function" then
+        _healPredMode = "legacy"
+        return _healPredMode
+    end
+    _healPredMode = "none"
+    return _healPredMode
+end
+
+-- Secret-safe opaque incoming heal & absorb reader:
+-- Uses 12.1 UnitHealPredictionCalculator (zero per-tick allocations) with legacy fallback and Fail-Closed nil.
+-- NEVER compares Secret Values with `~= nil` or arithmetic; uses `type(v) ~= "nil"` exclusively.
+function GameAdapters.CollectRawHealPrediction(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return nil
+    end
+    local mode = EnsureHealPredictionMode()
+    if mode == "calculator" and _healPredCalc ~= nil and type(_G.UnitGetDetailedHealPrediction) == "function" then
+        -- Reset reusable calculator before each unit evaluation to prevent cross-unit field bleed
+        if type(_healPredCalc.Reset) == "function" then
+            pcall(_healPredCalc.Reset, _healPredCalc)
+        end
+        local ok = pcall(_G.UnitGetDetailedHealPrediction, unit, "player", _healPredCalc)
+        if not ok then
+            return nil
+        end
+        local inHeal = nil
+        local absorb = nil
+        if type(_healPredCalc.GetIncomingHeals) == "function" then
+            local okH, totalH = pcall(_healPredCalc.GetIncomingHeals, _healPredCalc)
+            if okH and type(totalH) ~= "nil" then
+                inHeal = totalH
+            end
+        end
+        if type(_healPredCalc.GetDamageAbsorbs) == "function" then
+            local okA, totalA = pcall(_healPredCalc.GetDamageAbsorbs, _healPredCalc)
+            if okA and type(totalA) ~= "nil" then
+                absorb = totalA
+            end
+        elseif type(_healPredCalc.GetTotalAbsorbs) == "function" then
+            local okA, totalA = pcall(_healPredCalc.GetTotalAbsorbs, _healPredCalc)
+            if okA and type(totalA) ~= "nil" then
+                absorb = totalA
+            end
+        end
+        return {
+            inHeal = inHeal,
+            absorb = absorb,
+            source = "calculator",
+        }
+    elseif mode == "legacy" then
+        local inHeal = nil
+        local absorb = nil
+        if type(_G.UnitGetIncomingHeals) == "function" then
+            local okH, h = pcall(_G.UnitGetIncomingHeals, unit)
+            if okH and type(h) ~= "nil" then
+                inHeal = h
+            end
+        end
+        if type(_G.UnitGetTotalAbsorbs) == "function" then
+            local okA, a = pcall(_G.UnitGetTotalAbsorbs, unit)
+            if okA and type(a) ~= "nil" then
+                absorb = a
+            end
+        end
+        return {
+            inHeal = inHeal,
+            absorb = absorb,
+            source = "legacy",
+        }
+    end
+    return nil
+end
+
+-- Secret-safe opaque Mana (powerType 0) reader for Druid/Priest/Shaman shapeshift mana-lock.
+function GameAdapters.CollectRawUnitMana(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return nil, nil
+    end
+    if type(_G.UnitPower) ~= "function" or type(_G.UnitPowerMax) ~= "function" then
+        return nil, nil
+    end
+    local okC, mc = pcall(_G.UnitPower, unit, 0)
+    local okM, mm = pcall(_G.UnitPowerMax, unit, 0)
+    if okC and okM and type(mc) ~= "nil" and type(mm) ~= "nil" then
+        return mc, mm
+    end
+    return nil, nil
 end
 
 -- ============================================================================

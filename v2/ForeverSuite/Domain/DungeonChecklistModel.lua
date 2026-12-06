@@ -38,6 +38,11 @@ local DUNGEON_NAME_ALIASES = {
     ["검은바위나락"] = "brd",
     ["스톰윈드지하감옥"] = "stocks",
     ["지하감옥"] = "stocks",
+    ["지하심굴"] = "barrow_deeps",
+    ["thebarrowdeeps"] = "barrow_deeps",
+    ["barrowdeeps"] = "barrow_deeps",
+    ["하이잘정상"] = "hyjal_summit",
+    ["hyjalsummit"] = "hyjal_summit",
 }
 
 local BOSS_NPC_ALIASES = {
@@ -82,6 +87,17 @@ local MULTI_WING_DEFS = {
         { key = "prison",  label = "감옥",   width = 46, minOrder = 1,  maxOrder = 10, extraOrders = { [41] = true }, subZones = { "감옥", "투기장", "법의 전당" } },
         { key = "upper",   label = "도시",   width = 46, minOrder = 11, maxOrder = 28, subZones = { "금고", "선술집", "험상궂은", "어둠괴철로", "주조소" } },
         { key = "emperor", label = "황제",   width = 46, minOrder = 29, maxOrder = 40, subZones = { "리세움", "왕좌", "황제", "용암" } },
+    },
+    barrow_deeps = {
+        { key = "all",   label = "전체",   width = 42 },
+        { key = "outer", label = "외부",   width = 46, minOrder = 1, maxOrder = 5, subZones = { "심굴", "외부", "동굴" } },
+        { key = "inner", label = "감옥",   width = 46, minOrder = 6, maxOrder = 8, subZones = { "감옥", "심층", "결계" } },
+    },
+    hyjal_summit = {
+        { key = "all",      label = "전체",  width = 42 },
+        { key = "entrance", label = "입구",  width = 44, minOrder = 1,  maxOrder = 1,  subZones = { "입구", "관문" } },
+        { key = "branches", label = "3분기", width = 50, minOrder = 2,  maxOrder = 10, subZones = { "분기", "지하", "숲" } },
+        { key = "sanctum",  label = "심층",  width = 46, minOrder = 11, maxOrder = 13, subZones = { "노르드랏실", "놀드랏실", "심층" } },
     },
 }
 

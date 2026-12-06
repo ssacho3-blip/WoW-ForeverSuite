@@ -1190,4 +1190,22 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
         desc = "독립 파티창 바로 위에 슬림한 1클릭 파티 도구 바를 도킹합니다 (Shift+드래그 이동)",
         combatSafe = true,
     },
+    {
+        section = "combat",
+        key = "partyGridShowHealPredict",
+        type = "boolean",
+        default = true,
+        label = "파티창 예정 치유·보호막(흡수) 예측 바 표시 (12.1 Secret-Safe)",
+        desc = "시전 중인 아군 치유(하단 녹색)와 피해 흡수 보호막(상단 시안)을 12.1 C++ StatusBar로 안전하게 표시합니다",
+        combatSafe = true,
+    },
+    {
+        section = "combat",
+        key = "partyGridLockMana",
+        type = "boolean",
+        default = true,
+        label = "파티창 드루이드·암사·정술 변신 시 하단 마나바 고정",
+        desc = "곰·표범 변신 등 보조 자원 상태에서도 3px 하단 자원바를 마나(파란색)로 고정 표시합니다",
+        combatSafe = true,
+    },
 }

@@ -164,6 +164,15 @@ function BiSBrowserPage:RenderDetail(equippedInfoMap)
             end
         end
     end
+    local balPack = _G.ForeverSuiteData and (_G.ForeverSuiteData.balance1601 or (_G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.balance_1601))
+    if type(balPack) == "table" and type(balPack.entries) == "table"
+        and ns.Domain and ns.Domain.DungeonBrowserModel and type(ns.Domain.DungeonBrowserModel.GetBalanceHotfixMeta) == "function"
+    then
+        local balMeta = ns.Domain.DungeonBrowserModel.GetBalanceHotfixMeta(balPack.entries)
+        if balMeta and type(balMeta.bisNote) == "string" and balMeta.bisNote ~= "" then
+            lines[#lines + 1] = "\n■ 1.60.1 밸런스 · 생존 참고\n" .. balMeta.bisNote
+        end
+    end
     self.detailPanel:SetBodyText(table.concat(lines, "\n"))
     if self.linkBtn then
         if type(it.itemID) == "number" and it.itemID > 0 then

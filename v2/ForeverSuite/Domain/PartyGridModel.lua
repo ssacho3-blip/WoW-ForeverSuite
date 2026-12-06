@@ -54,6 +54,13 @@ PartyGridModel.POWER_COLORS = {
     [3] = { 0.98, 0.86, 0.22 }, -- Energy
 }
 
+-- v6.16.0: Hybrid classes whose bottom 3px power bar can stay locked to Mana during shapeshift/form changes
+PartyGridModel.MANA_LOCK_CLASSES = {
+    DRUID  = true,
+    PRIEST = true,
+    SHAMAN = true,
+}
+
 PartyGridModel.BORDER_COLORS = {
     default = { 0.00, 0.00, 0.00, 1.00 }, -- Crisp 1px pure black outer border (Cell / DandersFrames)
     target  = { 1.00, 0.96, 0.82, 1.00 }, -- Bright champagne-white target selection border
@@ -180,7 +187,7 @@ function PartyGridModel.ComputeGridGeometry(opts)
     }
 end
 
-function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
+function PartyGridModel.EvaluateUnitVisual(snap, playerCtx, opts)
     if type(snap) ~= "table" or snap.exists == false then
         return {
             visible = false,
@@ -188,15 +195,18 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         }
     end
 
+    local lockManaOpt = (type(opts) ~= "table") or (opts.lockMana ~= false)
+    local showHealPredictOpt = (type(opts) ~= "table") or (opts.showHealPredict ~= false)
     local rfm = ns.Domain and ns.Domain.RaidFrameModel
     local connected = (snap.connected ~= false)
     local isGhost = (snap.ghost == true)
     local isDead = (snap.dead == true) or (snap.alive == false)
     local hasRes = (snap.hasIncomingRes == true)
     local inRange = (snap.inRange ~= false)
+    local isAliveOnline = connected and (not isDead) and (not isGhost)
 
     local hpPct = nil
-    if not isDead and not isGhost and connected then
+    if isAliveOnline then
         if type(snap.hpPct) == "number" and snap.hpPct == snap.hpPct then
             hpPct = math_floor(ClampNumber(snap.hpPct, 0, 100, 100) + 0.5)
         else
@@ -206,15 +216,39 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         hpPct = 0
     end
 
-    local powerPct = ComputePct(snap.powerCur, snap.powerMax)
+    -- v6.16.0: Shapeshift Mana Bar Lock for Druid / Priest / Shaman
+    local isManaLockClass = (type(snap.classFile) == "string") and (PartyGridModel.MANA_LOCK_CLASSES[snap.classFile] == true)
+    local hasManaData = (type(snap.manaMax) == "number" and snap.manaMax > 0) or (snap.hasRawMana == true)
+    local powerLockedToMana = lockManaOpt and isAliveOnline and isManaLockClass and (snap.powerType ~= 0) and hasManaData
+
+    local powerPct
+    if powerLockedToMana then
+        powerPct = ComputePct(snap.manaCur, snap.manaMax)
+    else
+        powerPct = ComputePct(snap.powerCur, snap.powerMax)
+    end
     local hpRatio = (type(hpPct) == "number") and (hpPct / 100) or 1.0
     local powerRatio = (type(powerPct) == "number") and (powerPct / 100) or 0.0
 
+    -- v6.16.0: Pure non-secret incoming heal & absorb ratios (preview / non-secret fallback)
+    local healPredictRatio = 0.0
+    local absorbRatio = 0.0
+    if showHealPredictOpt and isAliveOnline and type(snap.hpMax) == "number" and snap.hpMax > 0 then
+        if type(snap.inHeal) == "number" and snap.inHeal == snap.inHeal and snap.inHeal > 0 then
+            healPredictRatio = ClampNumber(snap.inHeal / snap.hpMax, 0, 1, 0)
+        end
+        if type(snap.absorb) == "number" and snap.absorb == snap.absorb and snap.absorb > 0 then
+            absorbRatio = ClampNumber(snap.absorb / snap.hpMax, 0, 1, 0)
+        end
+    end
+
     local hpColor = PartyGridModel.GetClassColor(snap.classFile)
     local hpLossColor = PartyGridModel.GetLossColor(hpColor)
-    local powerColor = PartyGridModel.GetPowerColor(snap.powerType, snap.usesMana == true)
+    local effectivePowerType = powerLockedToMana and 0 or snap.powerType
+    local effectiveUsesMana = powerLockedToMana or (snap.usesMana == true)
+    local powerColor = PartyGridModel.GetPowerColor(effectivePowerType, effectiveUsesMana)
     local powerLossColor = PartyGridModel.GetLossColor(powerColor)
-    if (not connected) or isDead or isGhost then
+    if not isAliveOnline then
         hpColor = { 0.22, 0.23, 0.27 }
         hpLossColor = { 0.10, 0.11, 0.14 }
         powerRatio = 0
@@ -310,8 +344,8 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         borderColor = PartyGridModel.BORDER_COLORS.target
     end
 
-    -- Low mana flag (healer / mana user <= 20%)
-    local lowMana = (connected and (not isDead) and (not isGhost) and snap.usesMana == true
+    -- Low mana flag (healer / mana user <= 20%, including shapeshifted mana-locked hybrids)
+    local lowMana = (isAliveOnline and effectiveUsesMana
         and type(powerPct) == "number" and powerPct <= PartyGridModel.DEFAULT_LAYOUT.lowManaThresholdPct)
 
     -- Opacity (Cell standard outOfRangeAlpha = 0.45)
@@ -359,6 +393,10 @@ function PartyGridModel.EvaluateUnitVisual(snap, playerCtx)
         hpRatio = hpRatio,
         hpColor = hpColor,
         hpLossColor = hpLossColor,
+        showHealPredict = showHealPredictOpt,
+        healPredictRatio = healPredictRatio,
+        absorbRatio = absorbRatio,
+        powerLockedToMana = powerLockedToMana,
         powerPct = powerPct,
         powerRatio = powerRatio,
         powerColor = powerColor,
@@ -382,7 +420,7 @@ function PartyGridModel.BuildPreviewSnapshots()
         {
             exists = true, unit = "player", name = "철벽전사", classFile = "WARRIOR", role = "TANK",
             isLeader = true, raidTargetIndex = 6, connected = true, alive = true, dead = false, ghost = false, inRange = true,
-            hpCur = 10000, hpMax = 10000, powerType = 1, usesMana = false, powerCur = 72, powerMax = 100,
+            hpCur = 10000, hpMax = 10000, absorb = 2400, inHeal = 0, powerType = 1, usesMana = false, powerCur = 72, powerMax = 100,
             isTarget = false, threatStatus = 3, readyStatus = nil,
             helpfulAuras = {
                 { spellId = 17, name = "신의 권능: 보호막", icon = "Interface\\Icons\\Spell_Holy_PowerWordShield" },
@@ -393,7 +431,8 @@ function PartyGridModel.BuildPreviewSnapshots()
         {
             exists = true, unit = "party1", name = "빛의사제", classFile = "PRIEST", role = "HEALER",
             isLeader = false, connected = true, alive = true, dead = false, ghost = false, inRange = true,
-            hpCur = 6400, hpMax = 8000, powerType = 0, usesMana = true, powerCur = 5800, powerMax = 8000,
+            hpCur = 6400, hpMax = 8000, inHeal = 1400, absorb = 0, powerType = 0, usesMana = true, powerCur = 5800, powerMax = 8000,
+            manaCur = 5800, manaMax = 8000,
             isTarget = true, threatStatus = 0, readyStatus = nil,
             helpfulAuras = { { spellId = 1243, name = "신의 권능: 인내", icon = "Interface\\Icons\\Spell_Holy_WordFortitude" } },
             harmfulAuras = {}, aurasReadable = true,
@@ -401,7 +440,7 @@ function PartyGridModel.BuildPreviewSnapshots()
         {
             exists = true, unit = "party2", name = "냉기법사", classFile = "MAGE", role = "DAMAGER",
             isLeader = false, connected = true, alive = true, dead = false, ghost = false, inRange = true,
-            hpCur = 2500, hpMax = 7500, powerType = 0, usesMana = true, powerCur = 1200, powerMax = 8000,
+            hpCur = 2500, hpMax = 7500, inHeal = 2200, absorb = 1500, powerType = 0, usesMana = true, powerCur = 1200, powerMax = 8000,
             isTarget = false, threatStatus = 0, readyStatus = nil,
             helpfulAuras = {},
             harmfulAuras = { { dispelName = "Magic", name = "변이", icon = "Interface\\Icons\\Spell_Nature_Polymorph" } },

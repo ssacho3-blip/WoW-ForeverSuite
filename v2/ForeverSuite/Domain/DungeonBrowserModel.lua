@@ -46,6 +46,10 @@ function DungeonBrowserModel.FilterDungeons(dungeons, query, raidFilter)
                 modeOk = (d.isRaid ~= true)
             elseif raidFilter == "raid" then
                 modeOk = (d.isRaid == true)
+            elseif raidFilter == "raid10" then
+                modeOk = (d.isRaid == true and d.partySize == 10)
+            elseif raidFilter == "raid20" then
+                modeOk = (d.isRaid == true and d.partySize == 20)
             end
             if modeOk then
                 if q == "" then
@@ -422,4 +426,136 @@ function DungeonBrowserModel.EvaluateRollItem(itemID, itemLevel, equipSlot, equi
         verdict = verdict,
         tone = tone,
     }
+end
+
+-- v6.16.0: Pure shallow-copy + hotswap override helper (override > base; never mutates source pack tables)
+local function CloneWithPatch(row, patch)
+    local copy = {}
+    if type(row) == "table" then
+        for k, v in pairs(row) do
+            copy[k] = v
+        end
+    end
+    if type(patch) == "table" then
+        for k, v in pairs(patch) do
+            if k ~= "target" then
+                copy[k] = v
+            end
+        end
+    end
+    return copy
+end
+
+-- v6.16.0: Merge base compiled dungeons with Forever Tier 1 Raid pack + single-file hotswap overrides.
+function DungeonBrowserModel.MergeDungeons(baseDungeons, t1Dungeons, overrides)
+    local out = {}
+    local idxById = {}
+    local ovById = {}
+    for _, ov in ipairs(overrides or {}) do
+        if type(ov) == "table" and ov.target == "dungeon" and type(ov.id) == "string" and ov.id ~= "" then
+            ovById[ov.id] = ov
+        end
+    end
+    local function pushList(list)
+        for _, d in ipairs(list or {}) do
+            if type(d) == "table" and type(d.id) == "string" and d.id ~= "" then
+                local merged = ovById[d.id] and CloneWithPatch(d, ovById[d.id]) or d
+                local existingIdx = idxById[d.id]
+                if existingIdx then
+                    out[existingIdx] = merged
+                else
+                    out[#out + 1] = merged
+                    idxById[d.id] = #out
+                end
+            end
+        end
+    end
+    pushList(baseDungeons)
+    pushList(t1Dungeons)
+    return out
+end
+
+-- v6.16.0: Merge base compiled bosses with Forever Tier 1 Raid bosses + single-file hotswap overrides.
+function DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
+    local out = {}
+    local ovByBossKey = {}
+    local ovByDungeonOrder = {}
+    for _, ov in ipairs(overrides or {}) do
+        if type(ov) == "table" and ov.target == "boss" then
+            if type(ov.bossKey) == "string" and ov.bossKey ~= "" then
+                ovByBossKey[ov.bossKey] = ov
+            elseif type(ov.dungeonKey) == "string" and type(ov.order) == "number" then
+                ovByDungeonOrder[ov.dungeonKey .. "#" .. tostring(ov.order)] = ov
+            end
+        end
+    end
+    local seenKey = {}
+    local function pushList(list)
+        for _, b in ipairs(list or {}) do
+            if type(b) == "table" then
+                local patch = (type(b.bossKey) == "string" and ovByBossKey[b.bossKey])
+                    or ((type(b.dungeonKey) == "string" and type(b.order) == "number")
+                        and ovByDungeonOrder[b.dungeonKey .. "#" .. tostring(b.order)])
+                    or nil
+                local row = patch and CloneWithPatch(b, patch) or b
+                local dedupKey = (type(row.bossKey) == "string" and row.bossKey ~= "") and row.bossKey or nil
+                if dedupKey then
+                    if seenKey[dedupKey] then
+                        out[seenKey[dedupKey]] = row
+                    else
+                        out[#out + 1] = row
+                        seenKey[dedupKey] = #out
+                    end
+                else
+                    out[#out + 1] = row
+                end
+            end
+        end
+    end
+    pushList(baseBosses)
+    pushList(t1Bosses)
+    return out
+end
+
+-- v6.16.0: Merge base dungeon entrances with Forever Tier 1 Raid multi-entrance records + overrides.
+function DungeonBrowserModel.MergeEntrances(baseEntrances, t1Entrances, overrides)
+    local out = {}
+    local idxByKey = {}
+    local ovByKey = {}
+    for _, ov in ipairs(overrides or {}) do
+        if type(ov) == "table" and ov.target == "entrance" and type(ov.key) == "string" and ov.key ~= "" then
+            ovByKey[ov.key] = ov
+        end
+    end
+    local function pushList(list)
+        for _, e in ipairs(list or {}) do
+            if type(e) == "table" then
+                local k = tostring(e.dungeon or "") .. ":" .. tostring(e.key or "")
+                local patch = (type(e.key) == "string" and ovByKey[e.key]) or nil
+                local row = patch and CloneWithPatch(e, patch) or e
+                if k ~= ":" and idxByKey[k] then
+                    out[idxByKey[k]] = row
+                else
+                    out[#out + 1] = row
+                    if k ~= ":" then idxByKey[k] = #out end
+                end
+            end
+        end
+    end
+    pushList(baseEntrances)
+    pushList(t1Entrances)
+    return out
+end
+
+-- v6.16.0: Read verified 1.60.1 balance & dungeon quest XP hotfix metadata (Fail-Closed nil if pack unloaded).
+function DungeonBrowserModel.GetBalanceHotfixMeta(entries)
+    if type(entries) ~= "table" or #entries == 0 then
+        return nil
+    end
+    for _, r in ipairs(entries) do
+        if type(r) == "table" and r.id == "forever_1601_hotfix" then
+            return r
+        end
+    end
+    return type(entries[1]) == "table" and entries[1] or nil
 end

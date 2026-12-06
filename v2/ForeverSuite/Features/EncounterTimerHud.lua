@@ -22,10 +22,21 @@ ns.Features.EncounterTimerHud = EncounterTimerHud
 
 local function FindBossTip(encounterName)
     if type(encounterName) ~= "string" or encounterName == "" then return nil end
-    local pack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.dungeon_bosses
-    if type(pack) ~= "table" or type(pack.entries) ~= "table" then return nil end
-    for _, b in ipairs(pack.entries) do
-        if type(b) == "table" and b.title == encounterName and type(b.tip) == "string" and b.tip ~= "" then
+    local packs = _G.ForeverSuiteData and _G.ForeverSuiteData.packs
+    if type(packs) ~= "table" then return nil end
+    local baseBosses = (type(packs.dungeon_bosses) == "table" and type(packs.dungeon_bosses.entries) == "table")
+        and packs.dungeon_bosses.entries or nil
+    local t1Bosses = (type(packs.raid_t1_bosses) == "table" and type(packs.raid_t1_bosses.entries) == "table")
+        and packs.raid_t1_bosses.entries or nil
+    local overrides = (type(packs.raid_t1_overrides) == "table" and type(packs.raid_t1_overrides.entries) == "table")
+        and packs.raid_t1_overrides.entries or nil
+    local list = baseBosses
+    if ns.Domain and ns.Domain.DungeonBrowserModel and type(ns.Domain.DungeonBrowserModel.MergeBosses) == "function" then
+        list = ns.Domain.DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
+    end
+    if type(list) ~= "table" then return nil end
+    for _, b in ipairs(list) do
+        if type(b) == "table" and (b.title == encounterName or b.titleEn == encounterName) and type(b.tip) == "string" and b.tip ~= "" then
             return b.tip
         end
     end

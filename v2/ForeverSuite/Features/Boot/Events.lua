@@ -636,6 +636,18 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.PartyGridHud:RefreshUnit(unit)
         end
     end)
+    ns.Api.EventBus:OnEvent("v616:healPred", "UNIT_HEAL_PREDICTION", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if ns.Features.PartyGridHud and type(ns.Features.PartyGridHud.OnUnitHealPrediction) == "function" then
+            ns.Features.PartyGridHud:OnUnitHealPrediction(unit)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v616:absorbChanged", "UNIT_ABSORB_AMOUNT_CHANGED", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if ns.Features.PartyGridHud and type(ns.Features.PartyGridHud.OnUnitHealPrediction) == "function" then
+            ns.Features.PartyGridHud:OnUnitHealPrediction(unit)
+        end
+    end)
     ns.Api.EventBus:OnEvent("v614:roleChanged", "ROLE_CHANGED_INFORM", function()
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnGroupRosterUpdate()

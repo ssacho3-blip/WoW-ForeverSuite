@@ -208,6 +208,7 @@ end
 function DungeonBrowserPage:EnsureDataLoaded()
     local ok, st = ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_Dungeon")
     if not ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data")
         ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_BiS")
     end
     self.lastLoadStatus = st or (ok and "LOADED" or "LOAD_FAILED")
@@ -221,6 +222,24 @@ function DungeonBrowserPage:EnsureDataLoaded()
         end
     end
     return ok, st
+end
+
+function DungeonBrowserPage:GetMergedDungeonData()
+    local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
+    local model = ns.Domain and ns.Domain.DungeonBrowserModel
+    local baseD = (packs.dungeons and packs.dungeons.entries) or {}
+    local t1D = (packs.raid_t1_dungeons and packs.raid_t1_dungeons.entries) or {}
+    local baseB = (packs.dungeon_bosses and packs.dungeon_bosses.entries) or {}
+    local t1B = (packs.raid_t1_bosses and packs.raid_t1_bosses.entries) or {}
+    local baseE = (packs.dungeon_entrances and packs.dungeon_entrances.entries) or {}
+    local t1E = (packs.raid_t1_entrances and packs.raid_t1_entrances.entries) or {}
+    local ov = (packs.raid_t1_overrides and packs.raid_t1_overrides.entries) or {}
+    if model and type(model.MergeDungeons) == "function" then
+        return model.MergeDungeons(baseD, t1D, ov),
+            model.MergeBosses(baseB, t1B, ov),
+            model.MergeEntrances(baseE, t1E, ov)
+    end
+    return baseD, baseB, baseE
 end
 
 function DungeonBrowserPage:CollectActiveQuestTexts()
@@ -270,8 +289,7 @@ function DungeonBrowserPage:BuildLiveItemMetaForBosses(bosses)
 end
 
 function DungeonBrowserPage:ResolveCurrentChecklistDungeon()
-    local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
-    local dungeons = (packs.dungeons and packs.dungeons.entries) or {}
+    local dungeons = self:GetMergedDungeonData()
     if self.activeRun then
         local resolved = ns.Domain.DungeonChecklistModel.ResolveActiveDungeon(dungeons, {
             instanceID = self.activeRun.instanceID,
@@ -287,13 +305,11 @@ end
 function DungeonBrowserPage:SyncActiveBossLookup()
     local map = {}
     if self.activeRun then
-        local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
+        local _, allBosses = self:GetMergedDungeonData()
         local d = self:ResolveCurrentChecklistDungeon()
         if d then
             self.activeRun.dungeonKey = d.id
-            local bosses = ns.Domain.DungeonBrowserModel.GetBossesForDungeon(
-                packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, d
-            )
+            local bosses = ns.Domain.DungeonBrowserModel.GetBossesForDungeon(allBosses, d)
             for _, b in ipairs(bosses) do
                 if type(b.npcID) == "number" and b.npcID > 0 then
                     map[b.npcID] = b
@@ -588,10 +604,10 @@ function DungeonBrowserPage:EnsureQuickLootHud()
 end
 
 function DungeonBrowserPage:BuildCurrentChecklistViewModel(overrideDungeon, overrideDropFilter, overrideHideKilled, overrideExpandedNpcID)
-    local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
+    local _, allBosses = self:GetMergedDungeonData()
     local targetDungeon = overrideDungeon or self:ResolveCurrentChecklistDungeon()
     local bosses = targetDungeon and ns.Domain.DungeonBrowserModel.GetBossesForDungeon(
-        packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, targetDungeon
+        allBosses, targetDungeon
     ) or {}
     local gearSnap = ns.Api.GameAdapters.GetEquippedGearSnapshot()
     local liveMeta = self:BuildLiveItemMetaForBosses(bosses)
@@ -1029,11 +1045,9 @@ function DungeonBrowserPage:RecordBossKillCandidate(candidate)
     local src = tostring(candidate.source or "auto")
     local matched = npcID and self.activeBossByNpcID and self.activeBossByNpcID[npcID] or nil
     if not matched then
-        local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
+        local _, allBosses = self:GetMergedDungeonData()
         local d = self:ResolveCurrentChecklistDungeon()
-        local bosses = d and ns.Domain.DungeonBrowserModel.GetBossesForDungeon(
-            packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, d
-        ) or {}
+        local bosses = d and ns.Domain.DungeonBrowserModel.GetBossesForDungeon(allBosses, d) or {}
         local exactOnly = (src ~= "encounter" and src ~= "boss_kill")
         matched = ns.Domain.DungeonChecklistModel.MatchBossInList(bosses, { npcID = npcID, name = rawName }, { exactOnly = exactOnly })
     end
@@ -1355,9 +1369,20 @@ function DungeonBrowserPage:RenderRight()
         end
         local routeText = (d.note and d.note ~= "") and d.note or "월드맵에서 입구 위치를 확인하세요."
         local showEnt = (d.entranceNote and d.entranceNote ~= "" and d.entranceNote ~= routeText and d.entranceNote ~= "던전 입구")
+        local balPack = _G.ForeverSuiteData and (_G.ForeverSuiteData.balance1601 or (_G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.balance_1601))
+        local balMeta = (balPack and ns.Domain.DungeonBrowserModel.GetBalanceHotfixMeta)
+            and ns.Domain.DungeonBrowserModel.GetBalanceHotfixMeta(balPack.entries) or nil
+        local hotfixBlock = ""
+        if balMeta and (d.isRaid ~= true) and (type(d.questCount) == "number" and d.questCount > 0) and balMeta.dungeonQuestXpBoost then
+            hotfixBlock = "\n\n■ " .. tostring(balMeta.dungeonBadge or "1.60.1 던전 퀘스트 XP 상향 추천")
+                .. "\n" .. tostring(balMeta.summary or "")
+        elseif d.isForeverT1Raid and type(d.launchStatus) == "string" and d.launchStatus ~= "" then
+            hotfixBlock = "\n\n■ WoW 포에버 Tier 1 개방 상태\n" .. d.launchStatus
+        end
         local txt = "■ 위치 · 규모: " .. tostring(d.zone or "정보 없음")
             .. "\n\n■ 진입 루트 · 핵심 팁\n" .. routeText
             .. (showEnt and ("\n\n■ 입구 상세 안내\n" .. d.entranceNote) or "")
+            .. hotfixBlock
         self.overviewBody:SetText(txt)
         self.overviewBody:Show()
         if type(d.mapID) == "number" and type(d.x) == "number" and type(d.y) == "number" then
@@ -1406,7 +1431,8 @@ function DungeonBrowserPage:RenderRight()
                 if self.mapPrevBtn then if #pages > 1 then self.mapPrevBtn:Show() else self.mapPrevBtn:Hide() end end
                 if self.mapNextBtn then if #pages > 1 then self.mapNextBtn:Show() else self.mapNextBtn:Hide() end end
                 local pins = ns.Domain.DungeonBrowserModel.ParseBossPins(pg.bossPinsCsv)
-                local bosses = ns.Domain.DungeonBrowserModel.GetBossesForDungeon(packs.dungeon_bosses and packs.dungeon_bosses.entries or {}, d)
+                local _, allBosses = self:GetMergedDungeonData()
+                local bosses = ns.Domain.DungeonBrowserModel.GetBossesForDungeon(allBosses, d)
                 local mapW, mapH = 340, 340
                 for idx = 1, math_min(#pins, #self.mapPinButtons) do
                     local pin = pins[idx]
@@ -1642,10 +1668,14 @@ function DungeonBrowserPage:RenderRight()
         end
 
     elseif self.activeTab == "entrances" then
-        local allEnt = packs.dungeon_entrances and packs.dungeon_entrances.entries or {}
+        local _, _, allEnt = self:GetMergedDungeonData()
         local matched = {}
         for _, ent in ipairs(allEnt) do
-            if type(ent) == "table" and ((d.instance and ent.instance == d.instance) or (d.title and ent.dungeon == d.title)) then
+            if type(ent) == "table" and (
+                (type(d.instance) == "number" and d.instance > 0 and ent.instance == d.instance)
+                or (type(d.id) == "string" and d.id ~= "" and (ent.dungeonKey == d.id or ent.key == d.id))
+                or (d.title and ent.dungeon == d.title)
+            ) then
                 matched[#matched + 1] = ent
             end
         end
@@ -1839,8 +1869,7 @@ end
 function DungeonBrowserPage:RenderLeft(query)
     if not self.host then return end
     self.lastQuery = query or ""
-    local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
-    local allD = packs.dungeons and packs.dungeons.entries or {}
+    local allD = self:GetMergedDungeonData()
     local filtered = ns.Domain.DungeonBrowserModel.FilterDungeons(allD, self.lastQuery, self.raidFilter)
     local pLv = ns.Api.GameAdapters.GetPlayerLevel()
     if self.selectedDungeon then

@@ -264,6 +264,58 @@ function PartyUnitButtonFactory:EnsureButtons()
         end
         btn._hpBar = hpBar
 
+        -- v6.16.0: 12.1 Secret-Safe Incoming Heal Prediction StatusBar (sleek 6px emerald strip above power bar)
+        local healPredBar = CreateFrame("StatusBar", nil, btn)
+        healPredBar:SetPoint("BOTTOMLEFT", 1, 5)
+        healPredBar:SetPoint("BOTTOMRIGHT", -1, 5)
+        healPredBar:SetHeight(6)
+        if type(btn.GetFrameLevel) == "function" and type(healPredBar.SetFrameLevel) == "function" then
+            pcall(healPredBar.SetFrameLevel, healPredBar, (btn:GetFrameLevel() or 1) + 2)
+        end
+        if type(healPredBar.SetStatusBarTexture) == "function" then
+            pcall(healPredBar.SetStatusBarTexture, healPredBar, barTex)
+        end
+        if type(healPredBar.SetMinMaxValues) == "function" then
+            pcall(healPredBar.SetMinMaxValues, healPredBar, 0, 1)
+        end
+        if type(healPredBar.SetValue) == "function" then
+            pcall(healPredBar.SetValue, healPredBar, 0)
+        end
+        if type(healPredBar.SetStatusBarColor) == "function" then
+            pcall(healPredBar.SetStatusBarColor, healPredBar, 0.22, 0.94, 0.46, 0.65)
+        end
+        if type(healPredBar.EnableMouse) == "function" then
+            healPredBar:EnableMouse(false)
+        end
+        healPredBar:Hide()
+        btn._healPredBar = healPredBar
+
+        -- v6.16.0: 12.1 Secret-Safe Damage Absorb / Shield StatusBar (crisp 4px cyan top accent bar)
+        local absorbBar = CreateFrame("StatusBar", nil, btn)
+        absorbBar:SetPoint("TOPLEFT", 1, -1)
+        absorbBar:SetPoint("TOPRIGHT", -1, -1)
+        absorbBar:SetHeight(4)
+        if type(btn.GetFrameLevel) == "function" and type(absorbBar.SetFrameLevel) == "function" then
+            pcall(absorbBar.SetFrameLevel, absorbBar, (btn:GetFrameLevel() or 1) + 2)
+        end
+        if type(absorbBar.SetStatusBarTexture) == "function" then
+            pcall(absorbBar.SetStatusBarTexture, absorbBar, barTex)
+        end
+        if type(absorbBar.SetMinMaxValues) == "function" then
+            pcall(absorbBar.SetMinMaxValues, absorbBar, 0, 1)
+        end
+        if type(absorbBar.SetValue) == "function" then
+            pcall(absorbBar.SetValue, absorbBar, 0)
+        end
+        if type(absorbBar.SetStatusBarColor) == "function" then
+            pcall(absorbBar.SetStatusBarColor, absorbBar, 0.35, 0.86, 1.00, 0.78)
+        end
+        if type(absorbBar.EnableMouse) == "function" then
+            absorbBar:EnableMouse(false)
+        end
+        absorbBar:Hide()
+        btn._absorbBar = absorbBar
+
         -- 3px slim power bar track + native StatusBar (with 1px pure black gap above via y=4)
         local pwrLoss = btn:CreateTexture(nil, "BACKGROUND", nil, 1)
         pwrLoss:SetPoint("BOTTOMLEFT", btn, "BOTTOMLEFT", 1, 1)
@@ -591,7 +643,70 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
         end
     end
 
-    -- 3px slim power bar + darkened power-loss track
+    -- v6.16.0: 12.1 Secret-Safe Incoming Heal & Absorb Prediction StatusBars (ZERO Lua arithmetic on Secret Values!)
+    local isAliveVis = (visual.statusKind ~= "dead" and visual.statusKind ~= "ghost" and visual.statusKind ~= "offline")
+    local wantPred = (visual.showHealPredict ~= false) and isAliveVis
+    local isSecretFn = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    local healPredBar = btn._healPredBar
+    if healPredBar then
+        if wantPred then
+            local appliedRawHeal = false
+            local rawHealZero = false
+            if type(liveRaw) == "table" and type(liveRaw.inHeal) ~= "nil" and type(liveRaw.hpMax) ~= "nil" then
+                if (not isSecretFn or not isSecretFn(liveRaw.inHeal)) and type(liveRaw.inHeal) == "number" and liveRaw.inHeal <= 0 then
+                    rawHealZero = true
+                elseif type(healPredBar.SetMinMaxValues) == "function" and type(healPredBar.SetValue) == "function" then
+                    local ok1 = pcall(healPredBar.SetMinMaxValues, healPredBar, 0, liveRaw.hpMax)
+                    local ok2 = ok1 and pcall(healPredBar.SetValue, healPredBar, liveRaw.inHeal)
+                    appliedRawHeal = ok2 == true
+                end
+            end
+            if appliedRawHeal then
+                healPredBar:Show()
+            elseif (not rawHealZero) and type(visual.healPredictRatio) == "number" and visual.healPredictRatio > 0 then
+                if type(healPredBar.SetMinMaxValues) == "function" then pcall(healPredBar.SetMinMaxValues, healPredBar, 0, 1) end
+                if type(healPredBar.SetValue) == "function" then pcall(healPredBar.SetValue, healPredBar, visual.healPredictRatio) end
+                healPredBar:Show()
+            else
+                if type(healPredBar.SetValue) == "function" then pcall(healPredBar.SetValue, healPredBar, 0) end
+                healPredBar:Hide()
+            end
+        else
+            if type(healPredBar.SetValue) == "function" then pcall(healPredBar.SetValue, healPredBar, 0) end
+            healPredBar:Hide()
+        end
+    end
+    local absorbBar = btn._absorbBar
+    if absorbBar then
+        if wantPred then
+            local appliedRawAbsorb = false
+            local rawAbsorbZero = false
+            if type(liveRaw) == "table" and type(liveRaw.absorb) ~= "nil" and type(liveRaw.hpMax) ~= "nil" then
+                if (not isSecretFn or not isSecretFn(liveRaw.absorb)) and type(liveRaw.absorb) == "number" and liveRaw.absorb <= 0 then
+                    rawAbsorbZero = true
+                elseif type(absorbBar.SetMinMaxValues) == "function" and type(absorbBar.SetValue) == "function" then
+                    local ok1 = pcall(absorbBar.SetMinMaxValues, absorbBar, 0, liveRaw.hpMax)
+                    local ok2 = ok1 and pcall(absorbBar.SetValue, absorbBar, liveRaw.absorb)
+                    appliedRawAbsorb = ok2 == true
+                end
+            end
+            if appliedRawAbsorb then
+                absorbBar:Show()
+            elseif (not rawAbsorbZero) and type(visual.absorbRatio) == "number" and visual.absorbRatio > 0 then
+                if type(absorbBar.SetMinMaxValues) == "function" then pcall(absorbBar.SetMinMaxValues, absorbBar, 0, 1) end
+                if type(absorbBar.SetValue) == "function" then pcall(absorbBar.SetValue, absorbBar, visual.absorbRatio) end
+                absorbBar:Show()
+            else
+                if type(absorbBar.SetValue) == "function" then pcall(absorbBar.SetValue, absorbBar, 0) end
+                absorbBar:Hide()
+            end
+        else
+            if type(absorbBar.SetValue) == "function" then pcall(absorbBar.SetValue, absorbBar, 0) end
+            absorbBar:Hide()
+        end
+    end
+
+    -- 3px slim power bar + darkened power-loss track (respects v6.16.0 Shapeshift Mana Lock)
     local pc = visual.powerColor or { 0.14, 0.54, 0.98 }
     local plc = visual.powerLossColor or { 0.04, 0.06, 0.10 }
     if btn._pwrLoss then
@@ -603,12 +718,23 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
             pcall(pwrBar.SetStatusBarColor, pwrBar, pc[1], pc[2], pc[3], 1.0)
         end
         local appliedRawPwr = false
-        if type(liveRaw) == "table" and type(liveRaw.powerCur) ~= "nil" and type(liveRaw.powerMax) ~= "nil"
-            and visual.statusKind ~= "dead" and visual.statusKind ~= "ghost" and visual.statusKind ~= "offline"
+        local rawPCur = nil
+        local rawPMax = nil
+        if type(liveRaw) == "table" then
+            if visual.powerLockedToMana and type(liveRaw.manaCur) ~= "nil" and type(liveRaw.manaMax) ~= "nil" then
+                rawPCur = liveRaw.manaCur
+                rawPMax = liveRaw.manaMax
+            elseif type(liveRaw.powerCur) ~= "nil" and type(liveRaw.powerMax) ~= "nil" then
+                rawPCur = liveRaw.powerCur
+                rawPMax = liveRaw.powerMax
+            end
+        end
+        if type(rawPCur) ~= "nil" and type(rawPMax) ~= "nil"
+            and isAliveVis
             and type(pwrBar.SetMinMaxValues) == "function" and type(pwrBar.SetValue) == "function"
         then
-            local ok1 = pcall(pwrBar.SetMinMaxValues, pwrBar, 0, liveRaw.powerMax)
-            local ok2 = ok1 and pcall(pwrBar.SetValue, pwrBar, liveRaw.powerCur)
+            local ok1 = pcall(pwrBar.SetMinMaxValues, pwrBar, 0, rawPMax)
+            local ok2 = ok1 and pcall(pwrBar.SetValue, pwrBar, rawPCur)
             appliedRawPwr = ok2 == true
         end
         if not appliedRawPwr then

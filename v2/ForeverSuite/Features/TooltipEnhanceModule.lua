@@ -215,7 +215,15 @@ function TooltipEnhanceModule:EnsureIndexes()
     if wantBossDrops and ns.Domain and ns.Domain.DungeonChecklistModel
         and type(packs.dungeon_bosses) == "table" and type(packs.dungeon_bosses.entries) == "table"
     then
-        self.bossIndex = ns.Domain.DungeonChecklistModel.BuildBossIndex(packs.dungeon_bosses.entries)
+        local mergedBosses = packs.dungeon_bosses.entries
+        if ns.Domain.DungeonBrowserModel and type(ns.Domain.DungeonBrowserModel.MergeBosses) == "function" then
+            mergedBosses = ns.Domain.DungeonBrowserModel.MergeBosses(
+                packs.dungeon_bosses.entries,
+                packs.raid_t1_bosses and packs.raid_t1_bosses.entries or nil,
+                packs.raid_t1_overrides and packs.raid_t1_overrides.entries or nil
+            )
+        end
+        self.bossIndex = ns.Domain.DungeonChecklistModel.BuildBossIndex(mergedBosses)
         if type(packs.dungeon_loot) == "table" and type(packs.dungeon_loot.entries) == "table" and ns.Domain.DungeonBrowserModel then
             self.bossLootByID = ns.Domain.DungeonBrowserModel.IndexLootByItemID(packs.dungeon_loot.entries)
         end

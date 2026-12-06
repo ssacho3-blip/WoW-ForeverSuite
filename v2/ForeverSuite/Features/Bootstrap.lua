@@ -327,6 +327,10 @@ function Bootstrap:Init()
             if ns.Features.PartyGridHud then
                 ns.Features.PartyGridHud:SyncLayout()
             end
+        elseif sec == "combat" and (key == "partyGridShowHealPredict" or key == "partyGridLockMana") then
+            if ns.Features.PartyGridHud then
+                ns.Features.PartyGridHud:RefreshVisuals(false)
+            end
         elseif sec == "combat" and (key == "enhanceUnitRaidFrames" or key == "raidLowHealthGlow" or key == "raidFullHpFade"
             or key == "raidRangeFade" or key == "playerDispelGlow" or key == "targetCombatIcon" or key == "personalTargetedCastAlert"
             or key == "raidPartyBuffMissing" or key == "raidPartyDispelAlert" or key == "raidPartyStatusTags" or key == "raidPartyCornerAuras"

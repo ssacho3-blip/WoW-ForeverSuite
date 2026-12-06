@@ -19,6 +19,7 @@ local math_floor = math.floor
 local ANCHOR_W = 128
 local ANCHOR_H = 16
 local RANGE_TICK_SEC = 0.50
+local HEAL_PRED_THROTTLE_SEC = 0.10
 local RAID_MARK_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
 
 local PartyGridHud = {
@@ -30,6 +31,7 @@ local PartyGridHud = {
     markBtns = {},
     previewMode = false,
     rangeTicker = nil,
+    _healPredAt = {},
     playerCtx = { partyBuffSpec = nil, dispelSet = {} },
 }
 ns.Features.PartyGridHud = PartyGridHud
@@ -119,7 +121,7 @@ local function MaskPlainNumber(v)
     return nil
 end
 
-local function CollectRawLiveBars(unit)
+local function CollectRawLiveBars(unit, wantHealPredict, wantManaLock)
     local raw = {}
     if type(_G.UnitHealth) == "function" and type(_G.UnitHealthMax) == "function" then
         local okC, hc = pcall(_G.UnitHealth, unit)
@@ -138,7 +140,33 @@ local function CollectRawLiveBars(unit)
             raw.powerMax = pm
         end
     end
+    local ga = ns.Api and ns.Api.GameAdapters
+    if wantManaLock and ga and type(ga.CollectRawUnitMana) == "function" then
+        local mc, mm = ga.CollectRawUnitMana(unit)
+        if type(mc) ~= "nil" and type(mm) ~= "nil" then
+            raw.manaCur = mc
+            raw.manaMax = mm
+        end
+    end
+    if wantHealPredict and ga and type(ga.CollectRawHealPrediction) == "function" then
+        local pred = ga.CollectRawHealPrediction(unit)
+        if type(pred) == "table" then
+            if type(pred.inHeal) ~= "nil" then
+                raw.inHeal = pred.inHeal
+            end
+            if type(pred.absorb) ~= "nil" then
+                raw.absorb = pred.absorb
+            end
+        end
+    end
     return raw
+end
+
+local function GetVisualEvalOptions()
+    return {
+        lockMana = ns.Api.ProfileStore:Get("combat", "partyGridLockMana") ~= false,
+        showHealPredict = ns.Api.ProfileStore:Get("combat", "partyGridShowHealPredict") ~= false,
+    }
 end
 
 local function CollectLiveUnitSnapshot(unit, auraCache, rescanAuras)
@@ -196,6 +224,8 @@ local function CollectLiveUnitSnapshot(unit, auraCache, rescanAuras)
         usesMana = snap.usesMana == true,
         powerCur = MaskPlainNumber(snap.powerCur),
         powerMax = MaskPlainNumber(snap.powerMax),
+        manaCur = MaskPlainNumber(snap.manaCur),
+        manaMax = MaskPlainNumber(snap.manaMax),
         isTarget = SafeReadIsTarget(unit),
         threatStatus = SafeReadThreatStatus(unit),
         hasIncomingRes = SafeReadIncomingRes(unit),
@@ -611,6 +641,7 @@ function PartyGridHud:RefreshVisuals(rescanAuras)
     local model = ns.Domain.PartyGridModel
     local updated = 0
 
+    local evalOpts = GetVisualEvalOptions()
     if self.previewMode then
         local snaps = model.BuildPreviewSnapshots()
         local pCtx = self.playerCtx
@@ -618,7 +649,7 @@ function PartyGridHud:RefreshVisuals(rescanAuras)
             pCtx = PREVIEW_FALLBACK_CTX
         end
         for i = 1, #snaps do
-            local vis = model.EvaluateUnitVisual(snaps[i], pCtx)
+            local vis = model.EvaluateUnitVisual(snaps[i], pCtx, evalOpts)
             if factory:RenderSlotVisual(i, vis) then
                 updated = updated + 1
             end
@@ -636,8 +667,11 @@ function PartyGridHud:RefreshVisuals(rescanAuras)
         local unit = model.SLOTS[i]
         local snap = CollectLiveUnitSnapshot(unit, self._auraCache, doAuras)
         if snap and snap.exists then
-            local vis = model.EvaluateUnitVisual(snap, self.playerCtx)
-            local liveRaw = CollectRawLiveBars(unit)
+            local liveRaw = CollectRawLiveBars(unit, evalOpts.showHealPredict, evalOpts.lockMana)
+            if type(liveRaw.manaCur) ~= "nil" and type(liveRaw.manaMax) ~= "nil" then
+                snap.hasRawMana = true
+            end
+            local vis = model.EvaluateUnitVisual(snap, self.playerCtx, evalOpts)
             if factory:RenderSlotVisual(i, vis, liveRaw) then
                 updated = updated + 1
             end
@@ -657,13 +691,17 @@ function PartyGridHud:RefreshUnit(unit, rescanAuras)
     self:ResolvePlayerContext()
     self._auraCache = self._auraCache or {}
     local doAuras = (rescanAuras == true)
+    local evalOpts = GetVisualEvalOptions()
     local slots = ns.Domain.PartyGridModel.SLOTS
     for i = 1, #slots do
         if slots[i] == unit then
             local snap = CollectLiveUnitSnapshot(unit, self._auraCache, doAuras)
             if snap and snap.exists then
-                local vis = ns.Domain.PartyGridModel.EvaluateUnitVisual(snap, self.playerCtx)
-                local liveRaw = CollectRawLiveBars(unit)
+                local liveRaw = CollectRawLiveBars(unit, evalOpts.showHealPredict, evalOpts.lockMana)
+                if type(liveRaw.manaCur) ~= "nil" and type(liveRaw.manaMax) ~= "nil" then
+                    snap.hasRawMana = true
+                end
+                local vis = ns.Domain.PartyGridModel.EvaluateUnitVisual(snap, self.playerCtx, evalOpts)
                 if ns.Secure.PartyUnitButtonFactory:RenderSlotVisual(i, vis, liveRaw) then
                     return 1
                 end
@@ -672,6 +710,25 @@ function PartyGridHud:RefreshUnit(unit, rescanAuras)
         end
     end
     return 0
+end
+
+-- v6.16.0: Throttled (0.1s per-unit) heal/absorb prediction event handler (ZERO aura rescan!)
+function PartyGridHud:OnUnitHealPrediction(unit)
+    if ns.Api.SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
+        return 0
+    end
+    if ns.Api.ProfileStore:Get("combat", "partyGridShowHealPredict") == false then
+        return 0
+    end
+    local ga = ns.Api and ns.Api.GameAdapters
+    local now = (ga and type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
+    self._healPredAt = self._healPredAt or {}
+    local prev = self._healPredAt[unit]
+    if type(prev) == "number" and now > 0 and (now - prev) < HEAL_PRED_THROTTLE_SEC then
+        return 0
+    end
+    self._healPredAt[unit] = now
+    return self:RefreshUnit(unit, false)
 end
 
 function PartyGridHud:ToggleOrientation()
