@@ -1732,21 +1732,35 @@ end
 -- v6.13.0: Zero-Taint OOC suppression for Blizzard default PartyFrame / CompactPartyFrame / PartyMemberFrame1..4
 -- when ForeverSuite's independent Cell/IRF3 PartyGridHud is active (never calls SetScript or mutates frame fields).
 local hookedPartySuppress = setmetatable({}, { __mode = "k" })
+local suppressedPartyFrames = setmetatable({}, { __mode = "k" })
 
 local function IsFrameObject(frame)
     local t = type(frame)
     return t == "table" or t == "userdata"
 end
 
-local function ApplyFrameHideState(frame, hidden)
+local function HideOwnPartyOverlays()
+    for f, ov in pairs(overlayByFrame) do
+        if ov and ov.holder and IsPartyStyleFrame(f, ov.fallbackUnit) then
+            pcall(ov.holder.Hide, ov.holder)
+        end
+    end
+end
+
+local function ApplyFrameHideState(frame, hidden, allowMouseMutation)
     if (not IsFrameObject(frame)) or SafeIsForbidden(frame) then
         return false
     end
     if type(frame.SetAlpha) == "function" then
         pcall(frame.SetAlpha, frame, hidden and 0 or 1)
     end
-    if type(frame.EnableMouse) == "function" then
+    if allowMouseMutation ~= false and type(frame.EnableMouse) == "function" then
         pcall(frame.EnableMouse, frame, not hidden)
+    end
+    if hidden then
+        suppressedPartyFrames[frame] = true
+    else
+        suppressedPartyFrames[frame] = nil
     end
     -- v6.13.2: Also hide/restore any UIParent-parented Cell-Lite sibling overlay attached to this Blizzard party frame!
     local ov = overlayByFrame[frame]
@@ -1767,8 +1781,11 @@ local function HookSuppressOnce(frame)
         return
     end
     hookedPartySuppress[frame] = true
-    pcall(frame.HookScript, frame, "OnShow", function()
+    pcall(frame.HookScript, frame, "OnShow", function(fr)
         if UnitRaidFrameAdapter.blizzardPartyHidden then
+            -- SetAlpha(0) and hiding addon-owned overlays are 100% combat-legal (prevents mid-combat pop-back!)
+            ApplyFrameHideState(fr, true, false)
+            HideOwnPartyOverlays()
             if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
                 UnitRaidFrameAdapter:SetBlizzardPartyHidden(true)
             else
@@ -1779,17 +1796,31 @@ local function HookSuppressOnce(frame)
 end
 
 ApplyBlizzardPartyHiddenNow = function(hidden)
-    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+    local inCombat = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat()
+    if hidden then
+        -- Always hide addon-owned party overlays immediately (combat-legal!)
+        HideOwnPartyOverlays()
+    end
+    if inCombat then
+        -- Combat-legal top-level container alpha suppression prevents mid-combat pop-back of pooled frames
+        if hidden then
+            if IsFrameObject(_G.PartyFrame) and not SafeIsForbidden(_G.PartyFrame) then
+                ApplyFrameHideState(_G.PartyFrame, true, false)
+            end
+            if IsFrameObject(_G.CompactPartyFrame) and not SafeIsForbidden(_G.CompactPartyFrame) then
+                ApplyFrameHideState(_G.CompactPartyFrame, true, false)
+            end
+        end
         return false
     end
     local pf = _G.PartyFrame
     if IsFrameObject(pf) and not SafeIsForbidden(pf) then
-        ApplyFrameHideState(pf, hidden)
+        ApplyFrameHideState(pf, hidden, true)
         if hidden then HookSuppressOnce(pf) end
         for i = 1, 4 do
             local mem = pf["MemberFrame" .. tostring(i)]
             if IsFrameObject(mem) then
-                ApplyFrameHideState(mem, hidden)
+                ApplyFrameHideState(mem, hidden, true)
                 if hidden then HookSuppressOnce(mem) end
             end
         end
@@ -1801,7 +1832,7 @@ ApplyBlizzardPartyHiddenNow = function(hidden)
                 pcall(function()
                     for mf in iter, state, initVal do
                         if IsFrameObject(mf) and not SafeIsForbidden(mf) then
-                            ApplyFrameHideState(mf, hidden)
+                            ApplyFrameHideState(mf, hidden, true)
                             if hidden then HookSuppressOnce(mf) end
                         end
                     end
@@ -1811,18 +1842,18 @@ ApplyBlizzardPartyHiddenNow = function(hidden)
     end
     local cpf = _G.CompactPartyFrame
     if IsFrameObject(cpf) and not SafeIsForbidden(cpf) then
-        ApplyFrameHideState(cpf, hidden)
+        ApplyFrameHideState(cpf, hidden, true)
         if hidden then HookSuppressOnce(cpf) end
         if IsFrameObject(_G.CompactPartyFrameTitle) then
-            ApplyFrameHideState(_G.CompactPartyFrameTitle, hidden)
+            ApplyFrameHideState(_G.CompactPartyFrameTitle, hidden, true)
         end
         if IsFrameObject(_G.CompactPartyFrameBorderFrame) then
-            ApplyFrameHideState(_G.CompactPartyFrameBorderFrame, hidden)
+            ApplyFrameHideState(_G.CompactPartyFrameBorderFrame, hidden, true)
         end
         for i = 1, 5 do
             local mem = _G["CompactPartyFrameMember" .. tostring(i)]
             if IsFrameObject(mem) then
-                ApplyFrameHideState(mem, hidden)
+                ApplyFrameHideState(mem, hidden, true)
                 if hidden then HookSuppressOnce(mem) end
             end
         end
@@ -1830,16 +1861,18 @@ ApplyBlizzardPartyHiddenNow = function(hidden)
     for i = 1, 4 do
         local leg = _G["PartyMemberFrame" .. tostring(i)]
         if IsFrameObject(leg) then
-            ApplyFrameHideState(leg, hidden)
+            ApplyFrameHideState(leg, hidden, true)
             if hidden then HookSuppressOnce(leg) end
         end
     end
-    -- Sweep any previously-attached party overlays in overlayByFrame so zero ghost overlays remain floating
-    if hidden then
-        for f, ov in pairs(overlayByFrame) do
-            if ov and ov.holder and IsPartyStyleFrame(f, ov.fallbackUnit) then
-                pcall(ov.holder.Hide, ov.holder)
-            end
+    -- Symmetric restore of every frame previously suppressed (even if pool changed)
+    if not hidden then
+        local toRestore = {}
+        for f in pairs(suppressedPartyFrames) do
+            toRestore[#toRestore + 1] = f
+        end
+        for i = 1, #toRestore do
+            ApplyFrameHideState(toRestore[i], false, true)
         end
     end
     return true
@@ -1849,6 +1882,8 @@ function UnitRaidFrameAdapter:SetBlizzardPartyHidden(hidden)
     local wantHide = (hidden == true)
     self.blizzardPartyHidden = wantHide
     if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        -- Apply combat-legal immediate alpha + addon-overlay suppression right away, defer EnableMouse/pool sweep
+        ApplyBlizzardPartyHiddenNow(wantHide)
         if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
             ns.Secure.CombatQueue:RunOrDefer("raid:hideBlizzParty", function()
                 ApplyBlizzardPartyHiddenNow(UnitRaidFrameAdapter.blizzardPartyHidden == true)

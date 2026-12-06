@@ -469,23 +469,25 @@ function PartyGridHud:SyncLayout()
         local anchorPt = effAnchor.point or "TOPLEFT"
         local anchorRel = effAnchor.relPoint or "TOPLEFT"
         local sc = effAnchor.scale or 1.0
-        if self.anchorFrame and type(self.anchorFrame.GetLeft) == "function" and type(self.anchorFrame.GetTop) == "function"
-            and _G.UIParent and type(_G.UIParent.GetHeight) == "function"
+        -- pinTop=true guarantees effAnchor is TOPLEFT in anchorFrame's exact coordinate space (zero scale/edge drift);
+        -- only fall back to live GetLeft/GetTop conversion if a legacy non-TOPLEFT anchor is loaded.
+        if anchorPt ~= "TOPLEFT" and self.anchorFrame
+            and type(self.anchorFrame.GetLeft) == "function" and type(self.anchorFrame.GetTop) == "function"
+            and _G.UIParent and type(_G.UIParent.GetTop) == "function" and type(_G.UIParent.GetLeft) == "function"
         then
             local okL, l = pcall(self.anchorFrame.GetLeft, self.anchorFrame)
             local okT, t = pcall(self.anchorFrame.GetTop, self.anchorFrame)
-            local okH, uiH = pcall(_G.UIParent.GetHeight, _G.UIParent)
-            if okL and okT and okH
-                and (not ns.Api.SafeAPI.IsSecret(l)) and (not ns.Api.SafeAPI.IsSecret(t)) and (not ns.Api.SafeAPI.IsSecret(uiH))
-                and type(l) == "number" and type(t) == "number" and type(uiH) == "number" and uiH > 0 and l > 0 and t > 0
+            local okUL, uL = pcall(_G.UIParent.GetLeft, _G.UIParent)
+            local okUT, uT = pcall(_G.UIParent.GetTop, _G.UIParent)
+            if okL and okT and okUL and okUT
+                and (not ns.Api.SafeAPI.IsSecret(l)) and (not ns.Api.SafeAPI.IsSecret(t))
+                and (not ns.Api.SafeAPI.IsSecret(uL)) and (not ns.Api.SafeAPI.IsSecret(uT))
+                and type(l) == "number" and type(t) == "number" and type(uL) == "number" and type(uT) == "number"
             then
-                local effSc = (type(self.anchorFrame.GetScale) == "function" and self.anchorFrame:GetScale()) or sc
-                if type(effSc) ~= "number" or effSc <= 0 then effSc = 1.0 end
                 anchorPt = "TOPLEFT"
                 anchorRel = "TOPLEFT"
-                anchorX = l
-                anchorY = t - (uiH / effSc)
-                sc = effSc
+                anchorX = l - uL
+                anchorY = t - uT
             end
         end
         ns.Secure.PartyUnitButtonFactory:ApplyLayout({

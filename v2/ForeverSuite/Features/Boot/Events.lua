@@ -448,6 +448,9 @@ function ns.Features.Boot.WireEvents(ctx)
         elseif ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitStatus(unit)
         end
+        if ns.Features.PartyGridHud then
+            ns.Features.PartyGridHud:RefreshUnit(unit)
+        end
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnUnitMayHaveDied) == "function" then
             ns.Features.DungeonBrowserPage:OnUnitMayHaveDied(unit, true)
         end
@@ -599,6 +602,35 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitHealth(unit)
+        end
+        if ns.Features.PartyGridHud then
+            ns.Features.PartyGridHud:RefreshUnit(unit)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v614:unitName", "UNIT_NAME_UPDATE", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if ns.Features.PartyGridHud then
+            ns.Features.PartyGridHud:RefreshUnit(unit)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v614:rolesAssigned", "PLAYER_ROLES_ASSIGNED", function()
+        if ns.Features.PartyGridHud then
+            ns.Features.PartyGridHud:RefreshVisuals()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v614:roleChanged", "ROLE_CHANGED_INFORM", function()
+        if ns.Features.PartyGridHud then
+            ns.Features.PartyGridHud:RefreshVisuals()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v614:uiScale", "UI_SCALE_CHANGED", function()
+        if ns.Features.PartyGridHud then
+            ns.Features.PartyGridHud:SyncLayout()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v614:displaySize", "DISPLAY_SIZE_CHANGED", function()
+        if ns.Features.PartyGridHud then
+            ns.Features.PartyGridHud:SyncLayout()
         end
     end)
     ns.Api.EventBus:OnEvent("v2:enchant", "WEAPON_ENCHANT_CHANGED", function()

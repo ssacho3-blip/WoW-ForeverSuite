@@ -288,4 +288,76 @@ do
     _G.UIErrorsFrame = origUIErrors
 end
 
-print("PASS: 63_v613_party_grid_and_mini_toolbar (Cell/IRF3 PartyGrid, SecureUnitButtonTemplate, Mini Toolbar, OOC Hide & v6.13.1 Quest Fixes verified)")
+--------------------------------------------------------------------------------
+-- 9. v6.14.1 Dual-Family Code Review Hardening Regressions
+--------------------------------------------------------------------------------
+do
+    -- 9.1 PartyUnitButtonFactory:EnsureButtons defers creation during combat (Zero-Taint /reload-in-combat)
+    local Factory = ns.Secure.PartyUnitButtonFactory
+    local origInCombat = _G.InCombatLockdown
+    _G.InCombatLockdown = function() return true end
+    local savedButtons = Factory.buttons
+    Factory.buttons = {}
+    local deferred = Factory:EnsureButtons()
+    assertEq(#deferred, 0, "EnsureButtons does not allocate SecureUnitButtons during combat")
+    Factory.buttons = savedButtons
+    _G.InCombatLockdown = origInCombat
+
+    -- 9.2 Center-icon exclusivity: _rezTex yields when readyStatus is active, shows when clear
+    local btn = Factory:EnsureButtons()[1]
+    Factory:RenderSlotVisual(1, {
+        visible = true,
+        name = "Test",
+        hpFraction = 1,
+        hpText = "",
+        powerFraction = 1,
+        statusKind = "rez",
+        hasIncomingRes = true,
+        readyStatus = "ready",
+        hots = {},
+    }, nil)
+    assertEq(btn._readyTex:IsShown(), true, "Ready check texture shown when readyStatus active")
+    assertEq(btn._rezTex:IsShown(), false, "Rez texture yields to ready check texture to prevent center overlap")
+    Factory:RenderSlotVisual(1, {
+        visible = true,
+        name = "Test",
+        hpFraction = 1,
+        hpText = "",
+        powerFraction = 1,
+        statusKind = "rez",
+        hasIncomingRes = true,
+        readyStatus = nil,
+        hots = {},
+    }, nil)
+    assertEq(btn._readyTex:IsShown(), false, "Ready check texture hides when readyStatus cleared")
+    assertEq(btn._rezTex:IsShown(), true, "Rez texture shows cleanly once ready check clears")
+
+    -- 9.3 Combat-time SetBlizzardPartyHidden(true) immediately hides alpha=0 and OOC SetBlizzardPartyHidden(false) restores
+    local Adapter = ns.Blizzard.UnitRaidFrameAdapter
+    local origPF = _G.PartyFrame
+    local combatAlpha, combatMouse = 1, true
+    _G.PartyFrame = {
+        SetAlpha = function(_, a) combatAlpha = a end,
+        EnableMouse = function(_, en) combatMouse = en end,
+        IsForbidden = function() return false end,
+        HookScript = function() end,
+    }
+    _G.InCombatLockdown = function() return true end
+    Adapter:SetBlizzardPartyHidden(true)
+    assertEq(combatAlpha, 0, "PartyFrame alpha immediately forced to 0 even in combat")
+    assertEq(combatMouse, true, "PartyFrame EnableMouse untouched during combat (deferred OOC)")
+    _G.InCombatLockdown = origInCombat
+    Adapter:SetBlizzardPartyHidden(false)
+    assertEq(combatAlpha, 1, "PartyFrame alpha restored to 1 when re-enabled OOC")
+    assertEq(combatMouse, true, "PartyFrame mouse restored when re-enabled OOC")
+    _G.PartyFrame = origPF
+
+    -- 9.4 W.Toast elevates to FULLSCREEN_DIALOG & SetIgnoreParentAlpha(true)
+    local toastFrame = ns.UI.Widgets.Toast("v6.14.1 완료 테스트", 1.5, "gold")
+    assert(toastFrame ~= nil, "W.Toast returns frame")
+    if type(toastFrame.GetFrameStrata) == "function" then
+        assertEq(toastFrame:GetFrameStrata(), "FULLSCREEN_DIALOG", "W.Toast uses FULLSCREEN_DIALOG strata")
+    end
+end
+
+print("PASS: 63_v613_party_grid_and_mini_toolbar (Cell/DandersFrames PartyGrid, v6.13.1 Quest Fixes & v6.14.1 Review Hardening verified)")

@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import struct
 import sys
@@ -96,8 +97,8 @@ def build_windows_sfx(
         raise ValueError(f"Stub binary is not a valid Windows PE executable (missing MZ): {stub_path}")
 
     clean_ver = version.lstrip("vV").strip()
-    if not clean_ver:
-        raise ValueError("Version string must not be empty")
+    if not clean_ver or not re.match(r"^[0-9A-Za-z][0-9A-Za-z._-]*$", clean_ver) or ".." in clean_ver:
+        raise ValueError(f"Invalid release version string: {version!r}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     versioned_name = f"ForeverSuite-Setup-Windows-v{clean_ver}.exe"

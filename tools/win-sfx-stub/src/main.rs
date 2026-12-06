@@ -196,6 +196,16 @@ impl<R: Read + Seek> Seek for SliceReader<R> {
     }
 }
 
+fn is_windows_reserved_name(seg: &str) -> bool {
+    let stem = seg.split('.').next().unwrap_or(seg).to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL"
+            | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9"
+            | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9"
+    )
+}
+
 fn sanitize_zip_rel_path(raw_name: &str) -> Result<Option<PathBuf>> {
     if raw_name.is_empty() || raw_name.contains('\0') {
         bail!("ZIP 항목 이름이 잘못되었습니다.");
@@ -207,7 +217,7 @@ fn sanitize_zip_rel_path(raw_name: &str) -> Result<Option<PathBuf>> {
         match comp {
             Component::Normal(seg) => {
                 let s = seg.to_string_lossy();
-                if s.contains(':') || s.ends_with('.') || s.ends_with(' ') {
+                if s.contains(':') || s.ends_with('.') || s.ends_with(' ') || is_windows_reserved_name(&s) {
                     bail!("보안 차단(Win32 경로): 허용되지 않는 파일/폴더명입니다: {raw_name}");
                 }
                 clean.push(seg);
@@ -481,16 +491,36 @@ fn backup_wtf_to_zip(wtf_dir: &Path, backup_dir: &Path, ts: u64) -> Result<Optio
     Ok(Some(final_zip))
 }
 
+fn is_safe_direct_child_with_prefix(parent: &Path, child: &Path, prefix: &str) -> bool {
+    let Some(name) = child.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    if !name.starts_with(prefix) || name.contains("..") {
+        return false;
+    }
+    match (parent.canonicalize(), child.parent().and_then(|p| p.canonicalize().ok())) {
+        (Ok(p_can), Some(cp_can)) => p_can == cp_can,
+        _ => child.parent() == Some(parent),
+    }
+}
+
 fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<()> {
     if !journal_path.is_file() {
         return Ok(());
     }
     let raw = fs::read_to_string(journal_path)?;
+    let expected_set: HashSet<&str> = EXPECTED_ADDONS.iter().copied().collect();
     if let Ok(journal) = serde_json::from_str::<SwapJournal>(&raw) {
         let parking = PathBuf::from(&journal.parking_dir);
         if parking.is_dir() {
+            if !is_safe_direct_child_with_prefix(addons_dir, &parking, "._fs_parking_") {
+                bail!("보안 차단: swap_journal.json의 parking_dir 경로가 AddOns 내부가 아닙니다.");
+            }
             println!("[복구] 이전 설치 중단 저널을 감지하여 안전하게 전체 롤백합니다...");
             for addon in &journal.addons {
+                if !expected_set.contains(addon.as_str()) {
+                    bail!("보안 차단: swap_journal.json에 허용되지 않은 애드온 이름이 포함됨: {addon}");
+                }
                 let live = addons_dir.join(addon);
                 let parked = parking.join(addon);
                 if parked.exists() {
@@ -508,7 +538,7 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
             let _ = fs::remove_dir_all(&parking);
         }
         let staging = PathBuf::from(&journal.staging_dir);
-        if staging.is_dir() {
+        if staging.is_dir() && is_safe_direct_child_with_prefix(addons_dir, &staging, "._fs_staging_") {
             let _ = fs::remove_dir_all(&staging);
         }
     }
@@ -1019,7 +1049,33 @@ mod tests {
         assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/evil.lua:ads").is_err());
         assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/file.").is_err());
         assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/file ").is_err());
+        assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/NUL").is_err());
+        assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/CON.lua").is_err());
+        assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/COM1.txt").is_err());
         assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/Init.lua").is_ok());
+    }
+
+    #[test]
+    fn tampered_swap_journal_outside_addons_is_rejected() {
+        let td = tempdir().unwrap();
+        let addons = td.path().join("AddOns");
+        let outside = td.path().join("OutsideDir");
+        fs::create_dir_all(&addons).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("important.txt"), "keep").unwrap();
+
+        let journal_path = td.path().join("swap_journal.json");
+        let j = SwapJournal {
+            pid: 1,
+            timestamp: 1,
+            parking_dir: outside.to_string_lossy().to_string(),
+            staging_dir: outside.to_string_lossy().to_string(),
+            addons: vec!["../OutsideDir".to_string()],
+        };
+        fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
+
+        assert!(recover_incomplete_journal(&addons, &journal_path).is_err());
+        assert!(outside.join("important.txt").is_file());
     }
 
     #[test]

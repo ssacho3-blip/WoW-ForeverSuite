@@ -183,6 +183,15 @@ function PartyUnitButtonFactory:EnsureButtons()
     if #self.buttons == MAX_SLOTS then
         return self.buttons
     end
+    -- Combat-lockdown guard: never mutate secure button attributes during combat (/reload-in-combat safety)
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("secure:partyGridEnsure", function()
+                PartyUnitButtonFactory:EnsureButtons()
+            end)
+        end
+        return self.buttons
+    end
     local slots = (ns.Domain and ns.Domain.PartyGridModel and ns.Domain.PartyGridModel.SLOTS)
         or { "player", "party1", "party2", "party3", "party4" }
     local fontBody = (_G.FS_Font_Body ~= nil) and "FS_Font_Body" or "GameFontNormal"
@@ -419,8 +428,8 @@ function PartyUnitButtonFactory:EnsureButtons()
         btn._hpFill = hpBar
         btn._pwrFill = pwrBar
 
-        -- Safe read-only Unit Tooltip + crisp 1px white hover border
-        btn:SetScript("OnEnter", function(self)
+        -- Safe read-only Unit Tooltip + crisp 1px white hover border (HookScript preserves ClickCast/template hooks)
+        local function OnUnitEnter(self)
             SetEdgesVisible(self._hoverEdges, true)
             if _G.GameTooltip and type(_G.GameTooltip.SetOwner) == "function" then
                 local u = self:GetAttribute("unit") or self._unitToken
@@ -434,13 +443,20 @@ function PartyUnitButtonFactory:EnsureButtons()
                     end)
                 end
             end
-        end)
-        btn:SetScript("OnLeave", function(self)
+        end
+        local function OnUnitLeave(self)
             SetEdgesVisible(self._hoverEdges, false)
             if _G.GameTooltip and type(_G.GameTooltip.Hide) == "function" then
                 pcall(_G.GameTooltip.Hide, _G.GameTooltip)
             end
-        end)
+        end
+        if type(btn.HookScript) == "function" then
+            pcall(btn.HookScript, btn, "OnEnter", OnUnitEnter)
+            pcall(btn.HookScript, btn, "OnLeave", OnUnitLeave)
+        else
+            btn:SetScript("OnEnter", OnUnitEnter)
+            btn:SetScript("OnLeave", OnUnitLeave)
+        end
 
         btn:Hide()
         self.buttons[i] = btn
@@ -634,9 +650,9 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
         end
     end
 
-    -- Real graphical Incoming Resurrection icon
+    -- Real graphical Incoming Resurrection icon (yields cleanly when Ready Check icon occupies CENTER)
     if btn._rezTex then
-        if visual.hasIncomingRes and (visual.statusKind == "dead" or visual.statusKind == "rez") then
+        if visual.hasIncomingRes and (not visual.readyStatus) and (visual.statusKind == "dead" or visual.statusKind == "rez") then
             btn._rezTex:Show()
         else
             btn._rezTex:Hide()

@@ -432,7 +432,10 @@ function Widgets.Toast(titleText, bodyText, semanticKey, durationSec)
         toastY = -68
     end
     if type(sharedToast.SetFrameStrata) == "function" then
-        pcall(sharedToast.SetFrameStrata, sharedToast, "DIALOG")
+        pcall(sharedToast.SetFrameStrata, sharedToast, "FULLSCREEN_DIALOG")
+    end
+    if type(sharedToast.SetIgnoreParentAlpha) == "function" then
+        pcall(sharedToast.SetIgnoreParentAlpha, sharedToast, true)
     end
     if type(sharedToast.SetAlpha) == "function" then
         pcall(sharedToast.SetAlpha, sharedToast, 1.0)
