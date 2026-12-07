@@ -64,8 +64,8 @@ function CombatAlertModel.CollectAllSpellIDsForClass(engClass)
     return out
 end
 
-function CombatAlertModel.EvaluateMissingBuffs(engClass, knownSet, activeAuraSet, hasMainHandEnchant, inCombat, isDeadOrGhost)
-    if inCombat or isDeadOrGhost then
+function CombatAlertModel.EvaluateMissingBuffs(engClass, knownSet, activeAuraSet, hasMainHandEnchant, inCombat, isDeadOrGhost, allowInCombat)
+    if (inCombat and allowInCombat ~= true) or isDeadOrGhost then
         return {}
     end
     local cfg = CLASS_BUFF_SPELLS[engClass]
@@ -108,6 +108,15 @@ function CombatAlertModel.EvaluateMissingBuffs(engClass, knownSet, activeAuraSet
     end
     return missing
 end
+
+-- WoW 12.1 C_CurveUtil ColorCurve points for Secret-safe <=30% Low Health visibility
+-- (alpha=1.0 when HP <= 30%, alpha=0.0 when HP > 30%; evaluated entirely C-side)
+CombatAlertModel.LOW_HEALTH_CURVE_POINTS = {
+    { x = 0.00,  r = 1.0, g = 0.25, b = 0.25, a = 1.0 },
+    { x = 0.30,  r = 1.0, g = 0.25, b = 0.25, a = 1.0 },
+    { x = 0.305, r = 1.0, g = 0.25, b = 0.25, a = 0.0 },
+    { x = 1.00,  r = 1.0, g = 0.25, b = 0.25, a = 0.0 },
+}
 
 function CombatAlertModel.EvaluateLowHealth(hp, hpMax, threshold, isDeadOrGhost)
     if isDeadOrGhost then

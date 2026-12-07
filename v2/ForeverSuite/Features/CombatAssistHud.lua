@@ -18,6 +18,9 @@ local CombatAssistHud = {
     strip = nil,
     label = nil,
     petIcon = nil,
+    lowHpSecretWrap = nil,
+    lowHpSecretLabel = nil,
+    lowHpCurve = nil,
     totemTicker = nil,
     lastMissing = {},
     lastPetState = nil,
@@ -58,9 +61,26 @@ function CombatAssistHud:Init()
     petIcon:Hide()
     local lbl = W.Label(card, "", "body", T.SEMANTIC.WARN, { outline = "OUTLINE" })
     lbl:SetPoint("CENTER", card, "CENTER", 0, 0)
+
+    -- WoW 12.1 C_Secrets fallback overlay: alpha is driven purely C-side via UnitHealthPercent + ColorCurve
+    -- so combat <=30% survival alerts still appear when UnitHealth("player") returns a Secret Value.
+    local secretWrap = W.HudFloating(card, 268, 26, nil, T.ELEVATION.L0_HUD)
+    if type(secretWrap.ClearAllPoints) == "function" then secretWrap:ClearAllPoints() end
+    secretWrap:SetAllPoints(card)
+    if type(secretWrap.SetFrameLevel) == "function" and type(card.GetFrameLevel) == "function" then
+        pcall(secretWrap.SetFrameLevel, secretWrap, (card:GetFrameLevel() or 0) + 4)
+    end
+    if type(secretWrap.EnableMouse) == "function" then secretWrap:EnableMouse(false) end
+    secretWrap:SetRibbon({ 0.38, 0.06, 0.06 }, 0.78, 0, 0)
+    local secretLbl = W.Label(secretWrap, "[위험] 생명력 ≤30%", "body", T.SEMANTIC.DANGER, { outline = "OUTLINE" })
+    secretLbl:SetPoint("CENTER", secretWrap, "CENTER", 0, 0)
+    secretWrap:Hide()
+
     self.strip = card
     self.label = lbl
     self.petIcon = petIcon
+    self.lowHpSecretWrap = secretWrap
+    self.lowHpSecretLabel = secretLbl
 
     ns.UI.HudLayout:Register("combatAssist", card, {
         point = "CENTER",
@@ -86,10 +106,14 @@ function CombatAssistHud:Refresh(inCombatOverride)
     if self.petIcon then
         self.petIcon:Hide()
     end
+    if self.lowHpSecretWrap then
+        self.lowHpSecretWrap:Hide()
+    end
     self:SetLabelOffset(0)
     self.lastPetState = nil
     self.lastTotemView = nil
 
+    local lowHpSecretActive = false
     if ns.Api.ProfileStore:Get("combat", "lowHealthAlert") ~= false then
         local hp, hpMax = ns.Api.GameAdapters.GetPlayerHealth()
         local eval = ns.Domain.CombatAlertModel.EvaluateLowHealth(hp, hpMax, 0.30, isDeadOrGhost)
@@ -104,6 +128,17 @@ function CombatAssistHud:Refresh(inCombatOverride)
             if type(self.strip.SetAlpha) == "function" then pcall(self.strip.SetAlpha, self.strip, 1.0) end
             self.strip:Show()
             return "LOW_HP"
+        elseif (hp == nil or hpMax == nil) and (not isDeadOrGhost) and self.lowHpSecretWrap
+            and type(ns.Api.GameAdapters.BuildColorCurve) == "function"
+            and type(ns.Api.GameAdapters.ApplyHealthCurveAlphaOpaque) == "function"
+        then
+            if not self.lowHpCurve then
+                self.lowHpCurve = ns.Api.GameAdapters.BuildColorCurve(ns.Domain.CombatAlertModel.LOW_HEALTH_CURVE_POINTS)
+            end
+            if self.lowHpCurve and ns.Api.GameAdapters.ApplyHealthCurveAlphaOpaque("player", self.lowHpSecretWrap, self.lowHpCurve) then
+                self.lowHpSecretWrap:Show()
+                lowHpSecretActive = true
+            end
         end
     else
         self.isLowHealth = false
@@ -148,12 +183,19 @@ function CombatAssistHud:Refresh(inCombatOverride)
         end
     end
 
-    if (not inCombat) and (not isDeadOrGhost) and ns.Api.ProfileStore:Get("combat", "buffReminder") ~= false then
+    local allowCombatBuff = (ns.Api.ProfileStore:Get("combat", "buffReminderInCombat") == true)
+    if ((not inCombat) or allowCombatBuff) and (not isDeadOrGhost) and ns.Api.ProfileStore:Get("combat", "buffReminder") ~= false then
         if engClass == "SHAMAN" and ns.Bridges and ns.Bridges.BridgeHost
             and ns.Bridges.BridgeHost:IsFeatureYielded("shaman_assist")
         then
             self:StopTotemTicker()
             self.lastMissing = {}
+            if lowHpSecretActive then
+                self.label:SetText("")
+                if type(self.strip.SetRibbon) == "function" then self.strip:SetRibbon(nil, 0) end
+                self.strip:Show()
+                return "LOW_HP_SECRET"
+            end
             if not unlocked then self.strip:Hide() end
             return "YIELDED_SHAMAN"
         end
@@ -162,10 +204,16 @@ function CombatAssistHud:Refresh(inCombatOverride)
         if not auraReadable then
             self:StopTotemTicker()
             self.lastMissing = {}
+            if lowHpSecretActive then
+                self.label:SetText("")
+                if type(self.strip.SetRibbon) == "function" then self.strip:SetRibbon(nil, 0) end
+                self.strip:Show()
+                return "LOW_HP_SECRET"
+            end
             if not unlocked then self.strip:Hide() end
             return "AURA_UNAVAILABLE"
         end
-        local missing = ns.Domain.CombatAlertModel.EvaluateMissingBuffs(cls, known, active, mhEnchant, inCombat, isDeadOrGhost)
+        local missing = ns.Domain.CombatAlertModel.EvaluateMissingBuffs(cls, known, active, mhEnchant, inCombat, isDeadOrGhost, allowCombatBuff)
         self.lastMissing = missing
         if #missing > 0 then
             self:StopTotemTicker()
@@ -210,6 +258,14 @@ function CombatAssistHud:Refresh(inCombatOverride)
     end
 
     self:StopTotemTicker()
+    if lowHpSecretActive then
+        self.label:SetText("")
+        if type(self.strip.SetRibbon) == "function" then
+            self.strip:SetRibbon(nil, 0)
+        end
+        self.strip:Show()
+        return "LOW_HP_SECRET"
+    end
     if not unlocked then
         self.strip:Hide()
     end

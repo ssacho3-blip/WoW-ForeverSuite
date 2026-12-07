@@ -211,7 +211,16 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
         type = "boolean",
         default = true,
         label = "비전투 9직업 자가 버프/무기 마부 누락 경고",
-        desc = "전투 중에는 자동 숨김",
+        desc = "기본 비전투 전용 (전투 중 유지는 아래 옵션 사용)",
+        combatSafe = true,
+    },
+    {
+        section = "combat",
+        key = "buffReminderInCombat",
+        type = "boolean",
+        default = false,
+        label = "전투 중에도 자가 버프 누락 경고 유지",
+        desc = "전투 중 인내·내면의 열정 등 누락 경고 유지 (Secret 시 자동 차단)",
         combatSafe = true,
     },
     {

@@ -2,6 +2,17 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.17.4] - 2026-12-08
+
+### Combat Short Buff HUD & CombatAssistHud 12.1 `C_Secrets` Persistence Fix (`Test 68` PASS)
+- **단기 버프 만료 HUD (`shortBuffHud`) 전투 진입 소실 수정**:
+  - `Api/Adapters/Aura.lua`: `GetPlayerHelpfulAuras()`가 전투 중 `duration`/`expirationTime`이 12.1 Secret Value로 마스킹되어도 `auraInstanceID` + `durationSecret` + `C_UnitAuras.GetAuraDuration` 존재 여부(`hasDuration`)를 유지하도록 보강하고, 중간 슬롯이 `UNAVAILABLE`일 때 루프 조기 종료(`break`) 대신 건너뛰기 처리.
+  - `Domain/CombatHudModel.lua` · `Features/CombatHudPack.lua` · `Features/Boot/Events.lua`: 단기/장기 버프 인스턴스 캐시와 장기 버프 패턴 필터(`IsLikelyLongBuff`)로 전투 중 단기 버프(`신의 권능: 보호막`·`소생`·`소실` 등) 및 만료 직전(≤30초) 버프를 유지하고, `C_DurationUtil.CreateDurationTextBinding` 중복 바인딩 방지 및 순수 네이티브 바인딩 시 0.25초 Lua 폴링 정지(`0% idle CPU`), `PLAYER_REGEN_DISABLED`/`ENABLED` 즉시 동기화 추가.
+- **전투·버프 보조 바 (`CombatAssistHud`) 12.1 Secret-safe 저체력 경고 & 전투 중 버프 누락 옵션**:
+  - `Domain/CombatAlertModel.lua` · `Features/CombatAssistHud.lua`: 전투 중 `UnitHealth("player")`가 Secret Value여도 `C_CurveUtil` + `UnitHealthPercent` 기반 `lowHpSecretWrap`으로 생명력 ≤30% 생존 경고가 정상 표시되도록 보강(사망/유령 시 차단).
+  - `Features/Boot/Schemas.lua`: `combat.buffReminderInCombat` 설정(기본 OFF) 추가 — 활성화 시 전투 중에도 성직자 `신의 권능: 인내`·`내면의 열정` 등 자가 버프 누락 경고 유지(Secret 시 `AURA_UNAVAILABLE` Fail-Closed).
+  - 회귀 테스트 `v2/tests/68_combat_shortbuff_and_assist_secret_safety.lua` (31 assertions) 신설.
+
 ## [6.17.3] - 2026-12-07
 
 ### Windows 1-Click Installer: Optional First-Time Clean Install (Backup & Remove Third-Party AddOns)

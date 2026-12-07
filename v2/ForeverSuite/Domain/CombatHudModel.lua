@@ -53,35 +53,103 @@ function CombatHudModel.ClassifyTargetRange(hasTarget, inDuel10, inTrade11, inIn
     return nil
 end
 
+-- Known long-duration/passive buff patterns excluded when combat duration is Secret (C_Secrets).
+local LONG_BUFF_NAME_PATTERNS = {
+    "신의 권능: 인내", "인내의 기원", "내면의 열정", "천상의 정신", "정신의 기원", "어둠의 보호", "어둠의 형상",
+    "신비한 지능", "신비한 총명함", "마법사 갑옷", "얼음 갑옷", "냉기 갑옷", "마력 증폭", "마법 감쇠",
+    "야생의 징표", "야생의 선물", "가시", "악마의 갑옷", "악마의 피부",
+    "힘의 축복", "지혜의 축복", "왕의 축복", "구원의 축복", "성역의 축복", "빛의 축복",
+    "기원의 오라", "응보의 오라", "집중의 오라", "성전사의 오라", "저항의 오라",
+    "번개 보호막", "물 보호막", "포만감", "충분한 휴식", "야호!", "영약", "비약",
+    "power word: fortitude", "prayer of fortitude", "inner fire", "divine spirit", "shadow protection", "shadowform",
+    "arcane intellect", "arcane brilliance", "mark of the wild", "gift of the wild", "thorns",
+    "blessing of", "greater blessing of", "well fed", "well rested", "flask of", "elixir of",
+}
+
+function CombatHudModel.IsLikelyLongBuff(spellId, auraName)
+    if type(auraName) == "string" and auraName ~= "" then
+        local low = string.lower(auraName)
+        for i = 1, #LONG_BUFF_NAME_PATTERNS do
+            if string.find(low, LONG_BUFF_NAME_PATTERNS[i], 1, true) ~= nil then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 -- Filters & sorts short-duration helpful buffs expiring within maxRemSec (default 30s).
-function CombatHudModel.FilterShortBuffs(auras, now, maxRemSec, limit)
+-- Optional 5th arg `opts`: { allowSecretDuration = bool, knownShortIds = map, knownLongIds = map }
+-- so WoW 12.1 combat Secret-duration short buffs stay visible via native C_DurationUtil binding.
+function CombatHudModel.FilterShortBuffs(auras, now, maxRemSec, limit, opts)
     local out = {}
-    if type(auras) ~= "table" or type(now) ~= "number" or now ~= now then
+    if type(auras) ~= "table" then
         return out
     end
+    local hasNow = (type(now) == "number" and now == now)
     local capSec = (type(maxRemSec) == "number" and maxRemSec > 0) and maxRemSec or 30
     local maxRows = (type(limit) == "number" and limit > 0) and limit or 5
+    local allowSecret = (type(opts) == "table" and opts.allowSecretDuration == true)
+    local knownShort = (type(opts) == "table" and type(opts.knownShortIds) == "table") and opts.knownShortIds or nil
+    local knownLong = (type(opts) == "table" and type(opts.knownLongIds) == "table") and opts.knownLongIds or nil
+
+    if (not hasNow) and (not allowSecret) then
+        return out
+    end
+
     for _, a in ipairs(auras) do
-        if type(a) == "table" and type(a.name) == "string" and a.name ~= ""
-            and type(a.expirationTime) == "number" and a.expirationTime > now
-            and type(a.duration) == "number" and a.duration > 0
-        then
-            local rem = a.expirationTime - now
-            if rem > 0 and rem <= capSec then
-                table_insert(out, {
-                    name = a.name,
-                    spellId = a.spellId,
-                    auraInstanceID = a.auraInstanceID,
-                    remaining = rem,
-                    duration = a.duration,
-                    urgent = (rem <= 5),
-                })
+        if type(a) == "table" then
+            if hasNow and a.durationSecret ~= true
+                and type(a.name) == "string" and a.name ~= ""
+                and type(a.expirationTime) == "number" and a.expirationTime > now
+                and type(a.duration) == "number" and a.duration > 0
+            then
+                local rem = a.expirationTime - now
+                if rem > 0 and rem <= capSec then
+                    table_insert(out, {
+                        name = a.name,
+                        spellId = a.spellId,
+                        auraInstanceID = a.auraInstanceID,
+                        remaining = rem,
+                        duration = a.duration,
+                        urgent = (rem <= 5),
+                        durationSecret = false,
+                    })
+                end
+            elseif allowSecret and a.durationSecret == true and a.auraInstanceID ~= nil then
+                local instId = a.auraInstanceID
+                local isKnownLong = (knownLong and knownLong[instId] == true) or false
+                local cachedShort = knownShort and knownShort[instId] or nil
+                local resolvedName = (type(a.name) == "string" and a.name ~= "") and a.name
+                    or (cachedShort and type(cachedShort.name) == "string" and cachedShort.name ~= "" and cachedShort.name)
+                    or nil
+                if not isKnownLong then
+                    local include = false
+                    if cachedShort ~= nil then
+                        include = true
+                    elseif a.hasDuration == true and not CombatHudModel.IsLikelyLongBuff(a.spellId, resolvedName) then
+                        include = true
+                    end
+                    if include then
+                        table_insert(out, {
+                            name = resolvedName or (a.spellId and ("버프 #" .. tostring(a.spellId)) or "단기 버프"),
+                            spellId = a.spellId,
+                            auraInstanceID = instId,
+                            remaining = nil,
+                            duration = cachedShort and cachedShort.duration or nil,
+                            urgent = false,
+                            durationSecret = true,
+                        })
+                    end
+                end
             end
         end
     end
     table_sort(out, function(x, y)
-        if x.remaining ~= y.remaining then return x.remaining < y.remaining end
-        return x.name < y.name
+        local xr = (type(x.remaining) == "number") and x.remaining or 1e9
+        local yr = (type(y.remaining) == "number") and y.remaining or 1e9
+        if xr ~= yr then return xr < yr end
+        return tostring(x.name or "") < tostring(y.name or "")
     end)
     while #out > maxRows do
         out[#out] = nil

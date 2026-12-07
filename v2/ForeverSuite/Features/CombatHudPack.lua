@@ -19,6 +19,9 @@ local CombatHudPack = {
     buffFrame = nil,
     buffLabels = {},
     buffTicker = nil,
+    buffBindings = {},
+    knownShortAuraIds = {},
+    knownLongAuraIds = {},
     clockFrame = nil,
     clockLabel = nil,
     clockTicker = nil,
@@ -259,6 +262,29 @@ function CombatHudPack:RefreshRange(inCombatOverride)
     end
 end
 
+local function ClearBuffBinding(bindings, slotIdx)
+    if type(bindings) ~= "table" then return end
+    local rec = bindings[slotIdx]
+    if type(rec) == "table" and type(rec.binding) == "table" then
+        if type(rec.binding.Cancel) == "function" then
+            pcall(rec.binding.Cancel, rec.binding)
+        elseif type(rec.binding.Unbind) == "function" then
+            pcall(rec.binding.Unbind, rec.binding)
+        end
+    end
+    bindings[slotIdx] = nil
+end
+
+function CombatHudPack:ClearAllBuffBindings()
+    if type(self.buffBindings) ~= "table" then
+        self.buffBindings = {}
+        return
+    end
+    for i = 1, 4 do
+        ClearBuffBinding(self.buffBindings, i)
+    end
+end
+
 function CombatHudPack:StopBuffTicker()
     if self.buffTicker then
         ns.Api.GameAdapters.CancelTicker(self.buffTicker)
@@ -271,18 +297,59 @@ function CombatHudPack:RefreshShortBuffs()
     if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then return end
     if ns.Api.ProfileStore:Get("combat", "showShortBuffHud") == false then
         self:StopBuffTicker()
+        self:ClearAllBuffBindings()
         self.buffFrame:Hide()
         return
     end
     local now = ns.Api.GameAdapters.GetMonotonicTime()
     local auras = ns.Api.GameAdapters.GetPlayerHelpfulAuras()
-    local list = ns.Domain.CombatHudModel.FilterShortBuffs(auras, now, 30, 4)
+
+    self.knownShortAuraIds = self.knownShortAuraIds or {}
+    self.knownLongAuraIds = self.knownLongAuraIds or {}
+    self.buffBindings = self.buffBindings or {}
+
+    local seenInst = {}
+    for _, a in ipairs(auras) do
+        if type(a) == "table" and a.auraInstanceID ~= nil then
+            local instId = a.auraInstanceID
+            seenInst[instId] = true
+            if a.durationSecret ~= true and type(a.duration) == "number" then
+                local expiringSoon = (type(now) == "number" and type(a.expirationTime) == "number"
+                    and a.expirationTime > now and (a.expirationTime - now) <= 30)
+                if a.duration <= 0 or (a.duration > 60 and not expiringSoon) then
+                    self.knownLongAuraIds[instId] = true
+                    self.knownShortAuraIds[instId] = nil
+                else
+                    self.knownShortAuraIds[instId] = {
+                        name = a.name,
+                        duration = a.duration,
+                        expirationTime = a.expirationTime,
+                    }
+                    self.knownLongAuraIds[instId] = nil
+                end
+            end
+        end
+    end
+    for instId in pairs(self.knownShortAuraIds) do
+        if not seenInst[instId] then self.knownShortAuraIds[instId] = nil end
+    end
+    for instId in pairs(self.knownLongAuraIds) do
+        if not seenInst[instId] then self.knownLongAuraIds[instId] = nil end
+    end
+
+    local list = ns.Domain.CombatHudModel.FilterShortBuffs(auras, now, 30, 4, {
+        allowSecretDuration = true,
+        knownShortIds = self.knownShortAuraIds,
+        knownLongIds = self.knownLongAuraIds,
+    })
     if #list == 0 then
         self:StopBuffTicker()
+        self:ClearAllBuffBindings()
         self.buffFrame:Hide()
         return
     end
     local durAdapter = ns.Api and ns.Api.Adapters and ns.Api.Adapters.Duration
+    local needsNumericTicker = false
     for i = 1, 4 do
         local b = list[i]
         local lbl = self.buffLabels[i]
@@ -291,26 +358,53 @@ function CombatHudPack:RefreshShortBuffs()
         if b then
             local c = b.urgent and T.SEMANTIC.DANGER or T.TEXT.GOLD
             local boundNative = false
+            local existing = self.buffBindings[i]
             if tLbl and durAdapter and type(durAdapter.BindAuraDuration) == "function" and b.auraInstanceID ~= nil then
-                boundNative = durAdapter.BindAuraDuration("player", b.auraInstanceID, tLbl) == true
+                if existing and existing.auraInstanceID == b.auraInstanceID then
+                    boundNative = true
+                else
+                    ClearBuffBinding(self.buffBindings, i)
+                    local okBind, binding = durAdapter.BindAuraDuration("player", b.auraInstanceID, tLbl)
+                    if okBind == true then
+                        boundNative = true
+                        self.buffBindings[i] = { auraInstanceID = b.auraInstanceID, binding = binding }
+                    end
+                end
+            else
+                ClearBuffBinding(self.buffBindings, i)
+            end
+
+            local hasRem = (type(b.remaining) == "number")
+            if hasRem then
+                needsNumericTicker = true
             end
             if tLbl then
                 lbl:SetText(tostring(b.name))
                 if not boundNative then
-                    tLbl:SetText(string_format("%.1fs", b.remaining))
+                    if hasRem then
+                        tLbl:SetText(string_format("%.1fs", b.remaining))
+                    else
+                        tLbl:SetText("활성")
+                    end
                 end
                 tLbl:SetTextColor(c[1], c[2], c[3], 1)
                 tLbl:Show()
             else
-                lbl:SetText(string_format("%s  %.1fs", tostring(b.name), b.remaining))
+                if hasRem then
+                    lbl:SetText(string_format("%s  %.1fs", tostring(b.name), b.remaining))
+                else
+                    lbl:SetText(tostring(b.name))
+                end
             end
             lbl:SetTextColor(c[1], c[2], c[3], 1)
             lbl:Show()
             if bar then
-                bar:SetProgress(math.min(1, math.max(0.04, (b.remaining or 0) / 30)), { c[1], c[2], c[3], 0.42 }, 184)
+                local progress = hasRem and math.min(1, math.max(0.04, b.remaining / 30)) or 1.0
+                bar:SetProgress(progress, { c[1], c[2], c[3], 0.42 }, 184)
                 bar:Show()
             end
         else
+            ClearBuffBinding(self.buffBindings, i)
             lbl:SetText("")
             lbl:Hide()
             if tLbl then tLbl:SetText(""); tLbl:Hide() end
@@ -319,10 +413,14 @@ function CombatHudPack:RefreshShortBuffs()
     end
     self.buffFrame:SetHeight(16 + (#list * 20))
     self.buffFrame:Show()
-    if not self.buffTicker then
-        self.buffTicker = ns.Api.GameAdapters.StartTicker(0.25, function()
-            CombatHudPack:RefreshShortBuffs()
-        end)
+    if needsNumericTicker then
+        if not self.buffTicker then
+            self.buffTicker = ns.Api.GameAdapters.StartTicker(0.25, function()
+                CombatHudPack:RefreshShortBuffs()
+            end)
+        end
+    else
+        self:StopBuffTicker()
     end
 end
 

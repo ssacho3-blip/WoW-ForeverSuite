@@ -120,27 +120,71 @@ function GameAdapters.ScanPlayerHelpfulAuras()
     return out, true
 end
 
--- KPI-10: Secret-safe player helpful auras with expirationTime for Short Buff HUD
+-- KPI-10: Secret-safe player helpful auras with expirationTime for Short Buff HUD & ProcCooldownHud.
+-- Preserves 12.1 combat Secret-duration auras via auraInstanceID + C_UnitAuras.GetAuraDuration presence check
+-- so Short Buff HUD never disappears on combat entry when duration/expirationTime become Secret Values.
 function GameAdapters.GetPlayerHelpfulAuras()
     local out = {}
     if not (C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function") then
         return out
     end
+    local hasDurApi = type(C_UnitAuras.GetAuraDuration) == "function"
     for i = 1, 40 do
         local a = SafeAPI.SafeRead(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
-        if a == UNAVAILABLE or type(a) ~= "table" then
+        if a == nil then
             break
         end
-        if (not SafeAPI.IsSecret(a.name)) and (not SafeAPI.IsSecret(a.duration)) and (not SafeAPI.IsSecret(a.expirationTime))
-            and type(a.name) == "string" and type(a.duration) == "number" and type(a.expirationTime) == "number"
-        then
-            out[#out + 1] = {
-                name = a.name,
-                spellId = (not SafeAPI.IsSecret(a.spellId)) and a.spellId or nil,
-                auraInstanceID = (not SafeAPI.IsSecret(a.auraInstanceID)) and a.auraInstanceID or nil,
-                duration = a.duration,
-                expirationTime = a.expirationTime,
-            }
+        if a ~= UNAVAILABLE and type(a) == "table" then
+            local nameSec = SafeAPI.IsSecret(a.name)
+            local durSec = SafeAPI.IsSecret(a.duration)
+            local expSec = SafeAPI.IsSecret(a.expirationTime)
+            local sidSec = SafeAPI.IsSecret(a.spellId)
+            local instSec = SafeAPI.IsSecret(a.auraInstanceID)
+
+            local name = (not nameSec and type(a.name) == "string" and a.name ~= "") and a.name or nil
+            local spellId = (not sidSec and type(a.spellId) == "number" and a.spellId > 0) and a.spellId or nil
+            local instId = (not instSec) and a.auraInstanceID or nil
+            local dur = (not durSec and type(a.duration) == "number" and a.duration == a.duration) and a.duration or nil
+            local exp = (not expSec and type(a.expirationTime) == "number" and a.expirationTime == a.expirationTime) and a.expirationTime or nil
+
+            if (not name) and spellId and C_Spell and type(C_Spell.GetSpellInfo) == "function" then
+                local info = SafeAPI.SafeRead(C_Spell.GetSpellInfo, spellId)
+                if info ~= UNAVAILABLE and type(info) == "table" and (not SafeAPI.IsSecret(info.name))
+                    and type(info.name) == "string" and info.name ~= ""
+                then
+                    name = info.name
+                end
+            end
+
+            local durationSecret = (durSec or expSec) == true
+            if (not durationSecret) and name and dur ~= nil and exp ~= nil then
+                out[#out + 1] = {
+                    name = name,
+                    spellId = spellId,
+                    auraInstanceID = instId,
+                    duration = dur,
+                    expirationTime = exp,
+                    durationSecret = false,
+                    hasDuration = (dur > 0 and exp > 0),
+                }
+            elseif durationSecret and (instId ~= nil or spellId ~= nil or name ~= nil) then
+                local hasDur = false
+                if hasDurApi and instId ~= nil then
+                    local okD, durObj = pcall(C_UnitAuras.GetAuraDuration, "player", instId)
+                    if okD and durObj ~= nil then
+                        hasDur = true
+                    end
+                end
+                out[#out + 1] = {
+                    name = name,
+                    spellId = spellId,
+                    auraInstanceID = instId,
+                    duration = dur,
+                    expirationTime = exp,
+                    durationSecret = true,
+                    hasDuration = hasDur,
+                }
+            end
         end
     end
     return out
