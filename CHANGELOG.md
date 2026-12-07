@@ -2,6 +2,14 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.17.3] - 2026-12-07
+
+### Windows 1-Click Installer: Optional First-Time Clean Install (Backup & Remove Third-Party AddOns)
+- **타사 애드온 감지 시 선택적 단독 클린 설치 (`tools/win-sfx-stub/src/main.rs`)**:
+  - `Interface\AddOns`에 타사 애드온이 감지될 때만 1회 선택 메뉴 표시: `[1] 기존 타사 애드온 모두 백업 후 삭제하고 ForeverSuite만 단독 클린 설치 (Enter 기본 · 최초 설치 권장)` / `[2] 기존 타사 애드온 유지하고 ForeverSuite만 설치·업데이트`.
+  - 이미 ForeverSuite만 설치된 이후 업데이트에서는 묻지 않고 바로 설치 진행.
+  - `[1]` 선택(또는 `--clean-addons`) 시 삭제 전 `~/.foreversuite/backups/third_party_backup_*`에 통째로 사전 백업 + 실패/중단 시 `SwapJournal` 자동 원복 + `Blizzard_*` 기본 폴더 절대 보호. (`win-sfx-stub` Rust 테스트 **9/9 PASS**)
+
 ## [6.17.2] - 2026-12-07
 
 ### Windows 1-Click Installer Clean-Upgrade & Old Installer Auto-Cleanup (`win-sfx-stub` 8/8 Rust Tests PASS)

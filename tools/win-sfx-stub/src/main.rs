@@ -59,6 +59,86 @@ struct SwapJournal {
     preexisting_addons: Vec<String>,
     #[serde(default)]
     legacy_addons: Vec<String>,
+    #[serde(default)]
+    removed_third_party: Vec<String>,
+}
+
+fn is_safe_addon_folder_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.contains("..")
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains(':')
+        && !is_windows_reserved_name(name)
+}
+
+fn is_blizzard_builtin_dir_name(name: &str) -> bool {
+    name.to_ascii_lowercase().starts_with("blizzard_")
+}
+
+fn discover_third_party_addons(addons_dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(addons_dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            continue;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+            if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                continue;
+            }
+        }
+        let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !is_safe_addon_folder_name(name)
+            || is_blizzard_builtin_dir_name(name)
+            || is_managed_foreversuite_dir_name(name)
+        {
+            continue;
+        }
+        out.push(name.to_string());
+    }
+    out.sort();
+    out
+}
+
+fn prompt_clean_third_party_addons(third_party: &[String]) -> bool {
+    println!();
+    println!("------------------------------------------------------------");
+    println!(
+        "[안내] 기존 타사 애드온 {}개가 감지되었습니다:",
+        third_party.len()
+    );
+    let preview: Vec<&str> = third_party.iter().take(8).map(String::as_str).collect();
+    if third_party.len() > 8 {
+        println!(
+            "       {} (외 {}개)",
+            preview.join(", "),
+            third_party.len() - 8
+        );
+    } else {
+        println!("       {}", preview.join(", "));
+    }
+    println!("       타사 애드온과 충돌 없이 ForeverSuite만 온전히 사용하시겠습니까?");
+    println!("  [1] 기존 타사 애드온 모두 백업 후 삭제하고 ForeverSuite만 클린 설치 (최초 설치 권장)");
+    println!("  [2] 기존 타사 애드온 유지하고 ForeverSuite만 설치/업데이트");
+    println!("------------------------------------------------------------");
+    print!("선택 (1 또는 2, Enter=1): ");
+    let _ = io::stdout().flush();
+    let mut line = String::new();
+    let _ = io::stdin().lock().read_line(&mut line);
+    let trimmed = line.trim();
+    trimmed != "2"
 }
 
 fn is_managed_foreversuite_dir_name(name: &str) -> bool {
@@ -139,6 +219,7 @@ struct CliOpts {
     backup_dir: Option<PathBuf>,
     force: bool,
     no_pause: bool,
+    clean_addons: bool,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliOpts> {
@@ -149,6 +230,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliOpts> {
             "--verify-only" => opts.verify_only = true,
             "--force" => opts.force = true,
             "--no-pause" => opts.no_pause = true,
+            "--clean-addons" => opts.clean_addons = true,
             "--wow-dir" => {
                 let p = it.next().context("--wow-dir requires a path argument")?;
                 opts.wow_dir = Some(PathBuf::from(p));
@@ -161,6 +243,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<CliOpts> {
                 println!("ForeverSuite Offline 1-Click Installer (Windows)");
                 println!("  (더블클릭으로 기본 실행 — 압축해제·PowerShell·자동업데이트 없이 즉시 설치)");
                 println!("  --wow-dir <PATH>  WoW 또는 _forever_ 설치 경로 직접 지정");
+                println!("  --clean-addons    기존 타사 애드온 백업 후 모두 삭제하고 ForeverSuite만 클린 설치");
                 println!("  --verify-only     내장 패키지 무결성 및 15개 애드온 검증만 수행");
                 println!("  --force           WoW 실행 중 차단 우회");
                 println!("  --no-pause        완료 후 Enter 대기 생략");
@@ -769,6 +852,18 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
                 })?;
             }
         }
+        for tp in &journal.removed_third_party {
+            if !is_safe_addon_folder_name(tp) || is_blizzard_builtin_dir_name(tp) {
+                bail!("보안 차단: swap_journal.json에 허용되지 않은 타사 애드온 이름이 포함됨: {tp}");
+            }
+            let live = addons_dir.join(tp);
+            let parked = parking.join(tp);
+            if parked.exists() && !live.exists() {
+                fs::rename(&parked, &live).with_context(|| {
+                    format!("중단 복구 중 이전 타사 애드온 복원 실패: {tp}")
+                })?;
+            }
+        }
         let _ = fs::remove_dir_all(&parking);
     }
     let staging = PathBuf::from(&journal.staging_dir);
@@ -787,7 +882,8 @@ fn atomic_swap_addons(
     addons_dir: &Path,
     backup_dir: &Path,
     ts: u64,
-) -> Result<()> {
+    third_party_to_remove: &[String],
+) -> Result<Option<PathBuf>> {
     fs::create_dir_all(addons_dir)?;
     fs::create_dir_all(backup_dir)?;
 
@@ -856,6 +952,39 @@ fn atomic_swap_addons(
         rotate_named_entries(backup_dir, "prev_backup_", KEEP_BACKUPS);
     }
 
+    // 1b. Backup third-party addons BEFORE removal when clean-install option is selected
+    let mut tp_backup_path: Option<PathBuf> = None;
+    let mut verified_tp: Vec<String> = Vec::new();
+    if !third_party_to_remove.is_empty() {
+        let tp_tmp = backup_dir.join(format!(".third_party_backup_{ts}_{pid}.tmp"));
+        let tp_final = backup_dir.join(format!("third_party_backup_{ts}_{pid}"));
+        let tp_backup_res: Result<()> = (|| {
+            for tp in third_party_to_remove {
+                if !is_safe_addon_folder_name(tp)
+                    || is_blizzard_builtin_dir_name(tp)
+                    || is_managed_foreversuite_dir_name(tp)
+                {
+                    continue;
+                }
+                let live = addons_dir.join(tp);
+                if live.is_dir() {
+                    copy_dir_recursive(&live, &tp_tmp.join(tp))?;
+                    verified_tp.push(tp.clone());
+                }
+            }
+            Ok(())
+        })();
+        if let Err(err) = tp_backup_res {
+            let _ = fs::remove_dir_all(&tp_tmp);
+            return Err(err).context("기존 타사 애드온 백업 생성 실패 — 안전을 위해 아무것도 삭제하지 않았습니다");
+        }
+        if !verified_tp.is_empty() {
+            fs::rename(&tp_tmp, &tp_final)?;
+            rotate_named_entries(backup_dir, "third_party_backup_", KEEP_BACKUPS);
+            tp_backup_path = Some(tp_final);
+        }
+    }
+
     let parking_dir = addons_dir.join(format!("._fs_parking_{pid}_{ts}"));
     fs::create_dir_all(&parking_dir)?;
 
@@ -868,10 +997,11 @@ fn atomic_swap_addons(
         addons: EXPECTED_ADDONS.iter().map(|s| s.to_string()).collect(),
         preexisting_addons,
         legacy_addons: legacy_addons.clone(),
+        removed_third_party: verified_tp.clone(),
     };
     write_file_atomic(&journal_path, &serde_json::to_vec_pretty(&journal)?)?;
 
-    // Phase 1: Park existing live folders + retired legacy ForeverSuite_* folders (same-volume atomic rename)
+    // Phase 1: Park existing live folders + legacy ForeverSuite_* + selected third-party addons
     let mut parked: Vec<String> = Vec::new();
     let mut promoted: Vec<&str> = Vec::new();
 
@@ -890,6 +1020,14 @@ fn atomic_swap_addons(
                 fs::rename(&live, parking_dir.join(legacy))
                     .with_context(|| format!("구버전 잔여 애드온 이동 실패: {legacy}"))?;
                 parked.push(legacy.clone());
+            }
+        }
+        for tp in &verified_tp {
+            let live = addons_dir.join(tp);
+            if live.exists() {
+                fs::rename(&live, parking_dir.join(tp))
+                    .with_context(|| format!("기존 타사 애드온 이동 실패: {tp}"))?;
+                parked.push(tp.clone());
             }
         }
         // Phase 2: Promote staged folders into live AddOns
@@ -916,7 +1054,7 @@ fn atomic_swap_addons(
         return Err(err);
     }
 
-    // Commit complete: permanently delete parked old ForeverSuite folders (incl. legacy) & crash journal
+    // Commit complete: permanently delete parked old folders & crash journal
     let _ = fs::remove_dir_all(&parking_dir);
     let _ = fs::remove_file(&journal_path);
     if !legacy_addons.is_empty() {
@@ -926,7 +1064,7 @@ fn atomic_swap_addons(
             legacy_addons.join(", ")
         );
     }
-    Ok(())
+    Ok(tp_backup_path)
 }
 
 fn is_forever_leaf(p: &Path) -> bool {
@@ -1264,19 +1402,45 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
         }
     };
 
-    println!("[5/5] 기존 ForeverSuite 완전 삭제 후 원자적 클린 설치 중 (타사 애드온·WTF 100% 보존)...");
-    let swap_res = atomic_swap_addons(&staging_dir, &addons_dir, &backup_dir, ts);
+    // Detect existing third-party addons: prompt ONLY when third-party addons exist (never prompts on clean updates!)
+    let detected_tp = discover_third_party_addons(&addons_dir);
+    let third_party_to_remove: Vec<String> = if detected_tp.is_empty() {
+        Vec::new()
+    } else if opts.clean_addons {
+        detected_tp
+    } else if !opts.no_pause && prompt_clean_third_party_addons(&detected_tp) {
+        detected_tp
+    } else {
+        Vec::new()
+    };
+
+    if third_party_to_remove.is_empty() {
+        println!("[5/5] ForeverSuite 원자적 교체 적용 중 (타사 애드온·WTF 100% 보존)...");
+    } else {
+        println!(
+            "[5/5] 기존 타사 애드온 {}개 백업 후 정리 및 ForeverSuite 단독 클린 설치 중...",
+            third_party_to_remove.len()
+        );
+    }
+    let swap_res = atomic_swap_addons(&staging_dir, &addons_dir, &backup_dir, ts, &third_party_to_remove);
     let _ = fs::remove_dir_all(&staging_dir);
-    swap_res?;
+    let tp_backup_path = swap_res?;
 
     // Post-install cleanup: remove older ForeverSuite installer files in the same download folder
     let (cleaned_files, freed_bytes) = cleanup_older_installers(sfx_path);
 
     println!();
     println!("============================================================");
-    println!("[완료] ForeverSuite v{staged_ver} 클린 설치가 성공적으로 완료되었습니다!");
+    println!("[완료] ForeverSuite v{staged_ver} 설치가 성공적으로 완료되었습니다!");
     println!("  - 설치 위치: {}", addons_dir.display());
-    println!("  - 구버전 애드온: 기존 ForeverSuite* 폴더 완전 삭제 후 최신 15개 폴더로 교체");
+    println!("  - ForeverSuite: 최신 15개 폴더로 원자적 교체 완료");
+    if let Some(ref tp_bk) = tp_backup_path {
+        println!(
+            "  - 기존 타사 애드온 정리: {}개 백업 후 삭제 완료 (ForeverSuite 단독 구성)",
+            third_party_to_remove.len()
+        );
+        println!("  - 타사 애드온 복원용 백업: {}", tp_bk.display());
+    }
     if cleaned_files > 0 {
         let freed_mb = (freed_bytes as f64) / (1024.0 * 1024.0);
         println!("  - 이전 설치 파일 정리: {cleaned_files}개 자동 삭제 ({freed_mb:.1} MB 확보)");
@@ -1525,6 +1689,7 @@ mod tests {
             addons: vec!["../OutsideDir".to_string()],
             preexisting_addons: Vec::new(),
             legacy_addons: Vec::new(),
+            removed_third_party: Vec::new(),
         };
         fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
 
@@ -1587,6 +1752,7 @@ mod tests {
             ],
             preexisting_addons: vec!["ForeverSuite".to_string(), "ForeverSuite_Data".to_string()],
             legacy_addons: Vec::new(),
+            removed_third_party: Vec::new(),
         };
         fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
 
@@ -1656,5 +1822,58 @@ mod tests {
         assert!(!old_zip.exists(), "Old Windows ZIP removed");
         assert!(sfx.is_file(), "Currently running SFX preserved");
         assert!(keep_other.is_file(), "Unrelated user file preserved");
+    }
+
+    #[test]
+    fn clean_addons_mode_backs_up_and_removes_third_party_while_preserving_blizzard() {
+        let td = tempdir().unwrap();
+        let sfx = build_fake_sfx(td.path(), "6.17.3", true);
+
+        let wow_root = td.path().join("World of Warcraft").join("_forever_");
+        let addons = wow_root.join("Interface").join("AddOns");
+        fs::create_dir_all(addons.join("Baganator")).unwrap();
+        fs::write(addons.join("Baganator").join("bag.lua"), "bag=1").unwrap();
+        fs::create_dir_all(addons.join("Questie")).unwrap();
+        fs::write(addons.join("Questie").join("q.lua"), "q=1").unwrap();
+        fs::create_dir_all(addons.join("Blizzard_CombatLog")).unwrap();
+        fs::write(addons.join("Blizzard_CombatLog").join("bliz.lua"), "bliz=1").unwrap();
+
+        let backup_root = td.path().join("backups");
+        let ver = install_from_sfx_file(
+            &sfx,
+            &CliOpts {
+                wow_dir: Some(wow_root.clone()),
+                backup_dir: Some(backup_root.clone()),
+                force: true,
+                no_pause: true,
+                clean_addons: true,
+                ..CliOpts::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(ver, "6.17.3");
+
+        // Third-party addons removed from AddOns, Blizzard_* preserved, all 15 ForeverSuite installed
+        assert!(!addons.join("Baganator").exists(), "Baganator removed in clean-addons mode");
+        assert!(!addons.join("Questie").exists(), "Questie removed in clean-addons mode");
+        assert!(addons.join("Blizzard_CombatLog").join("bliz.lua").is_file(), "Blizzard_* built-in preserved");
+        for addon in EXPECTED_ADDONS {
+            assert!(addons.join(addon).join(format!("{addon}.toc")).is_file());
+        }
+
+        // Full backup of removed third-party addons exists under backups/third_party_backup_*
+        let tp_bk = fs::read_dir(&backup_root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().starts_with("third_party_backup_"))
+            .expect("third_party_backup_* must be created before deletion");
+        assert_eq!(
+            fs::read_to_string(tp_bk.path().join("Baganator").join("bag.lua")).unwrap(),
+            "bag=1"
+        );
+        assert_eq!(
+            fs::read_to_string(tp_bk.path().join("Questie").join("q.lua")).unwrap(),
+            "q=1"
+        );
     }
 }
