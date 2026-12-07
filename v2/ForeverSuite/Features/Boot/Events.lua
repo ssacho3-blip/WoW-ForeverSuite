@@ -230,6 +230,14 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.ProcCooldownHud:RefreshCooldowns()
         ns.Features.ProfessionPage:SyncAltCooldowns(false)
     end)
+    ns.Api.EventBus:OnEvent("v6175:playerCastSucceeded", "UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if unit == "player" and ns.Features.ProcCooldownHud
+            and type(ns.Features.ProcCooldownHud.OnPlayerSpellCastSucceeded) == "function"
+        then
+            ns.Features.ProcCooldownHud:OnPlayerSpellCastSucceeded(spellID)
+        end
+    end)
     ns.Api.EventBus:OnEvent("v6:bagCd", "BAG_UPDATE_COOLDOWN", function()
         ns.Features.ProfessionPage:SyncAltCooldowns(false)
     end)
@@ -442,6 +450,9 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:targetChanged", "PLAYER_TARGET_CHANGED", function()
         ns.Features.CombatHudPack:RefreshCombo()
         ns.Features.CombatHudPack:RefreshRange()
+        if ns.Api.SafeAPI.InCombat() and ns.Features.ThreatMeterHud then
+            ns.Features.ThreatMeterHud:Refresh(true)
+        end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnTargetOrFocusChanged()
         end
@@ -832,6 +843,9 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.CombatAssistHud:Refresh(true)
         ns.Features.CombatHudPack:RefreshRange(true)
         ns.Features.CombatHudPack:RefreshShortBuffs()
+        if ns.Features.ProcCooldownHud then
+            ns.Features.ProcCooldownHud:RefreshCooldowns()
+        end
         ns.Features.ThreatMeterHud:OnCombatStart()
         ns.Features.CursorTrailHud:ApplyVisibility(true)
         ns.Features.EncounterTimerHud:OnCombatStart()
@@ -877,6 +891,9 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.CombatAssistHud:Refresh(false)
         ns.Features.CombatHudPack:RefreshRange(false)
         ns.Features.CombatHudPack:RefreshShortBuffs()
+        if ns.Features.ProcCooldownHud then
+            ns.Features.ProcCooldownHud:RefreshCooldowns()
+        end
         ns.Features.ThreatMeterHud:OnCombatEnd()
         ns.Features.CursorTrailHud:ApplyVisibility(false)
         ns.Features.EncounterTimerHud:OnCombatEnd()

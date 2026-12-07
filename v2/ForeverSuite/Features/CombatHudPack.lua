@@ -202,10 +202,37 @@ function CombatHudPack:RefreshCombo()
     self.comboFrame:Show()
 end
 
-local CLASS_RANGE_SPELLS = {
-    MAGE = 133, WARLOCK = 686, PRIEST = 585, HUNTER = 75,
-    DRUID = 5176, SHAMAN = 403, PALADIN = 20271, WARRIOR = 100, ROGUE = 2764,
+local CLASS_HOSTILE_RANGE_SPELLS = {
+    MAGE    = { 133, 116 },
+    WARLOCK = { 686, 172 },
+    PRIEST  = { 585, 589 },
+    HUNTER  = { 75, 1978, 3044 },
+    DRUID   = { 5176, 8921 },
+    SHAMAN  = { 403, 8042 },
+    PALADIN = { 20271 },
+    WARRIOR = { 100, 355, 78 },
+    ROGUE   = { 2764, 1752 },
 }
+
+local CLASS_FRIENDLY_RANGE_SPELLS = {
+    PRIEST  = { 2050, 2061, 139, 17, 1243 },
+    PALADIN = { 635, 19750, 19740, 19742 },
+    DRUID   = { 5185, 774, 1126 },
+    SHAMAN  = { 331, 8004 },
+    MAGE    = { 1459, 475 },
+    WARLOCK = { 5697 },
+}
+
+local function ProbeSpellListInRange(spellList, unit)
+    if type(spellList) ~= "table" then return nil end
+    for i = 1, #spellList do
+        local res = ns.Api.GameAdapters.IsSpellInRangeSafe(spellList[i], unit)
+        if res ~= nil then
+            return res
+        end
+    end
+    return nil
+end
 
 function CombatHudPack:StopRangeTicker()
     if self.rangeTicker then
@@ -224,17 +251,34 @@ function CombatHudPack:RefreshRange(inCombatOverride)
         return
     end
     -- I3: In combat (when CheckInteractDistance is skipped), use combat-safe C_Spell.IsSpellInRange!
+    -- v6.17.5: Support friendly healing/buff range spells for healers targeting allies in combat.
     if inCombat then
         local cls = ns.Api.GameAdapters.GetPlayerClass()
-        local spId = cls and CLASS_RANGE_SPELLS[cls] or nil
-        local inRange = spId and ns.Api.GameAdapters.IsSpellInRangeSafe(spId, "target") or nil
+        local isHostile = nil
+        if type(ns.Api.GameAdapters.IsTargetHostileSafe) == "function" then
+            isHostile = ns.Api.GameAdapters.IsTargetHostileSafe()
+        end
+        local inRange = nil
+        if cls then
+            if isHostile == false then
+                inRange = ProbeSpellListInRange(CLASS_FRIENDLY_RANGE_SPELLS[cls], "target")
+            elseif isHostile == true then
+                inRange = ProbeSpellListInRange(CLASS_HOSTILE_RANGE_SPELLS[cls], "target")
+            else
+                inRange = ProbeSpellListInRange(CLASS_HOSTILE_RANGE_SPELLS[cls], "target")
+                if inRange == nil then
+                    inRange = ProbeSpellListInRange(CLASS_FRIENDLY_RANGE_SPELLS[cls], "target")
+                end
+            end
+        end
         if inRange == nil then
             self:StopRangeTicker()
             self.rangeFrame:Hide()
             return
         end
         local c = inRange and T.SEMANTIC.SUCCESS or T.SEMANTIC.DANGER
-        self.rangeLabel:SetText(inRange and "사거리 내 V" or "사거리 밖 X")
+        local prefix = (isHostile == false) and "치유 " or ""
+        self.rangeLabel:SetText(inRange and (prefix .. "사거리 내 V") or (prefix .. "사거리 밖 X"))
         self.rangeLabel:SetTextColor(c[1], c[2], c[3], 1)
         self.rangeFrame:Show()
         if not self.rangeTicker then

@@ -354,28 +354,41 @@ function CombatAlertModel.EvaluateShamanTotems(totems, nowSec, playerClass, yiel
     if type(totems) ~= "table" or #totems == 0 then
         return nil
     end
-    if type(nowSec) ~= "number" or nowSec ~= nowSec or nowSec <= 0 then
-        return nil
-    end
+    local hasNow = (type(nowSec) == "number" and nowSec == nowSec and nowSec > 0)
     local active = {}
     local parts = {}
+    local hasNumericTimer = false
     for i = 1, #totems do
         local t = totems[i]
-        if type(t) == "table" and type(t.slot) == "number"
-            and type(t.startTime) == "number" and type(t.duration) == "number" and t.duration > 0
-        then
-            local rem = (t.startTime + t.duration) - nowSec
-            if rem > 0 then
-                local sec = math.floor(rem + 0.5)
-                local tag = TOTEM_SLOT_LABELS[t.slot] or ("슬롯" .. tostring(t.slot))
+        if type(t) == "table" and type(t.slot) == "number" then
+            local tag = TOTEM_SLOT_LABELS[t.slot] or ("슬롯" .. tostring(t.slot))
+            if hasNow and t.durationSecret ~= true
+                and type(t.startTime) == "number" and type(t.duration) == "number" and t.duration > 0
+            then
+                local rem = (t.startTime + t.duration) - nowSec
+                if rem > 0 then
+                    local sec = math.floor(rem + 0.5)
+                    hasNumericTimer = true
+                    active[#active + 1] = {
+                        slot = t.slot,
+                        tag = tag,
+                        name = tostring(t.name or ""),
+                        remaining = sec,
+                        urgent = (sec <= 10),
+                        durationSecret = false,
+                    }
+                    parts[#parts + 1] = tag .. " " .. tostring(sec) .. "s"
+                end
+            elseif t.durationSecret == true then
                 active[#active + 1] = {
                     slot = t.slot,
                     tag = tag,
                     name = tostring(t.name or ""),
-                    remaining = sec,
-                    urgent = (sec <= 10),
+                    remaining = nil,
+                    urgent = false,
+                    durationSecret = true,
                 }
-                parts[#parts + 1] = tag .. " " .. tostring(sec) .. "s"
+                parts[#parts + 1] = tag .. " 활성"
             end
         end
     end
@@ -385,6 +398,7 @@ function CombatAlertModel.EvaluateShamanTotems(totems, nowSec, playerClass, yiel
     return {
         count = #active,
         active = active,
+        hasNumericTimer = hasNumericTimer,
         text = "토템: " .. table.concat(parts, " · "),
     }
 end

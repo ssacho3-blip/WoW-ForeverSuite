@@ -54,6 +54,9 @@ local ProcCooldownHud = {
     cdCard = nil,
     cdRows = {},
     cdTicker = nil,
+    cdBindings = {},
+    knownActiveCdIds = {},
+    combatCastCdIds = {},
     initialized = false,
 }
 ns.Features.ProcCooldownHud = ProcCooldownHud
@@ -186,11 +189,69 @@ function ProcCooldownHud:RefreshProcs()
     return false
 end
 
+local function ClearCdBinding(bindings, slotIdx)
+    if type(bindings) ~= "table" then return end
+    local rec = bindings[slotIdx]
+    if type(rec) == "table" and type(rec.binding) == "table" then
+        if type(rec.binding.Cancel) == "function" then
+            pcall(rec.binding.Cancel, rec.binding)
+        elseif type(rec.binding.Unbind) == "function" then
+            pcall(rec.binding.Unbind, rec.binding)
+        end
+    end
+    bindings[slotIdx] = nil
+end
+
+function ProcCooldownHud:ClearAllCdBindings()
+    if type(self.cdBindings) ~= "table" then
+        self.cdBindings = {}
+        return
+    end
+    for i = 1, 4 do
+        ClearCdBinding(self.cdBindings, i)
+    end
+end
+
 function ProcCooldownHud:StopCdTicker()
     if self.cdTicker then
         ns.Api.GameAdapters.CancelTicker(self.cdTicker)
         self.cdTicker = nil
     end
+end
+
+function ProcCooldownHud:CollectTrackedCooldowns()
+    local cls = ns.Api.GameAdapters.GetPlayerClass()
+    local baseList = (cls and CLASS_COOLDOWNS[cls]) or {}
+    local list = {}
+    local seen = {}
+    for _, sp in ipairs(baseList) do
+        list[#list + 1] = sp
+        seen[sp.id] = true
+    end
+    local custom = ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("customCooldownSpells")
+    if type(custom) == "table" then
+        for _, sp in ipairs(custom) do
+            if type(sp) == "table" and type(sp.id) == "number" and not seen[sp.id] then
+                list[#list + 1] = { id = sp.id, name = tostring(sp.name or ("#" .. tostring(sp.id))) }
+                seen[sp.id] = true
+            end
+        end
+    end
+    return list, seen
+end
+
+function ProcCooldownHud:OnPlayerSpellCastSucceeded(spellID)
+    if (ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(spellID)) or type(spellID) ~= "number" or spellID <= 0 then
+        return false
+    end
+    local _, seen = self:CollectTrackedCooldowns()
+    if not seen[spellID] then
+        return false
+    end
+    self.combatCastCdIds = self.combatCastCdIds or {}
+    self.combatCastCdIds[spellID] = true
+    self:RefreshCooldowns()
+    return true
 end
 
 function ProcCooldownHud:AddCustomCooldown(spellID)
@@ -306,80 +367,117 @@ function ProcCooldownHud:RefreshCooldowns()
     if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then return 0 end
     if ns.Api.ProfileStore:Get("combat", "showSkillCooldowns") == false then
         self:StopCdTicker()
+        self:ClearAllCdBindings()
         self.cdCard:Hide()
         return 0
     end
-    local cls = ns.Api.GameAdapters.GetPlayerClass()
-    local baseList = (cls and CLASS_COOLDOWNS[cls]) or {}
-    local list = {}
-    local seen = {}
-    for _, sp in ipairs(baseList) do
-        list[#list + 1] = sp
-        seen[sp.id] = true
-    end
-    local custom = ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("customCooldownSpells")
-    if type(custom) == "table" then
-        for _, sp in ipairs(custom) do
-            if type(sp) == "table" and type(sp.id) == "number" and not seen[sp.id] then
-                list[#list + 1] = { id = sp.id, name = tostring(sp.name or ("#" .. tostring(sp.id))) }
-                seen[sp.id] = true
-            end
-        end
-    end
+    local list = self:CollectTrackedCooldowns()
     local now = ns.Api.GameAdapters.GetMonotonicTime()
-    if type(now) ~= "number" then
-        self:StopCdTicker()
-        self.cdCard:Hide()
-        return 0
-    end
+    local hasNow = (type(now) == "number" and now == now)
+    self.cdBindings = self.cdBindings or {}
+    self.knownActiveCdIds = self.knownActiveCdIds or {}
+    self.combatCastCdIds = self.combatCastCdIds or {}
+
     local durAdapter = ns.Api and ns.Api.Adapters and ns.Api.Adapters.Duration
     local active = {}
     for _, sp in ipairs(list) do
-        local st, dur = ns.Api.GameAdapters.GetSpellCooldownSafe(sp.id)
-        local validStart = type(st) == "number" and ((st > 0) or (st < 0 and now < 0))
-        if validStart and type(dur) == "number" and dur > 2.0 then
-            local rem = (st + dur) - now
-            if rem > 0.2 and rem <= dur + 1.0 then
-                active[#active + 1] = { id = sp.id, name = sp.name, remaining = rem, duration = dur }
+        local st, dur, _, isSecret, activeHint = ns.Api.GameAdapters.GetSpellCooldownSafe(sp.id)
+        if isSecret == true then
+            if activeHint == false then
+                self.knownActiveCdIds[sp.id] = nil
+                self.combatCastCdIds[sp.id] = nil
+            elseif activeHint == true or self.knownActiveCdIds[sp.id] or self.combatCastCdIds[sp.id] then
+                active[#active + 1] = { id = sp.id, name = sp.name, remaining = nil, duration = nil, isSecret = true }
+            end
+        elseif hasNow then
+            local validStart = type(st) == "number" and ((st > 0) or (st < 0 and now < 0))
+            if validStart and type(dur) == "number" and dur > 2.0 then
+                local rem = (st + dur) - now
+                if rem > 0.2 and rem <= dur + 1.0 then
+                    self.knownActiveCdIds[sp.id] = true
+                    active[#active + 1] = { id = sp.id, name = sp.name, remaining = rem, duration = dur, isSecret = false }
+                else
+                    self.knownActiveCdIds[sp.id] = nil
+                    self.combatCastCdIds[sp.id] = nil
+                end
+            else
+                self.knownActiveCdIds[sp.id] = nil
+                self.combatCastCdIds[sp.id] = nil
             end
         end
     end
     if #active == 0 then
         self:StopCdTicker()
+        self:ClearAllCdBindings()
         self.cdCard:Hide()
         return 0
     end
-    table.sort(active, function(a, b) return a.remaining < b.remaining end)
+    table.sort(active, function(a, b)
+        local ar = (type(a.remaining) == "number") and a.remaining or 1e9
+        local br = (type(b.remaining) == "number") and b.remaining or 1e9
+        if ar ~= br then return ar < br end
+        return tostring(a.name or "") < tostring(b.name or "")
+    end)
     local shown = (#active > 4) and 4 or #active
+    local needsNumericTicker = false
     for i = 1, 4 do
         local r = active[i]
         local lbl = self.cdRows[i]
         local tLbl = self.cdTimeRows and self.cdTimeRows[i]
         local bar = self.cdBars and self.cdBars[i]
         if r and i <= shown then
-            local col = (r.remaining <= 5.0) and T.SEMANTIC.SUCCESS or T.TEXT.GOLD
+            local hasRem = (type(r.remaining) == "number")
+            if hasRem then
+                needsNumericTicker = true
+            end
+            local col = (hasRem and r.remaining <= 5.0) and T.SEMANTIC.SUCCESS or T.TEXT.GOLD
             local boundNative = false
+            local existing = self.cdBindings[i]
             if tLbl and durAdapter and type(durAdapter.BindSpellCooldown) == "function" and type(r.id) == "number" then
-                boundNative = durAdapter.BindSpellCooldown(r.id, tLbl) == true
+                if existing and existing.spellId == r.id then
+                    boundNative = true
+                else
+                    ClearCdBinding(self.cdBindings, i)
+                    local okBind, binding = durAdapter.BindSpellCooldown(r.id, tLbl)
+                    if okBind == true then
+                        boundNative = true
+                        self.cdBindings[i] = { spellId = r.id, binding = binding }
+                    end
+                end
+            else
+                ClearCdBinding(self.cdBindings, i)
             end
             if tLbl then
                 lbl:SetText(tostring(r.name))
                 if not boundNative then
-                    tLbl:SetText(string_format("%.1fs", r.remaining))
+                    if hasRem then
+                        tLbl:SetText(string_format("%.1fs", r.remaining))
+                    else
+                        tLbl:SetText("쿨다운")
+                    end
                 end
                 tLbl:SetTextColor(col[1], col[2], col[3], 1)
                 tLbl:Show()
             else
-                lbl:SetText(string_format("%s  %.1fs", r.name, r.remaining))
+                if hasRem then
+                    lbl:SetText(string_format("%s  %.1fs", r.name, r.remaining))
+                else
+                    lbl:SetText(tostring(r.name))
+                end
             end
             lbl:SetTextColor(col[1], col[2], col[3], 1)
             lbl:Show()
             if bar then
-                local dur = (type(r.duration) == "number" and r.duration > 0) and r.duration or 60
-                bar:SetProgress(math.min(1, math.max(0.04, r.remaining / dur)), { col[1], col[2], col[3], 0.42 }, 196)
+                local progress = 1.0
+                if hasRem then
+                    local dur = (type(r.duration) == "number" and r.duration > 0) and r.duration or 60
+                    progress = math.min(1, math.max(0.04, r.remaining / dur))
+                end
+                bar:SetProgress(progress, { col[1], col[2], col[3], 0.42 }, 196)
                 bar:Show()
             end
         else
+            ClearCdBinding(self.cdBindings, i)
             lbl:SetText("")
             lbl:Hide()
             if tLbl then tLbl:SetText(""); tLbl:Hide() end
@@ -388,10 +486,14 @@ function ProcCooldownHud:RefreshCooldowns()
     end
     self.cdCard:SetHeight(16 + shown * 20)
     self.cdCard:Show()
-    if not self.cdTicker then
-        self.cdTicker = ns.Api.GameAdapters.StartTicker(0.25, function()
-            ProcCooldownHud:RefreshCooldowns()
-        end)
+    if needsNumericTicker then
+        if not self.cdTicker then
+            self.cdTicker = ns.Api.GameAdapters.StartTicker(0.25, function()
+                ProcCooldownHud:RefreshCooldowns()
+            end)
+        end
+    else
+        self:StopCdTicker()
     end
     return shown
 end

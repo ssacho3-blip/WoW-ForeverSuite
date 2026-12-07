@@ -354,6 +354,23 @@ function GameAdapters.GetComboPointsSafe()
     return 0, 5
 end
 
+-- Secret-safe target hostility classifier: returns true (hostile), false (friendly/non-hostile), or nil (no target/unreadable).
+function GameAdapters.IsTargetHostileSafe()
+    if type(_G.UnitExists) == "function" then
+        local ex = SafeAPI.SafeRead(_G.UnitExists, "target")
+        if ex == UNAVAILABLE or not IsTruthy(ex) then
+            return nil
+        end
+    end
+    if type(_G.UnitCanAttack) == "function" then
+        local atk = SafeAPI.SafeRead(_G.UnitCanAttack, "player", "target")
+        if atk ~= UNAVAILABLE then
+            return IsTruthy(atk)
+        end
+    end
+    return nil
+end
+
 -- KPI-10: Secret-safe & combat-safe Target Range check using CheckInteractDistance (B2: skipped in combat to avoid ADDON_ACTION_BLOCKED)
 function GameAdapters.GetTargetRangeFlags()
     if SafeAPI.InCombat() then
@@ -1030,6 +1047,7 @@ function GameAdapters.GetPetHappinessSafe()
 end
 
 -- v6.17.0 (F5): Read-only Shaman active totem slots (1=Fire, 2=Earth, 3=Water, 4=Air; Fail-Closed empty table).
+-- v6.17.5: Preserves active slots when combat GetTotemInfo startTime/duration become 12.1 Secret Values.
 function GameAdapters.GetShamanTotemsSafe()
     local out = {}
     if type(_G.GetTotemInfo) ~= "function" then
@@ -1037,17 +1055,30 @@ function GameAdapters.GetShamanTotemsSafe()
     end
     for slot = 1, 4 do
         local ok, have, name, startTime, duration, icon = pcall(_G.GetTotemInfo, slot)
-        if ok and (not SafeAPI.IsSecret(have)) and IsTruthy(have)
-            and (not SafeAPI.IsSecret(startTime)) and type(startTime) == "number"
-            and (not SafeAPI.IsSecret(duration)) and type(duration) == "number" and duration > 0
-        then
-            out[#out + 1] = {
-                slot = slot,
-                name = ((not SafeAPI.IsSecret(name)) and type(name) == "string") and name or "",
-                startTime = startTime,
-                duration = duration,
-                icon = (not SafeAPI.IsSecret(icon)) and icon or nil,
-            }
+        if ok and (not SafeAPI.IsSecret(have)) and IsTruthy(have) then
+            local stSec = SafeAPI.IsSecret(startTime)
+            local durSec = SafeAPI.IsSecret(duration)
+            local safeName = ((not SafeAPI.IsSecret(name)) and type(name) == "string") and name or ""
+            local safeIcon = (not SafeAPI.IsSecret(icon)) and icon or nil
+            if (not stSec) and (not durSec) and type(startTime) == "number" and type(duration) == "number" and duration > 0 then
+                out[#out + 1] = {
+                    slot = slot,
+                    name = safeName,
+                    startTime = startTime,
+                    duration = duration,
+                    icon = safeIcon,
+                    durationSecret = false,
+                }
+            elseif stSec or durSec then
+                out[#out + 1] = {
+                    slot = slot,
+                    name = safeName,
+                    startTime = nil,
+                    duration = nil,
+                    icon = safeIcon,
+                    durationSecret = true,
+                }
+            end
         end
     end
     return out

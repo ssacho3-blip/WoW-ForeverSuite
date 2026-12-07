@@ -384,30 +384,47 @@ function GameAdapters.GetSpellIconSafe(spellID)
 end
 
 -- I3: Spell-based target range check (C_Spell.IsSpellInRange)
+-- Preserves nil when the target is invalid for the spell or the spell is unknown (never coerces nil to false).
 function GameAdapters.IsSpellInRangeSafe(spellID, unit)
     if type(spellID) ~= "number" or spellID <= 0 then return nil end
     if C_Spell and type(C_Spell.IsSpellInRange) == "function" then
         local v = SafeAPI.SafeRead(C_Spell.IsSpellInRange, spellID, unit or "target")
-        if v == UNAVAILABLE then return nil end
+        if v == UNAVAILABLE or v == nil then return nil end
         return IsTruthy(v)
     end
     return nil
 end
 
--- I6: Spell cooldown reader (C_Spell.GetSpellCooldown, secret-safe)
+-- I6: Spell cooldown reader (C_Spell.GetSpellCooldown, secret-safe).
+-- Returns (startTime, duration, isEnabled, isSecret, isActiveHint):
+--   - Plain cooldown: (number, number, bool|nil, false, nil) — 100% backward compatible for 3-value callers.
+--   - 12.1 Combat Secret cooldown: (nil, nil, bool|nil, true, bool|nil) so ProcCooldownHud keeps active cooldowns via C_DurationUtil.
 function GameAdapters.GetSpellCooldownSafe(spellID)
     if type(spellID) ~= "number" or spellID <= 0 then return nil end
     if C_Spell and type(C_Spell.GetSpellCooldown) == "function" then
         local cd = SafeAPI.SafeRead(C_Spell.GetSpellCooldown, spellID)
-        if cd ~= UNAVAILABLE and type(cd) == "table"
-            and (not SafeAPI.IsSecret(cd.startTime)) and (not SafeAPI.IsSecret(cd.duration))
-            and type(cd.startTime) == "number" and type(cd.duration) == "number"
-        then
+        if cd ~= UNAVAILABLE and type(cd) == "table" then
             local isEnabled = nil
             if not SafeAPI.IsSecret(cd.isEnabled) then
                 isEnabled = IsTruthy(cd.isEnabled)
             end
-            return cd.startTime, cd.duration, isEnabled
+            local stSec = SafeAPI.IsSecret(cd.startTime)
+            local durSec = SafeAPI.IsSecret(cd.duration)
+            if (not stSec) and (not durSec) and type(cd.startTime) == "number" and type(cd.duration) == "number" then
+                return cd.startTime, cd.duration, isEnabled, false, nil
+            end
+            if stSec or durSec then
+                local activeHint = nil
+                if cd.isActive ~= nil and not SafeAPI.IsSecret(cd.isActive) and type(cd.isActive) == "boolean" then
+                    activeHint = cd.isActive
+                elseif type(C_Spell.GetSpellCooldownDuration) == "function" then
+                    local okD, durObj = pcall(C_Spell.GetSpellCooldownDuration, spellID)
+                    if okD and durObj == nil then
+                        activeHint = false
+                    end
+                end
+                return nil, nil, isEnabled, true, activeHint
+            end
         end
     end
     return nil

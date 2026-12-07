@@ -247,11 +247,15 @@ function CombatAssistHud:Refresh(inCombatOverride)
                 self.strip:SetRibbon({ 0.05, 0.14, 0.28 }, 0.72, 0, 0)
             end
             self.strip:Show()
-            -- v6.17.1: Active-only 1.0s countdown ticker (auto-stopped immediately when 0 totems remain; 0% idle CPU)
-            if (not self.totemTicker) and ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.StartTicker) == "function" then
-                self.totemTicker = ns.Api.GameAdapters.StartTicker(1.0, function()
-                    CombatAssistHud:Refresh()
-                end)
+            -- v6.17.1: Active-only 1.0s countdown ticker (only when numeric timers exist; 0% idle CPU on Secret-only totems)
+            if tView.hasNumericTimer then
+                if (not self.totemTicker) and ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.StartTicker) == "function" then
+                    self.totemTicker = ns.Api.GameAdapters.StartTicker(1.0, function()
+                        CombatAssistHud:Refresh()
+                    end)
+                end
+            else
+                self:StopTotemTicker()
             end
             return "SHAMAN_TOTEMS"
         end

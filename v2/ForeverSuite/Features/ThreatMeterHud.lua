@@ -146,13 +146,15 @@ function ThreatMeterHud:StopTicker()
     end
 end
 
-function ThreatMeterHud:Refresh()
+function ThreatMeterHud:Refresh(inCombatOverride)
     self:Init()
     if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
         return nil
     end
     local enabled = ns.Api.ProfileStore:Get("combat", "showThreatMeter") ~= false
-    if not enabled or not ns.Api.SafeAPI.InCombat() then
+    local inCombat = (inCombatOverride == true)
+        or (inCombatOverride == nil and ns.Api.SafeAPI.InCombat() == true)
+    if not enabled or not inCombat then
         self:StopTicker()
         self.card:Hide()
         return nil
@@ -225,7 +227,7 @@ function ThreatMeterHud:OnCombatStart()
     if ns.Api.ProfileStore:Get("combat", "showThreatMeter") == false then
         return
     end
-    self:Refresh()
+    self:Refresh(true)
     if not self.ticker then
         self.ticker = ns.Api.GameAdapters.StartTicker(0.25, function()
             ThreatMeterHud:Refresh()

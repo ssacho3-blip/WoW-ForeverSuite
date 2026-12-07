@@ -2,6 +2,20 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.17.5] - 2026-12-08
+
+### Combat Cooldown HUD, Healer Range HUD, Shaman Totem Secret Persistence & Threat Sync (`Test 69` PASS)
+- **주요 쿨다운 추적 HUD (`skillCooldownHud`) 전투 중 `C_Secrets` 유지 & 바인딩 누수 제거**:
+  - `Api/Adapters/Spell.lua`: `GetSpellCooldownSafe()`가 평문 반환 시 기존 3-값 계약을 100% 유지하면서, 전투 중 `startTime`/`duration`이 Secret Value일 때 `(nil, nil, isEnabled, true, activeHint)`를 반환하도록 보강.
+  - `Features/ProcCooldownHud.lua` · `Features/Boot/Events.lua`: 비전투 선행 쿨기 및 전투 중 `UNIT_SPELLCAST_SUCCEEDED`로 시전한 쿨기를 `C_DurationUtil.CreateDurationTextBinding` 네이티브 카운트다운으로 유지(미시전 주문 가짜 표시 0건), 0.25초 중복 바인딩 제거 및 순수 네이티브 바인딩 시 폴링 티커 정지(`0% idle CPU`), 전투 시작/종료 즉시 동기화.
+- **대상 사거리 HUD (`rangeHud`) 힐러 아군 사거리 지원 & `nil` 오판 수정**:
+  - `Api/Adapters/Spell.lua`: `IsSpellInRangeSafe()`가 `nil`을 `false`로 강제 변환해 `"사거리 밖 X"` 오표시하던 버그 수정.
+  - `Api/Adapters/Unit.lua` · `Features/CombatHudPack.lua`: `IsTargetHostileSafe()` + 직업별 적대/우호(치유) 후보 주문 목록(`CLASS_HOSTILE_RANGE_SPELLS` / `CLASS_FRIENDLY_RANGE_SPELLS`)을 분리해 성직자(사제·성기사) 등 힐러가 전투 중 아군을 타겟팅할 때 `"치유 사거리 내 V"` / `"치유 사거리 밖 X"`를 정확히 표시.
+- **주술사 토템 바 & 위협 수준 미터기 보강**:
+  - `Api/Adapters/Unit.lua` · `Domain/CombatAlertModel.lua` · `Features/CombatAssistHud.lua`: 전투 중 `GetTotemInfo` 시간값이 Secret Value여도 활성 토템을 `"불 활성"` 등으로 유지하고 불필요한 1.0초 티커 정지.
+  - `Features/ThreatMeterHud.lua` · `Features/Boot/Events.lua`: `Refresh(inCombatOverride)` 추가로 `PLAYER_REGEN_DISABLED` 직후 깜빡임 제거 및 전투 중 `PLAYER_TARGET_CHANGED` 즉시 갱신.
+  - 회귀 테스트 `v2/tests/69_combat_cooldown_range_totem_threat_fixes.lua` 신설.
+
 ## [6.17.4] - 2026-12-08
 
 ### Combat Short Buff HUD & CombatAssistHud 12.1 `C_Secrets` Persistence Fix (`Test 68` PASS)
