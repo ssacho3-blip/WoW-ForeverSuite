@@ -134,8 +134,19 @@ function EncounterTimerHud:Refresh()
         if type(self.card.SetRibbon) == "function" then
             self.card:SetRibbon({ borderCol[1] * 0.25, borderCol[2] * 0.25, borderCol[3] * 0.25 }, 0.72, 0, 0)
         end
-        if self.detailLabel and self.activeBossTip and self:IsBossActive() then
-            self.detailLabel:SetText(self.activeBossTip)
+        local detailText = nil
+        if self:IsBossActive() then
+            if ns.Bridges and ns.Bridges.EncounterTimelineBridge
+                and type(ns.Bridges.EncounterTimelineBridge.FormatNextSummary) == "function"
+            then
+                detailText = ns.Bridges.EncounterTimelineBridge:FormatNextSummary(2)
+            end
+            if (not detailText) and self.activeBossTip then
+                detailText = self.activeBossTip
+            end
+        end
+        if self.detailLabel and detailText then
+            self.detailLabel:SetText(detailText)
             self.detailLabel:Show()
             self.card:SetHeight(44)
         else

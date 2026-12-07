@@ -69,6 +69,11 @@ function AddonProbe.Exists(addonName)
     return p.loadable == true
 end
 
+function AddonProbe.IsLoaded(addonName)
+    local p = AddonProbe.Probe(addonName)
+    return p.loaded == true
+end
+
 function AddonProbe.ProbeAll(addonNames)
     local out = {}
     for _, name in ipairs(addonNames or {}) do

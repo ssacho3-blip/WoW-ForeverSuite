@@ -995,6 +995,54 @@ function GameAdapters.CollectRawUnitMana(unit)
     return nil, nil
 end
 
+-- v6.17.0 (F1 Phase 2 · DandersFrames v6.1 BM): Secret-safe Hunter Pet Happiness & Loyalty reader (Fail-Closed nil).
+function GameAdapters.GetPetHappinessSafe()
+    if type(_G.UnitExists) == "function" then
+        local ex = SafeAPI.SafeRead(_G.UnitExists, "pet")
+        if ex == UNAVAILABLE or not IsTruthy(ex) then
+            return nil
+        end
+    end
+    if type(_G.GetPetHappiness) ~= "function" then
+        return nil
+    end
+    local ok, hap, dmgPct, loyRate = pcall(_G.GetPetHappiness)
+    if (not ok) or SafeAPI.IsSecret(hap) or type(hap) ~= "number" or hap < 1 or hap > 3 then
+        return nil
+    end
+    local safeDmg = ((not SafeAPI.IsSecret(dmgPct)) and type(dmgPct) == "number") and dmgPct or nil
+    local safeLoy = ((not SafeAPI.IsSecret(loyRate)) and type(loyRate) == "number") and loyRate or 0
+    return {
+        happiness = hap,
+        damagePct = safeDmg,
+        loyaltyRate = safeLoy,
+    }
+end
+
+-- v6.17.0 (F5): Read-only Shaman active totem slots (1=Fire, 2=Earth, 3=Water, 4=Air; Fail-Closed empty table).
+function GameAdapters.GetShamanTotemsSafe()
+    local out = {}
+    if type(_G.GetTotemInfo) ~= "function" then
+        return out
+    end
+    for slot = 1, 4 do
+        local ok, have, name, startTime, duration, icon = pcall(_G.GetTotemInfo, slot)
+        if ok and (not SafeAPI.IsSecret(have)) and IsTruthy(have)
+            and (not SafeAPI.IsSecret(startTime)) and type(startTime) == "number"
+            and (not SafeAPI.IsSecret(duration)) and type(duration) == "number" and duration > 0
+        then
+            out[#out + 1] = {
+                slot = slot,
+                name = ((not SafeAPI.IsSecret(name)) and type(name) == "string") and name or "",
+                startTime = startTime,
+                duration = duration,
+                icon = (not SafeAPI.IsSecret(icon)) and icon or nil,
+            }
+        end
+    end
+    return out
+end
+
 -- ============================================================================
 -- v6.10.0 Dungeon Boss Checklist & Tooltip: Secret-safe NPC ID & dead creature observers
 -- ============================================================================

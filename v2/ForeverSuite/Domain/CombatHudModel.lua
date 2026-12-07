@@ -98,3 +98,104 @@ function CombatHudModel.FormatClockText(localH, localM, srvH, srvM)
     end
     return "시각 " .. locTxt
 end
+
+-- v6.17.0 (F5): Fixed 3-Schema Declarative Proc Tracker (ZERO arbitrary Lua scripts / anti-WeakAuras bloat)
+CombatHudModel.ALLOWED_PROC_KINDS = {
+    aura = true,
+    weapon_enchant = true,
+    spell_proc = true,
+}
+
+local FORBIDDEN_SCRIPT_KEYS = { "script", "code", "fn", "func", "eval", "customTrigger", "loadstring" }
+
+function CombatHudModel.ValidateFixedProcRule(rule)
+    if type(rule) ~= "table" then
+        return false, "INVALID_RULE"
+    end
+    for i = 1, #FORBIDDEN_SCRIPT_KEYS do
+        if rule[FORBIDDEN_SCRIPT_KEYS[i]] ~= nil then
+            return false, "FORBIDDEN_SCRIPT_FIELD"
+        end
+    end
+    local kind = rule.kind
+    if type(kind) ~= "string" or CombatHudModel.ALLOWED_PROC_KINDS[kind] ~= true then
+        return false, "UNSUPPORTED_KIND"
+    end
+    local label = (type(rule.label) == "string" and rule.label ~= "") and rule.label or nil
+    local desc = (type(rule.desc) == "string") and rule.desc or ""
+    if kind == "weapon_enchant" then
+        local slot = rule.slot
+        if slot ~= 16 and slot ~= 17 then
+            return false, "INVALID_WEAPON_SLOT"
+        end
+        return true, {
+            id = tostring(rule.id or ("we:" .. tostring(slot))),
+            kind = kind,
+            slot = slot,
+            label = label or (slot == 16 and "주무기 부여 활성" or "보조무기 부여 활성"),
+            desc = desc,
+            icon = rule.icon,
+        }
+    end
+    -- aura or spell_proc
+    local sid = (type(rule.spellId) == "number" and rule.spellId > 0) and math_floor(rule.spellId) or nil
+    local aName = (type(rule.auraName) == "string" and rule.auraName ~= "") and rule.auraName or nil
+    if (not sid) and (not aName) then
+        return false, "MISSING_AURA_KEY"
+    end
+    return true, {
+        id = tostring(rule.id or (kind .. ":" .. tostring(sid or aName))),
+        kind = kind,
+        spellId = sid,
+        auraName = aName,
+        label = label or (aName or ("발동 #" .. tostring(sid))) .. " 발동!",
+        desc = desc,
+        icon = rule.icon,
+    }
+end
+
+function CombatHudModel.EvaluateFixedProcRules(rules, playerAuras, weaponEnchants)
+    if type(rules) ~= "table" or #rules == 0 then
+        return nil
+    end
+    local auras = type(playerAuras) == "table" and playerAuras or {}
+    local ench = type(weaponEnchants) == "table" and weaponEnchants or {}
+
+    for i = 1, #rules do
+        local ok, r = CombatHudModel.ValidateFixedProcRule(rules[i])
+        if ok and r then
+            if r.kind == "weapon_enchant" then
+                local slotInfo = ench[r.slot]
+                if type(slotInfo) == "table" and slotInfo.active == true then
+                    return {
+                        id = r.id,
+                        kind = r.kind,
+                        name = r.label,
+                        desc = r.desc,
+                        icon = r.icon,
+                    }
+                end
+            else
+                local targetLow = r.auraName and string.lower(r.auraName) or nil
+                for j = 1, #auras do
+                    local a = auras[j]
+                    if type(a) == "table" then
+                        local hitId = (r.spellId ~= nil and type(a.spellId) == "number" and a.spellId == r.spellId)
+                        local hitName = (targetLow ~= nil and type(a.name) == "string" and string.lower(a.name) == targetLow)
+                        if hitId or hitName then
+                            return {
+                                id = r.id,
+                                kind = r.kind,
+                                spellId = a.spellId,
+                                name = r.label,
+                                desc = r.desc,
+                                icon = r.icon or a.icon,
+                            }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end

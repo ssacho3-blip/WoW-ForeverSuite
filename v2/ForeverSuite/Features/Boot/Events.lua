@@ -53,6 +53,9 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
 
     ns.Api.EventBus:OnEvent("v2:enterWorld", "PLAYER_ENTERING_WORLD", function()
+        if ns.Api.Compat121 and type(ns.Api.Compat121.Reset) == "function" then
+            ns.Api.Compat121:Reset()
+        end
         ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
         ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
         if ns.Features.RaidFrameSuite then
@@ -664,6 +667,25 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
     ns.Api.EventBus:OnEvent("v2:enchant", "WEAPON_ENCHANT_CHANGED", function()
         ns.Features.CombatAssistHud:Refresh()
+        if ns.Features.ProcCooldownHud and type(ns.Features.ProcCooldownHud.RefreshProcs) == "function" then
+            ns.Features.ProcCooldownHud:RefreshProcs()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v617:petHap", "UNIT_HAPPINESS", function()
+        if ns.Features.CombatAssistHud then
+            ns.Features.CombatAssistHud:Refresh()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v617:unitPet", "UNIT_PET", function(_, unit)
+        if ns.Api.SafeAPI.IsSecret(unit) then return end
+        if unit == "player" and ns.Features.CombatAssistHud then
+            ns.Features.CombatAssistHud:Refresh()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v617:totemUpd", "PLAYER_TOTEM_UPDATE", function()
+        if ns.Features.CombatAssistHud then
+            ns.Features.CombatAssistHud:Refresh()
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:equip", "UNIT_INVENTORY_CHANGED", function(_, unit)
         if ns.Api.SafeAPI.IsSecret(unit) then return end

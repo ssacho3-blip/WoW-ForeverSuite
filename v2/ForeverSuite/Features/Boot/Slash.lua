@@ -114,6 +114,25 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
                     ns.Api.SafeAPI.Print("RareScanner 경로 연동 불가: " .. tostring(st) .. " (RareScanner 설치 및 비전투 시 /rs route 사용)")
                 end
             end
+        elseif cmd == "diag121" then
+            if ns.Api and ns.Api.Compat121 and type(ns.Api.Compat121.FormatDiagnosticSummary) == "function" then
+                ns.Api.SafeAPI.Print(ns.Api.Compat121:FormatDiagnosticSummary(true))
+            end
+        elseif cmd == "proc" then
+            local pSub, pArg = string_match(rest or "", "^(%S+)%s*(.*)$")
+            pSub = pSub and string_lower(pSub) or ""
+            if pSub == "add" and pArg ~= "" and ns.Features.ProcCooldownHud then
+                local sid = tonumber(pArg)
+                local rule = sid and { kind = "spell_proc", spellId = sid } or { kind = "aura", auraName = pArg }
+                local ok, norm = ns.Features.ProcCooldownHud:AddFixedProcRule(rule)
+                if ok then
+                    ns.Api.SafeAPI.Print("고정 스키마 발동(Proc) 규칙 추가: " .. tostring(norm.label or pArg))
+                else
+                    ns.Api.SafeAPI.Print("발동(Proc) 규칙 추가 실패: " .. tostring(norm))
+                end
+            else
+                ns.Api.SafeAPI.Print("사용법: /fs proc add <오라명 또는 주문ID>")
+            end
         elseif cmd == "gph" then
             if ns.Features.LedgerPage then
                 local gSub = string_lower(string_match(rest or "", "^(%S+)") or "")

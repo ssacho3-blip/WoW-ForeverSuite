@@ -285,3 +285,97 @@ function CombatAlertModel.EvaluateXpBuffBadge(auras, nowSec, playerLevel)
     best.shortText = shortText
     return best
 end
+
+-- v6.17.0 (F1 Phase 2 · DandersFrames v6.1 BM): Pure Hunter Pet Happiness & Loyalty Warning Evaluator
+function CombatAlertModel.EvaluatePetHappiness(happiness, damagePct, loyaltyRate, playerClass, hasPet)
+    if playerClass ~= "HUNTER" or hasPet ~= true then
+        return nil
+    end
+    if type(happiness) ~= "number" or happiness ~= happiness or happiness < 1 or happiness > 3 then
+        return nil
+    end
+    local lvl = math.floor(happiness)
+    local loy = (type(loyaltyRate) == "number" and loyaltyRate == loyaltyRate) and loyaltyRate or 0
+    local falling = (loy < 0)
+    local dmg = (type(damagePct) == "number" and damagePct > 0) and math.floor(damagePct)
+        or ((lvl == 3) and 125 or ((lvl == 2) and 100 or 75))
+
+    if lvl == 1 then
+        return {
+            level = 1,
+            state = "unhappy",
+            damagePct = dmg,
+            loyaltyFalling = falling,
+            needsAlert = true,
+            pierceFade = true,
+            tone = "DANGER",
+            text = falling and ("펫 불행 · 충성도 하락! (" .. tostring(dmg) .. "%)") or ("펫 불행 · 먹이 필요 (" .. tostring(dmg) .. "%)"),
+        }
+    elseif lvl == 2 then
+        return {
+            level = 2,
+            state = "content",
+            damagePct = dmg,
+            loyaltyFalling = falling,
+            needsAlert = true,
+            pierceFade = falling,
+            tone = "WARN",
+            text = falling and ("펫 보통 · 충성도 하락 (" .. tostring(dmg) .. "%)") or ("펫 보통 (" .. tostring(dmg) .. "%)"),
+        }
+    end
+    return {
+        level = 3,
+        state = "happy",
+        damagePct = dmg,
+        loyaltyFalling = falling,
+        needsAlert = falling,
+        pierceFade = falling,
+        tone = falling and "WARN" or "OK",
+        text = falling and "펫 충성도 하락 주의!" or ("펫 행복 (" .. tostring(dmg) .. "%)"),
+    }
+end
+
+-- v6.17.0 (F5): Lightweight Read-Only Shaman Totem Bar Evaluator (Yields cleanly to ForeverTotems)
+local TOTEM_SLOT_LABELS = { [1] = "불", [2] = "대지", [3] = "물", [4] = "바람" }
+
+function CombatAlertModel.EvaluateShamanTotems(totems, nowSec, playerClass, yieldedByForeverTotems)
+    if playerClass ~= "SHAMAN" or yieldedByForeverTotems == true then
+        return nil
+    end
+    if type(totems) ~= "table" or #totems == 0 then
+        return nil
+    end
+    if type(nowSec) ~= "number" or nowSec ~= nowSec or nowSec <= 0 then
+        return nil
+    end
+    local active = {}
+    local parts = {}
+    for i = 1, #totems do
+        local t = totems[i]
+        if type(t) == "table" and type(t.slot) == "number"
+            and type(t.startTime) == "number" and type(t.duration) == "number" and t.duration > 0
+        then
+            local rem = (t.startTime + t.duration) - nowSec
+            if rem > 0 then
+                local sec = math.floor(rem + 0.5)
+                local tag = TOTEM_SLOT_LABELS[t.slot] or ("슬롯" .. tostring(t.slot))
+                active[#active + 1] = {
+                    slot = t.slot,
+                    tag = tag,
+                    name = tostring(t.name or ""),
+                    remaining = sec,
+                    urgent = (sec <= 10),
+                }
+                parts[#parts + 1] = tag .. " " .. tostring(sec) .. "s"
+            end
+        end
+    end
+    if #active == 0 then
+        return nil
+    end
+    return {
+        count = #active,
+        active = active,
+        text = "토템: " .. table.concat(parts, " · "),
+    }
+end

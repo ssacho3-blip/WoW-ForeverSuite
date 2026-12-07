@@ -23,6 +23,13 @@ local WATCHED_PROCS = {
     [20216]   = { name = "신의 은총 발동!", desc = "다음 치유 극대화", icon = T.ICON.CUSTOM.procHoly },
 }
 
+-- v6.17.0 (F5): Built-in Fixed 3-Schema rules (aura / weapon_enchant / spell_proc; zero arbitrary Lua)
+local BUILTIN_FIXED_PROC_RULES = {
+    { id = "edward_ko", kind = "aura", auraName = "에드워드의 통찰", label = "외팔이 에드워드 집중!", desc = "다음 주문 즉시 시전 (4초)", icon = T.ICON.CUSTOM.procArcane },
+    { id = "edward_en", kind = "aura", auraName = "Insight of the Odd", label = "외팔이 에드워드 집중!", desc = "다음 주문 즉시 시전 (4초)", icon = T.ICON.CUSTOM.procArcane },
+}
+local MAX_CUSTOM_FIXED_PROCS = 12
+
 -- Key major cooldown spell IDs per class (only shown when known & currently on cooldown > 2s)
 local CLASS_COOLDOWNS = {
     WARRIOR = { { id = 871, name = "방패의 벽" }, { id = 1719, name = "무모한 희생" }, { id = 12292, name = "죽음의 소원" }, { id = 12975, name = "최후의 저항" } },
@@ -129,6 +136,34 @@ function ProcCooldownHud:RefreshProcs()
             break
         end
     end
+    -- v6.17.0 (F5): Evaluate built-in + validated user fixed 3-schema proc rules (0% CLEU)
+    if (not foundSpec) and ns.Domain and ns.Domain.CombatHudModel
+        and type(ns.Domain.CombatHudModel.EvaluateFixedProcRules) == "function"
+    then
+        local rules = {}
+        for i = 1, #BUILTIN_FIXED_PROC_RULES do rules[#rules + 1] = BUILTIN_FIXED_PROC_RULES[i] end
+        local custom = ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("fixedProcRules")
+        if type(custom) == "table" then
+            for i = 1, #custom do rules[#rules + 1] = custom[i] end
+        end
+        local ench = {}
+        if type(_G.GetWeaponEnchantInfo) == "function" then
+            local okE, hasMH, mhExp, _, _, hasOH, ohExp = pcall(_G.GetWeaponEnchantInfo)
+            if okE then
+                if (not ns.Api.SafeAPI.IsSecret(hasMH)) and hasMH then
+                    ench[16] = { active = true, remSec = (type(mhExp) == "number") and (mhExp / 1000) or 0 }
+                end
+                if (not ns.Api.SafeAPI.IsSecret(hasOH)) and hasOH then
+                    ench[17] = { active = true, remSec = (type(ohExp) == "number") and (ohExp / 1000) or 0 }
+                end
+            end
+        end
+        local hit = ns.Domain.CombatHudModel.EvaluateFixedProcRules(rules, auras, ench)
+        if hit then
+            foundId = hit.id
+            foundSpec = { name = hit.name, desc = hit.desc or "", icon = hit.icon or T.ICON.CUSTOM.procArcane }
+        end
+    end
     if foundSpec then
         local newlyTriggered = (self.activeProcId ~= foundId)
         self.activeProcId = foundId
@@ -177,6 +212,33 @@ function ProcCooldownHud:ClearCustomCooldowns()
     ns.Api.SafeAPI.Print("사용자 지정 쿨다운 추적 목록을 초기화했습니다.")
     self:RefreshCooldowns()
     return true
+end
+
+function ProcCooldownHud:AddFixedProcRule(rule)
+    local model = ns.Domain and ns.Domain.CombatHudModel
+    if not (model and type(model.ValidateFixedProcRule) == "function") then
+        return false, "MODEL_UNAVAILABLE"
+    end
+    local ok, norm = model.ValidateFixedProcRule(rule)
+    if not ok then
+        return false, norm
+    end
+    local list = (ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("fixedProcRules")) or {}
+    local copy = {}
+    for i = 1, #list do
+        if type(list[i]) == "table" and list[i].id ~= norm.id then
+            copy[#copy + 1] = list[i]
+        end
+    end
+    copy[#copy + 1] = norm
+    while #copy > MAX_CUSTOM_FIXED_PROCS do
+        table.remove(copy, 1)
+    end
+    if ns.Api.ProfileStore then
+        ns.Api.ProfileStore:SetState("fixedProcRules", copy)
+    end
+    self:RefreshProcs()
+    return true, norm
 end
 
 function ProcCooldownHud:RefreshCooldowns()

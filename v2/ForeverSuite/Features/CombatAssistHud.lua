@@ -7,10 +7,20 @@ ns.Features = ns.Features or {}
 local W = ns.UI.Widgets
 local T = ns.UI.Tokens
 
+local PET_HAPPINESS_TEX = "Interface\\PetPaperDollFrame\\UI-PetHappiness"
+local PET_FACE_COORDS = {
+    unhappy = { 0.375, 0.5625, 0.0, 0.359375 },
+    content = { 0.1875, 0.375, 0.0, 0.359375 },
+    happy   = { 0.0, 0.1875, 0.0, 0.359375 },
+}
+
 local CombatAssistHud = {
     strip = nil,
     label = nil,
+    petIcon = nil,
     lastMissing = {},
+    lastPetState = nil,
+    lastTotemView = nil,
     isLowHealth = false,
 }
 ns.Features.CombatAssistHud = CombatAssistHud
@@ -21,10 +31,18 @@ function CombatAssistHud:Init()
     end
     local card = W.HudFloating(nil, 248, 26, "ForeverSuiteV2CombatAssist", T.ELEVATION.L0_HUD)
     card:SetRibbon({ 0.24, 0.16, 0.04 }, 0.68, 0, 0)
+    local petIcon = card:CreateTexture(nil, "OVERLAY")
+    petIcon:SetSize(18, 18)
+    petIcon:SetPoint("LEFT", card, "LEFT", 8, 0)
+    if type(petIcon.SetTexture) == "function" then
+        pcall(petIcon.SetTexture, petIcon, PET_HAPPINESS_TEX)
+    end
+    petIcon:Hide()
     local lbl = W.Label(card, "", "body", T.SEMANTIC.WARN, { outline = "OUTLINE" })
     lbl:SetPoint("CENTER", card, "CENTER", 0, 0)
     self.strip = card
     self.label = lbl
+    self.petIcon = petIcon
 
     ns.UI.HudLayout:Register("combatAssist", card, {
         point = "CENTER",
@@ -47,6 +65,12 @@ function CombatAssistHud:Refresh(inCombatOverride)
     end
     local isDeadOrGhost = ns.Api.GameAdapters.IsPlayerDeadOrGhost()
 
+    if self.petIcon then
+        self.petIcon:Hide()
+    end
+    self.lastPetState = nil
+    self.lastTotemView = nil
+
     if ns.Api.ProfileStore:Get("combat", "lowHealthAlert") ~= false then
         local hp, hpMax = ns.Api.GameAdapters.GetPlayerHealth()
         local eval = ns.Domain.CombatAlertModel.EvaluateLowHealth(hp, hpMax, 0.30, isDeadOrGhost)
@@ -57,6 +81,7 @@ function CombatAssistHud:Refresh(inCombatOverride)
             if type(self.strip.SetRibbon) == "function" then
                 self.strip:SetRibbon({ 0.38, 0.06, 0.06 }, 0.78, 0, 0)
             end
+            if type(self.strip.SetAlpha) == "function" then pcall(self.strip.SetAlpha, self.strip, 1.0) end
             self.strip:Show()
             return "LOW_HP"
         end
@@ -64,9 +89,44 @@ function CombatAssistHud:Refresh(inCombatOverride)
         self.isLowHealth = false
     end
 
+    local engClass = ns.Api.GameAdapters.GetPlayerClass()
     local unlocked = ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() == true
+
+    -- v6.17.0 (F1 Phase 2): Hunter Pet Happiness / Loyalty Warning (pierces fade when unhappy or loyalty falling!)
+    if (not isDeadOrGhost) and engClass == "HUNTER"
+        and ns.Api.ProfileStore:Get("combat", "petHappinessAlert") ~= false
+        and type(ns.Api.GameAdapters.GetPetHappinessSafe) == "function"
+    then
+        local petInfo = ns.Api.GameAdapters.GetPetHappinessSafe()
+        if type(petInfo) == "table" then
+            local petEval = ns.Domain.CombatAlertModel.EvaluatePetHappiness(
+                petInfo.happiness, petInfo.damagePct, petInfo.loyaltyRate, engClass, true
+            )
+            self.lastPetState = petEval
+            if petEval and petEval.needsAlert then
+                local col = (petEval.tone == "DANGER") and T.SEMANTIC.DANGER or T.SEMANTIC.WARN
+                self.label:SetText(petEval.text)
+                self.label:SetTextColor(col[1], col[2], col[3], 1)
+                if self.petIcon then
+                    local tc = PET_FACE_COORDS[petEval.state]
+                    if tc and type(self.petIcon.SetTexCoord) == "function" then
+                        pcall(self.petIcon.SetTexCoord, self.petIcon, tc[1], tc[2], tc[3], tc[4])
+                    end
+                    self.petIcon:Show()
+                end
+                if type(self.strip.SetRibbon) == "function" then
+                    self.strip:SetRibbon((petEval.tone == "DANGER") and { 0.38, 0.06, 0.06 } or { 0.28, 0.18, 0.04 }, 0.76, 0, 0)
+                end
+                if petEval.pierceFade and type(self.strip.SetAlpha) == "function" then
+                    pcall(self.strip.SetAlpha, self.strip, 1.0)
+                end
+                self.strip:Show()
+                return "PET_HAPPINESS"
+            end
+        end
+    end
+
     if (not inCombat) and (not isDeadOrGhost) and ns.Api.ProfileStore:Get("combat", "buffReminder") ~= false then
-        local engClass = ns.Api.GameAdapters.GetPlayerClass()
         if engClass == "SHAMAN" and ns.Bridges and ns.Bridges.BridgeHost
             and ns.Bridges.BridgeHost:IsFeatureYielded("shaman_assist")
         then
@@ -94,6 +154,28 @@ function CombatAssistHud:Refresh(inCombatOverride)
         end
     else
         self.lastMissing = {}
+    end
+
+    -- v6.17.0 (F5): Lightweight Read-Only Shaman Totem Display (automatically yields to ForeverTotems!)
+    if (not isDeadOrGhost) and engClass == "SHAMAN"
+        and ns.Api.ProfileStore:Get("combat", "shamanTotemBar") ~= false
+        and type(ns.Api.GameAdapters.GetShamanTotemsSafe) == "function"
+    then
+        local yieldedShaman = (ns.Bridges and ns.Bridges.BridgeHost
+            and ns.Bridges.BridgeHost:IsFeatureYielded("shaman_assist") == true) or false
+        local totems = ns.Api.GameAdapters.GetShamanTotemsSafe()
+        local now = ns.Api.GameAdapters.GetMonotonicTime and ns.Api.GameAdapters.GetMonotonicTime() or 0
+        local tView = ns.Domain.CombatAlertModel.EvaluateShamanTotems(totems, now, engClass, yieldedShaman)
+        self.lastTotemView = tView
+        if tView and tView.text then
+            self.label:SetText(tView.text)
+            self.label:SetTextColor(T.SEMANTIC.INFO[1], T.SEMANTIC.INFO[2], T.SEMANTIC.INFO[3], 1)
+            if type(self.strip.SetRibbon) == "function" then
+                self.strip:SetRibbon({ 0.05, 0.14, 0.28 }, 0.72, 0, 0)
+            end
+            self.strip:Show()
+            return "SHAMAN_TOTEMS"
+        end
     end
 
     if not unlocked then
