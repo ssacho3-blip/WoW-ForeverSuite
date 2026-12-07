@@ -57,6 +57,79 @@ struct SwapJournal {
     addons: Vec<String>,
     #[serde(default)]
     preexisting_addons: Vec<String>,
+    #[serde(default)]
+    legacy_addons: Vec<String>,
+}
+
+fn is_managed_foreversuite_dir_name(name: &str) -> bool {
+    if name.is_empty() || name.contains("..") || name.contains('/') || name.contains('\\') {
+        return false;
+    }
+    let low = name.to_ascii_lowercase();
+    low == "foreversuite" || low.starts_with("foreversuite_")
+}
+
+fn is_older_foreversuite_installer_name(name: &str) -> bool {
+    if name.is_empty() || name.contains("..") || name.contains('/') || name.contains('\\') {
+        return false;
+    }
+    let low = name.to_ascii_lowercase();
+    (low.starts_with("foreversuite-setup-windows")
+        && (low.ends_with(".exe") || low.ends_with(".exe.sha256")))
+        || (low.starts_with("foreversuite-windows-v")
+            && (low.ends_with(".zip") || low.ends_with(".zip.sha256")))
+}
+
+/// Removes previous ForeverSuite Windows installer files in the same folder as the running SFX
+/// (excluding the currently running SFX itself, symlinks, directories, and unrelated files).
+fn cleanup_older_installers(current_sfx: &Path) -> (usize, u64) {
+    let Some(parent) = current_sfx.parent() else {
+        return (0, 0);
+    };
+    let current_canon = current_sfx.canonicalize().ok();
+    let current_name = current_sfx
+        .file_name()
+        .map(|s| s.to_string_lossy().to_ascii_lowercase());
+
+    let Ok(entries) = fs::read_dir(parent) else {
+        return (0, 0);
+    };
+    let mut removed_count: usize = 0;
+    let mut freed_bytes: u64 = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !is_older_foreversuite_installer_name(name) {
+            continue;
+        }
+        // Strictly skip the currently running installer itself
+        if let Some(ref cur_c) = current_canon {
+            if let Ok(cand_c) = path.canonicalize() {
+                if &cand_c == cur_c {
+                    continue;
+                }
+            }
+        }
+        if let Some(ref cur_n) = current_name {
+            if name.to_ascii_lowercase() == *cur_n {
+                continue;
+            }
+        }
+        let sz = meta.len();
+        if fs::remove_file(&path).is_ok() {
+            removed_count += 1;
+            freed_bytes = freed_bytes.saturating_add(sz);
+        }
+    }
+    (removed_count, freed_bytes)
 }
 
 #[derive(Debug, Default)]
@@ -684,6 +757,18 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
                 })?;
             }
         }
+        for legacy in &journal.legacy_addons {
+            if !is_managed_foreversuite_dir_name(legacy) {
+                bail!("보안 차단: swap_journal.json에 허용되지 않은 구버전 폴더명이 포함됨: {legacy}");
+            }
+            let live = addons_dir.join(legacy);
+            let parked = parking.join(legacy);
+            if parked.exists() && !live.exists() {
+                fs::rename(&parked, &live).with_context(|| {
+                    format!("중단 복구 중 이전 구버전 애드온 복원 실패: {legacy}")
+                })?;
+            }
+        }
         let _ = fs::remove_dir_all(&parking);
     }
     let staging = PathBuf::from(&journal.staging_dir);
@@ -710,6 +795,38 @@ fn atomic_swap_addons(
     recover_incomplete_journal(addons_dir, &journal_path)?;
 
     let pid = std::process::id();
+    let expected_lower: HashSet<String> = EXPECTED_ADDONS
+        .iter()
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+    // Discover any retired/legacy ForeverSuite_* folders outside the current 15-folder allowlist
+    let mut legacy_addons: Vec<String> = Vec::new();
+    if let Ok(entries) = fs::read_dir(addons_dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let Ok(meta) = fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() || !meta.is_dir() {
+                continue;
+            }
+            #[cfg(target_os = "windows")]
+            {
+                const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+                if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                    continue;
+                }
+            }
+            let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if is_managed_foreversuite_dir_name(name) && !expected_lower.contains(&name.to_ascii_lowercase()) {
+                legacy_addons.push(name.to_string());
+            }
+        }
+    }
+    legacy_addons.sort();
+
     // 1. Atomic external backup copy BEFORE writing swap journal or touching live AddOns
     let ext_prev_tmp = backup_dir.join(format!(".prev_backup_{ts}_{pid}.tmp"));
     let ext_prev = backup_dir.join(format!("prev_backup_{ts}_{pid}"));
@@ -722,13 +839,19 @@ fn atomic_swap_addons(
                 copy_dir_recursive(&live, &ext_prev_tmp.join(addon))?;
             }
         }
+        for legacy in &legacy_addons {
+            let live = addons_dir.join(legacy);
+            if live.is_dir() {
+                copy_dir_recursive(&live, &ext_prev_tmp.join(legacy))?;
+            }
+        }
         Ok(())
     })();
     if let Err(err) = backup_res {
         let _ = fs::remove_dir_all(&ext_prev_tmp);
         return Err(err);
     }
-    if !preexisting_addons.is_empty() {
+    if !preexisting_addons.is_empty() || !legacy_addons.is_empty() {
         fs::rename(&ext_prev_tmp, &ext_prev)?;
         rotate_named_entries(backup_dir, "prev_backup_", KEEP_BACKUPS);
     }
@@ -744,11 +867,12 @@ fn atomic_swap_addons(
         staging_dir: staging_dir.to_string_lossy().to_string(),
         addons: EXPECTED_ADDONS.iter().map(|s| s.to_string()).collect(),
         preexisting_addons,
+        legacy_addons: legacy_addons.clone(),
     };
     write_file_atomic(&journal_path, &serde_json::to_vec_pretty(&journal)?)?;
 
-    // Phase 1: Park existing live folders (same-volume atomic rename)
-    let mut parked: Vec<&str> = Vec::new();
+    // Phase 1: Park existing live folders + retired legacy ForeverSuite_* folders (same-volume atomic rename)
+    let mut parked: Vec<String> = Vec::new();
     let mut promoted: Vec<&str> = Vec::new();
 
     let swap_result: Result<()> = (|| {
@@ -757,7 +881,15 @@ fn atomic_swap_addons(
             if live.exists() {
                 fs::rename(&live, parking_dir.join(addon))
                     .with_context(|| format!("기존 애드온 이동 실패: {addon}"))?;
-                parked.push(addon);
+                parked.push((*addon).to_string());
+            }
+        }
+        for legacy in &legacy_addons {
+            let live = addons_dir.join(legacy);
+            if live.exists() {
+                fs::rename(&live, parking_dir.join(legacy))
+                    .with_context(|| format!("구버전 잔여 애드온 이동 실패: {legacy}"))?;
+                parked.push(legacy.clone());
             }
         }
         // Phase 2: Promote staged folders into live AddOns
@@ -784,9 +916,16 @@ fn atomic_swap_addons(
         return Err(err);
     }
 
-    // Commit complete: remove parking & crash journal
+    // Commit complete: permanently delete parked old ForeverSuite folders (incl. legacy) & crash journal
     let _ = fs::remove_dir_all(&parking_dir);
     let _ = fs::remove_file(&journal_path);
+    if !legacy_addons.is_empty() {
+        println!(
+            "      구버전 잔여 ForeverSuite 폴더 {}개 정리 완료: {}",
+            legacy_addons.len(),
+            legacy_addons.join(", ")
+        );
+    }
     Ok(())
 }
 
@@ -1125,15 +1264,23 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
         }
     };
 
-    println!("[5/5] 원자적 교체 적용 중 (타사 애드온 및 WTF 설정 100% 보존)...");
+    println!("[5/5] 기존 ForeverSuite 완전 삭제 후 원자적 클린 설치 중 (타사 애드온·WTF 100% 보존)...");
     let swap_res = atomic_swap_addons(&staging_dir, &addons_dir, &backup_dir, ts);
     let _ = fs::remove_dir_all(&staging_dir);
     swap_res?;
 
+    // Post-install cleanup: remove older ForeverSuite installer files in the same download folder
+    let (cleaned_files, freed_bytes) = cleanup_older_installers(sfx_path);
+
     println!();
     println!("============================================================");
-    println!("[완료] ForeverSuite v{staged_ver} 설치가 성공적으로 완료되었습니다!");
+    println!("[완료] ForeverSuite v{staged_ver} 클린 설치가 성공적으로 완료되었습니다!");
     println!("  - 설치 위치: {}", addons_dir.display());
+    println!("  - 구버전 애드온: 기존 ForeverSuite* 폴더 완전 삭제 후 최신 15개 폴더로 교체");
+    if cleaned_files > 0 {
+        let freed_mb = (freed_bytes as f64) / (1024.0 * 1024.0);
+        println!("  - 이전 설치 파일 정리: {cleaned_files}개 자동 삭제 ({freed_mb:.1} MB 확보)");
+    }
     println!("  - 백업 위치: {}", backup_dir.display());
     println!("  - 자동업데이트: 등록 안 함 (수동 1클릭 재설치 전용)");
     println!("  - 확인 방법: WoW 실행 후 채팅창에 '/fs' 입력 → v{staged_ver} 확인");
@@ -1377,6 +1524,7 @@ mod tests {
             staging_dir: outside.to_string_lossy().to_string(),
             addons: vec!["../OutsideDir".to_string()],
             preexisting_addons: Vec::new(),
+            legacy_addons: Vec::new(),
         };
         fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
 
@@ -1438,6 +1586,7 @@ mod tests {
                 "ForeverSuite_Media".to_string(),
             ],
             preexisting_addons: vec!["ForeverSuite".to_string(), "ForeverSuite_Data".to_string()],
+            legacy_addons: Vec::new(),
         };
         fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
 
@@ -1453,5 +1602,59 @@ mod tests {
         assert!(!addons.join("ForeverSuite_Media").exists(), "New orphan addon removed on rollback");
         assert!(!staging.exists(), "Stale staging removed on rollback");
         assert!(!journal_path.exists());
+    }
+
+    #[test]
+    fn legacy_foreversuite_folders_and_old_installers_are_cleaned_safely() {
+        let td = tempdir().unwrap();
+        let dl_dir = td.path().join("Downloads");
+        fs::create_dir_all(&dl_dir).unwrap();
+        let sfx = build_fake_sfx(&dl_dir, "6.17.2", true);
+
+        // Place older ForeverSuite installer files + unrelated user files in the same Downloads folder
+        let old_exe_ver = dl_dir.join("ForeverSuite-Setup-Windows-v6.15.0.exe");
+        let old_exe_dup = dl_dir.join("ForeverSuite-Setup-Windows (1).exe");
+        let old_zip = dl_dir.join("ForeverSuite-Windows-v6.12.0.zip");
+        let keep_other = dl_dir.join("ImportantTax2026.exe");
+        fs::write(&old_exe_ver, b"old-exe-1").unwrap();
+        fs::write(&old_exe_dup, b"old-exe-2").unwrap();
+        fs::write(&old_zip, b"old-zip").unwrap();
+        fs::write(&keep_other, b"keep-me").unwrap();
+
+        // Mock WoW _forever_ with old ForeverSuite + stale file + retired ForeverSuite_LegacyModule + Baganator
+        let wow_root = td.path().join("World of Warcraft").join("_forever_");
+        let addons = wow_root.join("Interface").join("AddOns");
+        fs::create_dir_all(addons.join("ForeverSuite")).unwrap();
+        fs::write(addons.join("ForeverSuite").join("StaleOldFile.lua"), "old").unwrap();
+        fs::create_dir_all(addons.join("ForeverSuite_LegacyModule")).unwrap();
+        fs::write(addons.join("ForeverSuite_LegacyModule").join("old.lua"), "legacy").unwrap();
+        fs::create_dir_all(addons.join("Baganator")).unwrap();
+        fs::write(addons.join("Baganator").join("keep.txt"), "third-party").unwrap();
+
+        let backup_root = td.path().join("backups");
+        let ver = install_from_sfx_file(
+            &sfx,
+            &CliOpts {
+                wow_dir: Some(wow_root.clone()),
+                backup_dir: Some(backup_root.clone()),
+                force: true,
+                no_pause: true,
+                ..CliOpts::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(ver, "6.17.2");
+
+        // 1. Old ForeverSuite files & retired ForeverSuite_* folder are completely gone
+        assert!(!addons.join("ForeverSuite").join("StaleOldFile.lua").exists(), "Stale file inside ForeverSuite removed");
+        assert!(!addons.join("ForeverSuite_LegacyModule").exists(), "Retired ForeverSuite_* folder removed");
+        assert_eq!(fs::read_to_string(addons.join("Baganator").join("keep.txt")).unwrap(), "third-party");
+
+        // 2. Older installer files in Downloads were deleted; current SFX & unrelated files remain intact
+        assert!(!old_exe_ver.exists(), "Old versioned SFX removed");
+        assert!(!old_exe_dup.exists(), "Duplicate (1) SFX removed");
+        assert!(!old_zip.exists(), "Old Windows ZIP removed");
+        assert!(sfx.is_file(), "Currently running SFX preserved");
+        assert!(keep_other.is_file(), "Unrelated user file preserved");
     }
 }

@@ -2,6 +2,12 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.17.2] - 2026-12-07
+
+### Windows 1-Click Installer Clean-Upgrade & Old Installer Auto-Cleanup (`win-sfx-stub` 8/8 Rust Tests PASS)
+- **이전 ForeverSuite 잔여 애드온 폴더 완전 삭제**: `tools/win-sfx-stub/src/main.rs`가 현재 15개 `EXPECTED_ADDONS`뿐 아니라 구버전에 남아있던 모든 `ForeverSuite_*` 잔여 폴더까지 안전하게 파킹 → 스왑 성공 시 완전 삭제(실패/중단 저널 복구 시 100% 원복, 타사 애드온·`WTF` 100% 보존).
+- **이전 다운로드 설치 파일 자동 정리**: 설치 성공 직후 현재 실행 중인 자기 자신을 제외하고 같은 폴더(`다운로드` 등)에 쌓여있던 구버전 `ForeverSuite-Setup-Windows*.exe` / `ForeverSuite-Windows-v*.zip` 및 `.sha256` 파일을 자동 삭제하고 확보 용량(MB)을 안내.
+
 ## [6.17.1] - 2026-12-07
 
 ### Full Code Review Hardening (`v6.16.0`~`v6.17.0` Multi-Family Audit: 7 P1 + 9 P2 Fixes · Test 67 PASS)
