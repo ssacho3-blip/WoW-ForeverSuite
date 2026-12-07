@@ -227,19 +227,46 @@ end
 function DungeonBrowserPage:GetMergedDungeonData()
     local packs = (_G.ForeverSuiteData and _G.ForeverSuiteData.packs) or {}
     local model = ns.Domain and ns.Domain.DungeonBrowserModel
-    local baseD = (packs.dungeons and packs.dungeons.entries) or {}
-    local t1D = (packs.raid_t1_dungeons and packs.raid_t1_dungeons.entries) or {}
-    local baseB = (packs.dungeon_bosses and packs.dungeon_bosses.entries) or {}
-    local t1B = (packs.raid_t1_bosses and packs.raid_t1_bosses.entries) or {}
-    local baseE = (packs.dungeon_entrances and packs.dungeon_entrances.entries) or {}
-    local t1E = (packs.raid_t1_entrances and packs.raid_t1_entrances.entries) or {}
-    local ov = (packs.raid_t1_overrides and packs.raid_t1_overrides.entries) or {}
-    if model and type(model.MergeDungeons) == "function" then
-        return model.MergeDungeons(baseD, t1D, ov),
-            model.MergeBosses(baseB, t1B, ov),
-            model.MergeEntrances(baseE, t1E, ov)
+    local baseD = (packs.dungeons and packs.dungeons.entries) or nil
+    local t1D = (packs.raid_t1_dungeons and packs.raid_t1_dungeons.entries) or nil
+    local baseB = (packs.dungeon_bosses and packs.dungeon_bosses.entries) or nil
+    local t1B = (packs.raid_t1_bosses and packs.raid_t1_bosses.entries) or nil
+    local baseE = (packs.dungeon_entrances and packs.dungeon_entrances.entries) or nil
+    local t1E = (packs.raid_t1_entrances and packs.raid_t1_entrances.entries) or nil
+    local ov = (packs.raid_t1_overrides and packs.raid_t1_overrides.entries) or nil
+    local c = self._mergedDungeonCache
+    if c
+        and c.baseD == baseD and c.t1D == t1D
+        and c.baseB == baseB and c.t1B == t1B
+        and c.baseE == baseE and c.t1E == t1E
+        and c.ov == ov
+        and c.lenD == (baseD and #baseD or 0) and c.lenT1D == (t1D and #t1D or 0)
+        and c.lenB == (baseB and #baseB or 0) and c.lenT1B == (t1B and #t1B or 0)
+        and c.lenOv == (ov and #ov or 0)
+    then
+        return c.dungeons, c.bosses, c.entrances
     end
-    return baseD, baseB, baseE
+    local dList, bList, eList
+    if model and type(model.MergeDungeons) == "function" then
+        dList = model.MergeDungeons(baseD or {}, t1D or {}, ov or {})
+        bList = model.MergeBosses(baseB or {}, t1B or {}, ov or {})
+        eList = model.MergeEntrances(baseE or {}, t1E or {}, ov or {})
+    else
+        dList, bList, eList = baseD or {}, baseB or {}, baseE or {}
+    end
+    self._mergedDungeonCache = {
+        baseD = baseD, t1D = t1D,
+        baseB = baseB, t1B = t1B,
+        baseE = baseE, t1E = t1E,
+        ov = ov,
+        lenD = baseD and #baseD or 0, lenT1D = t1D and #t1D or 0,
+        lenB = baseB and #baseB or 0, lenT1B = t1B and #t1B or 0,
+        lenOv = ov and #ov or 0,
+        dungeons = dList,
+        bosses = bList,
+        entrances = eList,
+    }
+    return dList, bList, eList
 end
 
 function DungeonBrowserPage:CollectActiveQuestTexts()

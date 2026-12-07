@@ -18,6 +18,7 @@ local CombatAssistHud = {
     strip = nil,
     label = nil,
     petIcon = nil,
+    totemTicker = nil,
     lastMissing = {},
     lastPetState = nil,
     lastTotemView = nil,
@@ -25,11 +26,28 @@ local CombatAssistHud = {
 }
 ns.Features.CombatAssistHud = CombatAssistHud
 
+function CombatAssistHud:StopTotemTicker()
+    if self.totemTicker then
+        if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.CancelTicker) == "function" then
+            ns.Api.GameAdapters.CancelTicker(self.totemTicker)
+        end
+        self.totemTicker = nil
+    end
+end
+
+function CombatAssistHud:SetLabelOffset(xOff)
+    if not (self.label and self.strip) then return end
+    if type(self.label.ClearAllPoints) == "function" then
+        self.label:ClearAllPoints()
+    end
+    self.label:SetPoint("CENTER", self.strip, "CENTER", xOff or 0, 0)
+end
+
 function CombatAssistHud:Init()
     if self.strip then
         return self.strip
     end
-    local card = W.HudFloating(nil, 248, 26, "ForeverSuiteV2CombatAssist", T.ELEVATION.L0_HUD)
+    local card = W.HudFloating(nil, 268, 26, "ForeverSuiteV2CombatAssist", T.ELEVATION.L0_HUD)
     card:SetRibbon({ 0.24, 0.16, 0.04 }, 0.68, 0, 0)
     local petIcon = card:CreateTexture(nil, "OVERLAY")
     petIcon:SetSize(18, 18)
@@ -68,6 +86,7 @@ function CombatAssistHud:Refresh(inCombatOverride)
     if self.petIcon then
         self.petIcon:Hide()
     end
+    self:SetLabelOffset(0)
     self.lastPetState = nil
     self.lastTotemView = nil
 
@@ -76,6 +95,7 @@ function CombatAssistHud:Refresh(inCombatOverride)
         local eval = ns.Domain.CombatAlertModel.EvaluateLowHealth(hp, hpMax, 0.30, isDeadOrGhost)
         self.isLowHealth = (eval ~= nil and eval.isLow == true)
         if self.isLowHealth then
+            self:StopTotemTicker()
             self.label:SetText("[위험] 생명력 " .. tostring(eval.pct) .. "%")
             self.label:SetTextColor(T.SEMANTIC.DANGER[1], T.SEMANTIC.DANGER[2], T.SEMANTIC.DANGER[3], 1)
             if type(self.strip.SetRibbon) == "function" then
@@ -104,6 +124,7 @@ function CombatAssistHud:Refresh(inCombatOverride)
             )
             self.lastPetState = petEval
             if petEval and petEval.needsAlert then
+                self:StopTotemTicker()
                 local col = (petEval.tone == "DANGER") and T.SEMANTIC.DANGER or T.SEMANTIC.WARN
                 self.label:SetText(petEval.text)
                 self.label:SetTextColor(col[1], col[2], col[3], 1)
@@ -113,6 +134,7 @@ function CombatAssistHud:Refresh(inCombatOverride)
                         pcall(self.petIcon.SetTexCoord, self.petIcon, tc[1], tc[2], tc[3], tc[4])
                     end
                     self.petIcon:Show()
+                    self:SetLabelOffset(10)
                 end
                 if type(self.strip.SetRibbon) == "function" then
                     self.strip:SetRibbon((petEval.tone == "DANGER") and { 0.38, 0.06, 0.06 } or { 0.28, 0.18, 0.04 }, 0.76, 0, 0)
@@ -130,6 +152,7 @@ function CombatAssistHud:Refresh(inCombatOverride)
         if engClass == "SHAMAN" and ns.Bridges and ns.Bridges.BridgeHost
             and ns.Bridges.BridgeHost:IsFeatureYielded("shaman_assist")
         then
+            self:StopTotemTicker()
             self.lastMissing = {}
             if not unlocked then self.strip:Hide() end
             return "YIELDED_SHAMAN"
@@ -137,6 +160,7 @@ function CombatAssistHud:Refresh(inCombatOverride)
         local allSpells = ns.Domain.CombatAlertModel.CollectAllSpellIDsForClass(engClass)
         local cls, known, active, mhEnchant, auraReadable = ns.Api.GameAdapters.GetPlayerClassAndBuffs(allSpells)
         if not auraReadable then
+            self:StopTotemTicker()
             self.lastMissing = {}
             if not unlocked then self.strip:Hide() end
             return "AURA_UNAVAILABLE"
@@ -144,6 +168,7 @@ function CombatAssistHud:Refresh(inCombatOverride)
         local missing = ns.Domain.CombatAlertModel.EvaluateMissingBuffs(cls, known, active, mhEnchant, inCombat, isDeadOrGhost)
         self.lastMissing = missing
         if #missing > 0 then
+            self:StopTotemTicker()
             self.label:SetText("버프 누락: " .. table.concat(missing, " · "))
             self.label:SetTextColor(T.SEMANTIC.WARN[1], T.SEMANTIC.WARN[2], T.SEMANTIC.WARN[3], 1)
             if type(self.strip.SetRibbon) == "function" then
@@ -174,10 +199,17 @@ function CombatAssistHud:Refresh(inCombatOverride)
                 self.strip:SetRibbon({ 0.05, 0.14, 0.28 }, 0.72, 0, 0)
             end
             self.strip:Show()
+            -- v6.17.1: Active-only 1.0s countdown ticker (auto-stopped immediately when 0 totems remain; 0% idle CPU)
+            if (not self.totemTicker) and ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.StartTicker) == "function" then
+                self.totemTicker = ns.Api.GameAdapters.StartTicker(1.0, function()
+                    CombatAssistHud:Refresh()
+                end)
+            end
             return "SHAMAN_TOTEMS"
         end
     end
 
+    self:StopTotemTicker()
     if not unlocked then
         self.strip:Hide()
     end

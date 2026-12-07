@@ -475,7 +475,7 @@ function DungeonBrowserModel.MergeDungeons(baseDungeons, t1Dungeons, overrides)
     return out
 end
 
--- v6.16.0: Merge base compiled bosses with Forever Tier 1 Raid bosses + single-file hotswap overrides.
+-- v6.16.0 / v6.17.1: Merge base compiled bosses with Forever Tier 1 Raid bosses + single-file hotswap overrides.
 function DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
     local out = {}
     local ovByBossKey = {}
@@ -484,7 +484,8 @@ function DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
         if type(ov) == "table" and ov.target == "boss" then
             if type(ov.bossKey) == "string" and ov.bossKey ~= "" then
                 ovByBossKey[ov.bossKey] = ov
-            elseif type(ov.dungeonKey) == "string" and type(ov.order) == "number" then
+            end
+            if type(ov.dungeonKey) == "string" and ov.dungeonKey ~= "" and type(ov.order) == "number" then
                 ovByDungeonOrder[ov.dungeonKey .. "#" .. tostring(ov.order)] = ov
             end
         end
@@ -493,12 +494,15 @@ function DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
     local function pushList(list)
         for _, b in ipairs(list or {}) do
             if type(b) == "table" then
+                local ordKey = (type(b.dungeonKey) == "string" and b.dungeonKey ~= "" and type(b.order) == "number")
+                    and (b.dungeonKey .. "#" .. tostring(b.order)) or nil
                 local patch = (type(b.bossKey) == "string" and ovByBossKey[b.bossKey])
-                    or ((type(b.dungeonKey) == "string" and type(b.order) == "number")
-                        and ovByDungeonOrder[b.dungeonKey .. "#" .. tostring(b.order)])
+                    or (ordKey and ovByDungeonOrder[ordKey])
                     or nil
                 local row = patch and CloneWithPatch(b, patch) or b
-                local dedupKey = (type(row.bossKey) == "string" and row.bossKey ~= "") and row.bossKey or nil
+                local dedupKey = (type(row.bossKey) == "string" and row.bossKey ~= "") and row.bossKey
+                    or ((type(row.dungeonKey) == "string" and row.dungeonKey ~= "" and type(row.order) == "number")
+                        and (row.dungeonKey .. "#" .. tostring(row.order)) or nil)
                 if dedupKey then
                     if seenKey[dedupKey] then
                         out[seenKey[dedupKey]] = row
@@ -517,21 +521,28 @@ function DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
     return out
 end
 
--- v6.16.0: Merge base dungeon entrances with Forever Tier 1 Raid multi-entrance records + overrides.
+-- v6.16.0 / v6.17.1: Merge base dungeon entrances with Forever Tier 1 Raid multi-entrance records + overrides.
 function DungeonBrowserModel.MergeEntrances(baseEntrances, t1Entrances, overrides)
     local out = {}
     local idxByKey = {}
+    local ovByComposite = {}
     local ovByKey = {}
     for _, ov in ipairs(overrides or {}) do
         if type(ov) == "table" and ov.target == "entrance" and type(ov.key) == "string" and ov.key ~= "" then
-            ovByKey[ov.key] = ov
+            if type(ov.dungeon) == "string" and ov.dungeon ~= "" then
+                ovByComposite[ov.dungeon .. ":" .. ov.key] = ov
+            else
+                ovByKey[ov.key] = ov
+            end
         end
     end
     local function pushList(list)
         for _, e in ipairs(list or {}) do
             if type(e) == "table" then
                 local k = tostring(e.dungeon or "") .. ":" .. tostring(e.key or "")
-                local patch = (type(e.key) == "string" and ovByKey[e.key]) or nil
+                local patch = (k ~= ":" and ovByComposite[k])
+                    or (type(e.key) == "string" and ovByKey[e.key])
+                    or nil
                 local row = patch and CloneWithPatch(e, patch) or e
                 if k ~= ":" and idxByKey[k] then
                     out[idxByKey[k]] = row

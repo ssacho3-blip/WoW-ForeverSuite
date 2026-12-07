@@ -37,6 +37,54 @@ function EncounterTimelineBridge:IsAvailable()
     return caps.encounterTimeline == true
 end
 
+local LABEL_KEYS = { "spellName", "name", "label" }
+local REM_KEYS = { "remaining", "timeRemaining" }
+
+local function PickPlainString(tbl, keys)
+    if type(tbl) ~= "table" then return nil end
+    for i = 1, #keys do
+        local v = tbl[keys[i]]
+        if type(v) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(v)) and type(v) == "string" and v ~= "" then
+            return v
+        end
+    end
+    return nil
+end
+
+local function PickPlainPositiveNumber(tbl, keys)
+    if type(tbl) ~= "table" then return nil end
+    for i = 1, #keys do
+        local v = tbl[keys[i]]
+        if type(v) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(v)) and type(v) == "number" and v == v and v > 0 then
+            return v
+        end
+    end
+    return nil
+end
+
+local function ResolveRemainingSeconds(ev)
+    local direct = PickPlainPositiveNumber(ev, REM_KEYS)
+    if direct then
+        return direct
+    end
+    -- Only derive from duration when a plain startTime is also provided (never freeze on raw total duration)
+    local st = ev.startTime
+    local dur = ev.duration
+    if type(st) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(st)) and type(st) == "number" and st == st
+        and type(dur) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(dur)) and type(dur) == "number" and dur == dur and dur > 0
+    then
+        local ga = ns.Api and ns.Api.GameAdapters
+        local now = (ga and type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
+        if type(now) == "number" and now > 0 then
+            local rem = (st + dur) - now
+            if rem > 0 then
+                return rem
+            end
+        end
+    end
+    return nil
+end
+
 -- Returns normalized upcoming encounter events ({ id, label, remainingSec, source = "native_121" }) or {} Fail-Closed.
 function EncounterTimelineBridge:GetUpcomingEvents(limit)
     local out = {}
@@ -58,13 +106,14 @@ function EncounterTimelineBridge:GetUpcomingEvents(limit)
     local cap = (type(limit) == "number" and limit >= 1) and math_floor(limit) or 3
     for _, ev in ipairs(rawList) do
         if type(ev) == "table" then
-            local rawLabel = ev.spellName or ev.name or ev.label
-            local rawRem = ev.remaining or ev.timeRemaining or ev.duration
-            if (not ns.Api.SafeAPI.IsSecret(rawLabel)) and type(rawLabel) == "string" and rawLabel ~= ""
-                and (not ns.Api.SafeAPI.IsSecret(rawRem)) and type(rawRem) == "number" and rawRem == rawRem and rawRem > 0
-            then
+            local rawLabel = PickPlainString(ev, LABEL_KEYS)
+            local rawRem = ResolveRemainingSeconds(ev)
+            if type(rawLabel) == "string" and type(rawRem) == "number" and rawRem > 0 then
+                local rawId = ev.id
+                local safeId = (type(rawId) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(rawId)) and type(rawId) == "number")
+                    and rawId or (#out + 1)
                 out[#out + 1] = {
-                    id = (not ns.Api.SafeAPI.IsSecret(ev.id) and type(ev.id) == "number") and ev.id or #out + 1,
+                    id = safeId,
                     label = rawLabel,
                     remainingSec = rawRem,
                     source = "native_121",

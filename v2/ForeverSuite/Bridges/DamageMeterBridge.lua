@@ -40,6 +40,32 @@ function DamageMeterBridge:IsAvailable()
     return caps.damageMeter == true
 end
 
+local function PickPlainTable(tbl, keys)
+    if type(tbl) ~= "table" then return nil end
+    for i = 1, #keys do
+        local v = tbl[keys[i]]
+        if type(v) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(v)) and type(v) == "table" then
+            return v
+        end
+    end
+    return nil
+end
+
+local function PickPlainNumber(tbl, keys)
+    if type(tbl) ~= "table" then return nil end
+    for i = 1, #keys do
+        local v = tbl[keys[i]]
+        if type(v) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(v)) and type(v) == "number" and v == v then
+            return v
+        end
+    end
+    return nil
+end
+
+local SOURCES_KEYS = { "combatSources", "sources" }
+local TOTAL_KEYS = { "totalAmount", "total" }
+local DPS_KEYS = { "amountPerSecond", "perSecond" }
+
 -- Returns { available = bool, yielded = bool, enabled = bool, rows = { { name, total, perSecond } } }.
 -- Strictly Fail-Closed: returns empty rows when unavailable/secret/disabled (never fabricates metrics).
 function DamageMeterBridge:GetSessionSummary(limit, meterType)
@@ -63,7 +89,7 @@ function DamageMeterBridge:GetSessionSummary(limit, meterType)
     if (not ok) or type(session) ~= "table" then
         return { available = false, yielded = false, enabled = true, rows = {} }
     end
-    local sources = session.combatSources or session.sources
+    local sources = PickPlainTable(session, SOURCES_KEYS)
     if type(sources) ~= "table" then
         return { available = true, yielded = false, enabled = true, rows = {} }
     end
@@ -71,12 +97,12 @@ function DamageMeterBridge:GetSessionSummary(limit, meterType)
     for _, src in ipairs(sources) do
         if type(src) == "table" then
             local nm = src.name
-            local total = src.totalAmount or src.total
-            local ps = src.amountPerSecond or src.perSecond
-            if (not ns.Api.SafeAPI.IsSecret(nm)) and type(nm) == "string" and nm ~= ""
-                and (not ns.Api.SafeAPI.IsSecret(total)) and type(total) == "number" and total == total
+            local total = PickPlainNumber(src, TOTAL_KEYS)
+            local ps = PickPlainNumber(src, DPS_KEYS)
+            if type(nm) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(nm)) and type(nm) == "string" and nm ~= ""
+                and type(total) == "number"
             then
-                local safePs = ((not ns.Api.SafeAPI.IsSecret(ps)) and type(ps) == "number" and ps == ps) and math_floor(ps + 0.5) or 0
+                local safePs = (type(ps) == "number") and math_floor(ps + 0.5) or 0
                 rows[#rows + 1] = {
                     name = nm,
                     total = math_floor(total + 0.5),

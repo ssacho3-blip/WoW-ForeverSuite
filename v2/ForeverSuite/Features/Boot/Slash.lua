@@ -130,8 +130,29 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
                 else
                     ns.Api.SafeAPI.Print("발동(Proc) 규칙 추가 실패: " .. tostring(norm))
                 end
+            elseif pSub == "list" and ns.Features.ProcCooldownHud then
+                local list = ns.Features.ProcCooldownHud:ListFixedProcRules()
+                if #list == 0 then
+                    ns.Api.SafeAPI.Print("등록된 사용자 발동(Proc) 규칙이 없습니다. (기본 내장 규칙은 자동 활성)")
+                else
+                    local parts = {}
+                    for i = 1, #list do
+                        parts[#parts + 1] = tostring(i) .. ") " .. tostring(list[i].label or list[i].auraName or list[i].id)
+                    end
+                    ns.Api.SafeAPI.Print("발동(Proc) 규칙 (" .. tostring(#list) .. "개): " .. table.concat(parts, " | "))
+                end
+            elseif (pSub == "remove" or pSub == "del") and pArg ~= "" and ns.Features.ProcCooldownHud then
+                local ok, res = ns.Features.ProcCooldownHud:RemoveFixedProcRule(pArg)
+                if ok then
+                    ns.Api.SafeAPI.Print("발동(Proc) 규칙 삭제 완료 (" .. tostring(res) .. "건): " .. tostring(pArg))
+                else
+                    ns.Api.SafeAPI.Print("발동(Proc) 규칙을 찾지 못했습니다: " .. tostring(pArg))
+                end
+            elseif pSub == "clear" and ns.Features.ProcCooldownHud then
+                ns.Features.ProcCooldownHud:ClearFixedProcRules()
+                ns.Api.SafeAPI.Print("사용자 발동(Proc) 규칙을 모두 초기화했습니다.")
             else
-                ns.Api.SafeAPI.Print("사용법: /fs proc add <오라명 또는 주문ID>")
+                ns.Api.SafeAPI.Print("사용법: /fs proc add <오라명|주문ID> | list | remove <키> | clear")
             end
         elseif cmd == "gph" then
             if ns.Features.LedgerPage then

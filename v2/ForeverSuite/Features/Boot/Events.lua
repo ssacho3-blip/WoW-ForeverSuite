@@ -56,6 +56,12 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Api.Compat121 and type(ns.Api.Compat121.Reset) == "function" then
             ns.Api.Compat121:Reset()
         end
+        if ns.Api.GameAdapters and type(ns.Api.GameAdapters.ResetHealPredictionCapability) == "function" then
+            ns.Api.GameAdapters.ResetHealPredictionCapability()
+        end
+        if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.InvalidateEquippedGearCache) == "function" then
+            ns.Features.TooltipEnhanceModule:InvalidateEquippedGearCache()
+        end
         ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
         ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
         if ns.Features.RaidFrameSuite then
@@ -382,6 +388,9 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.ProcCooldownHud:RefreshProcs()
             ns.Features.AutoGreetingModule:OnPlayerAuraChanged()
             ns.Features.QuestExtraModule:CheckXpBuffExpiry()
+            if ns.Features.QuestTrackerView and type(ns.Features.QuestTrackerView.RefreshXpBuffBadgeIfChanged) == "function" then
+                ns.Features.QuestTrackerView:RefreshXpBuffBadgeIfChanged()
+            end
         end
         if ns.Features.RaidFrameSuite then
             ns.Features.RaidFrameSuite:OnUnitAura(unit)
@@ -687,9 +696,17 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.CombatAssistHud:Refresh()
         end
     end)
+    ns.Api.EventBus:OnEvent("v6171:equipChanged", "PLAYER_EQUIPMENT_CHANGED", function()
+        if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.InvalidateEquippedGearCache) == "function" then
+            ns.Features.TooltipEnhanceModule:InvalidateEquippedGearCache()
+        end
+    end)
     ns.Api.EventBus:OnEvent("v2:equip", "UNIT_INVENTORY_CHANGED", function(_, unit)
         if ns.Api.SafeAPI.IsSecret(unit) then return end
         if unit == "player" then
+            if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.InvalidateEquippedGearCache) == "function" then
+                ns.Features.TooltipEnhanceModule:InvalidateEquippedGearCache()
+            end
             ns.Features.FishingCardHud:Refresh()
             if ns.Features.TrackingSwitcher and type(ns.Features.TrackingSwitcher.SyncFishingTracker) == "function" then
                 local poleNow = ns.Api.GameAdapters.IsFishingPoleEquipped and ns.Api.GameAdapters.IsFishingPoleEquipped() == true

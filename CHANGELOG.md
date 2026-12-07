@@ -2,6 +2,20 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.17.1] - 2026-12-07
+
+### Full Code Review Hardening (`v6.16.0`~`v6.17.0` Multi-Family Audit: 7 P1 + 9 P2 Fixes · Test 67 PASS)
+- **WoW 12.1 Secret Value & 런타임 하드닝**:
+  - `Bridges/DamageMeterBridge.lua` · `Bridges/EncounterTimelineBridge.lua`: Secret Value truthiness 오류를 유발할 수 있는 `or` 체이닝 제거(명시적 후보 키 순회 + `IsSecret()` 선검사) 및 `startTime` 없는 순수 `duration` 폴백 차단.
+  - `Features/ProcCooldownHud.lua`: `GetWeaponEnchantInfo()` 만료시간(`mhExp`/`ohExp`) 산술 전 `IsSecret()` 가드 보강, `/fs proc list | remove | clear` 관리 명령어 완비.
+  - `Features/PartyGridHud.lua` · `Api/Adapters/Unit.lua` · `Secure/PartyUnitButtonFactory.lua`: 예정 치유 0.10초 스로틀에 유닛별 트레일링 플러시 추가(치유 종료 잔상 방지), 계산기 일시 실패 시 레거시 자동 폴백 + `PLAYER_ENTERING_WORLD` 능력치 캐시 초기화, `isSecretFn` Fail-Closed 강화.
+- **기능 정확도 & HUD 완성도**:
+  - `Features/LedgerPage.lua`: `gphCoinBaseline` 도입으로 `[GPH 초기화]` 이후 이전 세션 현금 수익 누수 완전 차단, 한글/영문 획득 문자열(`받았습니다`/`You receive item`/`x2.`) 파싱 확장, 직업용품 서브클래스 분리(옷감→루팅, 약초·광석·가죽·원소→채집).
+  - `Domain/TooltipModel.lua` · `Features/TooltipEnhanceModule.lua`: 방패(전사·성기사·주술사)·성물(성서/우상/토템)·원거리 무기(마법봉/활·총·투척)·40레벨 미만 판금/사슬 제한 추가 및 착용 장비 스냅샷 캐싱(`PLAYER_EQUIPMENT_CHANGED`/`UNIT_INVENTORY_CHANGED` 무효화).
+  - `Features/CombatAssistHud.lua`: 주술사 경량 토템 표시 활성 전용 1.0초 카운트다운 티커(비활성 시 즉시 정지, 유휴 CPU 0%) 및 사냥꾼 펫 아이콘 표시 시 라벨 X 오프셋(`+10px`)·폭(`268px`) 보정.
+  - `Features/DungeonBrowserPage.lua` · `Domain/DungeonBrowserModel.lua` · `Features/QuestTrackerView.lua`: 던전 병합 데이터 메모이제이션, 보스/입구 병합 키 일치성 보강, `UNIT_AURA("player")` 침낭/XP 버프 배지 변경 감지 경량 갱신.
+  - 회귀 테스트 `v2/tests/67_v6171_code_review_hardening.lua` 신설.
+
 ## [6.7.1] - 2026-12-03
 
 ### Frontier Audit Hardening (`Claude Opus 5.5` + `Codex GPT-6.2 Sol` 1 Blocker + 9 Major Fixes)

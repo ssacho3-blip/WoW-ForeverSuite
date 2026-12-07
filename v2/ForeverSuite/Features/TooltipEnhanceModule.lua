@@ -230,6 +230,27 @@ function TooltipEnhanceModule:EnsureIndexes()
     end
 end
 
+function TooltipEnhanceModule:InvalidateEquippedGearCache()
+    self._cachedEquippedSnap = nil
+    self._cachedEquippedSnapFn = nil
+end
+
+function TooltipEnhanceModule:GetCachedEquippedGearSnapshot()
+    local fn = ns.Api and ns.Api.GameAdapters and ns.Api.GameAdapters.GetEquippedGearSnapshot
+    if type(fn) ~= "function" then
+        return nil
+    end
+    if self._cachedEquippedSnap and self._cachedEquippedSnapFn == fn then
+        return self._cachedEquippedSnap
+    end
+    local snap = fn()
+    if type(snap) == "table" and snap.readable == true then
+        self._cachedEquippedSnap = snap
+        self._cachedEquippedSnapFn = fn
+    end
+    return snap
+end
+
 function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
     if ns.Api.ProfileStore:Get("ui", "enhanceTooltips") == false then
         return 0
@@ -292,9 +313,10 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
     then
         local eqMeta = ns.Api.GameAdapters.GetItemEquipMetaSafe and ns.Api.GameAdapters.GetItemEquipMetaSafe(itemID) or nil
         if type(eqMeta) == "table" and eqMeta.equipLoc and eqMeta.equipLoc ~= "" then
-            local eqSnap = ns.Api.GameAdapters.GetEquippedGearSnapshot and ns.Api.GameAdapters.GetEquippedGearSnapshot() or nil
+            local eqSnap = self:GetCachedEquippedGearSnapshot()
             local pCls = ns.Api.GameAdapters.GetPlayerClass and ns.Api.GameAdapters.GetPlayerClass() or nil
-            upgradeHint = ns.Domain.TooltipModel.EvaluateItemUpgrade(eqMeta, itemLevel, eqSnap, pCls)
+            local pLvl = ns.Api.GameAdapters.GetPlayerLevel and ns.Api.GameAdapters.GetPlayerLevel() or nil
+            upgradeHint = ns.Domain.TooltipModel.EvaluateItemUpgrade(eqMeta, itemLevel, eqSnap, pCls, pLvl)
         end
     end
 

@@ -653,7 +653,7 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
             local appliedRawHeal = false
             local rawHealZero = false
             if type(liveRaw) == "table" and type(liveRaw.inHeal) ~= "nil" and type(liveRaw.hpMax) ~= "nil" then
-                if (not isSecretFn or not isSecretFn(liveRaw.inHeal)) and type(liveRaw.inHeal) == "number" and liveRaw.inHeal <= 0 then
+                if isSecretFn and (not isSecretFn(liveRaw.inHeal)) and type(liveRaw.inHeal) == "number" and liveRaw.inHeal <= 0 then
                     rawHealZero = true
                 elseif type(healPredBar.SetMinMaxValues) == "function" and type(healPredBar.SetValue) == "function" then
                     local ok1 = pcall(healPredBar.SetMinMaxValues, healPredBar, 0, liveRaw.hpMax)
@@ -682,7 +682,7 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
             local appliedRawAbsorb = false
             local rawAbsorbZero = false
             if type(liveRaw) == "table" and type(liveRaw.absorb) ~= "nil" and type(liveRaw.hpMax) ~= "nil" then
-                if (not isSecretFn or not isSecretFn(liveRaw.absorb)) and type(liveRaw.absorb) == "number" and liveRaw.absorb <= 0 then
+                if isSecretFn and (not isSecretFn(liveRaw.absorb)) and type(liveRaw.absorb) == "number" and liveRaw.absorb <= 0 then
                     rawAbsorbZero = true
                 elseif type(absorbBar.SetMinMaxValues) == "function" and type(absorbBar.SetValue) == "function" then
                     local ok1 = pcall(absorbBar.SetMinMaxValues, absorbBar, 0, liveRaw.hpMax)

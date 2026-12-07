@@ -884,10 +884,12 @@ end
 -- ============================================================================
 local _healPredMode = nil -- nil (unprobed) | "calculator" | "legacy" | "none"
 local _healPredCalc = nil
+local _healPredCalcFails = 0
 
 function GameAdapters.ResetHealPredictionCapability()
     _healPredMode = nil
     _healPredCalc = nil
+    _healPredCalcFails = 0
 end
 
 local function EnsureHealPredictionMode()
@@ -896,15 +898,23 @@ local function EnsureHealPredictionMode()
     end
     if type(_G.CreateUnitHealPredictionCalculator) == "function"
         and type(_G.UnitGetDetailedHealPrediction) == "function"
+        and _healPredCalcFails < 3
     then
         local ok, calc = pcall(_G.CreateUnitHealPredictionCalculator)
         if ok and calc ~= nil and (type(calc) == "table" or type(calc) == "userdata") then
             _healPredCalc = calc
             _healPredMode = "calculator"
+            _healPredCalcFails = 0
             return _healPredMode
         end
-        -- Transient creation failure: do NOT cache permanent "none"; fall back cleanly for this call
-        return "none"
+        _healPredCalcFails = _healPredCalcFails + 1
+        -- Transient creation failure: fall back to legacy API if available for this call without permanently locking out calculator until 3 consecutive failures
+        if _healPredCalcFails < 3 then
+            if type(_G.UnitGetIncomingHeals) == "function" or type(_G.UnitGetTotalAbsorbs) == "function" then
+                return "legacy"
+            end
+            return "none"
+        end
     end
     if type(_G.UnitGetIncomingHeals) == "function" or type(_G.UnitGetTotalAbsorbs) == "function" then
         _healPredMode = "legacy"

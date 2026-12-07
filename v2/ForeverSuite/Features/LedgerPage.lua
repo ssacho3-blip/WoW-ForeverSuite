@@ -34,6 +34,7 @@ local LedgerPage = {
     sessionExpense = 0,
     sessionCount = 0,
     gphStartedAt = nil,
+    gphCoinBaseline = nil,
     gphLootCopper = 0,
     gphGatherCopper = 0,
     gphUsedAuctionPrice = false,
@@ -78,6 +79,16 @@ local function ConsumeMatchingAttribution(queue, delta)
     return nil, nil
 end
 
+-- Trade Goods (classID=7) gathering/farming material subclasses:
+-- 6=Leather, 7=Metal & Stone, 8=Cooking/Meat, 9=Herb, 10=Elemental (excludes 5=Cloth mob drops)
+local GATHER_TRADE_SUBCLASSES = {
+    [6] = true,
+    [7] = true,
+    [8] = true,
+    [9] = true,
+    [10] = true,
+}
+
 function LedgerPage:EnsureGphStarted()
     if type(self.gphStartedAt) ~= "number" or self.gphStartedAt <= 0 then
         local now = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
@@ -85,6 +96,9 @@ function LedgerPage:EnsureGphStarted()
         if type(now) == "number" and now > 0 then
             self.gphStartedAt = now
         end
+    end
+    if self.gphCoinBaseline == nil then
+        self.gphCoinBaseline = (self.sessionIncome or 0) - (self.sessionExpense or 0)
     end
     return self.gphStartedAt
 end
@@ -125,8 +139,12 @@ function LedgerPage:OnLootChatMessage(msg)
     if ns.Api.SafeAPI.IsSecret(msg) or type(msg) ~= "string" or msg == "" then
         return nil
     end
-    -- Only attribute player's own loot lines (Korean "아이템을 획득했습니다" or English "You receive loot")
-    if (not string.find(msg, "획득했습니다", 1, true)) and (not string.find(msg, "You receive loot", 1, true)) then
+    -- Only attribute player's own loot/pushed-item lines (koKR + enUS)
+    local isOwnLoot = (string.find(msg, "획득했습니다", 1, true) ~= nil)
+        or (string.find(msg, "받았습니다", 1, true) ~= nil)
+        or (string.find(msg, "You receive loot", 1, true) ~= nil)
+        or (string.find(msg, "You receive item", 1, true) ~= nil)
+    if not isOwnLoot then
         return nil
     end
     local idStr = string.match(msg, "|Hitem:(%d+):")
@@ -134,12 +152,14 @@ function LedgerPage:OnLootChatMessage(msg)
     if not itemID or itemID <= 0 then
         return nil
     end
-    local qtyStr = string.match(msg, "|h|r%s*x(%d+)") or string.match(msg, "x(%d+)%s*$")
+    local qtyStr = string.match(msg, "|h|r%s*x(%d+)") or string.match(msg, "x(%d+)%s*%.?%s*$")
     local qty = qtyStr and tonumber(qtyStr) or 1
     local eqMeta = ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetItemEquipMetaSafe) == "function"
         and ns.Api.GameAdapters.GetItemEquipMetaSafe(itemID) or nil
-    -- Trade Goods (classID == 7) count as gather/material market value
-    local kind = (type(eqMeta) == "table" and eqMeta.classID == 7) and "gather" or "loot"
+    -- Gathering Trade Goods (Herb/Ore/Leather/Meat/Elemental) count as gather; mob Cloth/Gear counts as loot
+    local isGather = (type(eqMeta) == "table" and eqMeta.classID == 7
+        and (eqMeta.subclassID == nil or GATHER_TRADE_SUBCLASSES[eqMeta.subclassID] == true))
+    local kind = isGather and "gather" or "loot"
     return self:RecordLootValuation(itemID, qty, kind)
 end
 
@@ -148,9 +168,11 @@ function LedgerPage:GetLiveGphBreakdown(nowOverride)
     local now = (type(nowOverride) == "number") and nowOverride
         or ((ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
             and ns.Api.GameAdapters.GetMonotonicTime() or 0)
+    local curNet = (self.sessionIncome or 0) - (self.sessionExpense or 0)
+    local rawCoin = curNet - (self.gphCoinBaseline or 0)
     return ns.Domain.LedgerModel.ComputeGphBreakdown({
         startedAt = self.gphStartedAt,
-        rawCoinCopper = (self.sessionIncome or 0) - (self.sessionExpense or 0),
+        rawCoinCopper = rawCoin,
         lootMarketCopper = self.gphLootCopper or 0,
         gatherMarketCopper = self.gphGatherCopper or 0,
         usedAuctionPrice = self.gphUsedAuctionPrice == true,
@@ -177,6 +199,7 @@ function LedgerPage:ResetGphSession(nowOverride)
         or ((ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
             and ns.Api.GameAdapters.GetMonotonicTime() or 0)
     self.gphStartedAt = (type(now) == "number" and now > 0) and now or nil
+    self.gphCoinBaseline = (self.sessionIncome or 0) - (self.sessionExpense or 0)
     self.gphLootCopper = 0
     self.gphGatherCopper = 0
     self.gphUsedAuctionPrice = false

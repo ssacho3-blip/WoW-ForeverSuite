@@ -150,11 +150,13 @@ function ProcCooldownHud:RefreshProcs()
         if type(_G.GetWeaponEnchantInfo) == "function" then
             local okE, hasMH, mhExp, _, _, hasOH, ohExp = pcall(_G.GetWeaponEnchantInfo)
             if okE then
-                if (not ns.Api.SafeAPI.IsSecret(hasMH)) and hasMH then
-                    ench[16] = { active = true, remSec = (type(mhExp) == "number") and (mhExp / 1000) or 0 }
+                if type(hasMH) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(hasMH)) and hasMH then
+                    local mhSafe = type(mhExp) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(mhExp)) and type(mhExp) == "number"
+                    ench[16] = { active = true, remSec = mhSafe and (mhExp / 1000) or 0 }
                 end
-                if (not ns.Api.SafeAPI.IsSecret(hasOH)) and hasOH then
-                    ench[17] = { active = true, remSec = (type(ohExp) == "number") and (ohExp / 1000) or 0 }
+                if type(hasOH) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(hasOH)) and hasOH then
+                    local ohSafe = type(ohExp) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(ohExp)) and type(ohExp) == "number"
+                    ench[17] = { active = true, remSec = ohSafe and (ohExp / 1000) or 0 }
                 end
             end
         end
@@ -239,6 +241,64 @@ function ProcCooldownHud:AddFixedProcRule(rule)
     end
     self:RefreshProcs()
     return true, norm
+end
+
+function ProcCooldownHud:ListFixedProcRules()
+    local custom = (ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("fixedProcRules")) or {}
+    local out = {}
+    if type(custom) == "table" then
+        for i = 1, #custom do
+            if type(custom[i]) == "table" then
+                out[#out + 1] = custom[i]
+            end
+        end
+    end
+    return out
+end
+
+function ProcCooldownHud:RemoveFixedProcRule(key)
+    local target = (type(key) == "string") and key or tostring(key or "")
+    if target == "" then
+        return false, "EMPTY_KEY"
+    end
+    local numKey = tonumber(target)
+    local lowKey = string.lower(target)
+    local list = (ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("fixedProcRules")) or {}
+    local kept = {}
+    local removed = 0
+    for i = 1, #list do
+        local r = list[i]
+        local match = false
+        if type(r) == "table" then
+            if r.id == target or (numKey and r.spellId == numKey)
+                or (type(r.auraName) == "string" and string.lower(r.auraName) == lowKey)
+                or (type(r.label) == "string" and string.lower(r.label) == lowKey)
+            then
+                match = true
+            end
+        end
+        if match then
+            removed = removed + 1
+        elseif type(r) == "table" then
+            kept[#kept + 1] = r
+        end
+    end
+    if removed == 0 then
+        return false, "NOT_FOUND"
+    end
+    if ns.Api.ProfileStore then
+        ns.Api.ProfileStore:SetState("fixedProcRules", kept)
+    end
+    self:RefreshProcs()
+    return true, removed
+end
+
+function ProcCooldownHud:ClearFixedProcRules()
+    if ns.Api.ProfileStore then
+        ns.Api.ProfileStore:SetState("fixedProcRules", {})
+    end
+    self:RefreshProcs()
+    return true
 end
 
 function ProcCooldownHud:RefreshCooldowns()

@@ -940,6 +940,24 @@ function QuestTrackerView:GetActiveXpBuffBadge()
     return badge
 end
 
+function QuestTrackerView:RefreshXpBuffBadgeIfChanged()
+    if not self.container then
+        return false
+    end
+    local prevText = (type(self.lastXpBuffBadge) == "table" and self.lastXpBuffBadge.text) or ""
+    local nextBadge = self:GetActiveXpBuffBadge()
+    local nextText = (type(nextBadge) == "table" and nextBadge.text) or ""
+    if prevText == nextText then
+        return false
+    end
+    if self.lastQuests then
+        self:Render(self.lastQuests, self.lastOpts)
+    else
+        self:RefreshLive()
+    end
+    return true
+end
+
 function QuestTrackerView:Render(quests, opts)
     self:Init()
     self.lastQuests = quests

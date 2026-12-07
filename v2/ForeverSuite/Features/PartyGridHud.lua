@@ -712,7 +712,7 @@ function PartyGridHud:RefreshUnit(unit, rescanAuras)
     return 0
 end
 
--- v6.16.0: Throttled (0.1s per-unit) heal/absorb prediction event handler (ZERO aura rescan!)
+-- v6.16.0 / v6.17.1: Throttled (0.1s per-unit) heal/absorb prediction handler with trailing-edge flush (ZERO aura rescan, ZERO stuck bars!)
 function PartyGridHud:OnUnitHealPrediction(unit)
     if ns.Api.SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then
         return 0
@@ -723,11 +723,25 @@ function PartyGridHud:OnUnitHealPrediction(unit)
     local ga = ns.Api and ns.Api.GameAdapters
     local now = (ga and type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
     self._healPredAt = self._healPredAt or {}
+    self._healPredPending = self._healPredPending or {}
     local prev = self._healPredAt[unit]
     if type(prev) == "number" and now > 0 and (now - prev) < HEAL_PRED_THROTTLE_SEC then
+        -- Schedule exactly one trailing flush per unit so final 0-heal/0-absorb state is never permanently dropped
+        if not self._healPredPending[unit] and ga and type(ga.RunAfter) == "function" then
+            local delay = HEAL_PRED_THROTTLE_SEC - (now - prev)
+            if delay < 0.02 then delay = 0.02 end
+            self._healPredPending[unit] = true
+            ga.RunAfter(delay, function()
+                self._healPredPending[unit] = nil
+                local tNow = (ga and type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
+                self._healPredAt[unit] = tNow
+                self:RefreshUnit(unit, false)
+            end)
+        end
         return 0
     end
     self._healPredAt[unit] = now
+    self._healPredPending[unit] = nil
     return self:RefreshUnit(unit, false)
 end
 

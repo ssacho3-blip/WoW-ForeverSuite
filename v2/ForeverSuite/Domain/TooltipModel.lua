@@ -219,26 +219,96 @@ local CLASS_MAX_ARMOR_SUBCLASS = {
     PALADIN = 4,
 }
 
-function TooltipModel.IsArmorCompatible(itemMeta, playerClass)
-    if type(itemMeta) ~= "table" or itemMeta.classID ~= 4 then
+local SHIELD_CLASSES = {
+    WARRIOR = true,
+    PALADIN = true,
+    SHAMAN  = true,
+}
+
+local RELIC_SUBCLASS_CLASS = {
+    [7] = "PALADIN", -- Libram
+    [8] = "DRUID",   -- Idol
+    [9] = "SHAMAN",  -- Totem
+}
+
+local RELIC_CLASSES = {
+    PALADIN = true,
+    DRUID   = true,
+    SHAMAN  = true,
+}
+
+local WAND_CLASSES = {
+    MAGE    = true,
+    PRIEST  = true,
+    WARLOCK = true,
+}
+
+local RANGED_PHYSICAL_CLASSES = {
+    HUNTER  = true,
+    WARRIOR = true,
+    ROGUE   = true,
+}
+
+function TooltipModel.IsArmorCompatible(itemMeta, playerClass, playerLevel)
+    if type(itemMeta) ~= "table" then
         return true
     end
+    if type(playerClass) ~= "string" or playerClass == "" then
+        return true
+    end
+    local loc = itemMeta.equipLoc
+    local cls = itemMeta.classID
     local sub = itemMeta.subclassID
+
+    -- Shield (INVTYPE_SHIELD or Armor subclass 6): Warrior / Paladin / Shaman only
+    if loc == "INVTYPE_SHIELD" or (cls == 4 and sub == 6) then
+        return SHIELD_CLASSES[playerClass] == true
+    end
+
+    -- Relic (INVTYPE_RELIC or Armor subclass 7=Libram / 8=Idol / 9=Totem)
+    if loc == "INVTYPE_RELIC" or (cls == 4 and type(sub) == "number" and RELIC_SUBCLASS_CLASS[sub] ~= nil) then
+        if type(sub) == "number" and RELIC_SUBCLASS_CLASS[sub] ~= nil then
+            return RELIC_SUBCLASS_CLASS[sub] == playerClass
+        end
+        return RELIC_CLASSES[playerClass] == true
+    end
+
+    -- Ranged weapons (slot 18): Relic classes (Druid/Paladin/Shaman) cannot equip bows/guns/wands/thrown
+    if loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" or loc == "INVTYPE_THROWN" then
+        if RELIC_CLASSES[playerClass] then
+            return false
+        end
+        if cls == 2 and sub == 19 then -- Wand
+            return WAND_CLASSES[playerClass] == true
+        end
+        if cls == 2 and (sub == 2 or sub == 3 or sub == 16 or sub == 18) then -- Bow/Gun/Thrown/Crossbow
+            return RANGED_PHYSICAL_CLASSES[playerClass] == true
+        end
+        return true
+    end
+
+    if cls ~= 4 then
+        return true
+    end
     if type(sub) ~= "number" or sub < 1 or sub > 4 then
         return true
     end
     -- Cloak (INVTYPE_CLOAK) is Cloth subclass=1 and wearable by all classes
-    if itemMeta.equipLoc == "INVTYPE_CLOAK" then
+    if loc == "INVTYPE_CLOAK" then
         return true
     end
-    local maxSub = (type(playerClass) == "string") and CLASS_MAX_ARMOR_SUBCLASS[playerClass] or nil
+    local maxSub = CLASS_MAX_ARMOR_SUBCLASS[playerClass]
     if not maxSub then
         return true
+    end
+    -- Classic/Forever level 40 armor unlock: Lv<40 Warrior/Paladin cap at Mail(3), Hunter/Shaman cap at Leather(2)
+    if type(playerLevel) == "number" and playerLevel > 0 and playerLevel < 40 and (maxSub == 4 or maxSub == 3) then
+        maxSub = maxSub - 1
     end
     return sub <= maxSub
 end
 
-function TooltipModel.EvaluateItemUpgrade(itemMeta, itemLevel, equippedSnap, playerClass)
+function TooltipModel.EvaluateItemUpgrade(itemMeta, itemLevel, equippedSnap, playerClass, playerLevel)
     if type(itemMeta) ~= "table" or type(itemLevel) ~= "number" or itemLevel <= 0 then
         return nil
     end
@@ -249,7 +319,7 @@ function TooltipModel.EvaluateItemUpgrade(itemMeta, itemLevel, equippedSnap, pla
     if not slotId then
         return nil
     end
-    if not TooltipModel.IsArmorCompatible(itemMeta, playerClass) then
+    if not TooltipModel.IsArmorCompatible(itemMeta, playerClass, playerLevel) then
         return nil
     end
 
