@@ -107,6 +107,31 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
                     ns.Api.SafeAPI.Print("클릭 시전 설정을 열 수 없습니다: " .. tostring(st) .. " (비전투 시 설정 > 단축키 > 클릭 시전)")
                 end
             end
+        elseif cmd == "rsroute" then
+            if ns.Bridges and ns.Bridges.RareScanner and type(ns.Bridges.RareScanner.TriggerRoute) == "function" then
+                local ok, st = ns.Bridges.RareScanner:TriggerRoute()
+                if not ok then
+                    ns.Api.SafeAPI.Print("RareScanner 경로 연동 불가: " .. tostring(st) .. " (RareScanner 설치 및 비전투 시 /rs route 사용)")
+                end
+            end
+        elseif cmd == "gph" then
+            if ns.Features.LedgerPage then
+                local gSub = string_lower(string_match(rest or "", "^(%S+)") or "")
+                if gSub == "reset" then
+                    ns.Features.LedgerPage:ResetGphSession()
+                    ns.Api.SafeAPI.Print("실시간 GPH 세션을 저장 후 초기화했습니다.")
+                else
+                    local gph = ns.Features.LedgerPage:GetLiveGphBreakdown()
+                    if gph then
+                        ns.Api.SafeAPI.Print("시간당 수익(GPH): " .. ns.Domain.LedgerModel.FormatCopper(gph.totalGph) .. "/h [현금 "
+                            .. ns.Domain.LedgerModel.FormatCopper(gph.rawCoinGph) .. " · 루팅 "
+                            .. ns.Domain.LedgerModel.FormatCopper(gph.lootMarketGph) .. " · 채집 "
+                            .. ns.Domain.LedgerModel.FormatCopper(gph.gatherMarketGph) .. " | " .. tostring(gph.priceTag) .. "]")
+                    else
+                        ns.Api.SafeAPI.Print("시간당 수익(GPH): 10초 이상 플레이 후 자동 집계됩니다. (/fs gph reset 으로 초기화)")
+                    end
+                end
+            end
         elseif cmd == "watch" then
             ns.Features.PartyFinderPage:SetWatchKeywords(rest)
         elseif cmd == "quickloot" or cmd == "boss" then

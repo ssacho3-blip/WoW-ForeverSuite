@@ -79,7 +79,7 @@ Coexistence.DEFAULT_POLICIES = {
         id = "rare_scanner",
         target = "RareScanner",
         mode = "yield",
-        yields = { "rare_alerts" },
+        yields = { "rare_alerts", "world_map_rare_pins" },
     },
     what_the_whisper = {
         id = "what_the_whisper",

@@ -285,10 +285,25 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
         end
     end
 
+    local upgradeHint = nil
+    if ns.Api.ProfileStore:Get("ui", "tooltipUpgradeArrow") ~= false
+        and type(itemLevel) == "number" and itemLevel > 0
+        and ns.Domain.TooltipModel and type(ns.Domain.TooltipModel.EvaluateItemUpgrade) == "function"
+    then
+        local eqMeta = ns.Api.GameAdapters.GetItemEquipMetaSafe and ns.Api.GameAdapters.GetItemEquipMetaSafe(itemID) or nil
+        if type(eqMeta) == "table" and eqMeta.equipLoc and eqMeta.equipLoc ~= "" then
+            local eqSnap = ns.Api.GameAdapters.GetEquippedGearSnapshot and ns.Api.GameAdapters.GetEquippedGearSnapshot() or nil
+            local pCls = ns.Api.GameAdapters.GetPlayerClass and ns.Api.GameAdapters.GetPlayerClass() or nil
+            upgradeHint = ns.Domain.TooltipModel.EvaluateItemUpgrade(eqMeta, itemLevel, eqSnap, pCls)
+        end
+    end
+
     local lines = ns.Domain.TooltipModel.BuildItemLines(itemID, sellPrice, 1, protected, {
         showItemID = true,
         showVendorPrice = not yieldVendorPrice,
         itemLevel = itemLevel,
+        upgradeHint = upgradeHint,
+        showSpecialMeta = wantSources,
         dropSource = dropSource,
         isBiS = (bisNote ~= nil),
         bisNote = bisNote,

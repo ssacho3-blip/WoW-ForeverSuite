@@ -192,3 +192,96 @@ function CombatAlertModel.DiffExpiredXpBuffs(prevMap, currentMap, playerLevel, i
     table.sort(expired)
     return expired, nextMap
 end
+
+-- v6.16.1 (F4 · Snuggies BM): Pure Sleeping Bag / Campfire / XP Buff 1-line Badge Evaluator
+local SLEEPING_BAG_IDS = {
+    [433106] = true,
+    [433107] = true,
+}
+
+local function IsSleepingBagAura(spellId, auraName)
+    if type(spellId) == "number" and SLEEPING_BAG_IDS[spellId] == true then
+        return true
+    end
+    if type(auraName) ~= "string" or auraName == "" then
+        return false
+    end
+    local low = string.lower(auraName)
+    return string.find(low, "충분한 휴식", 1, true) ~= nil
+        or string.find(low, "침낭", 1, true) ~= nil
+        or string.find(low, "well rested", 1, true) ~= nil
+        or string.find(low, "sleeping bag", 1, true) ~= nil
+end
+
+local function FormatBadgeRemaining(sec)
+    if type(sec) ~= "number" or sec ~= sec or sec <= 0 then
+        return nil
+    end
+    local totalMin = math.floor(sec / 60)
+    if totalMin >= 60 then
+        local h = math.floor(totalMin / 60)
+        local m = totalMin - h * 60
+        return tostring(h) .. "시간 " .. tostring(m) .. "분"
+    elseif totalMin >= 1 then
+        return tostring(totalMin) .. "분"
+    end
+    return tostring(math.floor(sec)) .. "초"
+end
+
+function CombatAlertModel.EvaluateXpBuffBadge(auras, nowSec, playerLevel)
+    if type(playerLevel) == "number" and playerLevel >= 60 then
+        return nil
+    end
+    if type(auras) ~= "table" or #auras == 0 then
+        return nil
+    end
+    local now = (type(nowSec) == "number" and nowSec == nowSec and nowSec > 0) and nowSec or nil
+    local bagMatch = nil
+    local otherMatch = nil
+
+    for i = 1, #auras do
+        local a = auras[i]
+        if type(a) == "table" and CombatAlertModel.IsXpBuffAura(a.spellId, a.name) then
+            local rem = nil
+            if now and type(a.expirationTime) == "number" and a.expirationTime == a.expirationTime and a.expirationTime > now then
+                rem = a.expirationTime - now
+            end
+            local stacks = (type(a.applications) == "number" and a.applications > 0) and math.floor(a.applications)
+                or ((type(a.stacks) == "number" and a.stacks > 0) and math.floor(a.stacks) or nil)
+            local rec = {
+                name = tostring(a.name or "XP 버프"),
+                spellId = a.spellId,
+                stacks = stacks,
+                remainingSec = rem,
+                remText = FormatBadgeRemaining(rem),
+                isSleepingBag = IsSleepingBagAura(a.spellId, a.name),
+            }
+            if rec.isSleepingBag then
+                bagMatch = rec
+                break
+            elseif not otherMatch then
+                otherMatch = rec
+            end
+        end
+    end
+
+    local best = bagMatch or otherMatch
+    if not best then
+        return nil
+    end
+
+    local text, shortText
+    if best.isSleepingBag then
+        local stackPart = best.stacks and (" " .. tostring(best.stacks) .. "중첩") or ""
+        local remPart = best.remText and (" · " .. best.remText) or ""
+        text = "침낭 XP" .. stackPart .. remPart
+        shortText = "침낭" .. (best.stacks and ("x" .. tostring(best.stacks)) or "") .. (best.remText and (" " .. best.remText) or "")
+    else
+        local remPart = best.remText and (" · " .. best.remText) or ""
+        text = "XP버프: " .. best.name .. remPart
+        shortText = "XP " .. (best.remText or best.name)
+    end
+    best.text = text
+    best.shortText = shortText
+    return best
+end

@@ -384,7 +384,7 @@ do
 
     local origMeta = _G.C_AddOns and _G.C_AddOns.GetAddOnMetadata
     if _G.C_AddOns then _G.C_AddOns.GetAddOnMetadata = function() return nil end end
-    assertEq(ns.Api.SafeAPI.GetAddonVersion(), "6.16.0", "F-P2-7: ForeverSuite fallback version bumped to 6.16.0")
+    assertEq(ns.Api.SafeAPI.GetAddonVersion(), "6.16.1", "F-P2-7: ForeverSuite fallback version bumped to 6.16.1")
     if _G.C_AddOns then _G.C_AddOns.GetAddOnMetadata = origMeta end
 
     -- SettingsPage: minimal preset disables extra HUD toggles & RenderList preserves activePreset

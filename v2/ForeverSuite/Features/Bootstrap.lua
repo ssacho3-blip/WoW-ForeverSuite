@@ -236,7 +236,7 @@ function Bootstrap:Init()
         if sec == "quest" and key == "defaultTrackerMode" then
             ns.Api.ProfileStore:SetState("userExplicitTrackerMode", true)
             ApplyTrackerModeSafely(val)
-        elseif sec == "quest" and (key == "groupMode" or key == "currentZoneOnly" or key == "trackerMinimized" or key == "trackerLocked" or key == "compactMode") then
+        elseif sec == "quest" and (key == "groupMode" or key == "zoneSortMode" or key == "questSortMode" or key == "currentZoneOnly" or key == "trackerMinimized" or key == "trackerLocked" or key == "compactMode") then
             ns.Features.QuestTrackerView:RefreshLive()
         elseif sec == "quest" and key == "combatFade" then
             ns.Features.QuestTrackerView:UpdateCombatVisuals()

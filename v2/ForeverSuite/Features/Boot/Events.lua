@@ -167,6 +167,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.TradeLogModule and type(ns.Features.TradeLogModule.OnLootMessage) == "function" then
             ns.Features.TradeLogModule:OnLootMessage(msg)
         end
+        if ns.Features.LedgerPage and type(ns.Features.LedgerPage.OnLootChatMessage) == "function" then
+            ns.Features.LedgerPage:OnLootChatMessage(msg)
+        end
         if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
             ns.Features.FishingCardHud:OnLootMessage(msg)
         end

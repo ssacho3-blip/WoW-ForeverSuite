@@ -1791,7 +1791,7 @@ local function ApplyFrameHideState(frame, hidden, allowMouseMutation)
     else
         suppressedPartyFrames[frame] = nil
     end
-    -- v6.16.0: Route overlay restore through LayoutCompactOverlay so enabled/yieldedRaid gates are never bypassed
+    -- v6.16.1: Route overlay restore through LayoutCompactOverlay so enabled/yieldedRaid gates are never bypassed
     local ov = overlayByFrame[frame]
     if ov and ov.holder then
         if hidden and type(ov.holder.Hide) == "function" then

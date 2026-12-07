@@ -56,6 +56,14 @@ function TooltipModel.BuildItemLines(itemID, sellPrice, stackCount, protectedSet
         }
     end
 
+    if type(opts) == "table" and type(opts.upgradeHint) == "table" and type(opts.upgradeHint.text) == "string" and opts.upgradeHint.text ~= "" then
+        lines[#lines + 1] = {
+            left = "장비 비교",
+            right = opts.upgradeHint.text,
+            tone = "OK",
+        }
+    end
+
     if idPart or pricePart then
         lines[#lines + 1] = {
             left = idPart and ("ForeverSuite ID: " .. idPart) or "ForeverSuite 상점가",
@@ -129,9 +137,179 @@ function TooltipModel.BuildItemLines(itemID, sellPrice, stackCount, protectedSet
                 tone = "GOLD",
             }
         end
+        if opts.showSpecialMeta ~= false then
+            local sm = (type(opts.specialMeta) == "table") and opts.specialMeta or TooltipModel.GetSpecialItemHint(math_floor(itemID))
+            if type(sm) == "table" and type(sm.text) == "string" and sm.text ~= "" then
+                lines[#lines + 1] = {
+                    left = sm.label or "특수 용도",
+                    right = sm.text,
+                    tone = sm.tone or "GOLD",
+                }
+            end
+        end
     end
 
     return lines
+end
+
+-- v6.16.1 (D3): Verified 4 special item metadata categories (Flasks, Dungeon Set 0.5 Ectoplasmic, Pure Blood Summons, Camp/Sleeping Bag Shared Cooldown)
+TooltipModel.SPECIAL_ITEM_META = {
+    -- 1. 영액 제작 의뢰 · 레이드 핵심 소모품 (1.60.1 +25% 적용)
+    [13468] = { kind = "flask", label = "영액 재료", text = "검은 연꽃 · 영액 제작 의뢰 핵심 재료 (1.60.1 소모품 +25%)", tone = "GOLD" },
+    [13510] = { kind = "flask", label = "영액 소모품", text = "티탄의 영액 · 1.60.1 소모품 +25% · 레이드 탱커 필수", tone = "GOLD" },
+    [13511] = { kind = "flask", label = "영액 소모품", text = "증류된 지혜의 영액 · 1.60.1 소모품 +25% · 힐러/마나 계열", tone = "GOLD" },
+    [13512] = { kind = "flask", label = "영액 소모품", text = "강력한 마력의 영액 · 1.60.1 소모품 +25% · 캐스터 딜러", tone = "GOLD" },
+    [13513] = { kind = "flask", label = "영액 소모품", text = "석화의 영액 · 레이드 생존 비상용", tone = "GOLD" },
+    -- 2. 던전 세트 0.5 업그레이드 · 유령 탐색기 단계
+    [21986] = { kind = "d05", label = "유령 탐색기", text = "던전 세트 0.5 업그레이드 · 심령체 추출 단계 사용", tone = "GOLD" },
+    [22057] = { kind = "d05", label = "도전자의 화로", text = "던전 세트 0.5 · 보스 소환용 (스칼로/스트라/첨탑/나락)", tone = "GOLD" },
+    [22014] = { kind = "d05", label = "세트 0.5 재료", text = "유령 탐색기 연계 · 던전 세트 업그레이드 보관 권장", tone = "GOLD" },
+    -- 3. 순결한 피 · 특수 소환 대상
+    [19933] = { kind = "summon", label = "특수 소환", text = "순결한 피/소환 촉매 · 보스 소환 전 공대 준비 확인", tone = "WARN" },
+    [22051] = { kind = "summon", label = "특수 소환", text = "소환 의식 재료 · 인스턴스 내부 지정 제단 사용", tone = "WARN" },
+    -- 4. 야영 설치물 · 모닥불/침낭 공유 쿨타임 안내
+    [211527] = { kind = "camp", label = "야영 · 침낭", text = "아늑한 침낭 · 모닥불/야영 공유 쿨타임 · +1~3% XP 중첩", tone = "OK" },
+    [4471]   = { kind = "camp", label = "야영 · 모닥불", text = "부싯돌과 부시 · 야영 설치물(모닥불/침낭) 공유 쿨타임", tone = "GOLD" },
+}
+
+function TooltipModel.GetSpecialItemHint(itemID)
+    if type(itemID) ~= "number" or itemID <= 0 then
+        return nil
+    end
+    return TooltipModel.SPECIAL_ITEM_META[math_floor(itemID)]
+end
+
+-- v6.16.1 (F3): Pure Equip-Slot & Class-Armor-Safe Item Level Upgrade Evaluator (Zero-Taint / Fail-Closed)
+local EQUIP_LOC_TO_SLOT = {
+    INVTYPE_HEAD = 1,
+    INVTYPE_NECK = 2,
+    INVTYPE_SHOULDER = 3,
+    INVTYPE_CHEST = 5,
+    INVTYPE_ROBE = 5,
+    INVTYPE_WAIST = 6,
+    INVTYPE_LEGS = 7,
+    INVTYPE_FEET = 8,
+    INVTYPE_WRIST = 9,
+    INVTYPE_HAND = 10,
+    INVTYPE_FINGER = 11,
+    INVTYPE_TRINKET = 13,
+    INVTYPE_CLOAK = 15,
+    INVTYPE_WEAPON = 16,
+    INVTYPE_2HWEAPON = 16,
+    INVTYPE_WEAPONMAINHAND = 16,
+    INVTYPE_SHIELD = 17,
+    INVTYPE_HOLDABLE = 17,
+    INVTYPE_WEAPONOFFHAND = 17,
+    INVTYPE_RANGED = 18,
+    INVTYPE_RANGEDRIGHT = 18,
+    INVTYPE_THROWN = 18,
+    INVTYPE_RELIC = 18,
+}
+
+-- Armor subclassID: 1=Cloth, 2=Leather, 3=Mail, 4=Plate
+local CLASS_MAX_ARMOR_SUBCLASS = {
+    MAGE    = 1,
+    PRIEST  = 1,
+    WARLOCK = 1,
+    ROGUE   = 2,
+    DRUID   = 2,
+    HUNTER  = 3,
+    SHAMAN  = 3,
+    WARRIOR = 4,
+    PALADIN = 4,
+}
+
+function TooltipModel.IsArmorCompatible(itemMeta, playerClass)
+    if type(itemMeta) ~= "table" or itemMeta.classID ~= 4 then
+        return true
+    end
+    local sub = itemMeta.subclassID
+    if type(sub) ~= "number" or sub < 1 or sub > 4 then
+        return true
+    end
+    -- Cloak (INVTYPE_CLOAK) is Cloth subclass=1 and wearable by all classes
+    if itemMeta.equipLoc == "INVTYPE_CLOAK" then
+        return true
+    end
+    local maxSub = (type(playerClass) == "string") and CLASS_MAX_ARMOR_SUBCLASS[playerClass] or nil
+    if not maxSub then
+        return true
+    end
+    return sub <= maxSub
+end
+
+function TooltipModel.EvaluateItemUpgrade(itemMeta, itemLevel, equippedSnap, playerClass)
+    if type(itemMeta) ~= "table" or type(itemLevel) ~= "number" or itemLevel <= 0 then
+        return nil
+    end
+    if type(equippedSnap) ~= "table" or equippedSnap.readable ~= true then
+        return nil
+    end
+    local slotId = (type(itemMeta.equipLoc) == "string") and EQUIP_LOC_TO_SLOT[itemMeta.equipLoc] or nil
+    if not slotId then
+        return nil
+    end
+    if not TooltipModel.IsArmorCompatible(itemMeta, playerClass) then
+        return nil
+    end
+
+    local ilvl = math_floor(itemLevel)
+    local phys = type(equippedSnap.physicalSlots) == "table" and equippedSnap.physicalSlots or {}
+
+    -- Paired slots: Finger (11,12) and Trinket (13,14) check empty second slot first, then min equipped ilvl
+    local checkSlots = (slotId == 11) and { 11, 12 } or ((slotId == 13) and { 13, 14 } or { slotId })
+    local minEq = nil
+    local hasEmpty = false
+    local anyReadable = false
+    for i = 1, #checkSlots do
+        local sRec = phys[checkSlots[i]]
+        if type(sRec) == "table" and sRec.readable == true then
+            anyReadable = true
+            if sRec.occupied == false then
+                hasEmpty = true
+            elseif type(sRec.ilvl) == "number" and sRec.ilvl > 0 then
+                if (not minEq) or sRec.ilvl < minEq then
+                    minEq = math_floor(sRec.ilvl)
+                end
+            end
+        end
+    end
+
+    -- Fallback to ilvlBySlot when physicalSlots table is not populated (lightweight unit-test snapshots)
+    if (not anyReadable) and type(equippedSnap.ilvlBySlot) == "table" then
+        local eq = equippedSnap.ilvlBySlot[slotId]
+        if type(eq) == "number" and eq > 0 then
+            anyReadable = true
+            minEq = math_floor(eq)
+        elseif type(equippedSnap.slotOccupied) == "table" and equippedSnap.slotOccupied[slotId] == false then
+            anyReadable = true
+            hasEmpty = true
+        end
+    end
+
+    if not anyReadable then
+        return nil
+    end
+    if hasEmpty then
+        return {
+            isUpgrade = true,
+            slotId = slotId,
+            delta = ilvl,
+            equippedIlvl = 0,
+            text = "▲ 빈 슬롯 장착 가능 (iLvl " .. tostring(ilvl) .. ")",
+        }
+    end
+    if type(minEq) == "number" and ilvl > minEq then
+        local delta = ilvl - minEq
+        return {
+            isUpgrade = true,
+            slotId = slotId,
+            delta = delta,
+            equippedIlvl = minEq,
+            text = "▲ +" .. tostring(delta) .. " iLvl 업그레이드 (" .. tostring(minEq) .. "→" .. tostring(ilvl) .. ")",
+        }
+    end
+    return nil
 end
 
 function TooltipModel.BuildTranslationLookup(entries)

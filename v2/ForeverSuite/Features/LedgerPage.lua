@@ -19,6 +19,8 @@ local LedgerPage = {
     group = "life",
     host = nil,
     summaryLbl = nil,
+    gphLbl = nil,
+    gphResetBtn = nil,
     scrollLbl = nil,
     scrollBar = nil,
     emptyState = nil,
@@ -31,6 +33,11 @@ local LedgerPage = {
     sessionIncome = 0,
     sessionExpense = 0,
     sessionCount = 0,
+    gphStartedAt = nil,
+    gphLootCopper = 0,
+    gphGatherCopper = 0,
+    gphUsedAuctionPrice = false,
+    gphUsedVendorFallback = false,
 }
 ns.Features.LedgerPage = LedgerPage
 
@@ -71,10 +78,120 @@ local function ConsumeMatchingAttribution(queue, delta)
     return nil, nil
 end
 
+function LedgerPage:EnsureGphStarted()
+    if type(self.gphStartedAt) ~= "number" or self.gphStartedAt <= 0 then
+        local now = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
+            and ns.Api.GameAdapters.GetMonotonicTime() or 0
+        if type(now) == "number" and now > 0 then
+            self.gphStartedAt = now
+        end
+    end
+    return self.gphStartedAt
+end
+
+-- v6.16.1 (F3): Track looted/gathered item market value (Auctionator priority -> Vendor fallback, never fabricated 0c)
+function LedgerPage:RecordLootValuation(itemID, count, kind)
+    if ns.Api.SafeAPI.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
+        return nil
+    end
+    self:EnsureGphStarted()
+    local aucPrice = nil
+    if ns.Bridges and ns.Bridges.Auctionator and type(ns.Bridges.Auctionator.GetAuctionPrice) == "function" then
+        aucPrice = ns.Bridges.Auctionator:GetAuctionPrice(itemID)
+    end
+    local vendorPrice = ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetItemSellPrice) == "function"
+        and ns.Api.GameAdapters.GetItemSellPrice(itemID) or nil
+    local val = ns.Domain.LedgerModel.EvaluateItemValuation(itemID, count, aucPrice, vendorPrice)
+    if not val then
+        return nil
+    end
+    if kind == "gather" then
+        self.gphGatherCopper = (self.gphGatherCopper or 0) + val.copper
+    else
+        self.gphLootCopper = (self.gphLootCopper or 0) + val.copper
+    end
+    if val.source == "auctionator" then
+        self.gphUsedAuctionPrice = true
+    else
+        self.gphUsedVendorFallback = true
+    end
+    if self.host and self.host:IsShown() then
+        self:RefreshView()
+    end
+    return val
+end
+
+function LedgerPage:OnLootChatMessage(msg)
+    if ns.Api.SafeAPI.IsSecret(msg) or type(msg) ~= "string" or msg == "" then
+        return nil
+    end
+    -- Only attribute player's own loot lines (Korean "아이템을 획득했습니다" or English "You receive loot")
+    if (not string.find(msg, "획득했습니다", 1, true)) and (not string.find(msg, "You receive loot", 1, true)) then
+        return nil
+    end
+    local idStr = string.match(msg, "|Hitem:(%d+):")
+    local itemID = idStr and tonumber(idStr) or nil
+    if not itemID or itemID <= 0 then
+        return nil
+    end
+    local qtyStr = string.match(msg, "|h|r%s*x(%d+)") or string.match(msg, "x(%d+)%s*$")
+    local qty = qtyStr and tonumber(qtyStr) or 1
+    local eqMeta = ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetItemEquipMetaSafe) == "function"
+        and ns.Api.GameAdapters.GetItemEquipMetaSafe(itemID) or nil
+    -- Trade Goods (classID == 7) count as gather/material market value
+    local kind = (type(eqMeta) == "table" and eqMeta.classID == 7) and "gather" or "loot"
+    return self:RecordLootValuation(itemID, qty, kind)
+end
+
+function LedgerPage:GetLiveGphBreakdown(nowOverride)
+    self:EnsureGphStarted()
+    local now = (type(nowOverride) == "number") and nowOverride
+        or ((ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
+            and ns.Api.GameAdapters.GetMonotonicTime() or 0)
+    return ns.Domain.LedgerModel.ComputeGphBreakdown({
+        startedAt = self.gphStartedAt,
+        rawCoinCopper = (self.sessionIncome or 0) - (self.sessionExpense or 0),
+        lootMarketCopper = self.gphLootCopper or 0,
+        gatherMarketCopper = self.gphGatherCopper or 0,
+        usedAuctionPrice = self.gphUsedAuctionPrice == true,
+        usedVendorFallback = self.gphUsedVendorFallback == true,
+    }, now)
+end
+
+function LedgerPage:ResetGphSession(nowOverride)
+    local cur = self:GetLiveGphBreakdown(nowOverride)
+    if cur and ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite() then
+        local prevHist = ns.Api.ProfileStore:GetState("gphHistory")
+        local ts = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetEpochTimestamp) == "function")
+            and ns.Api.GameAdapters.GetEpochTimestamp() or nil
+        local nextHist = ns.Domain.LedgerModel.AppendGphHistory(prevHist, {
+            ts = ts,
+            elapsedSec = cur.elapsedSec,
+            totalCopper = cur.totalCopper,
+            totalGph = cur.totalGph,
+            priceTag = cur.priceTag,
+        }, ns.Domain.LedgerModel.MAX_GPH_SESSIONS)
+        ns.Api.ProfileStore:SetState("gphHistory", nextHist)
+    end
+    local now = (type(nowOverride) == "number") and nowOverride
+        or ((ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
+            and ns.Api.GameAdapters.GetMonotonicTime() or 0)
+    self.gphStartedAt = (type(now) == "number" and now > 0) and now or nil
+    self.gphLootCopper = 0
+    self.gphGatherCopper = 0
+    self.gphUsedAuctionPrice = false
+    self.gphUsedVendorFallback = false
+    if self.host and self.host:IsShown() then
+        self:RefreshView()
+    end
+    return cur
+end
+
 function LedgerPage:RecordEntry(category, deltaCopper, note)
     if type(deltaCopper) ~= "number" or deltaCopper == 0 then
         return false
     end
+    self:EnsureGphStarted()
     self.sessionCount = self.sessionCount + 1
     if deltaCopper > 0 then
         self.sessionIncome = self.sessionIncome + deltaCopper
@@ -153,9 +270,21 @@ function LedgerPage:Build(parent)
     card:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -32)
     card:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -32)
     local lbl = W.Label(card, "", "mono", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
-    lbl:SetPoint("LEFT", card, "LEFT", 12, 0)
-    lbl:SetPoint("RIGHT", card, "RIGHT", -12, 0)
+    lbl:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -10)
+    lbl:SetPoint("TOPRIGHT", card, "TOPRIGHT", -86, -10)
     self.summaryLbl = lbl
+
+    local gphLbl = W.Label(card, "GPH 집계 대기 중 (10초 이상 플레이 후 자동 계산)", "small", T.TEXT.SECONDARY, { justifyH = "LEFT", wordWrap = false })
+    gphLbl:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 9)
+    gphLbl:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -86, 9)
+    self.gphLbl = gphLbl
+
+    local resetBtn = W.MiniButton(card, "GPH 초기화", 72, 22, function()
+        LedgerPage:ResetGphSession()
+        ns.Api.SafeAPI.Print("실시간 GPH 파밍 세션을 저장 후 초기화했습니다.")
+    end, "현재 파밍 세션을 30회 히스토리에 기록하고 GPH 타이머를 초기화합니다")
+    resetBtn:SetPoint("RIGHT", card, "RIGHT", -8, 0)
+    self.gphResetBtn = resetBtn
 
     local sb = W.ScrollBar(parent, 320, function(newOff)
         LedgerPage.scrollOffset = newOff
@@ -200,6 +329,22 @@ function LedgerPage:RefreshView()
             " / -" .. ns.Domain.LedgerModel.FormatCopper(self.sessionExpense) ..
             ")  |  최근 " .. tostring(recent.count) .. "건 순수익 " .. ns.Domain.LedgerModel.FormatCopper(recent.net)
         )
+    end
+    if self.gphLbl then
+        local gph = self:GetLiveGphBreakdown()
+        if gph then
+            self.gphLbl:SetText(
+                "시간당 수익(GPH): " .. ns.Domain.LedgerModel.FormatCopper(gph.totalGph) .. "/h"
+                .. "  [현금 " .. ns.Domain.LedgerModel.FormatCopper(gph.rawCoinGph)
+                .. " · 루팅 " .. ns.Domain.LedgerModel.FormatCopper(gph.lootMarketGph)
+                .. " · 채집 " .. ns.Domain.LedgerModel.FormatCopper(gph.gatherMarketGph)
+                .. " | " .. tostring(gph.priceTag) .. "]"
+            )
+            self.gphLbl:SetTextColor(T.SEMANTIC.SUCCESS[1], T.SEMANTIC.SUCCESS[2], T.SEMANTIC.SUCCESS[3], 1)
+        else
+            self.gphLbl:SetText("시간당 수익(GPH): 10초 이상 활동 시 자동 집계 (경매장 미설치 시 상점가 기준)")
+            self.gphLbl:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+        end
     end
 
     local q = string.lower(tostring(self.lastQuery or ""))

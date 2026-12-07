@@ -100,6 +100,21 @@ function QuestTrackerModel.NormalizeGroupMode(raw)
     return (raw == "level") and "level" or "zone"
 end
 
+-- v6.16.1 (F4): Independent Zone & Quest Sort Modes (Questie v12.18 BM; defaults match legacy behavior 100%)
+function QuestTrackerModel.NormalizeZoneSortMode(raw)
+    if raw == "alpha" or raw == "turnin_first" then
+        return raw
+    end
+    return "current_first"
+end
+
+function QuestTrackerModel.NormalizeQuestSortMode(raw)
+    if raw == "level_asc" or raw == "alpha" then
+        return raw
+    end
+    return "complete_first"
+end
+
 function QuestTrackerModel.ClampScrollOffset(offset, totalRows, maxVisible)
     local cap = (type(maxVisible) == "number" and maxVisible >= 1) and math_floor(maxVisible) or DEFAULT_MAX_VISIBLE_ROWS
     local total = (type(totalRows) == "number" and totalRows >= 0) and math_floor(totalRows) or 0
@@ -211,6 +226,8 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
     local currentZoneOnly = opts.currentZoneOnly == true
     local watchedOnly = opts.watchedOnly == true
     local groupMode = QuestTrackerModel.NormalizeGroupMode(opts.groupMode)
+    local zoneSortMode = QuestTrackerModel.NormalizeZoneSortMode(opts.zoneSortMode)
+    local questSortMode = QuestTrackerModel.NormalizeQuestSortMode(opts.questSortMode)
     local collapsedGroups = (type(opts.collapsedGroups) == "table") and opts.collapsedGroups or {}
     local collapsedQuests = (type(opts.collapsedQuests) == "table") and opts.collapsedQuests or {}
     local minimized = opts.minimized == true
@@ -275,36 +292,83 @@ function QuestTrackerModel.BuildSnapshot(quests, opts)
         end
     end
 
-    table_sort(filtered, function(a, b)
+    local zoneHasTurnIn = {}
+    local zoneHasCur = {}
+    local zoneHasSuper = {}
+    for _, q in ipairs(filtered) do
+        local z = questEffZone[q.questID] or "기타"
+        if q.isComplete == true then
+            zoneHasTurnIn[z] = (zoneHasTurnIn[z] or 0) + 1
+        end
+        if questInCurZone[q.questID] then
+            zoneHasCur[z] = true
+        end
+        if q.questID == superQID then
+            zoneHasSuper[z] = true
+        end
+    end
+
+    local function CompareQuestsWithinGroup(a, b)
         local aSuper = (a.questID == superQID) and 1 or 0
         local bSuper = (b.questID == superQID) and 1 or 0
         if aSuper ~= bSuper then
             return aSuper > bSuper
         end
+        if questSortMode == "level_asc" then
+            local al = (type(a.level) == "number") and a.level or 0
+            local bl = (type(b.level) == "number") and b.level or 0
+            if al ~= bl then return al < bl end
+        elseif questSortMode == "alpha" then
+            local at = tostring(a.title or "")
+            local bt = tostring(b.title or "")
+            if at ~= bt then return at < bt end
+        else
+            local aComp = (a.isComplete == true) and 1 or 0
+            local bComp = (b.isComplete == true) and 1 or 0
+            if aComp ~= bComp then return aComp > bComp end
+        end
+        return a.questID < b.questID
+    end
+
+    -- Pure lexicographic Strict Weak Ordering: (zoneLevelKeys..., questLevelKeys...)
+    table_sort(filtered, function(a, b)
         if groupMode == "level" then
+            local aSuper = (a.questID == superQID) and 1 or 0
+            local bSuper = (b.questID == superQID) and 1 or 0
+            if aSuper ~= bSuper then return aSuper > bSuper end
             local al = (type(a.level) == "number") and a.level or 0
             local bl = (type(b.level) == "number") and b.level or 0
             if al ~= bl then
                 return al < bl
             end
+            return CompareQuestsWithinGroup(a, b)
         else
             local az = questEffZone[a.questID] or "기타"
             local bz = questEffZone[b.questID] or "기타"
-            local aCur = questInCurZone[a.questID] and 1 or 0
-            local bCur = questInCurZone[b.questID] and 1 or 0
-            if aCur ~= bCur then
-                return aCur > bCur
-            end
             if az ~= bz then
-                return az < bz
+                if zoneSortMode == "current_first" then
+                    local aSupZ = (zoneHasSuper[az] == true) and 1 or 0
+                    local bSupZ = (zoneHasSuper[bz] == true) and 1 or 0
+                    if aSupZ ~= bSupZ then return aSupZ > bSupZ end
+                    local aCur = (zoneHasCur[az] == true) and 1 or 0
+                    local bCur = (zoneHasCur[bz] == true) and 1 or 0
+                    if aCur ~= bCur then return aCur > bCur end
+                    return az < bz
+                elseif zoneSortMode == "turnin_first" then
+                    local aTi = zoneHasTurnIn[az] or 0
+                    local bTi = zoneHasTurnIn[bz] or 0
+                    if (aTi > 0) ~= (bTi > 0) then return aTi > 0 end
+                    if aTi ~= bTi then return aTi > bTi end
+                    local aCur = (zoneHasCur[az] == true) and 1 or 0
+                    local bCur = (zoneHasCur[bz] == true) and 1 or 0
+                    if aCur ~= bCur then return aCur > bCur end
+                    return az < bz
+                else -- "alpha"
+                    return az < bz
+                end
             end
-            local aComp = (a.isComplete == true) and 1 or 0
-            local bComp = (b.isComplete == true) and 1 or 0
-            if aComp ~= bComp then
-                return aComp > bComp
-            end
+            return CompareQuestsWithinGroup(a, b)
         end
-        return a.questID < b.questID
     end)
 
     -- Group quests while preserving sorted order

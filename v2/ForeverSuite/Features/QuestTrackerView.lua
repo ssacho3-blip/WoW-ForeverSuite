@@ -744,6 +744,12 @@ function QuestTrackerView:BuildLiveOpts(extra)
     if opts.groupMode == nil then
         opts.groupMode = ns.Domain.QuestTrackerModel.NormalizeGroupMode(GetSetting("groupMode", "zone"))
     end
+    if opts.zoneSortMode == nil then
+        opts.zoneSortMode = ns.Domain.QuestTrackerModel.NormalizeZoneSortMode(GetSetting("zoneSortMode", "current_first"))
+    end
+    if opts.questSortMode == nil then
+        opts.questSortMode = ns.Domain.QuestTrackerModel.NormalizeQuestSortMode(GetSetting("questSortMode", "complete_first"))
+    end
     if opts.currentZoneOnly == nil then
         opts.currentZoneOnly = GetSetting("currentZoneOnly", false) == true
     end
@@ -911,6 +917,29 @@ function QuestTrackerView:ReRenderLast()
     return self:RefreshLive()
 end
 
+function QuestTrackerView:GetActiveXpBuffBadge()
+    local ga = ns.Api and ns.Api.GameAdapters
+    local cam = ns.Domain and ns.Domain.CombatAlertModel
+    if not (ga and cam and type(cam.EvaluateXpBuffBadge) == "function") then
+        return nil
+    end
+    local lvl = type(ga.GetPlayerLevel) == "function" and ga.GetPlayerLevel() or nil
+    if type(lvl) == "number" and lvl >= 60 then
+        return nil
+    end
+    if type(ga.ScanPlayerHelpfulAuras) ~= "function" then
+        return nil
+    end
+    local auras, readable = ga.ScanPlayerHelpfulAuras()
+    if not readable then
+        return nil
+    end
+    local now = type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime() or nil
+    local badge = cam.EvaluateXpBuffBadge(auras, now, lvl)
+    self.lastXpBuffBadge = badge
+    return badge
+end
+
 function QuestTrackerView:Render(quests, opts)
     self:Init()
     self.lastQuests = quests
@@ -956,9 +985,11 @@ function QuestTrackerView:Render(quests, opts)
         self.titleLbl:SetText(hdrPrefix .. countTxt .. ")")
     end
 
-    -- Fixed B6: Compute scrollbar visibility BEFORE anchoring rows so right inset clears the 10px scrollbar!
-    local showFooter = (not snap.minimized) and (snap.maxScroll > 0)
-    local rowRightInset = showFooter and 16 or PADDING_X
+    -- Fixed B6: Compute scrollbar & XP badge footer visibility BEFORE anchoring rows
+    local xpBadge = (not snap.minimized) and self:GetActiveXpBuffBadge() or nil
+    local showScroll = (not snap.minimized) and (snap.maxScroll > 0)
+    local showFooter = showScroll or (xpBadge ~= nil)
+    local rowRightInset = showScroll and 16 or PADDING_X
 
     local y = HEADER_HEIGHT + BODY_TOP_PAD
     local shown = 0
@@ -1036,17 +1067,28 @@ function QuestTrackerView:Render(quests, opts)
     end
 
     if self.scrollBar then
-        if showFooter then
+        if showScroll then
             self.scrollBar:SetMetrics(snap.scrollOffset, (shown > 0 and shown or 1), snap.totalRows)
         else
             self.scrollBar:SetMetrics(0, 1, 0)
         end
     end
     if self.scrollHint then
-        if showFooter then
+        if showScroll and xpBadge then
+            local fromN = snap.scrollOffset + 1
+            local toN = snap.scrollOffset + shown
+            self.scrollHint:SetText("휠 " .. tostring(fromN) .. "-" .. tostring(toN) .. "/" .. tostring(snap.totalRows) .. " · " .. xpBadge.shortText)
+            self.scrollHint:SetTextColor(T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3], 1)
+            self.scrollHint:Show()
+        elseif showScroll then
             local fromN = snap.scrollOffset + 1
             local toN = snap.scrollOffset + shown
             self.scrollHint:SetText("휠 스크롤 " .. tostring(fromN) .. "-" .. tostring(toN) .. " / " .. tostring(snap.totalRows) .. "행")
+            self.scrollHint:SetTextColor(T.TEXT.SECONDARY[1], T.TEXT.SECONDARY[2], T.TEXT.SECONDARY[3], 1)
+            self.scrollHint:Show()
+        elseif xpBadge then
+            self.scrollHint:SetText("★ " .. xpBadge.text)
+            self.scrollHint:SetTextColor(T.SEMANTIC.SUCCESS[1], T.SEMANTIC.SUCCESS[2], T.SEMANTIC.SUCCESS[3], 1)
             self.scrollHint:Show()
         else
             self.scrollHint:Hide()

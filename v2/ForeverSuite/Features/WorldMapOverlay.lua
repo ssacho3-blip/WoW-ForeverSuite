@@ -887,8 +887,10 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
     end
     local factionKey = tostring(ns.Api.GameAdapters.GetPlayerFaction() or "")
     local allowFishPools = (ns.Api.ProfileStore:Get("ui", "worldMapFishingPools") ~= false)
+    local yieldRarePins = (ns.Bridges and ns.Bridges.RareScanner and type(ns.Bridges.RareScanner.ShouldYieldRarePins) == "function"
+        and ns.Bridges.RareScanner:ShouldYieldRarePins() == true) or false
     local cacheKey = tostring(mapID) .. "|" .. tostring(preset) .. "|" .. tostring(self.activeCategory) .. "|" .. tostring(allowQuests)
-        .. "|" .. tostring(allowFishPools)
+        .. "|" .. tostring(allowFishPools) .. "|" .. tostring(yieldRarePins)
         .. "|" .. tostring(playerLv or 0) .. "|" .. tostring(levelFilter) .. "|" .. factionKey
         .. "|" .. tostring(qReady) .. "|" .. tostring(atlasReady)
         .. "|" .. tostring(dataEpoch) .. "|" .. table.concat(activeSigParts, ",")
@@ -983,7 +985,8 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
     local poiAdded = 0
     for _, p in ipairs(pois) do
         local cat = p.category or "service"
-        if ns.Domain.WorldMapModel.AllowsPinKindForPreset(cat, preset, self.activeCategory) then
+        local skipRare = yieldRarePins and (cat == "rare" or cat == "treasure" or cat == "chest")
+        if (not skipRare) and ns.Domain.WorldMapModel.AllowsPinKindForPreset(cat, preset, self.activeCategory) then
             poiAdded = poiAdded + 1
             if poiAdded <= poiLimit then
                 local g = (cat == "dungeon") and "D"
