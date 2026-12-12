@@ -119,15 +119,29 @@ function UtilitiesPage:Render(query)
         self:RecordCurrentCharacter()
         local store = ns.Api.ProfileStore:GetState("altLedger") or {}
         local sum = ns.Domain.AltInventoryModel.Summarize(store, q)
+        local nowSec = ns.Api.GameAdapters.GetEpochTimestamp()
         for _, r in ipairs(sum.rows) do
             local lvTxt = (type(r.level) == "number") and ("Lv." .. tostring(r.level)) or "Lv.-"
             local clsTxt = (type(r.class) == "string" and r.class ~= "") and r.class or "-"
             local goldTxt = (type(r.gold) == "number") and ns.Domain.LedgerModel.FormatCopper(r.gold) or "-"
+            local subParts = { tostring(r.zone or "") }
+            local restEst = ns.Domain.AltInventoryModel.EstimateCurrentRestedPct(r, nowSec)
+            if type(restEst) == "number" then
+                subParts[#subParts + 1] = "휴식 " .. tostring(restEst) .. "%"
+            elseif type(r.level) == "number" and r.level >= 60 then
+                subParts[#subParts + 1] = "만렙"
+            end
+            if r.hasNewMail == true then
+                subParts[#subParts + 1] = "새 우편"
+            end
+            if type(r.bagFree) == "number" then
+                subParts[#subParts + 1] = "가방여유 " .. tostring(r.bagFree)
+            end
             local hay = string.lower(tostring(r.name or "") .. " " .. clsTxt .. " " .. tostring(r.zone or ""))
             if q == "" or string.find(hay, q, 1, true) then
                 lines[#lines + 1] = {
                     title = r.name .. " (" .. lvTxt .. " " .. clsTxt .. ")",
-                    subtitle = tostring(r.zone or ""),
+                    subtitle = table.concat(subParts, " · "),
                     right = goldTxt,
                     color = (r.class and T.CLASS_COLORS[r.class]) or T.TEXT.PRIMARY,
                     rightCol = T.TEXT.GOLD,
@@ -138,7 +152,7 @@ function UtilitiesPage:Render(query)
         end
         summary = "등록 캐릭터 " .. tostring(sum.charCount) .. "명 · 통합 골드 합계 " .. ns.Domain.LedgerModel.FormatCopper(sum.totalGold)
         emptyTitle = "기록된 부캐릭터가 없습니다"
-        emptyDesc = "각 캐릭터로 한 번씩 접속하면 렐름 내 레벨·위치·골드가 자동으로 통합됩니다."
+        emptyDesc = "각 캐릭터로 한 번씩 접속하면 렐름 내 레벨·휴식경험치·우편·골드가 자동으로 통합됩니다."
 
     elseif self.activeSub == "gdkp" then
         local split = ns.Domain.GdkpModel.ComputeSplit(self.gdkpSales, self.gdkpMembers, self.gdkpCutPct)

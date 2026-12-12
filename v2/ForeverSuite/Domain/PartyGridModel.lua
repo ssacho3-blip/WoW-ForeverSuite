@@ -464,3 +464,83 @@ function PartyGridModel.BuildPreviewSnapshots()
         },
     }
 end
+
+-- v7.0.0 (A10): Pure Party Click-Casting binding validator & class defaults
+-- Invariant: NEVER allows overriding plain Left-Click ("1" with empty modifier) so targeting stays intact.
+local VALID_CLICK_MODS = { [""] = true, shift = true, ctrl = true, alt = true }
+local VALID_CLICK_BTNS = { ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true, ["5"] = true }
+local VALID_CLICK_TYPES = { spell = true, macro = true }
+
+PartyGridModel.DEFAULT_CLASS_CLICK_CAST = {
+    PRIEST = {
+        { button = "2", modifier = "",      actionType = "spell", value = "소생" },
+        { button = "2", modifier = "shift", actionType = "spell", value = "신의 권능: 보호막" },
+        { button = "2", modifier = "ctrl",  actionType = "spell", value = "마법 무효화" },
+    },
+    PALADIN = {
+        { button = "2", modifier = "",      actionType = "spell", value = "빛의 섬광" },
+        { button = "2", modifier = "shift", actionType = "spell", value = "정화" },
+        { button = "2", modifier = "ctrl",  actionType = "spell", value = "보호의 축복" },
+    },
+    DRUID = {
+        { button = "2", modifier = "",      actionType = "spell", value = "회복" },
+        { button = "2", modifier = "shift", actionType = "spell", value = "재생" },
+        { button = "2", modifier = "ctrl",  actionType = "spell", value = "독 해제" },
+    },
+    SHAMAN = {
+        { button = "2", modifier = "",      actionType = "spell", value = "하급 치유의 물결" },
+        { button = "2", modifier = "shift", actionType = "spell", value = "연쇄 치유" },
+        { button = "2", modifier = "ctrl",  actionType = "spell", value = "독 정화" },
+    },
+    MAGE = {
+        { button = "2", modifier = "shift", actionType = "spell", value = "저주 해제" },
+    },
+}
+
+function PartyGridModel.ValidateClickCastBindings(bindings)
+    local out = {}
+    if type(bindings) ~= "table" then
+        return out
+    end
+    local seenKey = {}
+    for i = 1, #bindings do
+        local b = bindings[i]
+        if type(b) == "table" then
+            local btn = tostring(b.button or "")
+            local mod = tostring(b.modifier or "")
+            local act = tostring(b.actionType or "spell")
+            local val = (type(b.value) == "string") and b.value or ""
+            if VALID_CLICK_BTNS[btn] and VALID_CLICK_MODS[mod] and VALID_CLICK_TYPES[act]
+                and not (btn == "1" and mod == "")
+                and val ~= "" and not string.find(val, "[\r\n]")
+            then
+                local prefix = (mod ~= "") and (mod .. "-") or ""
+                local attrTypeKey = prefix .. "type" .. btn
+                local attrValKey = prefix .. ((act == "macro") and ("macrotext" .. btn) or ("spell" .. btn))
+                if not seenKey[attrTypeKey] then
+                    seenKey[attrTypeKey] = true
+                    out[#out + 1] = {
+                        button = btn,
+                        modifier = mod,
+                        actionType = act,
+                        value = val,
+                        attrTypeKey = attrTypeKey,
+                        attrValKey = attrValKey,
+                    }
+                end
+            end
+        end
+    end
+    return out
+end
+
+function PartyGridModel.GetDefaultClassClickCast(playerClass)
+    if type(playerClass) ~= "string" then
+        return {}
+    end
+    local raw = PartyGridModel.DEFAULT_CLASS_CLICK_CAST[playerClass]
+    if type(raw) ~= "table" then
+        return {}
+    end
+    return PartyGridModel.ValidateClickCastBindings(raw)
+end

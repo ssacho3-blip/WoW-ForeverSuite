@@ -48,6 +48,14 @@ function ns.Features.Boot.WireEvents(ctx)
                 ns.Features.PartyGridHud:SyncLayout()
             end
         end
+        if addonName == "FarmHud" and ns.Features.FishingPoolRadar and ns.Features.FishingPoolRadar.farmHudActive then
+            ns.Features.FishingPoolRadar:RestoreFarmHudOverlay(true)
+        end
+        if (addonName == "Clique" or addonName == "Clicked" or addonName == "Cell")
+            and ns.Features.PartyGridHud and type(ns.Features.PartyGridHud.SyncClickCastBindings) == "function"
+        then
+            ns.Features.PartyGridHud:SyncClickCastBindings()
+        end
         ns.Blizzard.WorldMapAdapter:Init()
         ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
     end)
@@ -77,6 +85,12 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.QuickDockHud:SyncPartyAvoidance()
         end
         ns.Features.DungeonBrowserPage:OnInstanceChanged()
+        if ns.Features.InstanceTrackerModule and type(ns.Features.InstanceTrackerModule.OnZoneChanged) == "function" then
+            ns.Features.InstanceTrackerModule:OnZoneChanged()
+        end
+        if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
+            ns.Features.ConsumablesBarHud:Refresh()
+        end
         ns.Features.ThreatMeterHud:Refresh()
         ns.Features.QoLModule:SyncSessionXP()
         ns.Features.AutoGreetingModule:OnEnterWorld()
@@ -170,6 +184,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
             ns.Features.FishingCardHud:Refresh()
         end
+        if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
+            ns.Features.ConsumablesBarHud:Refresh()
+        end
     end)
     ns.Api.EventBus:OnEvent("v6:fishLoot", "CHAT_MSG_LOOT", function(_, msg)
         if ns.Api.SafeAPI.IsSecret(msg) then return end
@@ -215,6 +232,9 @@ function ns.Features.Boot.WireEvents(ctx)
             if ns.Features.FishingCardHud.clickMoveGuarded then
                 ns.Features.FishingCardHud:SyncClickMoveGuard(false)
             end
+        end
+        if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.RestoreFarmHudOverlay) == "function" then
+            pcall(ns.Features.FishingPoolRadar.RestoreFarmHudOverlay, ns.Features.FishingPoolRadar, true)
         end
         if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.SaveArchive) == "function" then
             pcall(ns.Features.ChatToolsModule.SaveArchive, ns.Features.ChatToolsModule)
@@ -359,6 +379,17 @@ function ns.Features.Boot.WireEvents(ctx)
         ns.Features.CharacterAssistModule:CheckTalents(true)
         ns.Features.UtilitiesPage:RecordCurrentCharacter()
         ns.Features.QuestExtraModule:CheckGrowthMilestone(newLevel)
+        if ns.Features.SpellRankAuditModule and type(ns.Features.SpellRankAuditModule.OnPlayerLevelUp) == "function" then
+            ns.Features.SpellRankAuditModule:OnPlayerLevelUp(newLevel)
+        end
+        if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
+            ns.Features.ConsumablesBarHud:Refresh()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v7:worldBuffYell", "CHAT_MSG_MONSTER_YELL", function(_, msg, speaker)
+        if ns.Features.WorldBuffModule and type(ns.Features.WorldBuffModule.OnMonsterYell) == "function" then
+            ns.Features.WorldBuffModule:OnMonsterYell(msg, speaker)
+        end
     end)
     ns.Api.EventBus:OnEvent("v2:encStart", "ENCOUNTER_START", function(_, _, encounterName)
         ns.Features.EncounterTimerHud:OnEncounterStart(encounterName)
@@ -398,6 +429,9 @@ function ns.Features.Boot.WireEvents(ctx)
             ns.Features.QuestExtraModule:CheckXpBuffExpiry()
             if ns.Features.QuestTrackerView and type(ns.Features.QuestTrackerView.RefreshXpBuffBadgeIfChanged) == "function" then
                 ns.Features.QuestTrackerView:RefreshXpBuffBadgeIfChanged()
+            end
+            if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
+                ns.Features.ConsumablesBarHud:Refresh()
             end
         end
         if ns.Features.RaidFrameSuite then
@@ -780,6 +814,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnInstanceChanged) == "function" then
             ns.Features.DungeonBrowserPage:OnInstanceChanged()
         end
+        if ns.Features.InstanceTrackerModule and type(ns.Features.InstanceTrackerModule.OnZoneChanged) == "function" then
+            ns.Features.InstanceTrackerModule:OnZoneChanged()
+        end
         ns.Features.QuestExtraModule:CheckProximityAlerts()
         ns.Features.QuestExtraModule:SyncProximityTicker()
         ns.Features.TrackingSwitcher:CheckMissingTrackingAlert(false)
@@ -838,6 +875,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.FishingCardHud and type(ns.Features.FishingCardHud.OnCombatEntered) == "function" then
             ns.Features.FishingCardHud:OnCombatEntered()
+        end
+        if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.RestoreFarmHudOverlay) == "function" then
+            ns.Features.FishingPoolRadar:RestoreFarmHudOverlay(false)
         end
         ns.Features.QuestTrackerView:UpdateCombatVisuals(true)
         ns.Features.CombatAssistHud:Refresh(true)
@@ -923,6 +963,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnCombatChanged) == "function" then
             ns.Features.DungeonBrowserPage:OnCombatChanged(false)
+        end
+        if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
+            ns.Features.ConsumablesBarHud:Refresh()
         end
         SyncDirectorState(false, false)
     end)

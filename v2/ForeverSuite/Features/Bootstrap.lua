@@ -332,6 +332,14 @@ function Bootstrap:Init()
             if ns.Features.PartyGridHud then
                 ns.Features.PartyGridHud:RefreshVisuals(false)
             end
+        elseif sec == "combat" and key == "partyGridClickCast" then
+            if ns.Features.PartyGridHud and type(ns.Features.PartyGridHud.SyncClickCastBindings) == "function" then
+                ns.Features.PartyGridHud:SyncClickCastBindings()
+            end
+        elseif sec == "combat" and key == "showConsumablesBar" then
+            if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
+                ns.Features.ConsumablesBarHud:Refresh()
+            end
         elseif sec == "combat" and (key == "enhanceUnitRaidFrames" or key == "raidLowHealthGlow" or key == "raidFullHpFade"
             or key == "raidRangeFade" or key == "playerDispelGlow" or key == "targetCombatIcon" or key == "personalTargetedCastAlert"
             or key == "raidPartyBuffMissing" or key == "raidPartyDispelAlert" or key == "raidPartyStatusTags" or key == "raidPartyCornerAuras"
@@ -381,6 +389,15 @@ function Bootstrap:Init()
     if ns.Features.PartyGridHud then
         ns.Features.PartyGridHud:Init()
         ns.Features.PartyGridHud:SyncLayout()
+        if type(ns.Features.PartyGridHud.SyncClickCastBindings) == "function" then
+            ns.Features.PartyGridHud:SyncClickCastBindings()
+        end
+    end
+    if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Init) == "function" then
+        ns.Features.ConsumablesBarHud:Init()
+    end
+    if ns.Features.WorldBuffModule and type(ns.Features.WorldBuffModule.Init) == "function" then
+        ns.Features.WorldBuffModule:Init()
     end
     ns.Features.ProcCooldownHud:Init()
     ns.Features.EncounterTimerHud:Init()

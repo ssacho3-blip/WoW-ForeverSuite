@@ -627,7 +627,7 @@ function GameAdapters.GetEquippedGearSnapshot()
             anyRead = true
             if type(itemID) == "number" and itemID > 0 then
                 local ilvl = GameAdapters.GetItemLevel(itemID)
-                physicalSlots[slotId] = { readable = true, occupied = true, ilvl = ilvl }
+                physicalSlots[slotId] = { readable = true, occupied = true, ilvl = ilvl, itemID = itemID }
                 slotOccupied[key] = true
                 if type(ilvl) == "number" and ilvl > 0 then
                     if not ilvlBySlot[key] or ilvl < ilvlBySlot[key] then

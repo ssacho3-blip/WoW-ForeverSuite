@@ -319,9 +319,49 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             else
                 ns.Api.SafeAPI.Print(shown and "빠른 도구 바 표시 ON" or "빠른 도구 바 숨김 OFF")
             end
+        elseif cmd == "consumes" or cmd == "consumables" or cmd == "소모품" then
+            if ns.Features.ConsumablesBarHud then
+                local cSub = string_lower(string_match(rest or "", "^(%S+)") or "")
+                if cSub == "list" or cSub == "rec" or cSub == "추천" then
+                    ns.Features.ConsumablesBarHud:PrintRecommendations()
+                else
+                    ns.Features.ConsumablesBarHud:Toggle()
+                end
+            end
+        elseif cmd == "instances" or cmd == "lockout" or cmd == "인던" then
+            if ns.Features.InstanceTrackerModule and type(ns.Features.InstanceTrackerModule.PrintStatus) == "function" then
+                ns.Features.InstanceTrackerModule:PrintStatus()
+            end
+        elseif cmd == "wbuffs" or cmd == "wb" or cmd == "월드버프" then
+            if ns.Features.WorldBuffModule and type(ns.Features.WorldBuffModule.PrintStatus) == "function" then
+                ns.Features.WorldBuffModule:PrintStatus()
+            end
+        elseif cmd == "farmhud" or cmd == "채집허드" then
+            if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.ToggleFarmHudOverlay) == "function" then
+                ns.Features.FishingPoolRadar:ToggleFarmHudOverlay()
+            end
+        elseif cmd == "patch" or cmd == "패치노트" then
+            if ns.Features.HomePage and type(ns.Features.HomePage.PrintPatchNotes) == "function" then
+                ns.Features.HomePage:PrintPatchNotes()
+            end
+        elseif cmd == "quest" then
+            local qSub, qArg = string_match(rest or "", "^(%S+)%s*(.*)$")
+            qSub = qSub and string_lower(qSub) or ""
+            if qSub == "focus" or qSub == "집중" then
+                local qid = tonumber(qArg)
+                if not qid then
+                    local superID = ns.Api.SafeAPI.GetSuperTrackedQuestID()
+                    qid = (type(superID) == "number" and superID > 0) and superID or nil
+                end
+                if ns.Features.QuestTrackerView and type(ns.Features.QuestTrackerView.ToggleFocusQuest) == "function" then
+                    ns.Features.QuestTrackerView:ToggleFocusQuest(qid)
+                end
+            else
+                ns.Api.SafeAPI.Print("사용법: /fs quest focus [퀘스트ID] (생략 시 현재 추적 퀘스트 집중 토글/해제)")
+            end
         elseif cmd == "help" then
             ns.Api.SafeAPI.Print("허브 페이지: /fs [home|dungeons|bis|professions|goldguide|questguide|codex|partyfinder|utilities|ledger|fonts|settings|diagnostics|move|hud]")
-            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud [on|off|scale 0.6~1.5]|k|chat|spam|raid|clickcast|boss|quickloot|watch|channel|greet|preset|cd|party|ranks|fish [rank]|gold [fish|mat]|market [fish|mat]|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
+            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud|k|chat|spam|raid|clickcast|boss|quickloot|watch|channel|greet|preset|cd|pg [clickcast]|party|ranks|consumes [list]|instances|wbuffs|farmhud|patch|quest focus|fish [rank]|gold [fish|mat]|market [fish|mat]|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
         else
             ns.UI.CommandHub:Toggle()
         end

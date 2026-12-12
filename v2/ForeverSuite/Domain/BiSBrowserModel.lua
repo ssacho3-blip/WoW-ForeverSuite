@@ -721,6 +721,14 @@ function BiSBrowserModel.GetSpecsForClass(playerClass)
     return CLASS_SPECS[playerClass] or CLASS_SPECS.WARRIOR
 end
 
+function BiSBrowserModel.GetDefaultRoleForClass(playerClass)
+    local specs = CLASS_SPECS[playerClass]
+    if type(specs) == "table" and specs[1] and specs[1].role then
+        return specs[1].role
+    end
+    return nil
+end
+
 function BiSBrowserModel.ScoreItemForSpec(item, role)
     if type(item) ~= "table" then return 0, "C" end
     local w = ROLE_STAT_WEIGHTS[role] or ROLE_STAT_WEIGHTS.melee
@@ -745,6 +753,72 @@ function BiSBrowserModel.ScoreItemForSpec(item, role)
     elseif score >= 40 then grade = "B"
     end
     return score, grade
+end
+
+-- v7.0.0 (A6): Pure 27-Spec Tooltip Upgrade Evaluator (Pawn-style spec-weighted comparison).
+-- Zero Fabricated Status: returns nil when candidate lacks valid stat note/iLvl or role cannot be determined.
+function BiSBrowserModel.EvaluateSpecUpgradeForItem(candidateItem, equippedItem, playerClass, specRole)
+    if type(candidateItem) ~= "table" then return nil end
+    local hasExplicitRole = (type(specRole) == "string" and ROLE_STAT_WEIGHTS[specRole] ~= nil)
+    local role = hasExplicitRole and specRole or BiSBrowserModel.GetDefaultRoleForClass(playerClass)
+    if not role then return nil end
+    local hasCandNote = (type(candidateItem.note) == "string" and candidateItem.note ~= "")
+    local hasCandIlvl = (type(candidateItem.itemLevel) == "number" and candidateItem.itemLevel == candidateItem.itemLevel and candidateItem.itemLevel > 0)
+    if not (hasCandNote or hasCandIlvl) then
+        return nil
+    end
+    local candScore, candGrade = BiSBrowserModel.ScoreItemForSpec(candidateItem, role)
+    if type(candScore) ~= "number" or candScore ~= candScore or candScore <= 0 then return nil end
+
+    local eqScore = nil
+    if type(equippedItem) == "table"
+        and ((type(equippedItem.note) == "string" and equippedItem.note ~= "")
+            or (type(equippedItem.itemLevel) == "number" and equippedItem.itemLevel == equippedItem.itemLevel and equippedItem.itemLevel > 0))
+    then
+        local sc = BiSBrowserModel.ScoreItemForSpec(equippedItem, role)
+        if type(sc) == "number" and sc == sc and sc > 0 then
+            eqScore = sc
+        end
+    end
+
+    if eqScore then
+        local deltaScore = candScore - eqScore
+        local pctGain = math_floor((deltaScore / eqScore) * 100 + 0.5)
+        local text, tone
+        if deltaScore > 0 then
+            text = "▲ 전문화 +" .. tostring(pctGain) .. "% (" .. tostring(candGrade) .. "등급)"
+            tone = "OK"
+        elseif deltaScore < 0 then
+            text = "▼ 전문화 " .. tostring(pctGain) .. "% (" .. tostring(candGrade) .. "등급)"
+            tone = "MUTED"
+        else
+            text = "= 전문화 동일 (" .. tostring(candGrade) .. "등급)"
+            tone = "GOLD"
+        end
+        return {
+            candScore = candScore,
+            eqScore = eqScore,
+            deltaScore = deltaScore,
+            pctGain = pctGain,
+            specGrade = candGrade,
+            role = role,
+            usedClassDefault = not hasExplicitRole,
+            text = text,
+            tone = tone,
+        }
+    end
+
+    return {
+        candScore = candScore,
+        eqScore = nil,
+        deltaScore = nil,
+        pctGain = nil,
+        specGrade = candGrade,
+        role = role,
+        usedClassDefault = not hasExplicitRole,
+        text = "전문화 적합 " .. tostring(candGrade) .. "등급 (" .. tostring(candScore) .. "점)",
+        tone = (candGrade == "S" or candGrade == "A") and "GOLD" or "MUTED",
+    }
 end
 
 function BiSBrowserModel.FindEvidence(evidenceRows, playerClass, specId)

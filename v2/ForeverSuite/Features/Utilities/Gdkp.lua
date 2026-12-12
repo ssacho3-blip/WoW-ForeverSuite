@@ -152,6 +152,11 @@ function UtilitiesPage:RecordCurrentCharacter()
         store = {}
     end
     local hasSyndicator = ns.Api.SafeAPI.IsAddOnLoadedByName("Syndicator") or ns.Api.SafeAPI.IsAddOnLoadedByName("Baganator")
+    local xpSnap = type(ns.Api.GameAdapters.GetPlayerXPSnapshot) == "function" and ns.Api.GameAdapters.GetPlayerXPSnapshot() or nil
+    local isResting = type(ns.Api.GameAdapters.IsPlayerResting) == "function" and ns.Api.GameAdapters.IsPlayerResting() or nil
+    local hasMail = type(ns.Api.GameAdapters.HasNewMailSafe) == "function" and ns.Api.GameAdapters.HasNewMailSafe() or nil
+    local itemCounts = (not hasSyndicator and type(ns.Api.GameAdapters.GetBagItemCountsSnapshot) == "function")
+        and ns.Api.GameAdapters.GetBagItemCountsSnapshot(60) or nil
     local snap = {
         name = name,
         realm = ns.Api.SafeAPI.GetCanonicalRealm(),
@@ -161,6 +166,10 @@ function UtilitiesPage:RecordCurrentCharacter()
         zone = ns.Api.GameAdapters.GetPlayerZoneText(),
         updatedAt = ns.Api.GameAdapters.GetEpochTimestamp(),
         bagFree = (not hasSyndicator) and ns.Api.SafeAPI.GetBagFreeSlots() or nil,
+        restedPct = (type(xpSnap) == "table") and xpSnap.restedPct or nil,
+        isResting = isResting,
+        hasNewMail = hasMail,
+        itemCounts = itemCounts,
     }
     ns.Domain.AltInventoryModel.RecordSnapshot(store, snap)
     return ns.Api.ProfileStore:SetState("altLedger", store)

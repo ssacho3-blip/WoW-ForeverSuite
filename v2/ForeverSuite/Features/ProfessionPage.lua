@@ -628,6 +628,8 @@ function ProfessionPage:RenderRight()
         if self.marketSubFilterBtn and self.marketSubFilterBtn._label then
             if self.marketMode == "fish" then
                 self.marketSubFilterBtn._label:SetText(self.marketMySkillOnly and "내 숙련만*" or "내 숙련만")
+            elseif self.marketMode == "craft" then
+                self.marketSubFilterBtn._label:SetText("5%수수료")
             else
                 self.marketSubFilterBtn._label:SetText(self.marketOwnedOnly and "보유만*" or "보유만")
             end
@@ -691,6 +693,58 @@ function ProfessionPage:RenderRight()
                     right = rightStr,
                     icon = (type(r.itemID) == "number" and ns.Api.GameAdapters.GetItemIconSafe(r.itemID)) or "Interface\\Icons\\Trade_Fishing",
                     itemID = r.itemID,
+                    entry = r,
+                }
+            end
+        elseif self.marketMode == "craft" and ns.Domain and ns.Domain.CraftingProfitModel then
+            local cpm = ns.Domain.CraftingProfitModel
+            local safeGetPrice = function(id)
+                local v = getPrice(id)
+                if v == nil or (ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(v)) then return nil end
+                if type(v) ~= "number" or v ~= v or v <= 0 then return nil end
+                return v
+            end
+            local ranked = cpm.RankProfitableRecipes(nil, safeGetPrice, {
+                pricedOnly = self.marketPricedOnly,
+                query = self.lastQuery,
+            })
+            local okCount = 0
+            for _, entry in ipairs(ranked) do
+                if entry.eval.status == "OK" then okCount = okCount + 1 end
+            end
+            self.rightTitle:SetText("★ 제작 수익률 랭킹 · 순이익 순 (" .. tostring(okCount) .. "/" .. tostring(#ranked) .. "건 시세 계산)")
+            if self.marketFishHintLbl then
+                if okCount == 0 then
+                    self.marketFishHintLbl:SetText("※ Auctionator 시세 스캔 후 완제품·재료 원가(5% 수수료 차감) 순이익이 자동 계산됩니다")
+                else
+                    self.marketFishHintLbl:SetText("경매장 5% 수수료 반영 순이익 내림차순 · 미스캔 재료는 원가 날조 없이 시세 미확인 표기")
+                end
+            end
+            for rankIdx, rowRec in ipairs(ranked) do
+                local r = rowRec.recipe
+                local ev = rowRec.eval
+                local rightStr
+                local subStr
+                if ev.status == "OK" then
+                    local sign = (ev.netProfit >= 0) and "+" or "-"
+                    local absP = (ev.netProfit >= 0) and ev.netProfit or (-ev.netProfit)
+                    local profTxt = (absP == 0) and "0c" or (FormatCopperShort(absP) or tostring(absP) .. "c")
+                    local pctTxt = (type(ev.marginPct) == "number") and (" (" .. tostring(ev.marginPct) .. "%)") or ""
+                    rightStr = sign .. profTxt .. pctTxt
+                    subStr = tostring(r.prof) .. " " .. tostring(r.skill or 0)
+                        .. " · 원가 " .. tostring(FormatCopperShort(ev.materialCost) or "-")
+                        .. " → 판매 " .. tostring(FormatCopperShort(ev.outputPrice) or "-")
+                else
+                    rightStr = "시세 미확인"
+                    local miss = (type(ev.missingItems) == "table" and #ev.missingItems > 0) and (" · 누락: " .. table.concat(ev.missingItems, ", ")) or ""
+                    subStr = tostring(r.prof) .. " " .. tostring(r.skill or 0) .. " · 경매장 시세 스캔 필요" .. miss
+                end
+                items[#items + 1] = {
+                    title = tostring(rankIdx) .. ". " .. tostring(r.title),
+                    subtitle = subStr,
+                    right = rightStr,
+                    icon = ns.Api.GameAdapters.GetItemIconSafe(r.outputItemID),
+                    itemID = r.outputItemID,
                     entry = r,
                 }
             end
@@ -1016,24 +1070,25 @@ function ProfessionPage:Build(parent)
     self.mountGoalBtn = mountGoalBtn
 
     local marketModeBar = W.PillBar(rightPane, {
-        { value = "fish",      label = "비싼 물고기", width = 82 },
-        { value = "materials", label = "비싼 재료",   width = 72 },
+        { value = "fish",      label = "물고기",   width = 56 },
+        { value = "materials", label = "재료",     width = 46 },
+        { value = "craft",     label = "제작수익", width = 66 },
     }, self.marketMode, function(v)
         ProfessionPage.marketMode = v
         ProfessionPage.rightOffset = 0
         ProfessionPage:RenderRight()
     end)
     marketModeBar:SetPoint("TOPLEFT", rightPane, "TOPLEFT", 10, -34)
-    marketModeBar:SetWidth(164)
+    marketModeBar:SetWidth(186)
     marketModeBar:Hide()
     self.marketModeBar = marketModeBar
 
-    local marketPricedBtn = W.MiniButton(rightPane, "시세만", 56, 20, function()
+    local marketPricedBtn = W.MiniButton(rightPane, "시세만", 52, 20, function()
         ProfessionPage.marketPricedOnly = not ProfessionPage.marketPricedOnly
         ProfessionPage.rightOffset = 0
         ProfessionPage:RenderRight()
     end, "Auctionator 경매 시세가 확인된 항목만 표시")
-    marketPricedBtn:SetPoint("TOPLEFT", rightPane, "TOPLEFT", 180, -35)
+    marketPricedBtn:SetPoint("LEFT", marketModeBar, "RIGHT", 6, 0)
     marketPricedBtn:Hide()
     self.marketPricedBtn = marketPricedBtn
 

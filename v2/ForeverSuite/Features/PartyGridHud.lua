@@ -782,8 +782,38 @@ function PartyGridHud:OnCombatStart()
     self:RefreshVisuals()
 end
 
+function PartyGridHud:SyncClickCastBindings()
+    if ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("partyGridClickCast", function()
+                PartyGridHud:SyncClickCastBindings()
+            end)
+        end
+        return false, "DEFERRED"
+    end
+    local factory = ns.Secure and ns.Secure.PartyUnitButtonFactory
+    if not (factory and type(factory.ApplyClickCastBindings) == "function") then
+        return false, "NO_FACTORY"
+    end
+    local enabled = ns.Api.ProfileStore:Get("combat", "partyGridClickCast") == true
+    if not enabled then
+        return factory:ApplyClickCastBindings({})
+    end
+    local custom = ns.Api.ProfileStore:GetState("partyClickCast")
+    local bindings = nil
+    if type(custom) == "table" and #custom > 0 then
+        bindings = custom
+    else
+        local pCls = ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerClass) == "function"
+            and ns.Api.GameAdapters.GetPlayerClass() or nil
+        bindings = ns.Domain.PartyGridModel.GetDefaultClassClickCast(pCls)
+    end
+    return factory:ApplyClickCastBindings(bindings)
+end
+
 function PartyGridHud:OnCombatEnd()
     self:SyncLayout()
+    self:SyncClickCastBindings()
 end
 
 function PartyGridHud:HandleSlash(arg)
@@ -826,6 +856,20 @@ function PartyGridHud:HandleSlash(arg)
         ns.Api.ProfileStore:Set("combat", "showPartyGrid", true)
         self:SyncLayout()
         ns.Api.SafeAPI.Print("독립 Cell/DandersFrames 파티창 ON")
+    elseif sub == "clickcast" or sub == "클릭시전" then
+        local mode = string.lower(string.match(tostring(arg or ""), "^%s*%S+%s+(%S*)") or "")
+        local nextVal = not (ns.Api.ProfileStore:Get("combat", "partyGridClickCast") == true)
+        if mode == "on" or mode == "1" then nextVal = true
+        elseif mode == "off" or mode == "0" then nextVal = false end
+        ns.Api.ProfileStore:Set("combat", "partyGridClickCast", nextVal)
+        local okCC, statusCC = self:SyncClickCastBindings()
+        if not okCC and type(statusCC) == "string" and string.sub(statusCC, 1, 7) == "YIELDED" then
+            ns.Api.SafeAPI.Print("파티 클릭-캐스팅: 외부 애드온(" .. tostring(statusCC) .. ")이 감지되어 자동 양보합니다.")
+        elseif not okCC and statusCC == "DEFERRED" then
+            ns.Api.SafeAPI.Print("파티 클릭-캐스팅 설정 저장됨 (전투 종료 후 적용)")
+        else
+            ns.Api.SafeAPI.Print(nextVal and "파티 클릭-캐스팅 ON (우클릭/Shift+우클릭/Ctrl+우클릭 기본 지원)" or "파티 클릭-캐스팅 OFF (우클릭 메뉴 복원)")
+        end
     else
         self:TogglePreview()
     end

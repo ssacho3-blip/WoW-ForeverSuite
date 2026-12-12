@@ -48,6 +48,7 @@ local BiSBrowserPage = {
     equippedSubLbl = nil,
     linkBtn = nil,
     dungeonBtn = nil,
+    ahShopBtn = nil,
     matchedDungeonQuery = nil,
     statusLbl = nil,
 }
@@ -152,6 +153,7 @@ function BiSBrowserPage:RenderDetail(equippedInfoMap)
         if self.linkBtn then self.linkBtn:Hide() end
         self.matchedDungeonQuery = nil
         if self.dungeonBtn then self.dungeonBtn:Hide() end
+        if self.ahShopBtn then self.ahShopBtn:Hide() end
         return
     end
 
@@ -276,6 +278,13 @@ function BiSBrowserPage:RenderDetail(equippedInfoMap)
             self.dungeonBtn:Show()
         else
             self.dungeonBtn:Hide()
+        end
+    end
+    if self.ahShopBtn then
+        if sm.ahStatus == "YES" then
+            self.ahShopBtn:Show()
+        else
+            self.ahShopBtn:Hide()
         end
     end
 end
@@ -641,7 +650,7 @@ function BiSBrowserPage:Build(parent)
     detail:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 24)
     self.detailPanel = detail
 
-    local linkBtn = W.Button(detail._footer, "채팅 아이템 링크", 136, 24, function()
+    local linkBtn = W.Button(detail._footer, "채팅 링크", 104, 24, function()
         local rec = BiSBrowserPage.selectedRec
         if rec and rec.item and type(rec.item.itemID) == "number" then
             if not ns.Api.GameAdapters.InsertItemChatLink(rec.item.itemID, rec.item.title) then
@@ -653,17 +662,50 @@ function BiSBrowserPage:Build(parent)
     linkBtn:Hide()
     self.linkBtn = linkBtn
 
-    local dungBtn = W.Button(detail._footer, "던전 보스 보기", 118, 24, function()
+    local dungBtn = W.Button(detail._footer, "던전 보스", 96, 24, function()
         if BiSBrowserPage.matchedDungeonQuery then
             ns.UI.CommandHub:JumpTo("dungeons", { searchQuery = BiSBrowserPage.matchedDungeonQuery })
         end
     end)
-    dungBtn:SetPoint("LEFT", linkBtn, "RIGHT", 8, 0)
+    dungBtn:SetPoint("LEFT", linkBtn, "RIGHT", 6, 0)
     dungBtn:Hide()
     self.dungeonBtn = dungBtn
 
+    local ahShopBtn = W.Button(detail._footer, "경매 검색", 96, 24, function()
+        BiSBrowserPage:SendSelectedToAuctionator()
+    end)
+    ahShopBtn:SetPoint("LEFT", dungBtn, "RIGHT", 6, 0)
+    ahShopBtn:Hide()
+    self.ahShopBtn = ahShopBtn
+
     self.statusLbl = W.Label(parent, "", "small", T.TEXT.MUTED)
     self.statusLbl:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 4)
+end
+
+function BiSBrowserPage:SendSelectedToAuctionator()
+    local rec = self.selectedRec
+    if not (rec and rec.item) then
+        return false, "NO_SELECTION"
+    end
+    local cpm = ns.Domain and ns.Domain.CraftingProfitModel
+    if not cpm then return false, "MODEL_UNAVAILABLE" end
+    local payload, err = cpm.BuildBiSShoppingQuery(rec.item, rec.sourceMeta)
+    if not payload then
+        ns.Api.SafeAPI.Print("[BiS] 경매장 구매 가능 장비가 아닙니다 (" .. tostring(err) .. ").")
+        return false, err
+    end
+    local auc = ns.Bridges and ns.Bridges.Auctionator
+    if not (auc and type(auc.CreateShoppingList) == "function") then
+        ns.Api.SafeAPI.Print("[BiS] Auctionator 애드온이 활성화되지 않았습니다.")
+        return false, "API_UNAVAILABLE"
+    end
+    local ok, apiErr = auc:CreateShoppingList(payload.listName, payload.searchTerms)
+    if ok then
+        ns.Api.SafeAPI.Print("[BiS] Auctionator 쇼핑 리스트 등록 완료: " .. tostring(rec.item.title))
+        return true, nil
+    end
+    ns.Api.SafeAPI.Print("[BiS] Auctionator 쇼핑 리스트 등록 실패 (" .. tostring(apiErr) .. ")")
+    return false, apiErr
 end
 
 function BiSBrowserPage:SetClassOnly(enabled)

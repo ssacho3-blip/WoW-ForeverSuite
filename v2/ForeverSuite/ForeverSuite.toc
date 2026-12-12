@@ -1,8 +1,8 @@
 ## Interface: 16001, 120105
 ## Title: |cffd4af37Forever|rSuite
-## Notes: WoW Forever 1.60.1 Zero-Taint · 단일 연출자 OS 셸 + 외부 전문 앱 편입 (v6.9)
+## Notes: WoW Forever 1.60.1 Zero-Taint · 단일 연출자 OS 셸 + 생태계 A1~A10 통합 (v7.0)
 ## Author: Youngseo Cho
-## Version: 6.20.1
+## Version: 7.0.0
 ## SavedVariables: ForeverSuiteV2DB, ForeverSuiteDB
 ## SavedVariablesPerCharacter: ForeverSuiteV2CharDB, ForeverSuiteCharDB
 ## OptionalDeps: Baganator, Syndicator, Auctionator, DialogueUI, Spoken, Platynator, ForeverTotems, RareScanner, WhatTheWhisper, Chattynator, Prat-3.0, BasicChatMods, ls_Glass, DandersFrames, BetterBlizzFrames, Grid2, VuhDo, Cell, InvenRaidFrames3, InvenUnitFrames, ElvUI, BigWigs, DBM-Core, LibSharedMedia-3.0, ForeverSuite_Media, ForeverSuite_Media_Assets, ForeverSuite_Fonts_Global, ForeverSuite_Data
@@ -52,6 +52,10 @@ Domain/PartyGridModel.lua
 Domain/FishingPoolModel.lua
 Domain/MarketRankModel.lua
 Domain/GoldGuideModel.lua
+Domain/CraftingProfitModel.lua
+Domain/ConsumablesModel.lua
+Domain/InstanceLogModel.lua
+Domain/WorldBuffModel.lua
 Api/SafeAPI.lua
 Api/AddonProbe.lua
 Api/Compat121.lua
@@ -71,6 +75,7 @@ Secure/CombatQueue.lua
 Secure/QuestItemDock.lua
 Secure/PartyUnitButtonFactory.lua
 Secure/FishingCastButton.lua
+Secure/ConsumablesBarFactory.lua
 Blizzard/ObjectiveTrackerAdapter.lua
 Blizzard/WorldMapAdapter.lua
 Blizzard/TooltipAdapter.lua
@@ -121,6 +126,9 @@ Features/CorpseGuideModule.lua
 Features/QuestAnnounceModule.lua
 Features/TradeLogModule.lua
 Features/EncounterTimerHud.lua
+Features/InstanceTrackerModule.lua
+Features/ConsumablesBarHud.lua
+Features/WorldBuffModule.lua
 Features/FishingCardHud.lua
 Features/FishingPoolRadar.lua
 Features/MinimapButton.lua

@@ -340,7 +340,7 @@ end
 do
     local packs = _G.ForeverSuiteData.packs
     local man = _G.ForeverSuiteData.manifest
-    assert(type(_G.ForeverSuiteData.version) == "string" and string.find(_G.ForeverSuiteData.version, "^6%.%d+%.%d+$") ~= nil, "v6.6.0+: ForeverSuiteData.version auto-synced")
+    assert(type(_G.ForeverSuiteData.version) == "string" and string.find(_G.ForeverSuiteData.version, "^[67]%.%d+%.%d+$") ~= nil, "v6.6.0+: ForeverSuiteData.version auto-synced")
     assertEq(man.builtForBuild, "71139", "v6.6.0+: manifest builtForBuild synced to 71139")
     assert(type(man.upstreamSource) == "string" and string.find(man.upstreamSource, "^GodJohnson%-6%.") ~= nil, "v6.6.0+: manifest upstreamSource synced")
     assert(#(packs.dungeon_entrances and packs.dungeon_entrances.entries or {}) >= 35, "v6.6.0: dungeon_entrances >= 35")

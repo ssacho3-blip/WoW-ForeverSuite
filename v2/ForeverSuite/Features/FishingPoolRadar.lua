@@ -431,3 +431,139 @@ function FishingPoolRadar:GetTourStatus()
         arriveRadiusM = ARRIVE_RADIUS_M,
     }
 end
+
+-- v7.0.0 (A9): FarmHud Lite — Zero-Taint OOC gathering minimap center overlay with auto-yield & auto-restore on combat
+function FishingPoolRadar:IsFarmHudYielded()
+    return ns.Api and ns.Api.SafeAPI
+        and type(ns.Api.SafeAPI.IsAddOnLoadedByName) == "function"
+        and ns.Api.SafeAPI.IsAddOnLoadedByName("FarmHud") == true
+end
+
+local function ApplyMinimapSnapshot(mm, snap)
+    return pcall(function()
+        if type(mm.ClearAllPoints) == "function" and type(mm.SetPoint) == "function" and type(snap.point) == "string" then
+            mm:ClearAllPoints()
+            mm:SetPoint(snap.point, snap.relTo or _G.MinimapCluster or _G.UIParent, snap.relPoint or snap.point, snap.x or 0, snap.y or 0)
+        end
+        if type(mm.SetScale) == "function" and type(snap.scale) == "number" and snap.scale > 0 then
+            mm:SetScale(snap.scale)
+        end
+        if type(mm.SetAlpha) == "function" and type(snap.alpha) == "number" then
+            mm:SetAlpha(snap.alpha)
+        end
+        if type(mm.EnableMouse) == "function" and type(snap.mouseEnabled) == "boolean" then
+            mm:EnableMouse(snap.mouseEnabled)
+        end
+    end)
+end
+
+function FishingPoolRadar:RestoreFarmHudOverlay(silent)
+    if not self.farmHudActive then
+        return false, "INACTIVE"
+    end
+    local mm = _G.Minimap
+    local snap = self._farmHudSavedMinimap
+    if not (mm and type(snap) == "table") then
+        self.farmHudActive = false
+        self._farmHudSavedMinimap = nil
+        self._farmHudRestoreTries = 0
+        return false, "NO_SNAPSHOT"
+    end
+    local okRestore = ApplyMinimapSnapshot(mm, snap)
+    if not okRestore then
+        local tries = (self._farmHudRestoreTries or 0) + 1
+        self._farmHudRestoreTries = tries
+        if tries <= 3 and ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("farmHudRestore", function()
+                FishingPoolRadar:RestoreFarmHudOverlay(true)
+            end)
+            return false, "DEFERRED"
+        end
+        self.farmHudActive = false
+        self._farmHudSavedMinimap = nil
+        self._farmHudRestoreTries = 0
+        return false, "RESTORE_FAILED"
+    end
+    self.farmHudActive = false
+    self._farmHudSavedMinimap = nil
+    self._farmHudRestoreTries = 0
+    if not silent then
+        ns.Api.SafeAPI.Print("FarmHud Lite 종료 (미니맵 원래 위치 복원)")
+    end
+    return true, false
+end
+
+function FishingPoolRadar:ToggleFarmHudOverlay()
+    if self:IsFarmHudYielded() then
+        if self.farmHudActive then
+            self:RestoreFarmHudOverlay(true)
+        end
+        ns.Api.SafeAPI.Print("FarmHud 애드온이 로드되어 있어 FarmHud Lite가 자동 양보합니다.")
+        return false, "YIELDED"
+    end
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.Print("전투 중에는 FarmHud Lite를 전환할 수 없습니다.")
+        return false, "IN_COMBAT"
+    end
+    if self.farmHudActive then
+        return self:RestoreFarmHudOverlay(false)
+    end
+    local mm = _G.Minimap
+    if not mm then
+        ns.Api.SafeAPI.Print("미니맵 프레임을 찾을 수 없어 FarmHud Lite를 시작할 수 없습니다.")
+        return false, "NO_MINIMAP"
+    end
+    local point, relTo, relPoint, x, y = nil, nil, nil, 0, 0
+    if type(mm.GetPoint) == "function" then
+        local okP, p, rt, rp, ox, oy = pcall(mm.GetPoint, mm, 1)
+        if okP and type(p) == "string" then
+            point, relTo, relPoint, x, y = p, rt, rp, ox or 0, oy or 0
+        end
+    end
+    if not point then
+        ns.Api.SafeAPI.Print("미니맵 기준 앵커를 확인할 수 없어 FarmHud Lite를 시작하지 않았습니다.")
+        return false, "NO_ANCHOR"
+    end
+    local origScale = 1.0
+    if type(mm.GetScale) == "function" then
+        local okS, s = pcall(mm.GetScale, mm)
+        if okS and type(s) == "number" and s == s and s > 0 then origScale = s end
+    end
+    local origAlpha = 1.0
+    if type(mm.GetAlpha) == "function" then
+        local okA, a = pcall(mm.GetAlpha, mm)
+        if okA and type(a) == "number" and a == a and a >= 0 then origAlpha = a end
+    end
+    local origMouse = true
+    if type(mm.IsMouseEnabled) == "function" then
+        local okM, m = pcall(mm.IsMouseEnabled, mm)
+        if okM and type(m) == "boolean" then origMouse = m end
+    end
+    local snap = {
+        point = point,
+        relTo = relTo,
+        relPoint = relPoint or point,
+        x = x,
+        y = y,
+        scale = origScale,
+        alpha = origAlpha,
+        mouseEnabled = origMouse,
+    }
+    self._farmHudSavedMinimap = snap
+    local okSet = pcall(function()
+        if type(mm.ClearAllPoints) == "function" then mm:ClearAllPoints() end
+        if type(mm.SetPoint) == "function" then mm:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 0) end
+        if type(mm.SetScale) == "function" then mm:SetScale(1.6) end
+        if type(mm.SetAlpha) == "function" then mm:SetAlpha(0.55) end
+        if type(mm.EnableMouse) == "function" then mm:EnableMouse(false) end
+    end)
+    if not okSet then
+        ApplyMinimapSnapshot(mm, snap)
+        self._farmHudSavedMinimap = nil
+        return false, "APPLY_FAILED"
+    end
+    self.farmHudActive = true
+    self._farmHudRestoreTries = 0
+    ns.Api.SafeAPI.Print("FarmHud Lite ON (화면 중앙 반투명 미니맵 · 전투 시작 시 자동 복원)")
+    return true, true
+end

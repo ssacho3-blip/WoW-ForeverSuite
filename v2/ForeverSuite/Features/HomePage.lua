@@ -60,7 +60,7 @@ function HomePage:Build(parent)
     heroIcon:SetPoint("LEFT", hero, "LEFT", 14, 0)
     self.heroIcon = heroIcon
 
-    local heroTitle = W.Label(hero, "★ ForeverSuite " .. tostring(ns.Api.SafeAPI.GetAddonVersion() or "6.20.1"), "title", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
+    local heroTitle = W.Label(hero, "★ ForeverSuite " .. tostring(ns.Api.SafeAPI.GetAddonVersion() or "7.0.0"), "title", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     heroTitle:SetPoint("TOPLEFT", hero, "TOPLEFT", 14 + T.ICON.LG + 12, -11)
     heroTitle:SetPoint("TOPRIGHT", hero, "TOPRIGHT", -276, -11)
     self.heroTitle = heroTitle
@@ -212,7 +212,49 @@ function HomePage:Build(parent)
     end)
     diagBtn:SetPoint("LEFT", shareBtn, "RIGHT", 8, 0)
 
+    local patchBtn = W.Button(strip, "패치노트", 96, 24, function()
+        HomePage:PrintPatchNotes()
+    end)
+    patchBtn:SetPoint("LEFT", diagBtn, "RIGHT", 8, 0)
+
     self:OnShow()
+end
+
+-- v7.0.0 (A10): In-game 1.60.1 balance & v7.0.0 release notes summary
+function HomePage:GetPatchNotesSummary()
+    local ver = (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.GetAddonVersion()) or "7.0.0"
+    local lines = {
+        "ForeverSuite v" .. tostring(ver) .. " 주요 기능 (A1~A10):",
+        " - [A1] BiS 경매장 원클릭 검색(Auctionator) & 제작 수익 계산기 (생활/경제 > 시세·수익)",
+        " - [A2] 원클릭 소모품 바 (/fs consumes) · 중복 복용 방지 잠금",
+        " - [A3] 인던 5/시간 · 30/24시간 락아웃 카운터 (/fs instances)",
+        " - [A4] 퀘스트 지도 집중 필터 (/fs quest focus) & 추적기 호버 지도 하이라이트",
+        " - [A5] 레벨업(Ding!) 신규 해금 스킬·상급자 비용 자동 알림",
+        " - [A6] 27개 전문화 가중치 툴팁 업그레이드 평가",
+        " - [A7] 부캐 휴식 경험치(%) · 새 우편 대시보드 & 툴팁 부캐 보유량 표시",
+        " - [A8] 월드버프 쿨다운 타이머 (/fs wbuffs · NovaWorldBuffs 자동 양보)",
+        " - [A9] FarmHud Lite 미니맵 오버레이 (/fs farmhud · 전투 시 자동 복원)",
+        " - [A10] 파티 클릭-캐스팅 (/fs party clickcast · Clique/Cell 자동 양보)",
+    }
+    local packs = _G.ForeverSuiteData and _G.ForeverSuiteData.packs
+    local bal = packs and packs.balance_1601 and packs.balance_1601.entries
+    local balanceCount = (type(bal) == "table") and #bal or 0
+    if balanceCount > 0 then
+        lines[#lines + 1] = " - WoW Forever 1.60.1 밸런스 데이터 " .. tostring(balanceCount) .. "건 로드됨"
+    end
+    return {
+        version = tostring(ver),
+        balanceCount = balanceCount,
+        lines = lines,
+    }
+end
+
+function HomePage:PrintPatchNotes()
+    local sum = self:GetPatchNotesSummary()
+    for i = 1, #sum.lines do
+        ns.Api.SafeAPI.Print(sum.lines[i])
+    end
+    return sum
 end
 
 function HomePage:OnShow()
@@ -295,6 +337,8 @@ function HomePage:OnShow()
                 cdText = "부캐 쿨다운: 완료 " .. tostring(readyCnt or 0) .. "/" .. tostring(totalCnt) .. "건"
             end
         end
-        self.bridgeStatusLbl:SetText(bridgeText .. " · " .. cdText)
+        local wbText = (ns.Features and ns.Features.WorldBuffModule and type(ns.Features.WorldBuffModule.GetSummaryText) == "function")
+            and (" · " .. tostring(ns.Features.WorldBuffModule:GetSummaryText())) or ""
+        self.bridgeStatusLbl:SetText(bridgeText .. " · " .. cdText .. wbText)
     end
 end

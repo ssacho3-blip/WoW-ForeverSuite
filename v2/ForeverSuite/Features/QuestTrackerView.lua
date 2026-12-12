@@ -226,6 +226,12 @@ function QuestTrackerView:ShowDetailCard(item)
             end
         end)
         linkBtn:SetPoint("LEFT", trackBtn, "RIGHT", 8, 0)
+        local focusBtn = W.Button(card, "지도 집중", 84, 24, function()
+            if type(card._questID) == "number" then
+                QuestTrackerView:ToggleFocusQuest(card._questID)
+            end
+        end)
+        focusBtn:SetPoint("LEFT", linkBtn, "RIGHT", 8, 0)
         card._title = title
         card._meta = meta
         card._body = body
@@ -645,10 +651,33 @@ function QuestTrackerView:OnRowClick(rowBtn, mouseBtn)
     end
 end
 
+function QuestTrackerView:ToggleFocusQuest(questID)
+    local wm = ns.Features and ns.Features.WorldMapOverlay
+    if not (wm and type(wm.SetFocusedQuest) == "function") then
+        return nil
+    end
+    local qid = (type(questID) == "number" and questID > 0) and questID or nil
+    local cur = type(wm.GetFocusedQuest) == "function" and wm:GetFocusedQuest() or nil
+    local nextID = (qid and cur ~= qid) and qid or nil
+    wm:SetFocusedQuest(nextID)
+    if nextID then
+        ns.Api.SafeAPI.Print("퀘스트 지도 집중 필터 활성화: #" .. tostring(nextID) .. " (해제: /fs quest focus)")
+    else
+        ns.Api.SafeAPI.Print("퀘스트 지도 집중 필터 해제됨 (전체 핀 표시)")
+    end
+    return nextID
+end
+
 local function ShowRowTooltip(rowBtn)
     local item = rowBtn and rowBtn._rowData
     if type(item) ~= "table" then
         return
+    end
+    if type(item.questID) == "number" and item.questID > 0
+        and ns.Features and ns.Features.WorldMapOverlay
+        and type(ns.Features.WorldMapOverlay.SetHighlightedQuest) == "function"
+    then
+        ns.Features.WorldMapOverlay:SetHighlightedQuest(item.questID)
     end
     if not (_G.GameTooltip and type(_G.GameTooltip.SetOwner) == "function") then
         return
@@ -701,6 +730,11 @@ local function ShowRowTooltip(rowBtn)
 end
 
 local function HideRowTooltip()
+    if ns.Features and ns.Features.WorldMapOverlay
+        and type(ns.Features.WorldMapOverlay.SetHighlightedQuest) == "function"
+    then
+        ns.Features.WorldMapOverlay:SetHighlightedQuest(nil)
+    end
     if _G.GameTooltip and type(_G.GameTooltip.Hide) == "function" then
         pcall(_G.GameTooltip.Hide, _G.GameTooltip)
     end

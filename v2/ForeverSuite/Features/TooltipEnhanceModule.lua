@@ -159,14 +159,19 @@ function TooltipEnhanceModule:EnsureIndexes()
     if (not self.bisIndex) and type(packs.bis) == "table" and type(packs.bis.entries) == "table" then
         local idx = {}
         local set = {}
+        local byID = {}
         for _, it in ipairs(packs.bis.entries) do
             if type(it.itemID) == "number" and it.itemID > 0 then
                 idx[it.itemID] = (type(it.acq) == "string" and it.acq ~= "") and it.acq or tostring(it.slot or "BiS")
                 set[it.itemID] = true
+                if not byID[it.itemID] then
+                    byID[it.itemID] = it
+                end
             end
         end
         self.bisIndex = idx
         self.bisSet = set
+        self.bisItemByID = byID
     end
 
     if (not self.profMatIndex) and type(packs.prof_materials) == "table" and type(packs.prof_materials.entries) == "table" then
@@ -298,26 +303,69 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
         or false
 
     local altOwnedText = nil
+    local altOwnedLabel = nil
     local syn = ns.Bridges and ns.Bridges.Syndicator
     if syn and type(syn.GetTotalItemCount) == "function" then
         local totalOwned, synStatus = syn:GetTotalItemCount(itemID)
         if synStatus == "OK" and type(totalOwned) == "number" and totalOwned > 0 then
             altOwnedText = "총 " .. tostring(totalOwned) .. "개"
+            altOwnedLabel = "부캐 보유 (Syndicator)"
+        end
+    end
+    if not altOwnedText and ns.Domain and ns.Domain.AltInventoryModel
+        and type(ns.Domain.AltInventoryModel.FindItemAcrossAlts) == "function"
+    then
+        local store = ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("altLedger")
+        local curKey = ns.Domain.AltInventoryModel.MakeCharKey(
+            ns.Api.GameAdapters.GetPlayerName and ns.Api.GameAdapters.GetPlayerName() or nil,
+            ns.Api.SafeAPI.GetCanonicalRealm and ns.Api.SafeAPI.GetCanonicalRealm() or nil
+        )
+        local found = ns.Domain.AltInventoryModel.FindItemAcrossAlts(store, itemID, {
+            currentCharKey = curKey,
+            requireOtherAlt = true,
+        })
+        if found then
+            altOwnedText = ns.Domain.AltInventoryModel.FormatAltHoldersLine(found)
+            altOwnedLabel = "부캐 보유"
         end
     end
 
     local upgradeHint = nil
+    local specUpgradeHint = nil
+    local eqSnap = nil
+    local pCls = ns.Api.GameAdapters.GetPlayerClass and ns.Api.GameAdapters.GetPlayerClass() or nil
+    local pLvl = ns.Api.GameAdapters.GetPlayerLevel and ns.Api.GameAdapters.GetPlayerLevel() or nil
     if ns.Api.ProfileStore:Get("ui", "tooltipUpgradeArrow") ~= false
         and type(itemLevel) == "number" and itemLevel > 0
         and ns.Domain.TooltipModel and type(ns.Domain.TooltipModel.EvaluateItemUpgrade) == "function"
     then
         local eqMeta = ns.Api.GameAdapters.GetItemEquipMetaSafe and ns.Api.GameAdapters.GetItemEquipMetaSafe(itemID) or nil
         if type(eqMeta) == "table" and eqMeta.equipLoc and eqMeta.equipLoc ~= "" then
-            local eqSnap = self:GetCachedEquippedGearSnapshot()
-            local pCls = ns.Api.GameAdapters.GetPlayerClass and ns.Api.GameAdapters.GetPlayerClass() or nil
-            local pLvl = ns.Api.GameAdapters.GetPlayerLevel and ns.Api.GameAdapters.GetPlayerLevel() or nil
+            eqSnap = self:GetCachedEquippedGearSnapshot()
             upgradeHint = ns.Domain.TooltipModel.EvaluateItemUpgrade(eqMeta, itemLevel, eqSnap, pCls, pLvl)
         end
+    end
+
+    -- v7.0.0 (A6): 27-Spec Tooltip Upgrade Evaluator
+    if ns.Api.ProfileStore:Get("ui", "tooltipUpgradeArrow") ~= false
+        and self.bisItemByID and self.bisItemByID[itemID]
+        and ns.Domain.BiSBrowserModel and type(ns.Domain.BiSBrowserModel.EvaluateSpecUpgradeForItem) == "function"
+    then
+        local candBis = self.bisItemByID[itemID]
+        local eqBis = nil
+        local slotNum = ns.Domain.BiSBrowserModel.ResolveEquipSlot(candBis)
+        if type(slotNum) == "number" and slotNum > 0 then
+            eqSnap = eqSnap or self:GetCachedEquippedGearSnapshot()
+            local phys = eqSnap and eqSnap.physicalSlots and eqSnap.physicalSlots[slotNum]
+            if type(phys) == "table" and type(phys.itemID) == "number" and phys.itemID > 0 and phys.itemID ~= itemID then
+                eqBis = self.bisItemByID[phys.itemID]
+            end
+        end
+        local activeRole = nil
+        if ns.Features.BiSBrowserPage and type(ns.Features.BiSBrowserPage.selectedRole) == "string" then
+            activeRole = ns.Features.BiSBrowserPage.selectedRole
+        end
+        specUpgradeHint = ns.Domain.BiSBrowserModel.EvaluateSpecUpgradeForItem(candBis, eqBis, pCls, activeRole)
     end
 
     local lines = ns.Domain.TooltipModel.BuildItemLines(itemID, sellPrice, 1, protected, {
@@ -325,6 +373,7 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
         showVendorPrice = not yieldVendorPrice,
         itemLevel = itemLevel,
         upgradeHint = upgradeHint,
+        specUpgradeHint = specUpgradeHint,
         showSpecialMeta = wantSources,
         dropSource = dropSource,
         isBiS = (bisNote ~= nil),
@@ -335,6 +384,7 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
         bagQuestHint = bagQuestHint,
         completedQuestCleanup = completedQuestCleanup,
         altOwnedText = altOwnedText,
+        altOwnedLabel = altOwnedLabel,
     })
     local added = 0
     for _, ln in ipairs(lines) do

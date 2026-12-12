@@ -1281,4 +1281,22 @@ ns.Features.Boot.DEFAULT_SCHEMAS = {
         desc = "Details! 미설치 시 12.1 내장 전투 미터기 읽기전용 요약 활성화 (기본 OFF)",
         combatSafe = true,
     },
+    {
+        section = "combat",
+        key = "showConsumablesBar",
+        type = "boolean",
+        default = false,
+        label = "원클릭 소모품 바 표시 (중복 섭취 방지 잠금)",
+        desc = "비전투 시 레벨·직업 추천 소모품을 1클릭으로 사용하며 이미 적용 중인 버프는 자동 잠금합니다 (/fs consumes)",
+        combatSafe = false,
+    },
+    {
+        section = "combat",
+        key = "partyGridClickCast",
+        type = "boolean",
+        default = false,
+        label = "독립 파티창 클릭-캐스팅 활성화 (Clique/Cell 자동 양보)",
+        desc = "비전투 시 파티원 프레임 우클릭/Shift+우클릭/Ctrl+우클릭으로 직업 기본 치유·해제 주문을 시전합니다 (/fs pg clickcast)",
+        combatSafe = false,
+    },
 }

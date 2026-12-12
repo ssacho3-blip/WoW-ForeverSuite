@@ -512,6 +512,69 @@ function GameAdapters.IsPlayerMounted()
     return false
 end
 
+function GameAdapters.IsPlayerResting()
+    if type(_G.IsResting) == "function" then
+        local v = SafeAPI.SafeRead(_G.IsResting)
+        if v ~= SafeAPI.UNAVAILABLE then
+            return v == true
+        end
+    end
+    return nil
+end
+
+function GameAdapters.HasNewMailSafe()
+    if type(_G.HasNewMail) == "function" then
+        local v = SafeAPI.SafeRead(_G.HasNewMail)
+        if v ~= SafeAPI.UNAVAILABLE then
+            return v == true
+        end
+    end
+    return nil
+end
+
+function GameAdapters.GetBagItemCountsSnapshot(maxUnique)
+    local cap = (type(maxUnique) == "number" and maxUnique > 0) and math.floor(maxUnique) or 60
+    if type(_G.C_Container) ~= "table" or type(_G.C_Container.GetContainerNumSlots) ~= "function" then
+        return nil
+    end
+    local getNumSlots = _G.C_Container.GetContainerNumSlots
+    local getItemInfo = (type(_G.C_Container.GetContainerItemInfo) == "function") and _G.C_Container.GetContainerItemInfo or nil
+    local getItemID = (type(_G.C_Container.GetContainerItemID) == "function") and _G.C_Container.GetContainerItemID or nil
+    local counts = {}
+    local unique = 0
+    for bag = 0, 4 do
+        local slots = SafeAPI.SafeRead(getNumSlots, bag)
+        if slots ~= UNAVAILABLE and type(slots) == "number" and slots > 0 then
+            for slot = 1, slots do
+                local itemID, stackCount
+                if getItemInfo then
+                    local info = SafeAPI.SafeRead(getItemInfo, bag, slot)
+                    if info ~= UNAVAILABLE and type(info) == "table" then
+                        itemID = info.itemID
+                        stackCount = info.stackCount
+                    end
+                elseif getItemID then
+                    local id = SafeAPI.SafeRead(getItemID, bag, slot)
+                    if id ~= UNAVAILABLE then
+                        itemID = id
+                        stackCount = 1
+                    end
+                end
+                if type(itemID) == "number" and itemID > 0 then
+                    local qty = (type(stackCount) == "number" and stackCount > 0) and math.floor(stackCount) or 1
+                    if counts[itemID] then
+                        counts[itemID] = counts[itemID] + qty
+                    elseif unique < cap then
+                        counts[itemID] = qty
+                        unique = unique + 1
+                    end
+                end
+            end
+        end
+    end
+    return (unique > 0) and counts or nil
+end
+
 function GameAdapters.GetPlayerCharKeySafe()
     local name = GameAdapters.GetPlayerName()
     if type(name) ~= "string" or name == "" then

@@ -470,13 +470,36 @@ local PIN_VISUAL_BASE = {
     service      = { priority = 40,  size = 13, alpha = 0.74, fadeAlpha = 0.45, trim = true },
 }
 
+function WorldMapModel.FilterPinsByFocus(pins, focusedQuestID)
+    if type(pins) ~= "table" then return {} end
+    if type(focusedQuestID) ~= "number" or focusedQuestID <= 0 then
+        return pins
+    end
+    local out = {}
+    for i = 1, #pins do
+        local p = pins[i]
+        if type(p) == "table" then
+            local k = p.kind
+            local isQuestPin = (k == "quest_active" or k == "quest_turnin" or k == "quest_avail")
+            if (not isQuestPin) or p.questID == focusedQuestID then
+                out[#out + 1] = p
+            end
+        end
+    end
+    return out
+end
+
 function WorldMapModel.GetPinVisualSpec(kind, opts)
     opts = type(opts) == "table" and opts or {}
     local base = PIN_VISUAL_BASE[kind] or PIN_VISUAL_BASE.service
     local priority = base.priority
     local size = base.size
     local alpha = base.alpha
-    if kind == "quest_active" and opts.isSuperTracked == true then
+    if opts.isHovered == true then
+        priority = 100
+        size = 22
+        alpha = 1.00
+    elseif kind == "quest_active" and opts.isSuperTracked == true then
         priority = 95
         size = 19
         alpha = 1.00

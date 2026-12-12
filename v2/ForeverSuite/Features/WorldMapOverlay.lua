@@ -1037,6 +1037,33 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
     return combined
 end
 
+function WorldMapOverlay:SetFocusedQuest(questID)
+    local nextID = (type(questID) == "number" and questID > 0) and questID or nil
+    if self.focusedQuestID == nextID then
+        return self.focusedQuestID
+    end
+    self.focusedQuestID = nextID
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsWorldMapShown() then
+        self:Tick()
+    end
+    return self.focusedQuestID
+end
+
+function WorldMapOverlay:GetFocusedQuest()
+    return self.focusedQuestID
+end
+
+function WorldMapOverlay:SetHighlightedQuest(questID)
+    local nextID = (type(questID) == "number" and questID > 0) and questID or nil
+    if self.hoveredQuestID == nextID then
+        return
+    end
+    self.hoveredQuestID = nextID
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsWorldMapShown() then
+        self:Tick()
+    end
+end
+
 function WorldMapOverlay:RenderCanvasPins(mapID, metrics)
     if not (mapID and metrics) or IsTopModalBlockingMapPins() then
         self:HideCanvasPins()
@@ -1047,6 +1074,9 @@ function WorldMapOverlay:RenderCanvasPins(mapID, metrics)
         return 0
     end
     local combined = self:BuildPinListForMap(mapID)
+    if type(self.focusedQuestID) == "number" and self.focusedQuestID > 0 then
+        combined = ns.Domain.WorldMapModel.FilterPinsByFocus(combined, self.focusedQuestID)
+    end
     if #combined == 0 then
         self:HidePinButtonsOnly()
         return 0
@@ -1079,9 +1109,11 @@ function WorldMapOverlay:RenderCanvasPins(mapID, metrics)
         local sx, sy = ns.Domain.WorldMapModel.ProjectMapToScreen(item.x, item.y, metrics)
         if sx and sy then
             local isSuper = (item.isSuperTracked == true) or (superID > 0 and item.questID == superID and item.kind == "quest_active")
+            local isHovered = (type(self.hoveredQuestID) == "number" and self.hoveredQuestID > 0 and item.questID == self.hoveredQuestID)
             local spec = ns.Domain.WorldMapModel.GetPinVisualSpec(item.kind, {
                 isSuperTracked = isSuper,
                 hasSuperTrack = hasSuperOnMap,
+                isHovered = isHovered,
                 zoomFactor = zoomFactor,
             })
             projected[#projected + 1] = { item = item, sx = sx, sy = sy, spec = spec }

@@ -228,3 +228,60 @@ function SpellRankModel.ClassifyUpgradeBatchStatus(upgraded, pending, failed, to
     if p > 0 then return "PENDING" end
     return "SUCCESS"
 end
+
+-- What's Training? style level-up unlock filter: returns exact spells newly unlocked at newLevel (not yet known).
+function SpellRankModel.GetNewlyUnlockedAtLevel(trainingRows, playerClass, newLevel, knownSpellSet)
+    if type(trainingRows) ~= "table" or #trainingRows == 0 then return nil end
+    if type(playerClass) ~= "string" or playerClass == "" then return nil end
+    if type(newLevel) ~= "number" or newLevel ~= newLevel or newLevel < 1 then return nil end
+
+    local cls = string.upper(playerClass)
+    local lv = math_floor(newLevel)
+    local known = type(knownSpellSet) == "table" and knownSpellSet or {}
+    local spells = {}
+    local totalCopper = 0
+    for _, row in ipairs(trainingRows) do
+        if type(row) == "table" and row.class == cls
+            and IsValidSpellID(row.spellID)
+            and type(row.level) == "number" and math_floor(row.level) == lv
+            and not known[row.spellID]
+        then
+            local cost = (type(row.costCopper) == "number" and row.costCopper > 0) and math_floor(row.costCopper) or 0
+            totalCopper = totalCopper + cost
+            spells[#spells + 1] = {
+                spellID = row.spellID,
+                level = lv,
+                costCopper = cost,
+                costFormatted = SpellRankModel.FormatCopper(cost),
+            }
+        end
+    end
+    table_sort(spells, function(a, b)
+        if a.costCopper ~= b.costCopper then return a.costCopper > b.costCopper end
+        return a.spellID < b.spellID
+    end)
+    return {
+        level = lv,
+        count = #spells,
+        spells = spells,
+        totalCopper = totalCopper,
+        totalFormatted = SpellRankModel.FormatCopper(totalCopper),
+    }
+end
+
+function SpellRankModel.FormatLevelUpMessage(unlockInfo, resolveNameFn)
+    if type(unlockInfo) ~= "table" or (unlockInfo.count or 0) <= 0 then
+        return nil
+    end
+    local names = {}
+    local limit = (unlockInfo.count > 4) and 4 or unlockInfo.count
+    for i = 1, limit do
+        local sp = unlockInfo.spells[i]
+        local nm = (type(resolveNameFn) == "function") and resolveNameFn(sp.spellID) or nil
+        names[#names + 1] = (type(nm) == "string" and nm ~= "") and nm or ("#" .. tostring(sp.spellID))
+    end
+    local more = (unlockInfo.count > limit) and (" 외 " .. tostring(unlockInfo.count - limit) .. "건") or ""
+    local costStr = unlockInfo.totalFormatted and (" · 총 " .. unlockInfo.totalFormatted) or ""
+    return "Lv." .. tostring(unlockInfo.level) .. " 달성! 교관 신규 습득 스킬 "
+        .. tostring(unlockInfo.count) .. "개" .. costStr .. ": " .. table.concat(names, ", ") .. more
+end

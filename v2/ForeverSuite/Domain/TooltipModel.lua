@@ -64,6 +64,14 @@ function TooltipModel.BuildItemLines(itemID, sellPrice, stackCount, protectedSet
         }
     end
 
+    if type(opts) == "table" and type(opts.specUpgradeHint) == "table" and type(opts.specUpgradeHint.text) == "string" and opts.specUpgradeHint.text ~= "" then
+        lines[#lines + 1] = {
+            left = "전문화 평가",
+            right = opts.specUpgradeHint.text,
+            tone = opts.specUpgradeHint.tone or "GOLD",
+        }
+    end
+
     if idPart or pricePart then
         lines[#lines + 1] = {
             left = idPart and ("ForeverSuite ID: " .. idPart) or "ForeverSuite 상점가",
@@ -132,7 +140,7 @@ function TooltipModel.BuildItemLines(itemID, sellPrice, stackCount, protectedSet
         end
         if type(opts.altOwnedText) == "string" and opts.altOwnedText ~= "" then
             lines[#lines + 1] = {
-                left = "부캐 보유 (Syndicator)",
+                left = (type(opts.altOwnedLabel) == "string" and opts.altOwnedLabel ~= "") and opts.altOwnedLabel or "부캐 보유 (Syndicator)",
                 right = opts.altOwnedText,
                 tone = "GOLD",
             }

@@ -177,6 +177,40 @@ function SpellRankAuditModule:ComputeTrainingCostSummary(knownOverride)
     return summary
 end
 
+function SpellRankAuditModule:OnPlayerLevelUp(newLevel)
+    local lv = (type(newLevel) == "number" and newLevel > 0) and newLevel or ns.Api.GameAdapters.GetPlayerLevel()
+    if type(lv) ~= "number" or lv < 1 then return nil end
+    if not ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.LoadDataPack("ForeverSuite_Data_Atlas")
+    end
+    local pack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.training_prices
+    if type(pack) ~= "table" or type(pack.entries) ~= "table" or #pack.entries == 0 then
+        return nil
+    end
+    local cls = ns.Api.GameAdapters.GetPlayerClass()
+    local knownList = ns.Api.GameAdapters.ScanKnownSpellBookSpells()
+    local knownSet = {}
+    for _, sp in ipairs(knownList or {}) do
+        if type(sp.spellID) == "number" and sp.spellID > 0 then
+            knownSet[sp.spellID] = true
+        end
+    end
+    local unlockInfo = ns.Domain.SpellRankModel.GetNewlyUnlockedAtLevel(pack.entries, cls, lv, knownSet)
+    self.lastLevelUpUnlock = unlockInfo
+    if type(unlockInfo) == "table" and unlockInfo.count > 0 then
+        local msg = ns.Domain.SpellRankModel.FormatLevelUpMessage(unlockInfo, function(spellID)
+            if ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetSpellNameSafe) == "function" then
+                return ns.Api.GameAdapters.GetSpellNameSafe(spellID)
+            end
+            return nil
+        end)
+        if msg then
+            ns.Api.SafeAPI.Print(msg)
+        end
+    end
+    return unlockInfo
+end
+
 function SpellRankAuditModule:UpgradeSlot(entry)
     if type(entry) ~= "table" then return false, "INVALID_ARGS" end
     self.abortedByCombat = false

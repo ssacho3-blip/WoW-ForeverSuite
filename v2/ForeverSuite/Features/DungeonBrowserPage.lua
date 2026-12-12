@@ -1801,8 +1801,12 @@ function DungeonBrowserPage:RenderRight()
         end
 
     elseif self.activeTab == "report" then
+        local lockBadge = ""
+        if ns.Features and ns.Features.InstanceTrackerModule and type(ns.Features.InstanceTrackerModule.GetLockoutBadgeText) == "function" then
+            lockBadge = " · " .. tostring(ns.Features.InstanceTrackerModule:GetLockoutBadgeText())
+        end
         self.rightTitle:SetText("★ 던전 클리어 리포트 (시간 · XP/h · 보스 타임라인 · 골드)")
-        self.rightSub:SetText("던전 입장·보스 처치 시각·경험치·골드 변화 자동 기록")
+        self.rightSub:SetText("던전 입장·보스 처치 시각·경험치·골드 변화 자동 기록" .. lockBadge)
         local ledger = ns.Domain and ns.Domain.LedgerModel
         local fmtCopper = (ledger and type(ledger.FormatCopper) == "function")
             and ledger.FormatCopper

@@ -2,6 +2,31 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [7.0.0] - 2026-12-13
+
+### Ecosystem Benchmark Adoption Release (`A1 ~ A10`, 4 Waves · 77/77 Lua + 35/35 Rust Tests PASS)
+- **[A1] BiS → Auctionator 원클릭 경매 검색 & 제작 수익 계산기 (`Domain/CraftingProfitModel.lua` · `BiSBrowserPage` · `ProfessionPage`)**:
+  - `BiSBrowserPage` 상세 하단에 `경매 검색` 버튼 추가(BoE/거래 가능 장비만 Auctionator 쇼핑리스트 전송, 귀속 장비 Fail-Closed 차단).
+  - `ProfessionPage` 시세·수익 탭에 `제작수익` 모드 추가(Classic/Forever 핵심 24종 레시피, 경매장 수수료 5% 공제, 시세 누락·비정상 재료 Fail-Closed 및 `C_Secrets` 경계 필터링).
+- **[A2] 원클릭 소모품 바 & 중복 섭취 방지 잠금 (`Domain/ConsumablesModel.lua` · `Secure/ConsumablesBarFactory.lua` · `Features/ConsumablesBarHud.lua`)**:
+  - UIParent 직접 부모 6슬롯 `SecureActionButtonTemplate` 바(`/fs consumes [list]`), 활성 버프(잔여 > 5분) 자동 잠금(`ACTIVE_LOCKED` · 속성 해제 + 녹색 체크), 전투 중 `CombatQueue:RunOrDefer` OOC 지연 적용.
+- **[A3] 인던 5/시간 · 30/24시간 락아웃 카운터 & 러닝 리포트 (`Domain/InstanceLogModel.lua` · `Features/InstanceTrackerModule.lua` · `DungeonBrowserPage`)**:
+  - 5인 던전 슬라이딩 윈도우 1시간(5회)/24시간(30회) 카운터 + 50런 링 버퍼 저장(`/fs instances`), `DungeonBrowserPage` 리포트 탭 실시간 배지 연동, 임계 접근 시(4/5 · 25/30) 경고 알림.
+- **[A4] 퀘스트 지도 집중 필터 & 추적기 호버 하이라이트 (`Domain/WorldMapModel.lua` · `WorldMapOverlay` · `QuestTrackerView`)**:
+  - 단일 퀘스트 집중 필터(`/fs quest focus` · 상세 카드 `지도 집중` 버튼) 및 추적기 항목 마우스오버 시 월드맵 핀 실시간 강조(`priority=100, size=22`).
+- **[A5] 레벨업(Ding!) 신규 해금 스킬·교관 비용 자동 알림 (`Domain/SpellRankModel.lua` · `SpellRankAuditModule`)**:
+  - `PLAYER_LEVEL_UP` 시 현재 직업·레벨의 미습득 신규 스킬 목록과 총 상급자 훈련 비용 자동 안내.
+- **[A6] 27개 전문화 가중치 툴팁 업그레이드 평가 (`Domain/BiSBrowserModel.lua` · `TooltipModel` · `TooltipEnhanceModule`)**:
+  - 9직업×3전문화(27스펙) 가중치 기반 `▲ 전문화 +N% (등급)` 툴팁 표시(스탯 부재 시 Zero Fabricated Status `nil` 처리).
+- **[A7] 부캐 휴식 경험치(%) · 새 우편 대시보드 & 툴팁 부캐 보유량 (`Domain/AltInventoryModel.lua` · `Utilities/{Gdkp,Render}` · `TooltipEnhanceModule`)**:
+  - 오프라인 경과 시간 기반 휴식 경험치 추정(여관 5%/8h · 야외 5%/32h, 최대 150% 상한, Lv 60 `nil`), 새 우편 배지 및 Syndicator 미설치 시 자체 `altLedger` 기반 타 부캐 보유량 툴팁 표시(`requireOtherAlt`).
+- **[A8] 월드버프 쿨다운 타이머 (`Domain/WorldBuffModel.lua` · `Features/WorldBuffModule.lua` · `HomePage`)**:
+  - 오닉시아(6h)·네파리안(8h)·대족장(3h)·잔달라 외침 감지(`/fs wbuffs` · 홈 대시보드 요약), 인던/레이드 내부 보스 전투 외침 차단(`IN_INSTANCE`), `NovaWorldBuffs` 자동 양보.
+- **[A9] FarmHud Lite 채집 미니맵 오버레이 (`Features/FishingPoolRadar.lua`)**:
+  - 비전투 화면 중앙 반투명 미니맵 오버레이(`/fs farmhud`), 전투 진입(`PLAYER_REGEN_DISABLED`) 및 `FarmHud` 애드온 감지 시 원위치 자동 복원(`mouseEnabled=false`/`alpha=0` 무손실 스냅샷).
+- **[A10] 파티 클릭-캐스팅 & 인게임 1.60.1 패치노트 (`Domain/PartyGridModel.lua` · `Secure/PartyUnitButtonFactory.lua` · `PartyGridHud` · `HomePage`)**:
+  - 옵트인(기본 OFF) OOC 클릭-캐스팅(`/fs pg clickcast`, 좌클릭 타겟팅 절대 보호, `Clique`/`Clicked`/`Cell` 자동 양보) 및 홈 대시보드 패치노트 버튼(`/fs patch`).
+
 ## [6.20.1] - 2026-12-13
 
 ### BiS & ItemCatalog DB Quality Cleanup (`slotOnlyAcq 749->0`, `1,664` Sources Recovered, `764` Dummies Stripped)

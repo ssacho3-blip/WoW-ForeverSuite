@@ -907,3 +907,58 @@ function PartyUnitButtonFactory:RenderSlotVisual(slotIdx, visual, liveRaw)
     end
     return true
 end
+
+local function IsClickCastYielded()
+    local cAddOns = _G.C_AddOns
+    if type(cAddOns) == "table" and type(cAddOns.IsAddOnLoaded) == "function" then
+        local thirdParty = { "Clique", "Clicked", "Cell" }
+        for i = 1, #thirdParty do
+            local ok, loaded = pcall(cAddOns.IsAddOnLoaded, thirdParty[i])
+            if ok and loaded == true then
+                return true, thirdParty[i]
+            end
+        end
+    end
+    return false, nil
+end
+
+-- v7.0.0 (A10): Strictly OOC SecureUnitButton click-casting attribute binder.
+-- Yields automatically when Clique / Clicked / Cell is loaded; preserves Left-Click target & restores Right-Click togglemenu when cleared.
+function PartyUnitButtonFactory:ApplyClickCastBindings(bindings)
+    if type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() then
+        return false, "IN_COMBAT"
+    end
+    local yielded, owner = IsClickCastYielded()
+    if yielded then
+        return false, "YIELDED:" .. tostring(owner)
+    end
+    local validated = (ns.Domain and ns.Domain.PartyGridModel and type(ns.Domain.PartyGridModel.ValidateClickCastBindings) == "function")
+        and ns.Domain.PartyGridModel.ValidateClickCastBindings(bindings) or {}
+    if type(validated) ~= "table" then
+        validated = {}
+    end
+    local appliedCount = 0
+    for i = 1, MAX_SLOTS do
+        local btn = self.buttons[i]
+        if btn and type(btn.SetAttribute) == "function" then
+            if type(btn._fsClickCastKeys) == "table" then
+                for k = 1, #btn._fsClickCastKeys do
+                    pcall(btn.SetAttribute, btn, btn._fsClickCastKeys[k], nil)
+                end
+            end
+            btn._fsClickCastKeys = {}
+            -- Restore baseline Left=target, Right=togglemenu before applying custom bindings
+            pcall(btn.SetAttribute, btn, "type1", "target")
+            pcall(btn.SetAttribute, btn, "type2", "togglemenu")
+            for j = 1, #validated do
+                local b = validated[j]
+                pcall(btn.SetAttribute, btn, b.attrTypeKey, b.actionType)
+                pcall(btn.SetAttribute, btn, b.attrValKey, b.value)
+                btn._fsClickCastKeys[#btn._fsClickCastKeys + 1] = b.attrTypeKey
+                btn._fsClickCastKeys[#btn._fsClickCastKeys + 1] = b.attrValKey
+            end
+            appliedCount = appliedCount + 1
+        end
+    end
+    return true, #validated, appliedCount
+end

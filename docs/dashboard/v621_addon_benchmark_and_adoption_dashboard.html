@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ForeverSuite v6.20.1 — 주요 애드온 최신 동향 & 차용 기능 대시보드</title>
+<style>
+  :root {
+    --bg: #0c0f14;
+    --surface: #131820;
+    --surface-2: #19202b;
+    --border: #263040;
+    --border-strong: #364357;
+    --text: #e8eef6;
+    --text-muted: #93a1b5;
+    --text-dim: #6f7e94;
+    --gold: #d4af37;
+    --gold-soft: rgba(212, 175, 55, 0.14);
+    --green: #3fb950;
+    --green-soft: rgba(63, 185, 80, 0.14);
+    --blue: #58a6ff;
+    --blue-soft: rgba(88, 166, 255, 0.14);
+    --amber: #e3a008;
+    --amber-soft: rgba(227, 160, 8, 0.14);
+    --red: #f85149;
+    --red-soft: rgba(248, 81, 73, 0.14);
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Segoe UI", sans-serif;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 28px 24px 64px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    color: var(--gold);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    margin: 6px 0 0;
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .meta-pill strong { color: var(--text); }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 980px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .kpi-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .kpi-val {
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .kpi-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+  .c-gold { color: var(--gold); }
+  .c-green { color: var(--green); }
+  .c-blue { color: var(--blue); }
+
+  /* Nav Tabs */
+  .nav-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+  }
+  .nav-tab {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .nav-tab:hover { color: var(--text); background: var(--surface); }
+  .nav-tab.active {
+    background: var(--gold-soft);
+    color: var(--gold);
+    border-color: rgba(212, 175, 55, 0.45);
+  }
+
+  /* Filter Toolbar */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    background: var(--surface);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .chip:hover { border-color: var(--border-strong); color: var(--text); }
+  .chip.active {
+    background: var(--blue-soft);
+    border-color: rgba(88, 166, 255, 0.5);
+    color: var(--blue);
+  }
+  .search-input {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 12px;
+    color: var(--text);
+    font-size: 13px;
+    min-width: 240px;
+  }
+  .search-input:focus { outline: none; border-color: var(--blue); }
+
+  /* Panels */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Adoption Cards */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 900px) { .card-grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .card-title {
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0;
+  }
+  .card-source {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .b-p0 { background: var(--red-soft); color: #ff7b72; border: 1px solid rgba(248, 81, 73, 0.35); }
+  .b-p1 { background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(212, 175, 55, 0.38); }
+  .b-p2 { background: var(--blue-soft); color: var(--blue); border: 1px solid rgba(88, 166, 255, 0.35); }
+  .b-safe { background: var(--green-soft); color: var(--green); border: 1px solid rgba(63, 185, 80, 0.35); }
+  .b-warn { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(227, 160, 8, 0.35); }
+  .b-done { background: var(--green-soft); color: var(--green); border: 1px solid rgba(63, 185, 80, 0.4); }
+  .b-cat { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+
+  .card-desc {
+    font-size: 13.5px;
+    color: #cdd8e6;
+    margin: 0;
+  }
+  .blueprint {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 11px 13px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+  .blueprint div { margin-bottom: 4px; }
+  .blueprint div:last-child { margin-bottom: 0; }
+  .blueprint strong { color: var(--text); }
+  code {
+    background: #0b0e14;
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    color: #c9d8ec;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  /* Tables */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255, 255, 255, 0.018); }
+
+  /* Roadmap Waves */
+  .wave-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 900px) { .wave-grid { grid-template-columns: 1fr; } }
+  .wave {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+  .wave h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    color: var(--gold);
+  }
+  .wave ul {
+    margin: 8px 0 0 18px;
+    padding: 0;
+    font-size: 13.5px;
+    color: #cdd8e6;
+  }
+  .wave li { margin-bottom: 6px; }
+  .guard-box {
+    background: var(--surface);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+  }
+  .guard-box h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: var(--gold);
+  }
+  .guard-box ul {
+    margin: 0 0 0 18px;
+    padding: 0;
+    font-size: 13.5px;
+    color: var(--text-muted);
+  }
+  .guard-box li { margin-bottom: 6px; }
+  .empty-note {
+    text-align: center;
+    padding: 36px;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <div class="eyebrow">ForeverSuite v6.20.1 · Ecosystem Benchmark &amp; Adoption Strategy</div>
+      <h1>주요 WoW 애드온 최신 업데이트 &amp; 차용 기능 대시보드</h1>
+      <p class="subtitle">WoW Forever 1.60.1 (12.1 C_Secrets 엔진) 생태계 주요 애드온 14종 분석 · 이미 구현된 기능 제외 순수 차용 로드맵 10선</p>
+    </div>
+    <div class="meta-pill">
+      <span>기준일 <strong>2026-12-13</strong></span>
+      <span>·</span>
+      <span>현재 버전 <strong>v6.20.1</strong></span>
+      <span>·</span>
+      <span>테스트 <strong>73/73 PASS</strong></span>
+    </div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">현재 ForeverSuite 코드·DB</div>
+      <div class="kpi-val c-gold">156 Lua · 65.5K행</div>
+      <div class="kpi-sub">45 Domain · 54 Feature · 11 Bridge</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">벤치마크 조사 애드온</div>
+      <div class="kpi-val c-blue">14개 주요 애드온</div>
+      <div class="kpi-sub">Questie · Nova · Baganator · Cell 등</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">v6.16~v6.20.1 선반영 완료</div>
+      <div class="kpi-val c-green">12개 핵심 기능</div>
+      <div class="kpi-sub">치유예측·T1레이드·골드파밍·BiS 4,016</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">신규 차용 후보 (P0 · P1 · P2)</div>
+      <div class="kpi-val">10개 기능</div>
+      <div class="kpi-sub">P0 3개 · P1 4개 · P2 3개</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">12.1 C_Secrets 안전성</div>
+      <div class="kpi-val c-green">9/10 완전 안전</div>
+      <div class="kpi-sub">1건(FarmHud) CombatQueue 가드</div>
+    </div>
+  </section>
+
+  <nav class="nav-tabs" id="mainTabs">
+    <button class="nav-tab active" data-tab="adopt">1. 차용 추천 기능 10선 (로드맵)</button>
+    <button class="nav-tab" data-tab="addons">2. 주요 애드온 14종 최신 동향</button>
+    <button class="nav-tab" data-tab="done">3. 이미 반영 완료 (v6.16 ~ v6.20.1)</button>
+    <button class="nav-tab" data-tab="waves">4. v6.21 ~ v7.0 개발 웨이브 &amp; 12.1 가드레일</button>
+  </nav>
+
+  <!-- PANEL 1: ADOPTION CANDIDATES -->
+  <section id="panel-adopt" class="panel active">
+    <div class="toolbar">
+      <div class="filter-group" id="adoptPriorityFilters">
+        <button class="chip active" data-prio="all">전체 (10)</button>
+        <button class="chip" data-prio="P0">P0 즉시 차용 (3)</button>
+        <button class="chip" data-prio="P1">P1 차기 마일스톤 (4)</button>
+        <button class="chip" data-prio="P2">P2 중장기 검토 (3)</button>
+      </div>
+      <div class="filter-group" id="adoptCatFilters">
+        <button class="chip active" data-cat="all">모든 분야</button>
+        <button class="chip" data-cat="경제·제작">경제·제작</button>
+        <button class="chip" data-cat="전투·레이드">전투·레이드</button>
+        <button class="chip" data-cat="퀘스트·지도">퀘스트·지도</button>
+        <button class="chip" data-cat="육성·QoL">육성·QoL</button>
+      </div>
+      <input type="text" id="adoptSearch" class="search-input" placeholder="기능명·애드온·모듈 검색..." />
+    </div>
+    <div class="card-grid" id="adoptGrid"></div>
+  </section>
+
+  <!-- PANEL 2: MAJOR ADDONS UPDATES -->
+  <section id="panel-addons" class="panel">
+    <div class="toolbar">
+      <div class="filter-group" id="addonCatFilters">
+        <button class="chip active" data-acat="all">전체 (14)</button>
+        <button class="chip" data-acat="퀘스트·레벨링">퀘스트·레벨링</button>
+        <button class="chip" data-acat="경제·가방·장비">경제·가방·장비</button>
+        <button class="chip" data-acat="전투·파티·이름표">전투·파티·이름표</button>
+        <button class="chip" data-acat="레이드·수집·QoL">레이드·수집·QoL</button>
+      </div>
+      <input type="text" id="addonSearch" class="search-input" placeholder="애드온명·업데이트 내용 검색..." />
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:170px;">애드온 (최신 동향)</th>
+            <th style="width:110px;">분류</th>
+            <th>2025 ~ 2026.12 주요 업데이트 내용</th>
+            <th style="width:240px;">ForeverSuite 현황 &amp; 차용 방향</th>
+          </tr>
+        </thead>
+        <tbody id="addonTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- PANEL 3: ALREADY SHIPPED -->
+  <section id="panel-done" class="panel">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:95px;">반영 버전</th>
+            <th style="width:220px;">구현 완료 기능</th>
+            <th style="width:180px;">벤치마크 원본</th>
+            <th>ForeverSuite 내 실제 구현 모듈 &amp; 검증 상태</th>
+          </tr>
+        </thead>
+        <tbody id="doneTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- PANEL 4: WAVES & GUARDRAILS -->
+  <section id="panel-waves" class="panel">
+    <div class="wave-grid">
+      <div class="wave">
+        <h3>Wave 1 · v6.21.0 — 경제 완성 &amp; 소모품 편의 (P0)</h3>
+        <div class="subtitle" style="margin-top:0;">기존 v6.18~v6.20 인프라(Auctionator·BiS·제작 DB)를 100% 재활용해 체감 효용 극대화</div>
+        <ul>
+          <li><strong>A1. BiS → 경매장 원클릭 검색 + 제작 마진 계산기</strong>: <code>BiSBrowserPage</code>에서 <code>경매 O</code> 아이템 클릭 시 Auctionator 검색 연동, <code>ProfessionPage</code>에서 재료 원가 vs 완제품 경매가 순이익(골드/%) 표시</li>
+          <li><strong>A2. 원클릭 소모품 보안 바 + 중복 섭취 방지 + 레벨별 소모품 추천</strong>: 음식/비약/영약/오일/독 활성 시 회색+체크 잠금, 만료 5분 전 재활성화</li>
+          <li><strong>A5. 레벨업("딩!") 신규 습득 스킬·비용 자동 알림</strong>: 이미 보유한 <code>training_spells(1,443)</code>·<code>training_prices(1,401)</code> DB 직결 (초고효율)</li>
+        </ul>
+      </div>
+      <div class="wave">
+        <h3>Wave 2 · v6.22.0 — 인던 정산 &amp; 퀘스트 지도 UX (P0~P1)</h3>
+        <div class="subtitle" style="margin-top:0;">던전 파밍·퀘스트 동선 스트레스 제거</div>
+        <ul>
+          <li><strong>A3. 인던 5회/시간 · 30회/일 락아웃 &amp; 1회 정산 리포트</strong>: 입장/퇴장 자동 계측(소요시간·골드·XP·평판·처치 수), 50회 링버퍼 캡</li>
+          <li><strong>A4. 포커스 퀘스트 지도 필터 + 추적기 Hover→핀 강조 + 퀘스트 시작템 효과음</strong>: <code>Questie v12.19</code> 최신 UX를 자체 Zero-Taint <code>QuestTrackerView</code>에 내재화</li>
+        </ul>
+      </div>
+      <div class="wave">
+        <h3>Wave 3 · v6.23.0 — 전문화 스탯 평가 &amp; 부캐 자산 허브 (P1)</h3>
+        <div class="subtitle" style="margin-top:0;">다캐릭·장비 교체 의사결정 자동화</div>
+        <ul>
+          <li><strong>A6. 27전문화 가중치 툴팁 업그레이드 점수(+N%)</strong>: 단순 iLvl 차이를 넘어 내 전문화 스탯 가중치 기반 실제 업그레이드율 표시</li>
+          <li><strong>A7. 계정 전 부캐 통합 인벤토리·우편·휴식 XP 대시보드</strong>: 기존 <code>AltInventoryModel</code> + <code>Syndicator</code> 브리지 결합, 툴팁에 부캐 보유량 표시</li>
+        </ul>
+      </div>
+      <div class="wave">
+        <h3>Wave 4 · v7.0.0 — 레이드 클릭캐스트 · 월드버프 · FarmHud (P2)</h3>
+        <div class="subtitle" style="margin-top:0;">엔드게임 레이드 &amp; 채집 최종 완성</div>
+        <ul>
+          <li><strong>A8. 월드 버프(오닉·네파·잔달라·대족장) 타이머</strong>: NPC 외침 기반 쿨다운 카운트다운</li>
+          <li><strong>A9. 채집·낚시 중앙 반투명 미니맵 오버레이(FarmHud 라이트)</strong>: 전투 진입 시 <code>CombatQueue</code> 자동 원복</li>
+          <li><strong>A10. 파티 프레임 클릭-캐스팅 바인딩 &amp; 인게임 패치노트 뷰어</strong>: 비전투 <code>SecureUnitButton</code> 속성 바인딩 전용</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="guard-box">
+      <h3>WoW 12.1 C_Secrets &amp; ForeverSuite 아키텍처 불변 가드레일</h3>
+      <ul>
+        <li><strong>전투 중 Secure 프레임 변이 0건</strong>: 클릭-캐스팅·소모품 <code>SecureActionButton</code>·FarmHud 미니맵 앵커 변경은 반드시 비전투(<code>InCombatLockdown() == false</code>)에서만 수행하고, 전투 중 요청은 <code>CombatQueue</code>로 지연 처리한다.</li>
+        <li><strong>Zero Fabricated Status &amp; Fail-Closed</strong>: 제작 수익률은 재료 1개라도 경매가가 미스캔이면 <code>"일부 재료 시세 미확인"</code>으로 정직 표기하고 <code>0c</code> 원가를 절대 날조하지 않는다.</li>
+        <li><strong>라이선스 &amp; 공존 핸드셰이크</strong>: <code>All Rights Reserved</code> 애드온(<code>RareScanner</code> 등)의 DB 추출을 영구 금지하며, <code>Syndicator</code>·<code>Auctionator</code>·<code>Platynator</code>·<code>RareScanner</code>·<code>Details!</code> 설치 시 중복 렌더 자동 양보(<code>YIELDED</code>) 원칙을 유지한다.</li>
+        <li><strong>SavedVariables 링버퍼 상한</strong>: 인던 정산 로그(최대 50회)·세션 GPH(최대 30회)·부캐 스냅샷 모두 상한선을 강제해 로딩 지연을 원천 차단한다.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+const ADOPT_ITEMS = [
+  {
+    id: "A1",
+    prio: "P0",
+    cat: "경제·제작",
+    title: "BiS → 경매장 원클릭 검색 + 제작 마진(수익률) 계산기",
+    source: "Auctionator · Midas · Waylaid Auction Helper",
+    safety: "100% 안전 (비전투)",
+    safetyClass: "b-safe",
+    effort: "Track M (중간)",
+    desc: "v6.19~v6.20.1에서 4,016개 BiS 중 [제작] 979건·[경매 O] 품목을 완벽 분류했습니다. 여기에 ① BiS 상세 카드의 [경매장 검색] 버튼(Auctionator 검색창 즉시 조회/쇼핑 리스트 추가)과 ② 전문기술 탭에서 '재료 원가 합계 vs 완제품 경매가' 순이익·마진율을 자동 계산해 주는 기능을 더하면 골드 파밍과 장비 구매가 하나로 연결됩니다.",
+    domain: "Domain/CraftingProfitModel.lua (재료 원가 미스캔 시 Fail-Closed '시세 불완전' 표기)",
+    ui: "Features/BiSBrowserPage.lua (경매 검색 CTA) · Features/ProfessionPage.lua (제작 수익 정렬)",
+    prereq: "이미 보유한 professions(2,541) · prof_materials(430) · Bridges/Auctionator 즉시 재활용"
+  },
+  {
+    id: "A2",
+    prio: "P0",
+    cat: "전투·레이드",
+    title: "원클릭 소모품 보안 바 (중복 섭취 방지) + 레벨별 추천 소모품",
+    source: "Nova Consumes Helper · Forever Leveling Guide v5.07",
+    safety: "100% 안전 (비전투 Secure 바인딩)",
+    safetyClass: "b-safe",
+    effort: "Track M (중간)",
+    desc: "WoW Forever 1.60.1에서 음식·물약 효과가 +25% 상향되고 야외 몹 피해가 +20% 늘어나 소모품 관리가 필수입니다. 가방 속 음식·비약·영약·무기 오일·독을 1줄 보안 버튼 바에 자동 배치하고, 이미 버프가 켜져 있으면 녹색 체크+회색 처리로 실수 중복 섭취를 막고, 만료 5분 전에 자동 점등합니다.",
+    domain: "Domain/ConsumablesModel.lua (레벨·직업별 추천 소모품 매핑 + 중복 방지 상태 머신)",
+    ui: "Secure/ConsumablesBarFactory.lua + Features/ConsumablesBarHud.lua (비전투 버튼 갱신)",
+    prereq: "C_UnitAuras 읽기 전용(만료/활성 감지) + CombatQueue 전투 종료 후 바 갱신"
+  },
+  {
+    id: "A3",
+    prio: "P0",
+    cat: "경제·제작",
+    title: "인던 5회/시간 · 30회/일 락아웃 카운터 & 1회 파밍 정산 리포트",
+    source: "Nova Instance Tracker",
+    safety: "100% 안전 (존 전환 이벤트)",
+    safetyClass: "b-safe",
+    effort: "Track M (중간)",
+    desc: "앵벌·버스·던전 반복 파밍 시 가장 불편한 시간당 5회 / 24시간 30회 인던 제한을 계정 전 캐릭터 기준으로 자동 카운트하고, 인던을 나올 때마다 소요 시간·획득 골드·아이템 시세 합계·경험치·평판을 1줄 리포트로 기록합니다.",
+    domain: "Domain/InstanceLogModel.lua (5/hr · 30/24h 슬라이딩 윈도우 + 50회 링버퍼 상한)",
+    ui: "Features/DungeonBrowserPage.lua (상단 락아웃 배지) · Features/LedgerPage.lua (인던 정산 탭)",
+    prereq: "LedgerModel GPH 계산기 및 Auctionator 브리지 연동"
+  },
+  {
+    id: "A4",
+    prio: "P1",
+    cat: "퀘스트·지도",
+    title: "포커스 퀘스트 지도 핀 필터 + 추적기 Hover 강조 + 퀘스트 시작템 알림음",
+    source: "Questie v12.18 ~ v12.19",
+    safety: "100% 안전 (자체 프레임)",
+    safetyClass: "b-safe",
+    effort: "Track M (중간)",
+    desc: "지도가 퀘스트 핀으로 가득 차 복잡할 때, 추적기에서 특정 퀘스트를 클릭(포커스)하면 지도·미니맵에 해당 퀘스트 목표 핀만 깔끔하게 남기고, 추적기 항목에 마우스를 올리면 지도의 해당 핀이 즉시 강조됩니다. 또한 가방에 퀘스트 시작 아이템을 루팅하면 즉시 효과음+토스트로 알려줍니다.",
+    domain: "Domain/QuestTrackerModel.lua (focusedQuestID 상태) · Domain/WorldMapModel.lua (핀 필터)",
+    ui: "Features/QuestTrackerView.lua (Hover 콜백) · Features/WorldMapOverlay.lua · QuestExtraModule.lua",
+    prereq: "이미 보유한 bag_quest_items(647) · map_quest_starts(3,708) DB 직결"
+  },
+  {
+    id: "A5",
+    prio: "P1",
+    cat: "육성·QoL",
+    title: "레벨업('딩!') 순간 신규 습득 가능 스킬 · 등급 · 필요 골드 자동 안내",
+    source: "What's Training?",
+    safety: "100% 안전 (정적 DB 조회)",
+    safetyClass: "b-safe",
+    effort: "Track S~M (초고효율)",
+    desc: "레벨업할 때마다 마을 직업 교관에게 가야 할지 고민할 필요 없이, 방금 해금된 신규 스킬/상위 등급 목록과 총 훈련 비용(골드)을 채팅·알림 카드로 즉시 보여주고, 클릭 시 가장 가까운 교관으로 `/way` 3D 화살표를 띄웁니다.",
+    domain: "Domain/SpellRankModel.lua (GetNewlyUnlockedSpells(class, newLevel, knownSpells))",
+    ui: "Features/SpellRankAuditModule.lua (PLAYER_LEVEL_UP 이벤트 구독 + 토스트)",
+    prereq: "이미 DB에 training_spells(1,443) · training_prices(1,401) · prof_trainers(237) 완비!"
+  },
+  {
+    id: "A6",
+    prio: "P1",
+    cat: "전투·레이드",
+    title: "27개 전문화 가중치 기반 툴팁 업그레이드 점수(+N%) & BiS 매칭 배지",
+    source: "GearSetImprover Forever · Forever Leveling BiS",
+    safety: "100% 안전 (비전투 비교)",
+    safetyClass: "b-safe",
+    effort: "Track M (중간)",
+    desc: "현재 툴팁 업그레이드 표시는 단순 iLvl 비교 중심입니다. 클래식/포에버에서는 iLvl이 낮아도 적중·치명타·주문력이 붙은 장비가 훨씬 좋은 경우가 많으므로, BiSBrowserModel의 전문화별 스탯 가중치를 툴팁에도 통합해 '▲ 분노 전사 +14% 업그레이드 (Lv.38 BiS)'처럼 정확히 판별해 줍니다.",
+    domain: "Domain/BiSBrowserModel.lua (ScoreItemForSpec 확장) · Domain/TooltipModel.lua",
+    ui: "Features/TooltipEnhanceModule.lua (기존 iLvl 줄에 전문화 점수 합산 표시)",
+    prereq: "이미 구축된 BiS 4,016개 + ROLE_STAT_WEIGHTS + GetEquippedItemInfoMap 재활용"
+  },
+  {
+    id: "A7",
+    prio: "P1",
+    cat: "육성·QoL",
+    title: "계정 전 부캐 통합 인벤토리 · 우편 · 휴식 XP 자산 대시보드",
+    source: "Syndicator · Baganator · Nova Instance Tracker",
+    safety: "100% 안전 (스냅샷 저장)",
+    safetyClass: "b-safe",
+    effort: "Track M (중간)",
+    desc: "이미 구현된 AltInventoryModel과 Syndicator 브리지를 통합 UI로 끌어올려, 어느 부캐 가방/은행/우편에 어떤 재료·골드·휴식 경험치(150% 풀충전 여부)가 있는지 한 화면에서 검색하고 아이템 툴팁에도 부캐 보유 수량을 표시합니다.",
+    domain: "Domain/AltInventoryModel.lua (휴식 XP 감쇠 계산 · 통합 검색 인덱스)",
+    ui: "Features/CharacterDockPanel.lua (부캐 자산 탭) · Features/TooltipEnhanceModule.lua",
+    prereq: "Bridges/Syndicator.lua 설치 시 실시간 위임, 미설치 시 자체 SavedVariables 스냅샷"
+  },
+  {
+    id: "A8",
+    prio: "P2",
+    cat: "전투·레이드",
+    title: "월드 버프(오닉시아·네파리안·잔달라·대족장) 타이머 & 쿨다운 경고",
+    source: "Nova World Buffs",
+    safety: "100% 안전 (NPC 외침 구독)",
+    safetyClass: "b-safe",
+    effort: "Track M (중간)",
+    desc: "대도시 NPC 외침(CHAT_MSG_MONSTER_YELL)과 본인 버프 획득 시점을 감지해 월드 버프 드랍 쿨다운·잔여 시간·다음 가능 시각을 StatusPill/HomePage에 표시하고, 버프 드랍 직전(10초 전) 알림음을 제공합니다.",
+    domain: "Domain/WorldBuffModel.lua (오닉/네파/잔달라/대족장 쿨다운 타이머 상태)",
+    ui: "Features/StatusPillHud.lua · Features/HomePage.lua (월드 버프 카드)",
+    prereq: "NovaWorldBuffs 설치 감지 시 자동 양보(YIELDED) 공존 원칙 적용"
+  },
+  {
+    id: "A9",
+    prio: "P2",
+    cat: "퀘스트·지도",
+    title: "채집·낚시 화면 중앙 반투명 미니맵 오버레이 (FarmHud 라이트)",
+    source: "FarmHud · GatherMate2",
+    safety: "주의 (비전투 CombatQueue 필수)",
+    safetyClass: "b-warn",
+    effort: "Track M (중간)",
+    desc: "약초·채광·어군 투어 중 우상단 미니맵을 계속 쳐다보지 않도록 단축키 1번으로 미니맵을 화면 중앙에 반투명 확대 배치합니다. 전투 진입 시 즉시 원래 위치로 안전하게 복원(CombatQueue)해 Zero-Taint를 보장합니다.",
+    domain: "Domain/FishingPoolModel.lua (오버레이 토글 상태 및 투어 연동)",
+    ui: "Features/FishingPoolRadar.lua (Minimap 비전투 Reparent/Scale + 원복 가드)",
+    prereq: "FarmHud 설치 감지 시 자동 양보 · 전투 중 앵커 변경 절대 금지"
+  },
+  {
+    id: "A10",
+    prio: "P2",
+    cat: "전투·레이드",
+    title: "파티 프레임 클릭-캐스팅 바인딩 & 인게임 패치노트·핫픽스 뷰어",
+    source: "Cell · DandersFrames · Patch Notes Forever",
+    safety: "100% 안전 (비전투 속성 바인딩)",
+    safetyClass: "b-safe",
+    effort: "Track L (대형)",
+    desc: "① PartyGridHud의 SecureUnitButton에 비전투 시 '우클릭=소생 / Shift+좌클릭=마법 무효화' 같은 1클릭 힐·해제 바인딩을 설정할 수 있게 하고, ② HomePage에 WoW Forever 1.60.1 주간 핫픽스·직업 변경사항을 정리해 보는 미니 패치노트 카드를 추가합니다.",
+    domain: "Domain/PartyGridModel.lua (클릭-캐스트 바인딩 스키마 검증) · Pack_balance_1601 확장",
+    ui: "Secure/PartyUnitButtonFactory.lua (SetAttribute 비전투 바인딩) · Features/HomePage.lua",
+    prereq: "Cell / Clicked / Clique 설치 시 자동 양보 · Secure 6-Layer AST 게이트 통과 필수"
+  }
+];
+
+const ADDON_UPDATES = [
+  {
+    name: "Questie",
+    ver: "v12.18 ~ v12.19 + QuestieDB",
+    cat: "퀘스트·레벨링",
+    updates: "방대한 DB를 별도 애드온 QuestieDB로 분리해 메모리/로딩 대폭 개선. 포커스 퀘스트 지도 핀 필터링, 추적기 Hover→지도 핀 하이라이트, 지역/퀘스트 독립 정렬, 퀘스트 시작 아이템 루팅 알림음, WoW Forever 지원 및 QuestieTrace 좌표 수집기 추가.",
+    status: "일부 구현 · 차용(A4)",
+    statusClass: "b-p1",
+    note: "지역/퀘스트 독립 정렬은 v6.16.1 반영 완료. 포커스 필터·Hover 강조·시작템 알림음은 A4로 차용 추천."
+  },
+  {
+    name: "Forever Leveling Guide",
+    ver: "v5.07 (1.60.1.71309)",
+    cat: "퀘스트·레벨링",
+    updates: "WoW Forever 전용 1~60 얼라/호드 최적 루트, 직업별 특성 순서·딜사이클·던전 저널 제공. 최신 빌드에서 레벨별 음식·비약·오일 최적 구성을 안내하는 소모품 탭(/wowf consumables) 신설.",
+    status: "신규 차용(A2)",
+    statusClass: "b-p0",
+    note: "레벨/직업별 추천 소모품 데이터를 A2(원클릭 소모품 바)에 통합 차용."
+  },
+  {
+    name: "What's Training?",
+    ver: "Classic / Forever 2026",
+    cat: "퀘스트·레벨링",
+    updates: "레벨업('딩!') 순간 현재 레벨에 새로 배울 수 있는 직업 스킬·상위 등급과 교관 훈련 비용을 즉시 안내해 불필요한 대도시 왕복을 제거.",
+    status: "신규 차용(A5)",
+    statusClass: "b-p1",
+    note: "ForeverSuite에 이미 training_spells(1,443)·training_prices(1,401) DB가 있어 최소 코드로 구현 가능."
+  },
+  {
+    name: "DialogueUI",
+    ver: "1.60.1 호환",
+    cat: "퀘스트·레벨링",
+    updates: "구형 NPC 대화/퀘스트 창을 모던 액션 RPG 스타일 UI로 전면 개편. 스페이스바 수락/진행 및 카메라 포커스 지원.",
+    status: "공존 브리지 완료",
+    statusClass: "b-done",
+    note: "Bridges/DialogueUI.lua 이미 구축 완료(자동 퀘스트 수락과 충돌 방지 공존)."
+  },
+  {
+    name: "Auctionator + Midas / Waylaid",
+    ver: "Auctionator-358+ / 2026",
+    cat: "경제·가방·장비",
+    updates: "초경량 매수/매도/언더컷 및 툴팁 시세. 2026년 WoW Forever에서는 Midas(경매장 수익 픽 분석)·Waylaid Auction Helper(보급품 최저가 계산)·제작 마진 계산 수요가 급증.",
+    status: "브리지 보유 · 확장(A1)",
+    statusClass: "b-p0",
+    note: "v6.18.0 어종/재료 시세 랭킹·골드 파밍 반영 완료. BiS→경매 검색 + 제작 마진 계산기(A1) 차용 추천."
+  },
+  {
+    name: "Baganator + Syndicator",
+    ver: "Baganator-871 / Syndicator-294",
+    cat: "경제·가방·장비",
+    updates: "카테고리 뷰 초고속 가방 UI + Syndicator 엔진으로 계정 전 부캐 가방/은행/우편/경매장 통합 검색(/syns), 툴팁 부캐 보유량, 원클릭 대량 이동(Transfer) 제공.",
+    status: "브리지 보유 · 확장(A7)",
+    statusClass: "b-p1",
+    note: "Baganator/Syndicator 브리지 보유 중. 부캐 자산/휴식XP 통합 대시보드(A7)로 고도화 추천."
+  },
+  {
+    name: "Forever Leveling BiS / GearSetImprover",
+    ver: "1.60.1 (2026)",
+    cat: "경제·가방·장비",
+    updates: "27개 전문화별 레벨 마일스톤(10~60) 스탯 가중치를 적용해 장비 업그레이드율(+N%)을 자동 강조하며 Forever 커스텀 스탯·세트 보너스 반영.",
+    status: "핵심 구현 · 확장(A6)",
+    statusClass: "b-p1",
+    note: "v6.19~6.20.1에서 BiS 4,016종·직업/레벨 맞춤·퀘템/경매 체크 완성. 툴팁 전문화 점수(A6) 보강 추천."
+  },
+  {
+    name: "DandersFrames / Cell",
+    ver: "DandersFrames v6.2.0 / Cell r279",
+    cat: "전투·파티·이름표",
+    updates: "12.1 C_Secrets 완전 대응: UnitHealPredictionCalculator 수신 치유·보호막 예측, 해제 유형별 디버프 테두리, 변신 시 마나바 고정, Forever 전용 펫 행복도, 클릭-캐스팅 바인딩.",
+    status: "대부분 구현 · 확장(A10)",
+    statusClass: "b-p2",
+    note: "치유 예측·변신 마나 고정·펫 행복도는 v6.16~6.17 구현 완료. 클릭-캐스팅(A10)만 차기 검토."
+  },
+  {
+    name: "Platynator / Plater",
+    ver: "Platynator-552 / Plater-v664",
+    cat: "전투·파티·이름표",
+    updates: "12.1 고성능 이름표, 전문화별 주문 ID 오라 필터, 차단 시전바 강조 및 위협 수준 색상 전환. FPS 최적화 중심으로 Platynator 점유율 급상승.",
+    status: "공존 브리지 완료",
+    statusClass: "b-done",
+    note: "Bridges/Platynator.lua 공존 브리지 유지(이름표 전문 애드온 영역은 과잉 중복 없이 공존 최적)."
+  },
+  {
+    name: "Details! / C_DamageMeter / C_CooldownViewer",
+    ver: "12.1 네이티브 엔진 세대",
+    cat: "전투·파티·이름표",
+    updates: "12.1 전투 CLEU 난독화로 구형 WeakAuras·구형 Details 제약 확대 → 블리자드 네이티브 C_DamageMeter · C_CooldownViewer · C_EncounterTimeline 기반 초경량 애드온이 표준화.",
+    status: "브리지 3종 완료",
+    statusClass: "b-done",
+    note: "v6.17.0에서 3종 네이티브 브리지(DamageMeter·CooldownViewer·EncounterTimeline) 및 v6.17.5 C_Secrets HUD 완료."
+  },
+  {
+    name: "Nova Consumes Helper",
+    ver: "Classic / Forever 2026",
+    cat: "레이드·수집·QoL",
+    updates: "레이드·던전용 원클릭 소모품 핫바. 이미 적용된 버프는 녹색 체크+비활성 처리로 중복 섭취(골드 낭비) 방지, 만료 임박 시 자동 재활성화·경보.",
+    status: "신규 차용(A2)",
+    statusClass: "b-p0",
+    note: "Forever 1.60.1 소모품 +25% 환경에서 체감 효용 최상 — P0 최우선 차용 추천."
+  },
+  {
+    name: "Nova Instance Tracker / World Buffs",
+    ver: "2026 활발 유지보수",
+    cat: "레이드·수집·QoL",
+    updates: "계정 전 부캐 인던 5회/시간 · 30회/일 락아웃, 인던 1회 골드/XP/평판 정산 로그, 휴식 XP 추적, 오닉·네파·잔달라·대족장 월드 버프 드랍 타이머.",
+    status: "신규 차용(A3 · A8)",
+    statusClass: "b-p0",
+    note: "인던 락아웃·정산 리포트(A3)를 P0로, 월드 버프 타이머(A8)를 P2로 단계적 차용."
+  },
+  {
+    name: "RareScanner / GatherMate2 / FarmHud",
+    ver: "RS 1.60.1.18+ / 2026",
+    cat: "레이드·수집·QoL",
+    updates: "RareScanner는 최단 경로(/rs route)·Soft Target·ilvl 업그레이드 화살표 추가(All Rights Reserved). FarmHud는 화면 중앙 반투명 채집 미니맵 오버레이로 약초/채광/어군 효율 극대화.",
+    status: "RS 브리지 완료 · FarmHud(A9)",
+    statusClass: "b-p2",
+    note: "RareScanner 라이선스 준수 공존 브리지 완료(v6.16.1). 중앙 채집 오버레이(A9)는 P2 검토."
+  },
+  {
+    name: "Leatrix Plus / Patch Notes Forever / GodJohnson",
+    ver: "1.60.1 / GJ 6.12+",
+    cat: "레이드·수집·QoL",
+    updates: "Leatrix Plus는 1.15.9/1.60.1 EditMode 호환 종합 QoL 유지. Patch Notes Forever(/pn)는 주간 핫픽스 인게임 열람 제공. GodJohnson은 KR 올인원 퀘스트·던전·툴팁 메타 제공.",
+    status: "대부분 내재화 · 패치뷰어(A10)",
+    statusClass: "b-done",
+    note: "자동수리·잡템·빠른루팅·GJ 6.12 DB2(65,457행) 및 툴팁 메타 4종 이미 내재화 완료."
+  }
+];
+
+const ALREADY_DONE = [
+  { ver: "v6.20.1", feat: "BiS 오분류 749건 정화 · 1,664건 출처 복원 · 도감 더미 764건 제거", src: "DB 품질 전수 감사", mod: "tools/fsx/src/gj_compiler.rs · Test 72 (72 assertions) · 65,457행 감사 0오류" },
+  { ver: "v6.20.0", feat: "BiS 내 직업·내 레벨 자동 맞춤 기본 ON + Lv 40 판금/사슬 해금 + 실시간 DBC", src: "Forever Leveling BiS", mod: "Domain/BiSBrowserModel.lua · Features/BiSBrowserPage.lua · Test 73 (2,591 assertions)" },
+  { ver: "v6.19.0", feat: "DB2 도감 22,587 · BiS 4,016 확장 + 퀘템/드랍/제작/상인 & 경매 O·X·? 체크", src: "AtlasLoot · Auctionator", mod: "Api/Adapters/Item.lua(GetItemBindTypeSafe) · BiSBrowserModel · BiSBrowserPage" },
+  { ver: "v6.18.0", feat: "레벨별 '골드 파밍' 전용 페이지(/fs gold) + 비싼 물고기·재료 시세 랭킹 + 탈것 목표", src: "Auctionator · Gold Guides", mod: "Domain/GoldGuideModel.lua · MarketRankModel.lua · Features/GoldGuidePage.lua · Test 70~71" },
+  { ver: "v6.17.5", feat: "12.1 C_Secrets 전투 쿨기/단기버프 네이티브 카운트다운(0% idle CPU) & 힐러 사거리", src: "Coolinator · RangeDisplay", mod: "Api/Adapters/Spell.lua · Features/ProcCooldownHud.lua · CombatHudPack.lua · Test 68~69" },
+  { ver: "v6.17.0", feat: "12.1 네이티브 브리지 3종(DamageMeter·CooldownViewer·EncounterTimeline) + 펫 행복도 + 토템바", src: "DandersFrames · ForeverTotems", mod: "Bridges/{DamageMeter,CooldownViewer,EncounterTimeline}Bridge.lua · Test 66~67" },
+  { ver: "v6.16.1", feat: "실시간 GPH 미터 · 툴팁 iLvl 업그레이드 화살표 · 퀘스트 지역/정렬 분리 · 침낭 위젯 · RS 브리지", src: "Questie v12.18 · GPH · Snuggies · RareScanner", mod: "LedgerModel · TooltipModel · QuestTrackerModel · Bridges/RareScanner.lua · Test 65" },
+  { ver: "v6.16.0", feat: "Tier 1 신규 레이드(Barrow Deeps·Hyjal Summit·Onyxia) + 12.1 치유예측바 + 변신 마나 고정", src: "DandersFrames v6.2 · Cell", mod: "Pack_raid_t1_forever_01.lua · Pack_balance_1601.lua · PartyGridHud.lua · Test 64" }
+];
+
+let adoptPrio = "all", adoptCat = "all", adoptQuery = "";
+let addonCat = "all", addonQuery = "";
+
+function renderAdopt() {
+  const grid = document.getElementById("adoptGrid");
+  const q = adoptQuery.trim().toLowerCase();
+  const list = ADOPT_ITEMS.filter(x => {
+    if (adoptPrio !== "all" && x.prio !== adoptPrio) return false;
+    if (adoptCat !== "all" && x.cat !== adoptCat) return false;
+    if (q && !(x.title + " " + x.source + " " + x.desc + " " + x.domain + " " + x.ui).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty-note" style="grid-column:1/-1;">조건에 맞는 차용 후보 기능이 없습니다. 필터를 초기화해 보세요.</div>';
+    return;
+  }
+  grid.innerHTML = list.map(x => {
+    const pCls = x.prio === "P0" ? "b-p0" : (x.prio === "P1" ? "b-p1" : "b-p2");
+    return `
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">[${x.id}] ${x.title}</h3>
+            <div class="card-source">벤치마크: ${x.source} · 규모: ${x.effort}</div>
+          </div>
+          <div class="badges">
+            <span class="badge ${pCls}">${x.prio}</span>
+            <span class="badge b-cat">${x.cat}</span>
+            <span class="badge ${x.safetyClass}">${x.safety}</span>
+          </div>
+        </div>
+        <p class="card-desc">${x.desc}</p>
+        <div class="blueprint">
+          <div><strong>Domain 설계:</strong> <code>${x.domain}</code></div>
+          <div><strong>UI / Adapter:</strong> <code>${x.ui}</code></div>
+          <div><strong>기반 자산 활용:</strong> ${x.prereq}</div>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function renderAddons() {
+  const tbody = document.getElementById("addonTableBody");
+  const q = addonQuery.trim().toLowerCase();
+  const list = ADDON_UPDATES.filter(x => {
+    if (addonCat !== "all" && x.cat !== addonCat) return false;
+    if (q && !(x.name + " " + x.ver + " " + x.updates + " " + x.note).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:28px;">일치하는 애드온이 없습니다.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(x => `
+    <tr>
+      <td>
+        <div style="font-weight:700;color:var(--text);">${x.name}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${x.ver}</div>
+      </td>
+      <td><span class="badge b-cat">${x.cat}</span></td>
+      <td style="color:#cdd8e6;">${x.updates}</td>
+      <td>
+        <div style="margin-bottom:6px;"><span class="badge ${x.statusClass}">${x.status}</span></div>
+        <div style="font-size:12.5px;color:var(--text-muted);">${x.note}</div>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function renderDone() {
+  const tbody = document.getElementById("doneTableBody");
+  tbody.innerHTML = ALREADY_DONE.map(x => `
+    <tr>
+      <td><span class="badge b-done">${x.ver}</span></td>
+      <td style="font-weight:600;color:var(--text);">${x.feat}</td>
+      <td style="color:var(--text-muted);">${x.src}</td>
+      <td><code>${x.mod}</code></td>
+    </tr>
+  `).join("");
+}
+
+document.querySelectorAll("#mainTabs .nav-tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#mainTabs .nav-tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+document.querySelectorAll("#adoptPriorityFilters .chip").forEach(c => {
+  c.addEventListener("click", () => {
+    document.querySelectorAll("#adoptPriorityFilters .chip").forEach(b => b.classList.remove("active"));
+    c.classList.add("active");
+    adoptPrio = c.dataset.prio;
+    renderAdopt();
+  });
+});
+
+document.querySelectorAll("#adoptCatFilters .chip").forEach(c => {
+  c.addEventListener("click", () => {
+    document.querySelectorAll("#adoptCatFilters .chip").forEach(b => b.classList.remove("active"));
+    c.classList.add("active");
+    adoptCat = c.dataset.cat;
+    renderAdopt();
+  });
+});
+
+document.getElementById("adoptSearch").addEventListener("input", e => {
+  adoptQuery = e.target.value;
+  renderAdopt();
+});
+
+document.querySelectorAll("#addonCatFilters .chip").forEach(c => {
+  c.addEventListener("click", () => {
+    document.querySelectorAll("#addonCatFilters .chip").forEach(b => b.classList.remove("active"));
+    c.classList.add("active");
+    addonCat = c.dataset.acat;
+    renderAddons();
+  });
+});
+
+document.getElementById("addonSearch").addEventListener("input", e => {
+  addonQuery = e.target.value;
+  renderAddons();
+});
+
+renderAdopt();
+renderAddons();
+renderDone();
+</script>
+</body>
+</html>
