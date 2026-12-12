@@ -14,6 +14,7 @@ local AuctionatorBridge = {
     registered = false,
     cacheEpoch = 0,
     priceCache = {},
+    ageCache = {},
 }
 ns.Bridges.Auctionator = AuctionatorBridge
 
@@ -28,6 +29,11 @@ end
 function AuctionatorBridge:InvalidateCache()
     self.cacheEpoch = self.cacheEpoch + 1
     self.priceCache = {}
+    self.ageCache = {}
+end
+
+function AuctionatorBridge:IsReady()
+    return GetAPIv1() ~= nil
 end
 
 function AuctionatorBridge:Init()
@@ -68,6 +74,30 @@ function AuctionatorBridge:GetAuctionPrice(itemID)
     end
     -- Negative cache false -> returns nil (never fabricated 0c)
     self.priceCache[itemID] = false
+    return nil
+end
+
+function AuctionatorBridge:GetAuctionAge(itemID)
+    if ns.Api.SafeAPI.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
+        return nil
+    end
+    local cached = self.ageCache[itemID]
+    if cached ~= nil then
+        return cached ~= false and cached or nil
+    end
+    local api = GetAPIv1()
+    if not api or type(api.GetAuctionAgeByItemID) ~= "function" then
+        return nil
+    end
+    local ok, age = pcall(api.GetAuctionAgeByItemID, CALLER_ID, itemID)
+    if not ok then
+        return nil
+    end
+    if (not ns.Api.SafeAPI.IsSecret(age)) and type(age) == "number" and age == age and age >= 0 then
+        self.ageCache[itemID] = age
+        return age
+    end
+    self.ageCache[itemID] = false
     return nil
 end
 

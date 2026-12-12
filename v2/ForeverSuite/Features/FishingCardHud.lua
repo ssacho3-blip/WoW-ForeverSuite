@@ -18,39 +18,12 @@ local math_floor = math.floor
 
 local MAX_FISH_ROWS = 3
 
--- Classic / Forever key profitable fish item IDs (prefix-matched when entry.itemID is absent)
-local FISH_ITEM_IDS = {
-    { prefix = "빛깔좋은 망둥어", itemID = 6291 },
-    { prefix = "비단잉어", itemID = 6303 },
-    { prefix = "돌연변이 물고기", itemID = 6522 },
-    { prefix = "긴주둥이 진흙퉁돔", itemID = 6289 },
-    { prefix = "무지개날개 다랑어", itemID = 6308 },
-    { prefix = "기름기 많은 아귀", itemID = 6358 },
-    { prefix = "검은아귀", itemID = 6358 },
-    { prefix = "민물 표범송어", itemID = 6361 },
-    { prefix = "불지느러미 통돔", itemID = 6359 },
-    { prefix = "돌비늘 뱀장어", itemID = 13422 },
-    { prefix = "밤비늘 통돔", itemID = 13759 },
-    { prefix = "겨울 오징어", itemID = 13755 },
-    { prefix = "여름 농어", itemID = 13756 },
-    { prefix = "붉은 아가미", itemID = 13758 },
-    { prefix = "광택나는 작은물고기", itemID = 13754 },
-    { prefix = "해비늘 연어", itemID = 13760 },
-    { prefix = "흰비늘 연어", itemID = 13889 },
-    { prefix = "거대 조개", itemID = 7973 },
-}
-
 local function ResolveFishItemID(entry)
-    if type(entry) ~= "table" then return nil end
-    if type(entry.itemID) == "number" and entry.itemID > 0 then
-        return entry.itemID
+    if ns.Domain and ns.Domain.MarketRankModel and type(ns.Domain.MarketRankModel.ResolveFishItemID) == "function" then
+        return ns.Domain.MarketRankModel.ResolveFishItemID(entry)
     end
-    local title = entry.title
-    if type(title) ~= "string" or title == "" then return nil end
-    for i = 1, #FISH_ITEM_IDS do
-        if string_find(title, FISH_ITEM_IDS[i].prefix, 1, true) then
-            return FISH_ITEM_IDS[i].itemID
-        end
+    if type(entry) == "table" and type(entry.itemID) == "number" and entry.itemID > 0 then
+        return entry.itemID
     end
     return nil
 end
@@ -182,9 +155,16 @@ function FishingCardHud:Init()
     end, "낚싯대 미착용 시에도 낚시 창 항상 표시", { ghost = true })
     pinBtn:SetPoint("RIGHT", soundBtn, "LEFT", -3, 0)
 
+    local rankBtn = W.MiniButton(hdr, "시세", 32, 18, function()
+        if ns.Features.ProfessionPage and type(ns.Features.ProfessionPage.OpenMarketRank) == "function" then
+            ns.Features.ProfessionPage:OpenMarketRank("fish")
+        end
+    end, "경매가 비싼 물고기·재료 시세 랭킹 열기 (/fs market)", { ghost = true })
+    rankBtn:SetPoint("RIGHT", pinBtn, "LEFT", -3, 0)
+
     local title = W.Label(hdr, "★ 낚시 도우미", "heading", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false, outline = "OUTLINE" })
     title:SetPoint("LEFT", hdr, "LEFT", 8, 0)
-    title:SetPoint("RIGHT", pinBtn, "LEFT", -6, 0)
+    title:SetPoint("RIGHT", rankBtn, "LEFT", -6, 0)
 
     local nextPoolBtn = W.MiniButton(card, "다음", 32, 16, function()
         if ns.Features.FishingPoolRadar then
@@ -278,6 +258,7 @@ function FishingCardHud:Init()
     self.bodyLbl = body
     self.fishRows = fishRows
     self.pinBtn = pinBtn
+    self.rankBtn = rankBtn
     self.helpBtn = helpBtn
     self.oneKeyBtn = oneKeyBtn
     self.soundBtn = soundBtn
@@ -779,6 +760,11 @@ function FishingCardHud:HandleCommand(raw)
         if ns.Features.FishingPoolRadar then
             ns.Features.FishingPoolRadar:StopTour()
         end
+    elseif arg == "rank" or arg == "price" or arg == "market" then
+        if ns.Features.ProfessionPage and type(ns.Features.ProfessionPage.OpenMarketRank) == "function" then
+            ns.Features.ProfessionPage:OpenMarketRank("fish")
+            ns.Features.ProfessionPage:PrintTopMarketSummary("fish")
+        end
     else
         self:Toggle()
     end
@@ -926,18 +912,17 @@ function FishingCardHud:Refresh()
         end
     end
 
-    local matches = {}
+    local zoneCandidates = {}
     if loaded and type(pack) == "table" and zone ~= "" then
         for _, e in ipairs(pack.entries or {}) do
             if type(e.zone) == "string" and string_find(e.zone, zone, 1, true) then
-                matches[#matches + 1] = e
-                if #matches >= MAX_FISH_ROWS then break end
+                zoneCandidates[#zoneCandidates + 1] = e
             end
         end
     end
 
     local activeQuestBlob = ""
-    if #matches > 0 and ns.Api.SafeAPI and type(ns.Api.SafeAPI.CollectQuestLog) == "function" then
+    if #zoneCandidates > 0 and ns.Api.SafeAPI and type(ns.Api.SafeAPI.CollectQuestLog) == "function" then
         local qLog = ns.Api.SafeAPI.CollectQuestLog()
         local qParts = {}
         for _, q in ipairs(qLog or {}) do
@@ -955,6 +940,31 @@ function FishingCardHud:Refresh()
         activeQuestBlob = table.concat(qParts, " ")
     end
 
+    local function IsQuestFish(e)
+        if activeQuestBlob == "" or type(e) ~= "table" then return false end
+        local baseName = tostring(e.title or ""):match("^([^%(]+)") or tostring(e.title or "")
+        baseName = baseName:match("^%s*(.-)%s*$") or baseName
+        return (baseName ~= "" and string_find(activeQuestBlob, baseName, 1, true) ~= nil)
+    end
+
+    local sortedCandidates = zoneCandidates
+    if #zoneCandidates > 1 and ns.Domain and ns.Domain.MarketRankModel and type(ns.Domain.MarketRankModel.SortZoneFishEntries) == "function" then
+        local auc = ns.Bridges and ns.Bridges.Auctionator
+        sortedCandidates = ns.Domain.MarketRankModel.SortZoneFishEntries(
+            zoneCandidates,
+            function(iid)
+                return (auc and type(auc.GetAuctionPrice) == "function") and auc:GetAuctionPrice(iid) or nil
+            end,
+            IsQuestFish
+        )
+    end
+
+    local matches = {}
+    for i = 1, #sortedCandidates do
+        matches[#matches + 1] = sortedCandidates[i]
+        if #matches >= MAX_FISH_ROWS then break end
+    end
+
     if #matches > 0 then
         local summary = {}
         for i = 1, MAX_FISH_ROWS do
@@ -964,9 +974,7 @@ function FishingCardHud:Refresh()
                 local ahPrice = LookupFishAuctionPrice(e)
                 local priceSuffix = (type(ahPrice) == "number" and ahPrice > 0 and ns.Domain and ns.Domain.LedgerModel)
                     and (" · " .. ns.Domain.LedgerModel.FormatCopper(ahPrice)) or ""
-                local baseName = tostring(e.title or ""):match("^([^%(]+)") or tostring(e.title or "")
-                baseName = baseName:match("^%s*(.-)%s*$") or baseName
-                local isQuestFish = (activeQuestBlob ~= "" and baseName ~= "" and string_find(activeQuestBlob, baseName, 1, true) ~= nil)
+                local isQuestFish = IsQuestFish(e)
                 local prefix = isQuestFish and "★ [퀘] " or "· "
                 summary[#summary + 1] = (isQuestFish and "★ " or "") .. tostring(e.title) .. " (숙련 " .. tostring(e.minSkill or "?") .. priceSuffix .. ")"
                 row._fishEntry = e

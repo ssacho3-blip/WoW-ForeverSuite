@@ -133,7 +133,7 @@ assert(FM.GetPreset("gyeonggi_kr").id == "gyeonggi_kr", "GyeonggiTitle bundled f
 
 -- 11. CommandHub 12 page icons wired in left rail
 local railBtns = ns.UI.CommandHub.rail._buttons
-assert(#railBtns == 12, "CommandHub rail must have 12 pages")
+assert(#railBtns == 13, "CommandHub rail must have 13 pages")
 for _, rec in ipairs(railBtns) do
     assert(rec.icon ~= nil, "Every CommandHub rail page must have a WoW icon texture: " .. tostring(rec.id))
 end

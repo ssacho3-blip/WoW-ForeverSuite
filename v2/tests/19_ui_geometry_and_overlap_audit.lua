@@ -364,6 +364,22 @@ AuditPage("professions", "picks", function()
     ns.Features.ProfessionPage.activeTab = "picks"
     ns.Features.ProfessionPage:RenderRight()
 end)
+AuditPage("professions", "market_fish", function()
+    ns.Features.ProfessionPage.activeTab = "market"
+    ns.Features.ProfessionPage.marketMode = "fish"
+    ns.Features.ProfessionPage:RenderRight()
+end)
+AuditPage("professions", "market_materials", function()
+    ns.Features.ProfessionPage.activeTab = "market"
+    ns.Features.ProfessionPage.marketMode = "materials"
+    ns.Features.ProfessionPage:RenderRight()
+end)
+
+for _, gTab in ipairs({ "recommend", "fish", "materials" }) do
+    AuditPage("goldguide", gTab, function()
+        ns.Features.GoldGuidePage:SelectSubTab(gTab)
+    end)
+end
 
 for _, pk in ipairs({ "fishing", "dungeons", "rewards", "hunter_pets", "item_catalog", "quest_tips" }) do
     AuditPage("codex", pk, function()

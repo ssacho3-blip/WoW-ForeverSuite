@@ -26,6 +26,33 @@ local QUICK_ACTIONS = {
         end,
     },
     {
+        id = "act_gold_guide",
+        title = "현재 레벨 맞춤 빠른 골드 파밍 가이드 (/fs gold)",
+        sub = "생활·경제 > 골드 파밍 · 내 레벨 추천 루트 + 실시간 경매가 + 말 목표",
+        keywords = "골드 파밍 레벨 돈 벌기 말 탈것 가이드 gold money farm",
+        run = function()
+            if ns.Features.GoldGuidePage then ns.Features.GoldGuidePage:OpenGuide("recommend") end
+        end,
+    },
+    {
+        id = "act_market_fish",
+        title = "경매가 비싼 물고기 순위 보기 (말 골드 계산)",
+        sub = "/fs market fish · Auctionator 실시간 비싼 물고기 순 + /way 낚시터 안내",
+        keywords = "경매 시세 비싼 물고기 낚시 말 탈것 골드 market fish price",
+        run = function()
+            if ns.Features.ProfessionPage then ns.Features.ProfessionPage:OpenMarketRank("fish") end
+        end,
+    },
+    {
+        id = "act_market_mat",
+        title = "경매가 비싼 재료 순위 보기 (약초·광석·가죽·원소)",
+        sub = "/fs market mat · Auctionator 실시간 비싼 재료 순 + 보유 재고 가치",
+        keywords = "경매 시세 비싼 재료 약초 광석 가죽 원소 보석 마부 market mat price",
+        run = function()
+            if ns.Features.ProfessionPage then ns.Features.ProfessionPage:OpenMarketRank("materials", "all") end
+        end,
+    },
+    {
         id = "act_track",
         title = "채집 추적 전환 (약초/광맥/보물)",
         sub = "/fs track · 비전투 1클릭 추적 전환",

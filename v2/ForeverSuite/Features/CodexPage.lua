@@ -61,6 +61,9 @@ local CodexPage = {
     visibleRows = 0,
     activePack = "fishing",
     rewardModeFilter = "all",
+    fishingSortMode = "price_desc",
+    fishingMySkillOnly = false,
+    fishingPricedOnly = false,
     petRareOnly = false,
     petAbilityFilter = "all",
     petAbilityMap = nil,
@@ -127,6 +130,17 @@ local function ShowCodexTooltip(rowBtn)
         if type(entry.note) == "string" and entry.note ~= "" then
             _G.GameTooltip:AddLine(entry.note, T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3])
         end
+        if CodexPage.activePack == "fishing" and ns.Domain and ns.Domain.MarketRankModel then
+            local fid = ns.Domain.MarketRankModel.ResolveFishItemID(entry)
+            local auc = ns.Bridges and ns.Bridges.Auctionator
+            local price = (fid and auc and type(auc.GetAuctionPrice) == "function") and auc:GetAuctionPrice(fid) or nil
+            if type(price) == "number" and price > 0 and ns.Domain.LedgerModel then
+                _G.GameTooltip:AddLine("경매 시세: " .. ns.Domain.LedgerModel.FormatCopper(price)
+                    .. " (20개 묶음 " .. ns.Domain.LedgerModel.FormatCopper(price * 20) .. ")", T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3])
+            else
+                _G.GameTooltip:AddLine("경매 시세: 스캔 데이터 없음 (Auctionator 전체 검색 필요)", T.TEXT.MUTED[1], T.TEXT.MUTED[2], T.TEXT.MUTED[3])
+            end
+        end
         if type(entry.mapID) == "number" and type(entry.x) == "number" and type(entry.y) == "number" then
             _G.GameTooltip:AddLine("클릭하여 /way 내비게이션 안내 시작", T.SEMANTIC.SUCCESS[1], T.SEMANTIC.SUCCESS[2], T.SEMANTIC.SUCCESS[3])
         end
@@ -191,8 +205,21 @@ function CodexPage:EnsureRow(idx)
 end
 
 function CodexPage:GetPageSize()
-    local hasSubBar = (self.activePack == "rewards" or self.activePack == "hunter_pets")
+    local hasSubBar = (self.activePack == "rewards" or self.activePack == "hunter_pets" or self.activePack == "fishing")
     return hasSubBar and SUBBAR_PAGE_SIZE or PAGE_SIZE
+end
+
+function CodexPage:SetFishingSortMode(mode)
+    if mode ~= "price_desc" and mode ~= "skill_asc" and mode ~= "zone" then
+        return false
+    end
+    self.fishingSortMode = mode
+    self.pageIndex = 1
+    if self.fishSortBar and type(self.fishSortBar.SetValue) == "function" then
+        self.fishSortBar:SetValue(mode, true)
+    end
+    self:RenderPack(self.lastQuery)
+    return true
 end
 
 function CodexPage:StepPage(delta)
@@ -260,12 +287,48 @@ function CodexPage:RenderPack(query)
     local tab = TAB_BY_ID[self.activePack]
     local isFallbackSummary = (tab and tab.addon ~= "ForeverSuite_Data" and pack._schema ~= 2)
 
-    local cacheKey = tostring(self.activePack) .. "|" .. tostring(#(pack.entries or {})) .. "|" .. tostring(self.rewardModeFilter) .. "|" .. tostring(self.petRareOnly) .. "|" .. tostring(self.petAbilityFilter) .. "|" .. q
+    local aucEpoch = (ns.Bridges and ns.Bridges.Auctionator and ns.Bridges.Auctionator.cacheEpoch) or 0
+    local myFishSkill = 0
+    if self.activePack == "fishing" and self.fishingMySkillOnly and ns.Api.GameAdapters.GetFishingStatusSafe then
+        local fStat = ns.Api.GameAdapters.GetFishingStatusSafe()
+        if fStat and type(fStat.skill) == "number" and fStat.skill > 0 then
+            myFishSkill = fStat.skill
+        end
+    end
+    local cacheKey = tostring(self.activePack) .. "|" .. tostring(#(pack.entries or {})) .. "|" .. tostring(self.rewardModeFilter)
+        .. "|" .. tostring(self.petRareOnly) .. "|" .. tostring(self.petAbilityFilter)
+        .. "|" .. tostring(self.fishingSortMode) .. "|" .. tostring(self.fishingMySkillOnly)
+        .. "|" .. tostring(self.fishingPricedOnly) .. "|" .. tostring(myFishSkill) .. "|" .. tostring(aucEpoch) .. "|" .. q
     local matches
     if self._cacheKey == cacheKey and type(self._cachedMatches) == "table" then
         matches = self._cachedMatches
     else
-        if self.activePack == "hunter_pets" then
+        if self.activePack == "fishing" and ns.Domain and ns.Domain.MarketRankModel then
+            local auc = ns.Bridges and ns.Bridges.Auctionator
+            local poolEntries = dataRoot.fishingPools and dataRoot.fishingPools.entries or nil
+            local ranked = ns.Domain.MarketRankModel.BuildFishRankings(
+                pack.entries or {},
+                poolEntries,
+                function(iid)
+                    return (auc and type(auc.GetAuctionPrice) == "function") and auc:GetAuctionPrice(iid) or nil
+                end,
+                function(iid)
+                    return (auc and type(auc.GetAuctionAge) == "function") and auc:GetAuctionAge(iid) or nil
+                end,
+                {
+                    sortMode = self.fishingSortMode,
+                    maxSkill = (self.fishingMySkillOnly and myFishSkill > 0) and myFishSkill or nil,
+                    pricedOnly = self.fishingPricedOnly,
+                    query = q,
+                }
+            )
+            matches = {}
+            for i = 1, #ranked do
+                local r = ranked[i]
+                local e = r.entry or r
+                matches[#matches + 1] = e
+            end
+        elseif self.activePack == "hunter_pets" then
             if (not self.petAbilityMap) and dataRoot.packs.pet_abilities and type(dataRoot.packs.pet_abilities.entries) == "table" then
                 self.petAbilityMap = ns.Domain.PetRewardModel.IndexAbilitiesByID(dataRoot.packs.pet_abilities.entries)
             end
@@ -318,7 +381,7 @@ function CodexPage:RenderPack(query)
     end
 
     if self.emptyState then self.emptyState:Hide() end
-    local hasSubBar = (self.activePack == "rewards" or self.activePack == "hunter_pets")
+    local hasSubBar = (self.activePack == "rewards" or self.activePack == "hunter_pets" or self.activePack == "fishing")
     local pageSize = hasSubBar and SUBBAR_PAGE_SIZE or PAGE_SIZE
     local maxPage = math_max(1, math_ceil(self.totalMatches / pageSize))
     if self.pageIndex > maxPage then self.pageIndex = maxPage end
@@ -354,7 +417,19 @@ function CodexPage:RenderPack(query)
 
         local qCol = QualityColor(entry.quality)
         local sub = tostring(entry.zone or entry.slot or entry.category or "")
-        if type(entry.costText) == "string" and entry.costText ~= "" then
+        local resolvedItemID = (type(entry.itemID) == "number" and entry.itemID > 0) and entry.itemID or nil
+        if self.activePack == "fishing" and ns.Domain and ns.Domain.MarketRankModel then
+            resolvedItemID = ns.Domain.MarketRankModel.ResolveFishItemID(entry) or resolvedItemID
+            local auc = ns.Bridges and ns.Bridges.Auctionator
+            local ahPrice = (resolvedItemID and auc and type(auc.GetAuctionPrice) == "function") and auc:GetAuctionPrice(resolvedItemID) or nil
+            local skillTxt = (type(entry.minSkill) == "number" and entry.minSkill > 0) and ("숙련 " .. tostring(entry.minSkill)) or nil
+            local priceTxt = (type(ahPrice) == "number" and ahPrice > 0 and ns.Domain.LedgerModel)
+                and ("경매 " .. ns.Domain.LedgerModel.FormatCopper(ahPrice)) or "시세 없음"
+            local parts = { priceTxt }
+            if skillTxt then parts[#parts + 1] = skillTxt end
+            if sub ~= "" then parts[#parts + 1] = sub end
+            sub = table.concat(parts, " · ")
+        elseif type(entry.costText) == "string" and entry.costText ~= "" then
             sub = sub .. (sub ~= "" and " · " or "") .. entry.costText
         elseif self.activePack == "hunter_pets" and self.petAbilityMap and type(entry.abilitiesCsv) == "string" and entry.abilitiesCsv ~= "" then
             local abSum = ns.Domain.PetRewardModel.ResolveAbilitySummary(entry.abilitiesCsv, self.petAbilityMap)
@@ -363,7 +438,7 @@ function CodexPage:RenderPack(query)
         if type(entry.itemLevel) == "number" and entry.itemLevel > 0 and not string_find(sub, "iLvl", 1, true) then
             sub = sub .. (sub ~= "" and " · " or "") .. "iLvl " .. tostring(entry.itemLevel)
         end
-        local iconTex = (type(entry.itemID) == "number" and ns.Api.GameAdapters.GetItemIconSafe(entry.itemID, entry.icon)) or fallbackIcon
+        local iconTex = (type(resolvedItemID) == "number" and ns.Api.GameAdapters.GetItemIconSafe(resolvedItemID, entry.icon)) or fallbackIcon
 
         row:SetData({
             icon = iconTex,
@@ -483,9 +558,43 @@ function CodexPage:Build(parent)
     petAbBar:SetWidth(420)
     petAbBar:Hide()
 
+    local fishSortBar = W.PillBar(parent, {
+        { value = "price_desc", label = "비싼 순 ★", width = 76 },
+        { value = "skill_asc",  label = "숙련 순",   width = 64 },
+        { value = "zone",       label = "지역 순",   width = 64 },
+    }, self.fishingSortMode, function(v)
+        CodexPage:SetFishingSortMode(v)
+    end)
+    fishSortBar:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -subBarY)
+    fishSortBar:SetWidth(220)
+    fishSortBar:Hide()
+
+    local fishSkillTgl = W.Toggle(parent, "내 숙련 가능만", self.fishingMySkillOnly, function(v)
+        CodexPage.fishingMySkillOnly = v
+        CodexPage.pageIndex = 1
+        CodexPage:RenderPack(CodexPage.lastQuery)
+        return true
+    end)
+    fishSkillTgl:SetPoint("TOPLEFT", parent, "TOPLEFT", 228, -subBarY)
+    fishSkillTgl:SetWidth(124)
+    fishSkillTgl:Hide()
+
+    local fishPricedTgl = W.Toggle(parent, "시세만", self.fishingPricedOnly, function(v)
+        CodexPage.fishingPricedOnly = v
+        CodexPage.pageIndex = 1
+        CodexPage:RenderPack(CodexPage.lastQuery)
+        return true
+    end)
+    fishPricedTgl:SetPoint("TOPLEFT", parent, "TOPLEFT", 360, -subBarY)
+    fishPricedTgl:SetWidth(84)
+    fishPricedTgl:Hide()
+
     self.rewBar = rewBar
     self.petRareTgl = petRareTgl
     self.petAbBar = petAbBar
+    self.fishSortBar = fishSortBar
+    self.fishSkillTgl = fishSkillTgl
+    self.fishPricedTgl = fishPricedTgl
 
     local empty = W.EmptyState(parent, { title = "도감 항목 없음", desc = "" })
     empty:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(self.listBaseY + 28))
@@ -536,6 +645,15 @@ function CodexPage:SyncSubFilters()
     end
     if self.petAbBar then
         if self.activePack == "hunter_pets" then self.petAbBar:Show() else self.petAbBar:Hide() end
+    end
+    if self.fishSortBar then
+        if self.activePack == "fishing" then self.fishSortBar:Show() else self.fishSortBar:Hide() end
+    end
+    if self.fishSkillTgl then
+        if self.activePack == "fishing" then self.fishSkillTgl:Show() else self.fishSkillTgl:Hide() end
+    end
+    if self.fishPricedTgl then
+        if self.activePack == "fishing" then self.fishPricedTgl:Show() else self.fishPricedTgl:Hide() end
     end
 end
 

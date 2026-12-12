@@ -67,7 +67,7 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
                 end
             end
         elseif cmd == "home" or cmd == "codex" or cmd == "ledger" or cmd == "settings" or cmd == "utilities" or cmd == "fonts"
-            or cmd == "dungeons" or cmd == "bis" or cmd == "professions" or cmd == "questguide" or cmd == "partyfinder"
+            or cmd == "dungeons" or cmd == "bis" or cmd == "professions" or cmd == "goldguide" or cmd == "questguide" or cmd == "partyfinder"
             or cmd == "diagnostics"
         then
             local win = ns.UI.CommandHub:EnsureWindow()
@@ -283,6 +283,35 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             ns.Features.TrackingSwitcher:HandleCommand(rest)
         elseif cmd == "fish" then
             ns.Features.FishingCardHud:HandleCommand(rest)
+        elseif cmd == "gold" or cmd == "money" then
+            if ns.Features.GoldGuidePage and type(ns.Features.GoldGuidePage.OpenGuide) == "function" then
+                local gArg = string_lower(string_match(rest or "", "^(%S+)") or "")
+                if gArg == "fish" or gArg == "물고기" then
+                    ns.Features.GoldGuidePage:OpenGuide("fish")
+                elseif gArg == "mat" or gArg == "mats" or gArg == "materials" or gArg == "재료" then
+                    ns.Features.GoldGuidePage:OpenGuide("materials", "all")
+                else
+                    ns.Features.GoldGuidePage:OpenGuide("recommend")
+                end
+            end
+        elseif cmd == "market" or cmd == "price" or cmd == "ah" then
+            if ns.Features.ProfessionPage and type(ns.Features.ProfessionPage.OpenMarketRank) == "function" then
+                local mArg1, mArg2 = string_match(rest or "", "^(%S+)%s*(%S*)")
+                mArg1 = mArg1 and string_lower(mArg1) or ""
+                mArg2 = mArg2 and string_lower(mArg2) or ""
+                if mArg1 == "mat" or mArg1 == "mats" or mArg1 == "materials" or mArg1 == "재료" then
+                    ns.Features.ProfessionPage:OpenMarketRank("materials", mArg2 ~= "" and mArg2 or "all")
+                    ns.Features.ProfessionPage:PrintTopMarketSummary("materials")
+                elseif mArg1 == "herb" or mArg1 == "ore" or mArg1 == "leather" or mArg1 == "cloth"
+                    or mArg1 == "element" or mArg1 == "enchant" or mArg1 == "gem" or mArg1 == "food" or mArg1 == "reagent"
+                then
+                    ns.Features.ProfessionPage:OpenMarketRank("materials", mArg1)
+                    ns.Features.ProfessionPage:PrintTopMarketSummary("materials")
+                else
+                    ns.Features.ProfessionPage:OpenMarketRank("fish")
+                    ns.Features.ProfessionPage:PrintTopMarketSummary("fish")
+                end
+            end
         elseif cmd == "dock" then
             local ok, shown, reason = ns.Features.QuickDockHud:Toggle()
             if not ok then
@@ -291,8 +320,8 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
                 ns.Api.SafeAPI.Print(shown and "빠른 도구 바 표시 ON" or "빠른 도구 바 숨김 OFF")
             end
         elseif cmd == "help" then
-            ns.Api.SafeAPI.Print("허브 페이지: /fs [home|dungeons|bis|professions|questguide|codex|partyfinder|utilities|ledger|fonts|settings|diagnostics|move|hud]")
-            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud [on|off|scale 0.6~1.5]|k|chat|spam|raid|clickcast|boss|quickloot|watch|channel|greet|preset|cd|party|ranks|fish|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
+            ns.Api.SafeAPI.Print("허브 페이지: /fs [home|dungeons|bis|professions|goldguide|questguide|codex|partyfinder|utilities|ledger|fonts|settings|diagnostics|move|hud]")
+            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud [on|off|scale 0.6~1.5]|k|chat|spam|raid|clickcast|boss|quickloot|watch|channel|greet|preset|cd|party|ranks|fish [rank]|gold [fish|mat]|market [fish|mat]|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
         else
             ns.UI.CommandHub:Toggle()
         end

@@ -2,6 +2,21 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.18.0] - 2026-12-12
+
+### Dedicated Gold Farming Guide Page (Level-Aware Routes) & Live AH Fish/Material Price Rankings (`Test 70~71` PASS)
+- **생활 · 경제 전용 `골드 파밍` 허브 페이지 신설 (`Domain/GoldGuideModel.lua` · `Features/GoldGuidePage.lua`, `/fs gold` · `/fs money`)**:
+  - `CommandHub` 좌측 레일 `생활 · 경제` 그룹에 `골드 파밍` 등록(총 13페이지, `Test 19` UI 겹침·클리핑 0건 검증).
+  - **내 레벨 추천 (`recommend`)**: 현재 캐릭터 레벨(`UnitLevel`)과 진영(`Alliance`/`Horde`)을 자동 감지해 5단계 레벨 구간(`1~20` · `21~35` · `36~45` · `46~55` · `56~60`) 25개 검증 루트를 실시간 `Auctionator` 경매가 순으로 정렬하고, 클릭 1번으로 `/way` 3D 화살표 길안내 및 툴팁 핵심 품목 시세·20개 묶음 가격 제공.
+  - **말(탈것) 골드 목표 계산**: Lv 40 미만은 `40말 100g`, Lv 40 이상은 `60말 1,000g` 자동 목표(90g/900g 할인 포함 순환), 남은 골드 및 핵심 아이템 기준 말까지 필요 개수(천 단위 콤마 포맷, 미스캔/nil 골드 시 `0c` 미날조).
+  - **비싼 물고기 · 비싼 재료 올인원 탭**: `시세만`, `내 숙련만`, `보유만`, 11개 재료 분류 필터, 전투 중 `IN_COMBAT` Fail-Closed 차단 및 `CombatQueue` 전투 종료 후 자동 갱신.
+- **경매가 비싼 물고기·재료 시세 랭킹 전방위 통합 (`Domain/MarketRankModel.lua` · `Bridges/Auctionator.lua`)**:
+  - `Bridges/Auctionator.lua`: `GetAuctionAge(itemID)`(스캔 경과 일수, 일시 `pcall` 오류 미캐싱) 및 `IsReady()` 추가.
+  - `Features/ProfessionPage.lua`: `시세 랭킹` 서브탭 신설(`/fs market [fish|mat|<분류>]`) 및 `재료·은행` 탭 `[비싼 순*]` 정렬 + `lastFilteredMaterials` 1:1 동기화.
+  - `Features/CodexPage.lua`: `낚시` 도감 탭 `비싼 순 ★ | 숙련 순 | 지역 순` + `내 숙련 가능만` · `시세만` 서브바 및 실시간 경매가 표시.
+  - `Features/FishingCardHud.lua`: 기존 오타/띄어쓰기 어종(`불지느러미 퉁돔`·`밤비늘 퉁돔`·`겨울오징어`·`하얀비늘 연어`) 시세 누락 수정, 현재 지역 물고기 퀘스트 우선 → 경매가 비싼 순 중복 제거 자동 정렬, 헤더 `시세` 버튼 및 `/fs fish rank` 추가.
+  - 회귀 테스트 `v2/tests/70_market_rank_fish_and_materials.lua` (93 assertions) 및 `v2/tests/71_gold_farming_guide_page.lua` (156 assertions) 신설.
+
 ## [6.17.5] - 2026-12-08
 
 ### Combat Cooldown HUD, Healer Range HUD, Shaman Totem Secret Persistence & Threat Sync (`Test 69` PASS)
