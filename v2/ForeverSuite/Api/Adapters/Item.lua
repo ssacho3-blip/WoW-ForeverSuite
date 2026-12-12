@@ -688,3 +688,34 @@ function GameAdapters.GetLootSourceNpcIdsSafe()
     end
     return out, true
 end
+
+-- Memoized Secret-safe item bindType lookup (0=None, 1=BoP, 2=BoE, 3=BoU, 4=Quest; nil if uncached/unavailable).
+-- Never caches nil/secret as a valid bindType, but caps repeated misses per itemID to prevent cold-cache API churn.
+local ITEM_BIND_CACHE = {}
+local ITEM_BIND_MISS_COUNT = {}
+local MAX_BIND_LOOKUP_RETRIES = 3
+function GameAdapters.GetItemBindTypeSafe(itemID)
+    if SafeAPI.IsSecret(itemID) or type(itemID) ~= "number" or itemID <= 0 then
+        return nil
+    end
+    local cached = ITEM_BIND_CACHE[itemID]
+    if cached ~= nil then
+        return cached
+    end
+    if (ITEM_BIND_MISS_COUNT[itemID] or 0) >= MAX_BIND_LOOKUP_RETRIES then
+        return nil
+    end
+    local fn = (C_Item and type(C_Item.GetItemInfo) == "function") and C_Item.GetItemInfo
+        or (type(_G.GetItemInfo) == "function" and _G.GetItemInfo or nil)
+    if not fn then
+        return nil
+    end
+    local ok, _, _, _, _, _, _, _, _, _, _, _, _, _, bindType = pcall(fn, itemID)
+    if ok and (not SafeAPI.IsSecret(bindType)) and type(bindType) == "number" and bindType == bindType and bindType >= 0 then
+        ITEM_BIND_CACHE[itemID] = bindType
+        ITEM_BIND_MISS_COUNT[itemID] = nil
+        return bindType
+    end
+    ITEM_BIND_MISS_COUNT[itemID] = (ITEM_BIND_MISS_COUNT[itemID] or 0) + 1
+    return nil
+end

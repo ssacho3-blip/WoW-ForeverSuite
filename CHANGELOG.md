@@ -2,6 +2,17 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.19.0] - 2026-12-12
+
+### Full DB2 Item/BiS Expansion (BiS 4,016 & ItemCatalog 23,351) + BiS Source/Auction Check & Readability Overhaul (`Test 72` PASS)
+- **도감·아이템·BiS DB 대규모 확장 (`tools/fsx/src/gj_compiler.rs` · `ForeverSuite_Data_BiS` · `ForeverSuite_Data_Items`)**:
+  - **BiS DB 7배 확장 (`576 -> 4,016`개, 9 샤드)**: WoW Forever 1.60.1.71037 `BiSItemFacts315` (Lv 1~60 장비 3,588종 + 34개 한글 능력치) + `AcquisitionData` (111종 퀘스트 보상 매핑) + `Acquisitions408` (제작/획득처) + `dungeon_loot` 역조인을 통합 컴파일. 중복 `" · "` 획득처 문구 자동 제거, `bind`(`pickup`/`equip`/`none`) 및 `sourceKind`(`quest`/`dungeon`/`world`/`craft`/`vendor`) 정본 보존.
+  - **전체 아이템 도감 DB 3.4배 확장 (`6,862 -> 23,351`개, 52 샤드)**: `ItemCatalogData315`의 유효(`metadataMissing=false`, `<UNUSED>`/`<NYI>` 제외) DB2 1.60.1.71037 전 아이템 병합(`fsx data audit` 181 샤드·45 서브팩·66,221행·0건 오류 검증, T1 공격대 수동팩 무손실 보존).
+- **BiS 추천 장비 획득 방식·경매장 구매 가능 여부 체크 & 가독성 개선 (`Domain/BiSBrowserModel.lua` · `Api/Adapters/Item.lua` · `Features/BiSBrowserPage.lua`)**:
+  - **획득처 배지 & 필터 5종**: `[퀘스트]` / `[드랍]` / `[월드드랍]` / `[제작]` / `[상인]` 배지 및 `전체 | 퀘스트 | 드랍 | 제작 | 경매 O ★` 필터 바 신설(복합 획득처 아이템은 제작·드랍 양쪽에서 검색 가능).
+  - **경매장 구매 가능 여부 실시간 체크 (`[O]` / `[X]` / `[?]`)**: `GameAdapters.GetItemBindTypeSafe(itemID)`(Secret-safe, 미캐시 항목 최대 3회 재조회 상한)로 클라이언트 실귀속(`0=귀속없음, 1=획귀, 2=착귀, 3=사귀, 4=퀘스트`)을 1순위 권위로 판별하고, 정적 `bind` 및 `Auctionator` 실시간 시세와 결합(근거 부재 시 `경매 ?` 유지 — Zero Fabricated Status).
+  - **가독성 개편**: 좌측 행 1줄(`[배지] 아이템명`) + 2줄(`[부위·Lv] · ★경매 O(시세) / 경매 X · 정제 획득처`), 우측 상세 카드 구조화 섹션(`■ 획득 방식` · `■ 경매장 구매` · `■ 획득처` · `■ 기본 정보` · `■ 핵심 능력치` 다중 불릿 줄바꿈), `Test 19` 5개 필터 픽셀 겹침 0건 및 `Test 72` (68 assertions) 신설.
+
 ## [6.18.0] - 2026-12-12
 
 ### Dedicated Gold Farming Guide Page (Level-Aware Routes) & Live AH Fish/Material Price Rankings (`Test 70~71` PASS)

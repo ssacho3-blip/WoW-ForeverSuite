@@ -342,7 +342,13 @@ AuditPage("dungeons", "report", function()
     ns.Features.DungeonBrowserPage:RenderRight()
 end)
 
-AuditPage("bis", "default")
+for _, bSrc in ipairs({ "all", "quest", "drop", "craft", "ah" }) do
+    AuditPage("bis", "src_" .. bSrc, function()
+        ns.Features.BiSBrowserPage.sourceFilter = bSrc
+        ns.Features.BiSBrowserPage:Render("")
+    end)
+end
+ns.Features.BiSBrowserPage.sourceFilter = "all"
 
 AuditPage("professions", "guide", function()
     ns.Features.ProfessionPage.activeTab = "guide"

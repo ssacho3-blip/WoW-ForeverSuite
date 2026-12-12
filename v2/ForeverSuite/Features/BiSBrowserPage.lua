@@ -23,6 +23,7 @@ local BiSBrowserPage = {
     group = "combat",
     host = nil,
     slotFilter = "all",
+    sourceFilter = "all",
     selectedSpecId = nil,
     selectedSpecRole = nil,
     upgradeOnly = false,
@@ -31,6 +32,7 @@ local BiSBrowserPage = {
     lastQuery = "",
     slotPillGroup = nil,
     specPillBar = nil,
+    sourcePillBar = nil,
     rows = {},
     virtualList = nil,
     scrollBar = nil,
@@ -59,10 +61,49 @@ local function ToneColor(tone)
     return T.TEXT.MUTED
 end
 
+local function FormatCopperSafe(copper)
+    if type(copper) ~= "number" or copper <= 0 then return nil end
+    if ns.Domain and ns.Domain.LedgerModel and type(ns.Domain.LedgerModel.FormatCopper) == "function" then
+        return ns.Domain.LedgerModel.FormatCopper(copper)
+    end
+    return tostring(copper) .. "c"
+end
+
+local function BuildRowPresentation(rec)
+    local it = rec.item
+    local sm = rec.sourceMeta or ns.Domain.BiSBrowserModel.ClassifySourceAndAuction(it, nil, nil)
+    local dispName = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title)
+    local titleStr = tostring(sm.sourceTag or "") .. " " .. tostring(dispName)
+
+    local slotTag = tostring(it.slot or "장비")
+    if type(it.reqLevel) == "number" and it.reqLevel > 0 then
+        slotTag = slotTag .. "·Lv" .. tostring(it.reqLevel)
+    elseif type(it.itemLevel) == "number" and it.itemLevel > 0 then
+        slotTag = slotTag .. "·i" .. tostring(it.itemLevel)
+    end
+
+    local ahStr
+    if sm.ahStatus == "YES" then
+        local pTxt = FormatCopperSafe(sm.ahPrice)
+        ahStr = pTxt and ("★경매 O(" .. pTxt .. ")") or "★경매 O"
+    elseif sm.ahStatus == "NO" then
+        ahStr = "경매 X"
+    else
+        ahStr = "경매 ?"
+    end
+
+    local subParts = { "[" .. slotTag .. "]", ahStr }
+    if type(sm.cleanAcq) == "string" and sm.cleanAcq ~= "" then
+        subParts[#subParts + 1] = sm.cleanAcq
+    end
+    return titleStr, table.concat(subParts, " · "), sm
+end
+
 local function ShowBiSTooltip(btn)
     local rec = btn and btn._rec
     if type(rec) ~= "table" or not (_G.GameTooltip and type(_G.GameTooltip.SetOwner) == "function") then return end
     local it = rec.item
+    local sm = rec.sourceMeta or ns.Domain.BiSBrowserModel.ClassifySourceAndAuction(it, nil, nil)
     pcall(function()
         _G.GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
         _G.GameTooltip:ClearLines()
@@ -70,15 +111,18 @@ local function ShowBiSTooltip(btn)
             pcall(_G.GameTooltip.SetHyperlink, _G.GameTooltip, "item:" .. tostring(it.itemID))
         end
         local col = QualityColor(it.quality)
-        _G.GameTooltip:AddLine(tostring(it.title), col[1], col[2], col[3])
+        _G.GameTooltip:AddLine(tostring(sm.sourceTag) .. " " .. tostring(it.title), col[1], col[2], col[3])
+        local ahCol = (sm.ahStatus == "YES") and T.SEMANTIC.SUCCESS or ((sm.ahStatus == "NO") and T.SEMANTIC.DANGER or T.TEXT.MUTED)
+        local priceSuffix = FormatCopperSafe(sm.ahPrice)
+        _G.GameTooltip:AddLine("경매장: " .. tostring(sm.ahDetail) .. (priceSuffix and (" (" .. priceSuffix .. ")") or ""), ahCol[1], ahCol[2], ahCol[3])
         if rec.equippedIlvl then
             _G.GameTooltip:AddLine("착용 장비 비교: 내 iLvl " .. tostring(rec.equippedIlvl) .. " → " .. tostring(rec.badge), T.TEXT.GOLD[1], T.TEXT.GOLD[2], T.TEXT.GOLD[3])
         end
         if type(it.note) == "string" and it.note ~= "" then
-            _G.GameTooltip:AddLine("능력치: " .. it.note, T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3])
+            _G.GameTooltip:AddLine("능력치: " .. it.note, T.TEXT.PRIMARY[1], T.TEXT.PRIMARY[2], T.TEXT.PRIMARY[3], true)
         end
-        if type(it.acq) == "string" and it.acq ~= "" then
-            _G.GameTooltip:AddLine("획득처: " .. it.acq, T.SEMANTIC.SUCCESS[1], T.SEMANTIC.SUCCESS[2], T.SEMANTIC.SUCCESS[3])
+        if type(sm.cleanAcq) == "string" and sm.cleanAcq ~= "" then
+            _G.GameTooltip:AddLine("획득처: " .. sm.cleanAcq, T.SEMANTIC.INFO[1], T.SEMANTIC.INFO[2], T.SEMANTIC.INFO[3], true)
         end
         _G.GameTooltip:Show()
     end)
@@ -106,10 +150,12 @@ function BiSBrowserPage:RenderDetail(equippedInfoMap)
     end
 
     local it = rec.item
+    local sm = rec.sourceMeta or ns.Domain.BiSBrowserModel.ClassifySourceAndAuction(it, nil, nil)
     local qCol = QualityColor(it.quality)
     local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon) or nil
     local displayTitle = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title)
-    local subTxt = "[" .. tostring(it.slot or "장비") .. "]  " .. tostring(rec.badge or "")
+    local ahHdrTag = (sm.ahStatus == "YES") and "경매 O" or ((sm.ahStatus == "NO") and "경매 X" or "경매 ?")
+    local subTxt = tostring(sm.sourceTag) .. " [" .. tostring(it.slot or "장비") .. "] · " .. ahHdrTag .. " · " .. tostring(rec.badge or "")
     self.detailPanel:SetHeader(displayTitle, subTxt, iconTex, qCol, "★")
 
     -- Compare against currently equipped slot item (normalize paired ring 12->11 and trinket 14->13)
@@ -140,18 +186,32 @@ function BiSBrowserPage:RenderDetail(equippedInfoMap)
     end
 
     local lines = {}
-    lines[#lines + 1] = "■ 아이템 레벨: " .. ((type(it.itemLevel) == "number" and it.itemLevel > 0) and tostring(it.itemLevel) or "정보 없음")
+    lines[#lines + 1] = "■ 획득 방식: " .. tostring(sm.sourceTag) .. " " .. tostring(sm.sourceLabel)
+    local ahMark = (sm.ahStatus == "YES") and "[O]" or ((sm.ahStatus == "NO") and "[X]" or "[?]")
+    local priceStr = FormatCopperSafe(sm.ahPrice)
+    lines[#lines + 1] = "■ 경매장 구매: " .. ahMark .. " " .. tostring(sm.ahDetail)
+        .. (priceStr and (" · 현재 시세 " .. priceStr) or "")
+    if type(sm.cleanAcq) == "string" and sm.cleanAcq ~= "" then
+        lines[#lines + 1] = "■ 획득처: " .. sm.cleanAcq
+    end
+    local infoParts = {}
+    infoParts[#infoParts + 1] = "iLvl " .. ((type(it.itemLevel) == "number" and it.itemLevel > 0) and tostring(it.itemLevel) or "-")
+    if type(it.reqLevel) == "number" and it.reqLevel > 0 then
+        infoParts[#infoParts + 1] = "요구 Lv." .. tostring(it.reqLevel)
+    end
+    if type(it.itemType) == "string" and it.itemType ~= "" then
+        infoParts[#infoParts + 1] = it.itemType
+    end
     if type(rec.specScore) == "number" and rec.specScore > 0 then
-        lines[#lines + 1] = "■ 전문화 가중치 평가: [" .. tostring(rec.specGrade or "C") .. "등급 · " .. tostring(rec.specScore) .. "점]"
+        infoParts[#infoParts + 1] = "[" .. tostring(rec.specGrade or "C") .. "등급 · " .. tostring(rec.specScore) .. "점]"
     end
     if type(it.itemID) == "number" and it.itemID > 0 then
-        lines[#lines + 1] = "■ 아이템 ID: #" .. tostring(it.itemID)
+        infoParts[#infoParts + 1] = "#" .. tostring(it.itemID)
     end
+    lines[#lines + 1] = "■ 기본 정보: " .. table.concat(infoParts, " · ")
     if type(it.note) == "string" and it.note ~= "" then
-        lines[#lines + 1] = "\n■ 핵심 능력치 · 메모\n" .. it.note
-    end
-    if type(it.acq) == "string" and it.acq ~= "" then
-        lines[#lines + 1] = "\n■ 획득처 (Acquisitions)\n" .. it.acq
+        local formattedStats = ns.Domain.BiSBrowserModel.FormatStatsMultiline(it.note)
+        lines[#lines + 1] = "\n■ 핵심 능력치\n" .. (formattedStats ~= "" and formattedStats or it.note)
     end
     local evPack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.bis_evidence
     local cls = ns.Api.GameAdapters.GetPlayerClass()
@@ -248,14 +308,20 @@ function BiSBrowserPage:Render(query)
             equippedLevels[slotKey] = info.ilvl
         end
     end
+    local auc = ns.Bridges and ns.Bridges.Auctionator
     local list = ns.Domain.BiSBrowserModel.FilterAndCompare(pack.entries, {
         slotFilter = self.slotFilter,
+        sourceFilter = self.sourceFilter,
         upgradeOnly = self.upgradeOnly,
         classOnly = self.classOnly,
         playerClass = ns.Api.GameAdapters.GetPlayerClass(),
         specRole = self.selectedSpecRole,
         query = self.lastQuery,
         equippedBySlot = equippedLevels,
+        getBindTypeFn = ns.Api.GameAdapters.GetItemBindTypeSafe,
+        getAhPriceFn = function(iid)
+            return (auc and type(auc.GetAuctionPrice) == "function") and auc:GetAuctionPrice(iid) or nil
+        end,
     })
 
     local total = #list
@@ -273,7 +339,8 @@ function BiSBrowserPage:Render(query)
             if self.scrollBar then self.scrollBar:SetMetrics(0, VISIBLE_ROWS, 0) end
         end
         if self.emptyState then
-            self.emptyState:SetMessage("조건에 맞는 BiS 장비가 없습니다", "필터를 '전체'로 바꾸거나 업그레이드 전용 옵션을 해제해 보세요.")
+            local emptyTitle, emptyDesc = ns.Domain.BiSBrowserModel.GetEmptyStateMessage(self.sourceFilter)
+            self.emptyState:SetMessage(emptyTitle, emptyDesc)
             self.emptyState:Show()
         end
         self.selectedRec = nil
@@ -322,11 +389,12 @@ function BiSBrowserPage:Render(query)
                     local bCol = ToneColor(rec.tone)
                     local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon) or nil
                     local isSel = (self.selectedRec and self.selectedRec.item == it)
+                    local rowTitle, rowSub = BuildRowPresentation(rec)
                     row:SetData({
                         icon = iconTex,
                         borderCol = qCol,
-                        title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
-                        subtitle = "[" .. tostring(it.slot or "장비") .. "]" .. ((type(it.acq) == "string" and it.acq ~= "") and (" · " .. it.acq) or ""),
+                        title = rowTitle,
+                        subtitle = rowSub,
                         titleCol = qCol,
                         rightText = (rec.specGrade and ("[" .. rec.specGrade .. "] ") or "") .. tostring(rec.badge or ""),
                         rightCol = bCol,
@@ -350,8 +418,10 @@ function BiSBrowserPage:Render(query)
         if self._lastRenderErr then
             self.statusLbl:SetText("BiS 목록 갱신 실패: " .. tostring(self._lastRenderErr))
         else
+            local srcSuffix = ns.Domain.BiSBrowserModel.GetSourceFilterSuffix(self.sourceFilter)
             self.statusLbl:SetText(
                 "BiS 후보 " .. tostring(total) .. "건 (부위: " .. tostring(self.slotFilter)
+                .. srcSuffix
                 .. (self.upgradeOnly and " · 업그레이드 전용" or "") .. " · Shift+클릭 채팅 링크)"
             )
         end
@@ -414,8 +484,15 @@ function BiSBrowserPage:Build(parent)
     end)
     local specY = 28 + (slotGroup._totalHeight or 50) + 6
     specBar:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -specY)
-    specBar:SetWidth(300)
+    specBar:SetWidth(282)
     self.specPillBar = specBar
+
+    local sourceBar = W.PillBar(parent, ns.Domain.BiSBrowserModel.SOURCE_FILTERS, self.sourceFilter, function(v)
+        BiSBrowserPage:SetSourceFilter(v)
+    end)
+    sourceBar:SetPoint("LEFT", specBar, "RIGHT", 10, 0)
+    sourceBar:SetWidth(306)
+    self.sourcePillBar = sourceBar
 
     local listTopY = specY + 30
     local leftPane = W.Card(parent, 424, 419)
@@ -458,11 +535,12 @@ function BiSBrowserPage:Build(parent)
                 local bCol = ToneColor(rec.tone)
                 local iconTex = (type(it.itemID) == "number") and ns.Api.GameAdapters.GetItemIconSafe(it.itemID, it.icon) or nil
                 local isSel = (BiSBrowserPage.selectedRec and BiSBrowserPage.selectedRec.item == it)
+                local rowTitle, rowSub = BuildRowPresentation(rec)
                 row:SetData({
                     icon = iconTex,
                     borderCol = qCol,
-                    title = ns.Api.GameAdapters.ResolveItemDisplayName(it.itemID, it.title),
-                    subtitle = "[" .. tostring(it.slot or "장비") .. "]" .. ((type(it.acq) == "string" and it.acq ~= "") and (" · " .. it.acq) or ""),
+                    title = rowTitle,
+                    subtitle = rowSub,
                     titleCol = qCol,
                     rightText = (rec.specGrade and ("[" .. rec.specGrade .. "] ") or "") .. tostring(rec.badge or ""),
                     rightCol = bCol,
@@ -565,6 +643,20 @@ function BiSBrowserPage:Build(parent)
 
     self.statusLbl = W.Label(parent, "", "small", T.TEXT.MUTED)
     self.statusLbl:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 4)
+end
+
+function BiSBrowserPage:SetSourceFilter(filterId)
+    if filterId ~= "all" and filterId ~= "quest" and filterId ~= "drop" and filterId ~= "craft" and filterId ~= "ah" then
+        return false
+    end
+    self.sourceFilter = filterId
+    self.scrollOffset = 0
+    self.selectedRec = nil
+    if self.sourcePillBar and type(self.sourcePillBar.SetValue) == "function" then
+        self.sourcePillBar:SetValue(filterId, true)
+    end
+    self:Render(self.lastQuery)
+    return true
 end
 
 function BiSBrowserPage:OnShow()

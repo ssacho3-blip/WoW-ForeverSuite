@@ -2,19 +2,19 @@
 -- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).
 --                 Auto-synced by fsx data compile-gj.
 _G.ForeverSuiteData = _G.ForeverSuiteData or { epoch = 0, packs = {} }
-_G.ForeverSuiteData.version = "6.18.0"
+_G.ForeverSuiteData.version = "6.19.0"
 
 _G.ForeverSuiteData.manifest = {
 schema = 6,
 builtForInterface = 16001,
 builtForBuild = "71139",
 upstreamSource = "GodJohnson-6.12",
-generatedEpoch = 1796436975,
+generatedEpoch = 1797084502,
 ttlDays = 365,
 packs = {
         atlas_npcs = { shards = 2, ttlDays = 365 },
         bag_quest_items = { shards = 2, ttlDays = 365 },
-        bis = { shards = 2, ttlDays = 365 },
+        bis = { shards = 9, ttlDays = 365 },
         bis_evidence = { shards = 1, ttlDays = 365 },
         class_quests = { shards = 3, ttlDays = 365 },
         class_set_upgrades = { shards = 1, ttlDays = 365 },
@@ -32,7 +32,7 @@ packs = {
         game_presets = { shards = 1, ttlDays = 365 },
         gather_heatmap = { shards = 3, ttlDays = 365 },
         hunter_pets = { shards = 2, ttlDays = 365 },
-        item_catalog = { shards = 16, ttlDays = 365 },
+        item_catalog = { shards = 52, ttlDays = 365 },
         item_sets = { shards = 2, ttlDays = 365 },
         item_translations = { shards = 23, ttlDays = 365 },
         map_quest_starts = { shards = 9, ttlDays = 365 },

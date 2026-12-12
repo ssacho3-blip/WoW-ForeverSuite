@@ -30,6 +30,13 @@ local BiSBrowserModel = {
         { value = "장신구", label = "장신구", width = 54 },
         { value = "무기", label = "무기", width = 46 },
     },
+    SOURCE_FILTERS = {
+        { value = "all",   label = "전체",     width = 44 },
+        { value = "quest", label = "퀘스트",   width = 56 },
+        { value = "drop",  label = "드랍",     width = 44 },
+        { value = "craft", label = "제작",     width = 44 },
+        { value = "ah",    label = "경매 O ★", width = 76 },
+    },
 }
 ns.Domain.BiSBrowserModel = BiSBrowserModel
 
@@ -231,6 +238,235 @@ end
 
 local tonumber = tonumber
 local string_gmatch = string.gmatch
+local string_gsub = string.gsub
+local string_sub = string.sub
+local table_concat = table.concat
+
+local SLOT_PREFIX_NOISE = {
+    ["머리"] = true, ["목"] = true, ["어깨"] = true, ["등"] = true, ["망토"] = true,
+    ["가슴"] = true, ["손목"] = true, ["손"] = true, ["허리"] = true, ["다리"] = true,
+    ["발"] = true, ["손가락"] = true, ["장신구"] = true, ["방패"] = true,
+    ["한손"] = true, ["한손 장비"] = true, ["양손"] = true, ["양손 장비"] = true,
+    ["주장비"] = true, ["보조장비"] = true, ["원거리"] = true, ["원거리 장비"] = true,
+    ["마법봉"] = true, ["성물"] = true,
+}
+
+local function Trim(s)
+    if type(s) ~= "string" then return "" end
+    return (string_gsub(string_gsub(s, "^%s+", ""), "%s+$", ""))
+end
+
+-- Removes repeated " · " segments, leading bare slot names ("한손 장비 · ..."), and redundant trailing substrings.
+function BiSBrowserModel.CleanAcquisitionText(acq)
+    if type(acq) ~= "string" or acq == "" then
+        return ""
+    end
+    local segs = {}
+    local seen = {}
+    local pos = 1
+    while true do
+        local p1, p2 = string_find(acq, " · ", pos, true)
+        local raw = p1 and string_sub(acq, pos, p1 - 1) or string_sub(acq, pos)
+        local t = Trim(raw)
+        if t ~= "" and not seen[t] then
+            -- Strip bare slot prefixes leaked from dungeon_loot.zone ("손가락 · 스톰윈드 지하감옥 · 일반 몹")
+            if not (#segs == 0 and SLOT_PREFIX_NOISE[t]) then
+                -- Skip redundant short tail (>= 4 bytes) already contained inside an earlier richer segment
+                local redundant = false
+                if #t >= 4 then
+                    for i = 1, #segs do
+                        if #t < #segs[i] and string_find(segs[i], t, 1, true) then
+                            redundant = true
+                            break
+                        end
+                    end
+                end
+                if not redundant then
+                    seen[t] = true
+                    segs[#segs + 1] = t
+                end
+            end
+        end
+        if not p1 then break end
+        pos = p2 + 1
+    end
+    return table_concat(segs, " · ")
+end
+
+-- Formats "stat1 / stat2 / stat3" into readable bullet lines for the BiS detail panel.
+function BiSBrowserModel.FormatStatsMultiline(note)
+    if type(note) ~= "string" or note == "" then
+        return ""
+    end
+    local lines = {}
+    local pos = 1
+    while true do
+        local p1, p2 = string_find(note, " / ", pos, true)
+        local seg = p1 and string_sub(note, pos, p1 - 1) or string_sub(note, pos)
+        local t = Trim(seg)
+        if t ~= "" then
+            lines[#lines + 1] = "  · " .. t
+        end
+        if not p1 then break end
+        pos = p2 + 1
+    end
+    return table_concat(lines, "\n")
+end
+
+-- Classifies a BiS item's acquisition source (quest / dungeon / world / craft / vendor / unknown)
+-- and auction house buyability (YES / NO / UNKNOWN) using static DB + live bindType + live Auctionator price.
+-- Zero Fabricated Status: returns ahStatus="UNKNOWN" when neither bindType nor AH price confirms tradeability.
+function BiSBrowserModel.ClassifySourceAndAuction(item, liveBindType, ahPrice)
+    if type(item) ~= "table" then
+        return {
+            sourceKind = "unknown",
+            sourceTag = "[미상]",
+            sourceLabel = "획득처 미확인",
+            ahStatus = "UNKNOWN",
+            ahTag = "경매 ?",
+            ahDetail = "경매 여부 게임 툴팁 확인 필요",
+            ahPrice = nil,
+            cleanAcq = "",
+        }
+    end
+
+    local cleanAcq = BiSBrowserModel.CleanAcquisitionText(item.acq)
+    local sk = (type(item.sourceKind) == "string" and item.sourceKind ~= "") and item.sourceKind or nil
+    if not sk then
+        if string_find(cleanAcq, "제작", 1, true) then
+            sk = "craft"
+        elseif string_find(cleanAcq, "퀘스트", 1, true) then
+            sk = "quest"
+        elseif string_find(cleanAcq, "월드 드랍", 1, true) then
+            sk = "world"
+        elseif string_find(cleanAcq, "판매", 1, true) or string_find(cleanAcq, "교환", 1, true)
+            or string_find(cleanAcq, "평판", 1, true) or string_find(cleanAcq, "명예", 1, true)
+            or string_find(cleanAcq, "도서관 책", 1, true)
+        then
+            sk = "vendor"
+        elseif cleanAcq ~= "" then
+            sk = "dungeon"
+        else
+            sk = "unknown"
+        end
+    end
+
+    local SOURCE_META = {
+        quest   = { tag = "[퀘스트]",   label = "퀘스트 보상" },
+        dungeon = { tag = "[드랍]",     label = "던전·레이드 드랍" },
+        world   = { tag = "[월드드랍]", label = "월드 드랍" },
+        craft   = { tag = "[제작]",     label = "전문기술 제작" },
+        vendor  = { tag = "[상인]",     label = "상인·평판 교환" },
+        unknown = { tag = "[미상]",     label = "획득처 미확인" },
+    }
+    local sm = SOURCE_META[sk] or SOURCE_META.unknown
+
+    local validPrice = (type(ahPrice) == "number" and ahPrice == ahPrice and ahPrice > 0) and math_floor(ahPrice) or nil
+    local staticBind = (type(item.bind) == "string") and item.bind or ""
+    local ahStatus = "UNKNOWN"
+    local ahTag = "경매 ?"
+    local ahDetail = "경매 여부 게임 툴팁 확인 필요"
+    local effectivePrice = validPrice
+
+    -- Precedence: (1) authoritative live client bindType, (2) static BoP/quest guard,
+    -- (3) live AH price or static BoE/non-bound metadata, (4) vendor fallback, else UNKNOWN (ZFS).
+    if type(liveBindType) == "number" then
+        if liveBindType == 1 or liveBindType == 4 then
+            ahStatus = "NO"
+            ahTag = "경매 X"
+            ahDetail = (liveBindType == 4 or sk == "quest")
+                and "경매 구매 불가 (퀘스트 보상 · 귀속)"
+                or "경매 구매 불가 (획득 시 귀속 · BoP)"
+            effectivePrice = nil
+        elseif liveBindType == 0 or liveBindType == 2 or liveBindType == 3 then
+            ahStatus = "YES"
+            ahTag = "경매 O"
+            if validPrice then
+                ahDetail = "경매 구매 가능 (실시간 경매장 매물 확인)"
+            elseif liveBindType == 0 then
+                ahDetail = "경매 구매 가능 (귀속 없음 · 거래 가능)"
+            elseif liveBindType == 3 then
+                ahDetail = "경매 구매 가능 (사용 시 귀속 · BoU)"
+            else
+                ahDetail = "경매 구매 가능 (착용 시 귀속 · BoE)"
+            end
+        else
+            -- Unknown/future liveBindType outside 0..4 stays UNKNOWN (Zero Fabricated Status)
+            effectivePrice = nil
+        end
+    elseif staticBind == "pickup" or sk == "quest" then
+        ahStatus = "NO"
+        ahTag = "경매 X"
+        ahDetail = (sk == "quest") and "경매 구매 불가 (퀘스트 보상 · 귀속)" or "경매 구매 불가 (획득 시 귀속 · BoP)"
+        effectivePrice = nil
+    elseif validPrice then
+        ahStatus = "YES"
+        ahTag = "경매 O"
+        ahDetail = "경매 구매 가능 (실시간 경매장 매물 확인)"
+    elseif staticBind == "equip" or staticBind == "none" then
+        ahStatus = "YES"
+        ahTag = "경매 O"
+        ahDetail = (staticBind == "none") and "경매 구매 가능 (귀속 없음 · 거래 가능)" or "경매 구매 가능 (착용 시 귀속 · BoE)"
+    elseif sk == "vendor" then
+        ahStatus = "NO"
+        ahTag = "경매 X"
+        ahDetail = "경매 구매 불가 (상인·평판 교환)"
+        effectivePrice = nil
+    end
+
+    return {
+        sourceKind = sk,
+        sourceTag = sm.tag,
+        sourceLabel = sm.label,
+        ahStatus = ahStatus,
+        ahTag = ahTag,
+        ahDetail = ahDetail,
+        ahPrice = effectivePrice,
+        cleanAcq = cleanAcq,
+    }
+end
+
+-- Cross-referenced with tools/fsx/src/gj_compiler.rs cleanAcq schema markers.
+local ACQ_MARKER_QUEST = "퀘스트 보상"
+local ACQ_MARKER_DROP  = "드랍"
+local ACQ_MARKER_MOB   = "일반 몹"
+local ACQ_MARKER_CRAFT = "제작("
+
+-- Primary sourceKind precedence is craft > quest > dungeon > world > vendor;
+-- filter matching also inspects cleanAcq so dual-source items (e.g. craft + drop) are discoverable under both tabs.
+local function MatchesSourceFilter(meta, sourceFilter)
+    if not sourceFilter or sourceFilter == "all" then
+        return true
+    end
+    local acq = (type(meta.cleanAcq) == "string") and meta.cleanAcq or ""
+    if sourceFilter == "quest" then
+        return meta.sourceKind == "quest" or (string_find(acq, ACQ_MARKER_QUEST, 1, true) ~= nil)
+    elseif sourceFilter == "drop" then
+        return meta.sourceKind == "dungeon" or meta.sourceKind == "world"
+            or (string_find(acq, ACQ_MARKER_DROP, 1, true) ~= nil)
+            or (string_find(acq, ACQ_MARKER_MOB, 1, true) ~= nil)
+    elseif sourceFilter == "craft" then
+        return meta.sourceKind == "craft" or (string_find(acq, ACQ_MARKER_CRAFT, 1, true) ~= nil)
+    elseif sourceFilter == "ah" then
+        return meta.ahStatus == "YES"
+    end
+    return true
+end
+
+function BiSBrowserModel.GetEmptyStateMessage(sourceFilter)
+    if sourceFilter == "ah" then
+        return "경매 구매 가능 BiS 장비가 없습니다", "Auctionator 경매장 스캔을 실행하거나 획득처 필터를 '전체'로 바꿔 보세요."
+    end
+    return "조건에 맞는 BiS 장비가 없습니다", "필터를 '전체'로 바꾸거나 업그레이드 전용 옵션을 해제해 보세요."
+end
+
+function BiSBrowserModel.GetSourceFilterSuffix(sourceFilter)
+    if sourceFilter == "quest" then return " · 퀘스트" end
+    if sourceFilter == "drop" then return " · 드랍" end
+    if sourceFilter == "craft" then return " · 제작" end
+    if sourceFilter == "ah" then return " · 경매 O" end
+    return ""
+end
 
 local CLASS_SPECS = {
     WARRIOR = { { id = "arms", label = "무기", role = "melee" }, { id = "fury", label = "분노", role = "melee" }, { id = "protection", label = "방어", role = "tank" } },
@@ -296,38 +532,48 @@ end
 function BiSBrowserModel.FilterAndCompare(items, opts)
     opts = type(opts) == "table" and opts or {}
     local slotFilter = opts.slotFilter or "all"
+    local sourceFilter = opts.sourceFilter or "all"
     local upgradeOnly = opts.upgradeOnly == true
     local classOnly = opts.classOnly == true
     local playerClass = opts.playerClass
     local specRole = opts.specRole
     local q = string_lower(tostring(opts.query or ""))
     local equippedMap = type(opts.equippedBySlot) == "table" and opts.equippedBySlot or {}
+    local getBindTypeFn = (type(opts.getBindTypeFn) == "function") and opts.getBindTypeFn or nil
+    local getAhPriceFn = (type(opts.getAhPriceFn) == "function") and opts.getAhPriceFn or nil
 
     local out = {}
     for _, it in ipairs(items or {}) do
         if type(it) == "table" and type(it.title) == "string" then
             local classOk = (not classOnly) or BiSBrowserModel.CanClassUseItem(playerClass, it.itemType)
             if classOk and MatchesSlotFilter(it.slot, slotFilter) then
-                local hay = string_lower(
-                    it.title .. " " .. tostring(it.altName or "") .. " "
-                    .. tostring(it.slot or "") .. " " .. tostring(it.note or "") .. " "
-                    .. tostring(it.acq or "")
-                )
-                if q == "" or string_find(hay, q, 1, true) then
-                    local slotNum = BiSBrowserModel.ResolveEquipSlot(it)
-                    local eqIlvl = (type(slotNum) == "number" and slotNum > 0) and equippedMap[slotNum] or nil
-                    local delta, badge, tone = BiSBrowserModel.CompareWithEquipped(it.itemLevel, eqIlvl)
-                    local specScore, specGrade = BiSBrowserModel.ScoreItemForSpec(it, specRole)
-                    if (not upgradeOnly) or (type(delta) == "number" and delta > 0) then
-                        table_insert(out, {
-                            item = it,
-                            equippedIlvl = eqIlvl,
-                            delta = delta,
-                            badge = badge,
-                            tone = tone,
-                            specScore = specScore,
-                            specGrade = specGrade,
-                        })
+                local liveBind = (getBindTypeFn and type(it.itemID) == "number") and getBindTypeFn(it.itemID) or nil
+                local ahPrice = (getAhPriceFn and type(it.itemID) == "number") and getAhPriceFn(it.itemID) or nil
+                local sMeta = BiSBrowserModel.ClassifySourceAndAuction(it, liveBind, ahPrice)
+                if MatchesSourceFilter(sMeta, sourceFilter) then
+                    local hay = string_lower(
+                        it.title .. " " .. tostring(it.altName or "") .. " "
+                        .. tostring(it.slot or "") .. " " .. tostring(it.note or "") .. " "
+                        .. tostring(sMeta.cleanAcq or "") .. " " .. tostring(sMeta.sourceTag or "") .. " "
+                        .. tostring(sMeta.ahTag or "")
+                    )
+                    if q == "" or string_find(hay, q, 1, true) then
+                        local slotNum = BiSBrowserModel.ResolveEquipSlot(it)
+                        local eqIlvl = (type(slotNum) == "number" and slotNum > 0) and equippedMap[slotNum] or nil
+                        local delta, badge, tone = BiSBrowserModel.CompareWithEquipped(it.itemLevel, eqIlvl)
+                        local specScore, specGrade = BiSBrowserModel.ScoreItemForSpec(it, specRole)
+                        if (not upgradeOnly) or (type(delta) == "number" and delta > 0) then
+                            table_insert(out, {
+                                item = it,
+                                equippedIlvl = eqIlvl,
+                                delta = delta,
+                                badge = badge,
+                                tone = tone,
+                                specScore = specScore,
+                                specGrade = specGrade,
+                                sourceMeta = sMeta,
+                            })
+                        end
                     end
                 end
             end

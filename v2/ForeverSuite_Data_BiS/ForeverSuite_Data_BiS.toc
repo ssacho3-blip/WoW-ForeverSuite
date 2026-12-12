@@ -2,10 +2,17 @@
 ## Title: |cffd4af37Forever|rSuite · BiS Gear DB (LoD)
 ## Notes: ForeverSuite LoadOnDemand BiS 장비·비교·전문화 가중치·획득처 전체 DB
 ## Author: Youngseo Cho (Derived from local personal archive)
-## Version: 6.18.0
+## Version: 6.19.0
 ## LoadOnDemand: 1
 ## Dependencies: ForeverSuite
 
 Pack_bis_01.lua
 Pack_bis_02.lua
+Pack_bis_03.lua
+Pack_bis_04.lua
+Pack_bis_05.lua
+Pack_bis_06.lua
+Pack_bis_07.lua
+Pack_bis_08.lua
+Pack_bis_09.lua
 Pack_bis_evidence_01.lua

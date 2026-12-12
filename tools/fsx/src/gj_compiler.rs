@@ -1782,15 +1782,34 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
         }
 
         // ---------------------------------------------------------------------
-        // 2. ForeverSuite_Data_BiS (bis + real Acquisitions408 + equipSlot mapping)
+        // 2. ForeverSuite_Data_BiS (bis + BiSItemFacts315 + AcquisitionData + Acquisitions408 + DungeonLoot reverse join)
         // ---------------------------------------------------------------------
         {
             let lua = create_sandboxed_lua()?;
             let mut src = Vec::new();
             exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/BiSData.lua", true, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/BiSItemFacts315.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/AcquisitionData.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/Acquisitions408.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/BiSQuestRewards452.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ItemTranslation445.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/BiSEvidence.lua", false, &mut src)?;
+
+            // Seed dungeon_loot rows so Lv 1~60 BiSItemFacts315 drops get real dungeon/boss sources automatically
+            if !referenced_item_rows.is_empty() {
+                let mut seed_lua = String::with_capacity(referenced_item_rows.len() * 140 + 64);
+                seed_lua.push_str("GJCompanion._DungeonLootSeed = {\n");
+                for r in &referenced_item_rows {
+                    seed_lua.push_str(r);
+                    seed_lua.push_str(",\n");
+                }
+                seed_lua.push_str("}\n");
+                lua.load(&seed_lua)
+                    .set_name("_bis_dungeon_loot_seed")
+                    .set_mode(ChunkMode::Text)
+                    .exec()
+                    .map_err(|e| anyhow::anyhow!("Failed loading dungeon loot seed for BiS: {e}"))?;
+            }
 
             let (inp, skip, rows) = collect_entries_from_lua(
                 &lua,
@@ -1798,16 +1817,70 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local C = GJCompanion
                 local rows, inp, skip = {}, 0, 0
                 local items = (type(C.BiSData) == "table" and type(C.BiSData.items) == "table") and C.BiSData.items or {}
+                local facts315 = (type(C.BiSItemFacts315) == "table") and C.BiSItemFacts315 or {}
+                local questAcq = (type(C.BiSAcquisitionData) == "table") and C.BiSAcquisitionData or {}
                 local recipes = (type(C.AcquisitionFacts408) == "table" and type(C.AcquisitionFacts408.recipes) == "table") and C.AcquisitionFacts408.recipes or {}
                 local sourcesMap = (type(C.AcquisitionFacts408) == "table" and type(C.AcquisitionFacts408.sources) == "table") and C.AcquisitionFacts408.sources or {}
+                local transNames = (type(C.ItemTranslations445) == "table" and type(C.ItemTranslations445.names) == "table") and C.ItemTranslations445.names or {}
+
+                -- Build reverse index: itemID -> dungeon loot source string
+                local dungeonSrcByItem = {}
+                for _, dl in ipairs(C._DungeonLootSeed or {}) do
+                    if type(dl) == "table" and type(dl.itemID) == "number" and dl.itemID > 0 and type(dl.zone) == "string" and dl.zone ~= "" then
+                        local cur = dungeonSrcByItem[dl.itemID]
+                        if not cur then
+                            dungeonSrcByItem[dl.itemID] = dl.zone
+                        elseif not string.find(cur, dl.zone, 1, true) then
+                            dungeonSrcByItem[dl.itemID] = cur .. " / " .. dl.zone
+                        end
+                    end
+                end
+
+                -- Build reverse index: itemID -> quest reward metadata from AcquisitionData.lua
+                local questByItem = {}
+                for qid, qRec in pairs(questAcq) do
+                    if type(qRec) == "table" then
+                        for factionKey, fObj in pairs(qRec) do
+                            if type(fObj) == "table" and type(fObj.rewards) == "table" then
+                                local qName = tostring(fObj.name or ("퀘스트 #" .. tostring(qid)))
+                                local startZone = ""
+                                if type(fObj.start) == "table" and type(fObj.start[1]) == "table" then
+                                    local z = fObj.start[1].zone
+                                    local npc = fObj.start[1].name
+                                    if type(z) == "string" and z ~= "" then
+                                        startZone = z .. ((type(npc) == "string" and npc ~= "") and (" · " .. npc) or "")
+                                    end
+                                end
+                                local label = "퀘스트 보상 · " .. qName .. (startZone ~= "" and (" (" .. startZone .. ")") or "")
+                                for _, rItemID in ipairs(fObj.rewards) do
+                                    if type(rItemID) == "number" and rItemID > 0 then
+                                        if not questByItem[rItemID] then
+                                            questByItem[rItemID] = label
+                                        elseif not string.find(questByItem[rItemID], qName, 1, true) then
+                                            questByItem[rItemID] = questByItem[rItemID] .. " / " .. label
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+
+                local function trimStr(s)
+                    return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+                end
+
                 local function flattenText(v)
                     if type(v) == "string" then return v end
                     if type(v) == "number" then return tostring(v) end
                     if type(v) == "table" then
-                        local acc = {}
+                        local acc, seen = {}, {}
                         for _, item in ipairs(v) do
-                            local s = flattenText(item)
-                            if s ~= "" then acc[#acc+1] = s end
+                            local s = trimStr(flattenText(item))
+                            if s ~= "" and not seen[s] then
+                                seen[s] = true
+                                acc[#acc+1] = s
+                            end
                         end
                         if #acc > 0 then return table.concat(acc, " / ") end
                         if type(v.where) == "string" and v.where ~= "" then return v.where end
@@ -1816,35 +1889,144 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                     end
                     return ""
                 end
+
+                -- Deduplicate repeated segments separated by " · " (fixes "A · B · A · B · A · B" noise)
+                local function dedupeAcqParts(rawParts)
+                    local out, seen = {}, {}
+                    local function pushPiece(piece)
+                        local t = trimStr(piece)
+                        if t ~= "" and not seen[t] then
+                            seen[t] = true
+                            out[#out+1] = t
+                        end
+                    end
+                    for _, raw in ipairs(rawParts) do
+                        local s = trimStr(raw)
+                        if s ~= "" then
+                            -- Split on " · " to collapse repeated "Dungeon · Boss · Dungeon · Boss"
+                            local segs = {}
+                            local startPos = 1
+                            while true do
+                                local p1, p2 = string.find(s, " · ", startPos, true)
+                                if not p1 then
+                                    segs[#segs+1] = trimStr(string.sub(s, startPos))
+                                    break
+                                end
+                                segs[#segs+1] = trimStr(string.sub(s, startPos, p1 - 1))
+                                startPos = p2 + 1
+                            end
+                            local dedupSegs, seenSeg = {}, {}
+                            for _, sg in ipairs(segs) do
+                                if sg ~= "" and not seenSeg[sg] then
+                                    seenSeg[sg] = true
+                                    dedupSegs[#dedupSegs+1] = sg
+                                end
+                            end
+                            local cleaned = table.concat(dedupSegs, " · ")
+                            if cleaned ~= "" then
+                                pushPiece(cleaned)
+                            end
+                        end
+                    end
+                    -- Final pass across combined pieces for exact duplicate phrases
+                    local joined = table.concat(out, " · ")
+                    local finalSegs, finalSeen = {}, {}
+                    local pos = 1
+                    while true do
+                        local p1, p2 = string.find(joined, " · ", pos, true)
+                        local seg = p1 and trimStr(string.sub(joined, pos, p1 - 1)) or trimStr(string.sub(joined, pos))
+                        if seg ~= "" and not finalSeen[seg] then
+                            finalSeen[seg] = true
+                            finalSegs[#finalSegs+1] = seg
+                        end
+                        if not p1 then break end
+                        pos = p2 + 1
+                    end
+                    return table.concat(finalSegs, " · ")
+                end
+
+                local STAT315_ORDER = {
+                    { "STR", "힘" }, { "AGI", "민첩성" }, { "STA", "체력" }, { "INT", "지능" }, { "SPI", "정신력" },
+                    { "ATTACK_POWER", "전투력" }, { "RANGED_ATTACK_POWER", "원거리 전투력" }, { "FERAL_ATTACK_POWER", "야성 전투력" },
+                    { "SPELL_DAMAGE_DONE", "주문 공격력" }, { "SPELL_HEALING_DONE", "치유량" },
+                    { "FIRE_POWER", "화염 공격력" }, { "FROST_POWER", "냉기 공격력" }, { "SHADOW_POWER", "암흑 공격력" },
+                    { "ARCANE_POWER", "비전 공격력" }, { "NATURE_POWER", "자연 공격력" }, { "HOLY_POWER", "신성 공격력" },
+                    { "MANA_REGEN", "5초당 마나 회복" }, { "CRIT_RATING", "치명타" }, { "HIT_RATING", "적중" },
+                    { "HASTE_RATING", "가속" }, { "EXPERTISE_RATING", "숙련" }, { "SPELL_PENETRATION", "주문 관통력" },
+                    { "DEFENSE", "방어 숙련도" }, { "DODGE", "회피" }, { "PARRY", "무기 막기" },
+                    { "BLOCK", "방패 막기" }, { "BLOCK_VALUE", "방패 피해 방어량" }, { "ARMOR", "방어도" },
+                    { "FIRE_RESISTANCE", "화염 저항" }, { "FROST_RESISTANCE", "냉기 저항" },
+                    { "NATURE_RESISTANCE", "자연 저항" }, { "SHADOW_RESISTANCE", "암흑 저항" },
+                    { "ARCANE_RESISTANCE", "비전 저항" },
+                }
+
                 local SLOT_TO_INV = {
                     ["머리"] = 1, ["목"] = 2, ["어깨"] = 3, ["가슴"] = 5, ["허리"] = 6,
                     ["다리"] = 7, ["발"] = 8, ["손목"] = 9, ["손"] = 10, ["손가락"] = 11,
                     ["장신구"] = 13, ["등"] = 15, ["망토"] = 15, ["주장비"] = 16, ["한손"] = 16,
                     ["한손 장비"] = 16, ["양손"] = 16, ["양손 장비"] = 16, ["보조장비"] = 17,
                     ["방패"] = 17, ["원거리"] = 18, ["원거리 장비"] = 18, ["마법봉"] = 18,
-                    ["투척"] = 18, ["성물"] = 18, ["성서"] = 18,
+                    ["투척"] = 18, ["성물"] = 18, ["성서"] = 18, ["우상"] = 18, ["토템"] = 18,
                 }
+
+                local idSet = {}
+                for id in pairs(items) do if type(id) == "number" and id > 0 then idSet[id] = true end end
+                for id in pairs(facts315) do if type(id) == "number" and id > 0 then idSet[id] = true end end
                 local ids = {}
-                for id in pairs(items) do if type(id) == "number" then ids[#ids+1] = id end end
+                for id in pairs(idSet) do ids[#ids+1] = id end
                 table.sort(ids)
+
                 for _, id in ipairs(ids) do
                     inp = inp + 1
                     local it = items[id]
-                    if type(it) == "table" and type(it.name) == "string" and it.name ~= "" then
+                    local f3 = facts315[id]
+                    local base = (type(it) == "table") and it or f3
+                    local rawName = (type(it) == "table" and type(it.name) == "string" and it.name ~= "") and it.name
+                        or ((type(transNames[id]) == "string" and transNames[id] ~= "") and transNames[id]
+                        or ((type(f3) == "table" and type(f3.name) == "string" and f3.name ~= "") and f3.name or nil))
+                    if type(base) == "table" and type(rawName) == "string" and rawName ~= ""
+                        and not string.find(rawName, "<UNUSED>", 1, true)
+                        and not string.find(rawName, "<NYI>", 1, true)
+                    then
                         local statParts = {}
-                        for _, st in ipairs(it.stats or {}) do
-                            if type(st) == "table" and st.label and st.value then
-                                statParts[#statParts+1] = tostring(st.label) .. " +" .. tostring(st.value)
+                        if type(it) == "table" then
+                            for _, st in ipairs(it.stats or {}) do
+                                if type(st) == "table" and st.label and st.value then
+                                    statParts[#statParts+1] = tostring(st.label) .. " +" .. tostring(st.value)
+                                end
+                            end
+                            for _, ef in ipairs(it.effects or {}) do
+                                if type(ef) == "table" and type(ef.text) == "string" and ef.text ~= "" then
+                                    statParts[#statParts+1] = trimStr(ef.text)
+                                end
+                            end
+                        elseif type(f3) == "table" then
+                            local cs = f3.comparisonStats315
+                            if type(cs) == "table" then
+                                for _, pair in ipairs(STAT315_ORDER) do
+                                    local v = cs[pair[1]]
+                                    if type(v) == "number" and v > 0 then
+                                        -- Skip bare armor on non-armor if 0; include positive values
+                                        if pair[1] ~= "ARMOR" or #statParts < 5 then
+                                            statParts[#statParts+1] = pair[2] .. " +" .. tostring(v)
+                                        end
+                                    end
+                                end
+                            end
+                            for _, ef in ipairs(f3.effects or {}) do
+                                if type(ef) == "table" and type(ef.text) == "string" and ef.text ~= ""
+                                    and not string.find(ef.text, "추가 효과 수치", 1, true)
+                                then
+                                    statParts[#statParts+1] = trimStr(ef.text)
+                                end
                             end
                         end
-                        for _, ef in ipairs(it.effects or {}) do
-                            if type(ef) == "table" and ef.text then
-                                statParts[#statParts+1] = tostring(ef.text)
-                            end
-                        end
+
                         local acqParts = {}
+                        local hasCraft, hasQuest, hasDungeon, hasWorld, hasVendor = false, false, false, false, false
                         local recs = recipes[id]
-                        if type(recs) == "table" then
+                        if type(recs) == "table" and #recs > 0 then
+                            hasCraft = true
                             for _, r in ipairs(recs) do
                                 if type(r) == "table" and r.profession then
                                     local skVal = r.skill or r.skillEstimate
@@ -1854,6 +2036,14 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 end
                             end
                         end
+                        if questByItem[id] then
+                            hasQuest = true
+                            acqParts[#acqParts+1] = questByItem[id]
+                        end
+                        if dungeonSrcByItem[id] then
+                            hasDungeon = true
+                            acqParts[#acqParts+1] = dungeonSrcByItem[id]
+                        end
                         local srcs = sourcesMap[id]
                         if type(srcs) == "table" then
                             for _, sItem in ipairs(srcs) do
@@ -1861,22 +2051,72 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 if stxt ~= "" then acqParts[#acqParts+1] = stxt end
                             end
                         end
-                        if type(it.obtain) == "string" and it.obtain ~= "" then acqParts[#acqParts+1] = it.obtain end
-                        if type(it.dropSource) == "string" and it.dropSource ~= "" then acqParts[#acqParts+1] = it.dropSource end
-                        if type(it.questName) == "string" and it.questName ~= "" then acqParts[#acqParts+1] = "퀘스트: " .. it.questName end
-                        local slotName = type(it.slot) == "string" and it.slot or "장비"
+                        if type(it) == "table" then
+                            if type(it.obtain) == "string" and it.obtain ~= "" then acqParts[#acqParts+1] = it.obtain end
+                            if type(it.dropSource) == "string" and it.dropSource ~= "" then acqParts[#acqParts+1] = it.dropSource end
+                            if type(it.questName) == "string" and it.questName ~= "" then
+                                hasQuest = true
+                                acqParts[#acqParts+1] = "퀘스트 보상 · " .. it.questName
+                            end
+                        end
+
+                        local cleanAcq = dedupeAcqParts(acqParts)
+                        if string.find(cleanAcq, "퀘스트", 1, true) then hasQuest = true end
+                        if string.find(cleanAcq, "제작(", 1, true) or string.find(cleanAcq, "제작", 1, true) then hasCraft = true end
+                        if string.find(cleanAcq, "월드 드랍", 1, true) then hasWorld = true end
+                        if string.find(cleanAcq, "판매", 1, true) or string.find(cleanAcq, "교환", 1, true)
+                            or string.find(cleanAcq, "평판", 1, true) or string.find(cleanAcq, "명예", 1, true)
+                            or string.find(cleanAcq, "도서관 책", 1, true)
+                        then
+                            hasVendor = true
+                        end
+                        if string.find(cleanAcq, "드랍", 1, true) or string.find(cleanAcq, "일반 몹", 1, true) then
+                            if not hasWorld then hasDungeon = true end
+                        end
+
+                        -- Deterministic primary badge precedence: craft > quest > dungeon > world > vendor > fallback dungeon.
+                        -- Multi-source discoverability is preserved via cleanAcq matching in Domain/BiSBrowserModel.lua.
+                        local sourceKind = ""
+                        if hasCraft then sourceKind = "craft"
+                        elseif hasQuest then sourceKind = "quest"
+                        elseif hasDungeon then sourceKind = "dungeon"
+                        elseif hasWorld then sourceKind = "world"
+                        elseif hasVendor then sourceKind = "vendor"
+                        elseif cleanAcq ~= "" then sourceKind = "dungeon"
+                        end
+
+                        local bindVal = (type(it) == "table" and type(it.bind) == "string") and it.bind or ""
+                        if bindVal == "" and sourceKind == "quest" then
+                            bindVal = "pickup"
+                        end
+
+                        local slotName = (type(it) == "table" and type(it.slot) == "string" and it.slot ~= "") and it.slot
+                            or ((type(f3) == "table" and type(f3.slot) == "string" and f3.slot ~= "") and f3.slot or "장비")
+                        local iLvl = (type(it) == "table" and type(it.itemLevel) == "number" and it.itemLevel > 0) and it.itemLevel
+                            or ((type(f3) == "table" and type(f3.itemLevel) == "number" and f3.itemLevel > 0) and f3.itemLevel or 0)
+                        local reqLv = (type(it) == "table" and type(it.requiredLevel) == "number" and it.requiredLevel > 0) and it.requiredLevel
+                            or ((type(f3) == "table" and type(f3.requiredLevel) == "number" and f3.requiredLevel > 0) and f3.requiredLevel or 0)
+                        local qual = (type(it) == "table" and type(it.quality) == "number" and it.quality > 0) and it.quality
+                            or ((type(f3) == "table" and type(f3.quality) == "number" and f3.quality > 0) and f3.quality or 1)
+                        local iType = (type(it) == "table" and type(it.type) == "string" and it.type ~= "") and it.type
+                            or ((type(f3) == "table" and type(f3.type) == "string" and f3.type ~= "") and f3.type or "")
+                        local altNm = (type(it) == "table" and type(it.altName) == "string" and it.altName ~= "") and it.altName
+                            or ((type(f3) == "table" and type(f3.altName) == "string") and f3.altName or "")
+
                         rows[#rows+1] = {
                             itemID = id,
-                            title = it.name,
-                            altName = type(it.altName) == "string" and it.altName or "",
-                            quality = type(it.quality) == "number" and it.quality or 1,
-                            itemLevel = type(it.itemLevel) == "number" and it.itemLevel or 0,
-                            reqLevel = type(it.requiredLevel) == "number" and it.requiredLevel or 0,
+                            title = rawName,
+                            altName = altNm,
+                            quality = qual,
+                            itemLevel = iLvl,
+                            reqLevel = reqLv,
                             slot = slotName,
                             equipSlot = SLOT_TO_INV[slotName] or 0,
-                            itemType = type(it.type) == "string" and it.type or "",
-                            acq = table.concat(acqParts, " · "),
-                            zone = slotName .. (type(it.itemLevel) == "number" and it.itemLevel > 0 and (" · iLvl " .. tostring(it.itemLevel)) or ""),
+                            itemType = iType,
+                            bind = bindVal,
+                            sourceKind = sourceKind,
+                            acq = cleanAcq,
+                            zone = slotName .. (iLvl > 0 and (" · iLvl " .. tostring(iLvl)) or ""),
                             note = table.concat(statParts, " / "),
                         }
                     else
@@ -3355,9 +3595,22 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             end
                         end
                     end
+                    -- Deterministic itemID deduplication (idSet keys) and field precedence:
+                    -- Title: ItemTranslations445 > ItemReferenceData5089 > refById > ItemCatalogData315 > enName.
+                    -- Metadata: ItemReferenceData5089 > refById/ItemCatalogData315 (filtering <UNUSED>/<NYI>).
                     local idSet = {}
                     for id in pairs(items) do if type(id) == "number" and id > 0 then idSet[id] = true end end
                     for id in pairs(refById) do idSet[id] = true end
+                    for id, dItem in pairs(db2Items) do
+                        if type(id) == "number" and id > 0 and type(dItem) == "table"
+                            and dItem.metadataMissing == false
+                            and type(dItem.name) == "string" and dItem.name ~= ""
+                            and not string.find(dItem.name, "<UNUSED>", 1, true)
+                            and not string.find(dItem.name, "<NYI>", 1, true)
+                        then
+                            idSet[id] = true
+                        end
+                    end
                     local ids = {}
                     for id in pairs(idSet) do ids[#ids+1] = id end
                     table.sort(ids)
@@ -3376,13 +3629,16 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         local cand1 = trans[id]
                         local cand2 = (type(it) == "table") and (it.koName or it.name) or nil
                         local cand3 = (type(rr) == "table") and rr.title or nil
+                        local cand4 = (type(db2) == "table" and type(db2.name) == "string") and db2.name or nil
                         local enName = (type(it) == "table" and type(it.enName) == "string" and it.enName ~= "") and it.enName
                             or ((type(it) == "table" and type(it.altName) == "string" and it.altName ~= "") and it.altName
-                            or ((type(rr) == "table" and type(rr.altName) == "string") and rr.altName or ""))
+                            or ((type(db2) == "table" and type(db2.altName) == "string" and db2.altName ~= "") and db2.altName
+                            or ((type(rr) == "table" and type(rr.altName) == "string") and rr.altName or "")))
                         local title = nil
                         if not IsPlaceholder(cand1) then title = cand1
                         elseif not IsPlaceholder(cand2) then title = cand2
                         elseif not IsPlaceholder(cand3) then title = cand3
+                        elseif not IsPlaceholder(cand4) then title = cand4
                         elseif not IsPlaceholder(enName) then title = enName
                         elseif rr and type(rr.title) == "string" and rr.title ~= "" then title = rr.title
                         end
@@ -3399,9 +3655,11 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                                 or ((type(db2) == "table" and type(db2.classID) == "number" and db2.classID > 0) and db2.classID or 0)
                             local quality = (type(it) == "table" and type(it.quality) == "number" and it.quality > 1) and it.quality
                                 or ((type(rr) == "table" and type(rr.quality) == "number" and rr.quality > 0) and rr.quality
-                                or ((type(it) == "table" and type(it.quality) == "number") and it.quality or 1))
+                                or ((type(db2) == "table" and type(db2.quality) == "number" and db2.quality >= 0) and db2.quality
+                                or ((type(it) == "table" and type(it.quality) == "number") and it.quality or 1)))
                             local iLvl = (type(it) == "table" and type(it.itemLevel) == "number" and it.itemLevel > 0) and it.itemLevel
-                                or ((type(rr) == "table" and type(rr.itemLevel) == "number" and rr.itemLevel > 0) and rr.itemLevel or 0)
+                                or ((type(rr) == "table" and type(rr.itemLevel) == "number" and rr.itemLevel > 0) and rr.itemLevel
+                                or ((type(db2) == "table" and type(db2.itemLevel) == "number" and db2.itemLevel > 0) and db2.itemLevel or 0))
                             local setName = (type(it) == "table" and type(it.setName) == "string") and it.setName or ""
                             local zone = (setName ~= "") and ("세트 · " .. setName)
                                 or (slotName ~= "" and slotName
