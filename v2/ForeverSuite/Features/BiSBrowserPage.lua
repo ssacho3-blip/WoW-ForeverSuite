@@ -282,6 +282,12 @@ function BiSBrowserPage:RenderDetail(equippedInfoMap)
     end
     if self.ahShopBtn then
         if sm.ahStatus == "YES" then
+            self.ahShopBtn:ClearAllPoints()
+            local anchorTo = (self.dungeonBtn and type(self.dungeonBtn.IsShown) == "function" and self.dungeonBtn:IsShown())
+                and self.dungeonBtn or self.linkBtn
+            if anchorTo then
+                self.ahShopBtn:SetPoint("LEFT", anchorTo, "RIGHT", 6, 0)
+            end
             self.ahShopBtn:Show()
         else
             self.ahShopBtn:Hide()

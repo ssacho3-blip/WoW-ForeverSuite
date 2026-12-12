@@ -37,7 +37,7 @@ function ConsumablesBarFactory:EnsurePool()
         btn:SetFrameStrata("MEDIUM")
         btn:SetFrameLevel(20)
         if type(btn.RegisterForClicks) == "function" then
-            pcall(btn.RegisterForClicks, btn, "AnyUp")
+            pcall(btn.RegisterForClicks, btn, "AnyUp", "AnyDown")
         end
 
         local bg = btn:CreateTexture(nil, "BACKGROUND")

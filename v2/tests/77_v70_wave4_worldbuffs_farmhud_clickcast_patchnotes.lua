@@ -22,11 +22,12 @@ do
     local WBF = ns.Features.WorldBuffModule
 
     local mOny = WBM.MatchBossYell("스톰윈드의 백성들이여, 오늘의 승리를 축하하노라! 오닉시아의 머리가 걸렸습니다!", "상급 대군주 볼바르")
-    assertTrue(mOny ~= nil and mOny.id == "onyxia", "A8: matches Onyxia yell")
-    local mNef = WBM.MatchBossYell("네파리안이 쓰러졌다!", "사울팽")
-    assertTrue(mNef ~= nil and mNef.id == "nefarian", "A8: matches Nefarian yell")
+    assertTrue(mOny ~= nil and mOny.id == "onyxia", "A8: matches Onyxia yell from official herald")
+    local mNef = WBM.MatchBossYell("네파리안이 쓰러졌다!", "대군주 사울팽")
+    assertTrue(mNef ~= nil and mNef.id == "nefarian", "A8: matches Nefarian yell before Onyxia")
     local mRend = WBM.MatchBossYell("대족장의 축복이 오그리마에 내렸습니다!", "스랄")
-    assertTrue(mRend ~= nil and mRend.id == "warchief", "A8: matches Warchief yell")
+    assertTrue(mRend ~= nil and mRend.id == "warchief", "A8: matches Warchief yell from Thrall")
+    assertEq(WBM.MatchBossYell("오닉시아가 나타난다!", "일반 경비병"), nil, "A8: rejects non-herald NPC yelling buff keyword")
     assertEq(WBM.MatchBossYell("그냥 일반 몬스터 외침입니다.", "코볼트"), nil, "A8: ignores unrelated yells")
 
     -- Zero Fabricated Status before observation
@@ -37,14 +38,19 @@ do
     assertEq(emptyStates[1].ready, nil, "A8: unobserved buff has nil ready")
     assertEq(WBM.FormatSummaryLine(emptyStates), "월드버프 관측 기록 없음", "A8: summary line reflects no observations")
 
-    -- Record Onyxia drop -> 6h cooldown
-    assertEq(WBM.RecordDrop(store, "onyxia", 200000, "Alliance", "볼바르"), true, "A8: RecordDrop succeeds")
-    local stMid = WBM.GetCooldownStates(store, 200000 + 3600) -- 1h elapsed -> 5h left
-    assertEq(stMid[1].ready, false, "A8: Onyxia on cooldown after 1h")
-    assertEq(stMid[1].remainingSec, 18000, "A8: 5h (18000s) remaining")
-    local stReady = WBM.GetCooldownStates(store, 200000 + 21600) -- 6h elapsed -> ready
-    assertEq(stReady[1].ready, true, "A8: Onyxia ready after 6h")
-    assertEq(stReady[1].remainingSec, 0, "A8: 0s remaining when ready")
+    -- Record Onyxia drop scoped to Alliance; verify Horde scope remains completely isolated!
+    local allyScope = WBM.MakeScopeKey("ForeverKR", "Alliance")
+    local hordeScope = WBM.MakeScopeKey("ForeverKR", "Horde")
+    assertEq(WBM.RecordDrop(store, "onyxia", 200000, "Alliance", "볼바르", allyScope), true, "A8: RecordDrop succeeds with scopeKey")
+    local stAllyMid = WBM.GetCooldownStates(store, 200000 + 3600, allyScope) -- 1h elapsed -> 5h left
+    local stHordeMid = WBM.GetCooldownStates(store, 200000 + 3600, hordeScope)
+    -- BUFF order: 1=nefarian, 2=onyxia
+    assertEq(stAllyMid[2].ready, false, "A8: Alliance Onyxia on cooldown after 1h")
+    assertEq(stAllyMid[2].remainingSec, 18000, "A8: 5h (18000s) remaining")
+    assertEq(stHordeMid[2].lastDropAt, nil, "A8: Horde scope MUST NOT be polluted by Alliance drop")
+    local stReady = WBM.GetCooldownStates(store, 200000 + 21600, allyScope) -- 6h elapsed -> ready
+    assertEq(stReady[2].ready, true, "A8: Onyxia ready after 6h")
+    assertEq(stReady[2].remainingSec, 0, "A8: 0s remaining when ready")
 
     -- Live feature event handler + NovaWorldBuffs auto-yield
     local origIsLoaded = ns.Api.SafeAPI.IsAddOnLoadedByName
@@ -185,20 +191,23 @@ do
     assertEq(okCCCombat, false, "A10: refuses Secure click-cast attribute writes in combat")
     assertEq(stCCCombat, "IN_COMBAT", "A10: returns IN_COMBAT")
 
+    -- Apply bindings first, then verify late-load Clique yield PURGES prior ForeverSuite click-cast attributes!
     _G.__FS_MOCK.inCombat = false
-    local origCAddOns = _G.C_AddOns
-    _G.C_AddOns = { IsAddOnLoaded = function(name) return name == "Clique" end }
-    local okYield, stYield = PBF:ApplyClickCastBindings(priestDefs)
-    assertEq(okYield, false, "A10: yields automatically when Clique is loaded")
-    assertEq(stYield, "YIELDED:Clique", "A10: returns YIELDED:Clique")
-    _G.C_AddOns = origCAddOns
-
     local okApply, nBound = PBF:ApplyClickCastBindings(priestDefs)
     assertEq(okApply, true, "A10: OOC ApplyClickCastBindings succeeds")
     assertEq(nBound, 3, "A10: 3 bindings applied")
     assertEq(PBF.buttons[1]:GetAttribute("type1"), "target", "A10: Left-Click target preserved")
     assertEq(PBF.buttons[1]:GetAttribute("type2"), "spell", "A10: Right-Click bound to spell")
     assertEq(PBF.buttons[1]:GetAttribute("spell2"), "소생", "A10: Right-Click casts 소생")
+
+    local origCAddOns = _G.C_AddOns
+    _G.C_AddOns = { IsAddOnLoaded = function(name) return name == "Clique" end }
+    local okYield, stYield = PBF:ApplyClickCastBindings(priestDefs)
+    assertEq(okYield, false, "A10: yields automatically when Clique is loaded")
+    assertEq(stYield, "YIELDED:Clique", "A10: returns YIELDED:Clique")
+    assertEq(PBF.buttons[1]:GetAttribute("type2"), "togglemenu", "A10: Clique yield MUST purge prior spell binding and restore togglemenu")
+    assertEq(PBF.buttons[1]:GetAttribute("spell2"), nil, "A10: Clique yield MUST clear spell2 attribute")
+    _G.C_AddOns = origCAddOns
 
     -- Clearing bindings restores Right-Click togglemenu
     local okClear = PBF:ApplyClickCastBindings({})

@@ -30,21 +30,27 @@ local function GetWallNow()
     return 0
 end
 
-local function ReadStoredRuns()
+local function ReadStoredState()
     local raw = ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("instanceLogV1")
-    if type(raw) == "table" and type(raw.runs) == "table" then
-        return raw.runs
+    if type(raw) == "table" then
+        return (type(raw.runs) == "table" and raw.runs or {}), (type(raw.activeRun) == "table" and raw.activeRun or nil)
     end
-    return {}
+    return {}, nil
 end
 
-local function WriteStoredRuns(runs)
+local function ReadStoredRuns()
+    local runs = ReadStoredState()
+    return runs
+end
+
+local function WriteStoredState(runs, activeRun)
     if not (ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite()) then
         return false
     end
     ns.Api.ProfileStore:SetState("instanceLogV1", {
         schema = 1,
         runs = runs,
+        activeRun = activeRun,
     })
     return true
 end
@@ -65,13 +71,32 @@ function InstanceTrackerModule:OnZoneChanged()
     local instName, instType, instID = GetCurrentInstanceSafe()
     local isDungeonOrRaid = (instType == "party" or instType == "raid") and (instName ~= nil)
     local nowSec = GetWallNow()
+    if type(nowSec) ~= "number" or nowSec <= 0 then
+        return self:GetLockoutStatus()
+    end
+    local runs, savedActive = ReadStoredState()
+    if (not self.activeRun) and savedActive then
+        local age = (type(savedActive.enteredAt) == "number") and (nowSec - savedActive.enteredAt) or -1
+        if age >= 0 and age <= 7200 and (savedActive.character == "" or savedActive.character == curChar) then
+            self.activeRun = savedActive
+        end
+    end
+    local isSec = ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
     local rawGold = (ns.Api.SafeAPI and type(ns.Api.SafeAPI.GetPlayerMoney) == "function") and ns.Api.SafeAPI.GetPlayerMoney() or nil
-    local curGold = (rawGold ~= nil and (not ns.Api.SafeAPI.IsSecret(rawGold)) and type(rawGold) == "number" and rawGold >= 0) and rawGold or nil
+    local curGold = ((not (isSec and isSec(rawGold))) and type(rawGold) == "number" and rawGold >= 0) and rawGold or nil
     local xpSnap = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerXPSnapshot) == "function") and ns.Api.GameAdapters.GetPlayerXPSnapshot() or nil
-    local curXP = (type(xpSnap) == "table" and type(xpSnap.xp) == "number" and not ns.Api.SafeAPI.IsSecret(xpSnap.xp)) and xpSnap.xp or nil
+    local curXP = (type(xpSnap) == "table" and (not (isSec and isSec(xpSnap.xp))) and type(xpSnap.xp) == "number") and xpSnap.xp or nil
     local curLv = ns.Api.GameAdapters.GetPlayerLevel()
     local curChar = ns.Api.GameAdapters.GetPlayerName() or ""
+    local isDeadOrGhost = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.IsPlayerDeadOrGhost) == "function")
+        and (ns.Api.GameAdapters.IsPlayerDeadOrGhost() == true) or false
 
+    -- P1-3: Ghost corpse-run back to graveyard MUST hold activeRun instead of splitting 1 run into 2 lockout counts!
+    if self.activeRun and (not isDungeonOrRaid) and isDeadOrGhost then
+        return self:GetLockoutStatus()
+    end
+
+    local stateDirty = false
     if self.activeRun and ((not isDungeonOrRaid) or (self.activeRun.instanceID ~= instID or self.activeRun.instanceName ~= instName)) then
         local completed = ns.Domain.InstanceLogModel.CompleteRun(self.activeRun, {
             nowSec = nowSec,
@@ -80,11 +105,11 @@ function InstanceTrackerModule:OnZoneChanged()
             level = curLv,
         })
         self.activeRun = nil
+        stateDirty = true
         if completed then
             self.lastCompletedRun = completed
-            local updated = ns.Domain.InstanceLogModel.AppendRunBounded(ReadStoredRuns(), completed)
-            WriteStoredRuns(updated)
-            local status = ns.Domain.InstanceLogModel.PruneAndCountLockouts(updated, nowSec)
+            runs = ns.Domain.InstanceLogModel.AppendRunBounded(runs, completed)
+            local status = ns.Domain.InstanceLogModel.PruneAndCountLockouts(runs, nowSec)
             if status and (status.count1h >= 4 or status.count24h >= 25) and ns.Api.SafeAPI and type(ns.Api.SafeAPI.Print) == "function" then
                 ns.Api.SafeAPI.Print("[인던 제한 경고] " .. ns.Domain.InstanceLogModel.FormatLockoutBadge(status) .. " · " .. ns.Domain.InstanceLogModel.FormatRunSummary(completed))
             end
@@ -102,6 +127,15 @@ function InstanceTrackerModule:OnZoneChanged()
             xp = curXP,
             level = curLv,
         })
+        stateDirty = true
+        local liveSt = self:GetLockoutStatus()
+        if liveSt and (liveSt.count1h >= 4 or liveSt.count24h >= 25) and ns.Api.SafeAPI and type(ns.Api.SafeAPI.Print) == "function" then
+            ns.Api.SafeAPI.Print("[인던 입장 경고] " .. ns.Domain.InstanceLogModel.FormatLockoutBadge(liveSt))
+        end
+    end
+
+    if stateDirty then
+        WriteStoredState(runs, self.activeRun)
     end
     return self:GetLockoutStatus()
 end

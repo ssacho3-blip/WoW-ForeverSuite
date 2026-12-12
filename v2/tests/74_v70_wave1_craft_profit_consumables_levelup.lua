@@ -60,7 +60,7 @@ do
     assertEq(evNoOut.status, "MISSING_OUTPUT_PRICE", "A1: missing result price must Fail-Closed")
     assertEq(evNoOut.netProfit, nil, "A1: netProfit must be nil when output price missing")
 
-    -- Fail-Closed: malformed reagent row must reject entire recipe as INVALID_RECIPE
+    -- Fail-Closed: malformed reagent row, fractional <1c price, and inf qty
     local evBadReagent = CPM.EvaluateRecipeProfit({
         outputItemID = 13452,
         outputQty = 1,
@@ -68,6 +68,20 @@ do
         reagents = { { itemID = 13464, qty = 2 }, { itemID = 0, qty = 1 } },
     }, function(id) return prices[id] end)
     assertEq(evBadReagent.status, "INVALID_RECIPE", "A1: malformed reagent row must fail-closed as INVALID_RECIPE")
+
+    local evInfQty = CPM.EvaluateRecipeProfit({
+        outputItemID = 13452,
+        outputQty = 1,
+        title = "무한 수량 레시피",
+        reagents = { { itemID = 13464, qty = math.huge } },
+    }, function(id) return prices[id] end)
+    assertEq(evInfQty.status, "INVALID_RECIPE", "A1: inf reagent qty must fail-closed as INVALID_RECIPE")
+
+    local evFracPrice = CPM.EvaluateRecipeProfit(testRecipe, function(id)
+        if id == 13452 then return 0.4 end
+        return prices[id]
+    end)
+    assertEq(evFracPrice.status, "MISSING_OUTPUT_PRICE", "A1: fractional <1c price must not floor to 0c")
 
     -- Ranking sorts OK by netProfit DESC, unpriced last
     local ranked = CPM.RankProfitableRecipes({

@@ -1053,6 +1053,14 @@ function WorldMapOverlay:GetFocusedQuest()
     return self.focusedQuestID
 end
 
+function WorldMapOverlay:ClearFocusIfMatch(questID)
+    if type(questID) == "number" and questID > 0 and self.focusedQuestID == questID then
+        self:SetFocusedQuest(nil)
+        return true
+    end
+    return false
+end
+
 function WorldMapOverlay:SetHighlightedQuest(questID)
     local nextID = (type(questID) == "number" and questID > 0) and questID or nil
     if self.hoveredQuestID == nextID then

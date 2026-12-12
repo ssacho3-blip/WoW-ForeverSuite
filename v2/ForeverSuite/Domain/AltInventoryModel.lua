@@ -20,7 +20,7 @@ local table_concat = table.concat
 local AltInventoryModel = {}
 ns.Domain.AltInventoryModel = AltInventoryModel
 
-local MAX_TRACKED_ITEMS_PER_ALT = 60
+local MAX_TRACKED_ITEMS_PER_ALT = 200
 local RESTED_MAX_PCT = 150
 local RESTED_RATE_RESTING_PER_SEC = 5 / 28800   -- Classic: 5% per 8 hours in inn/city
 local RESTED_RATE_OUTSIDE_PER_SEC = 5 / 115200  -- Classic: 5% per 32 hours outside

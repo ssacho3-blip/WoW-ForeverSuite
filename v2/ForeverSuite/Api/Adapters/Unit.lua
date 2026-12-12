@@ -533,15 +533,16 @@ function GameAdapters.HasNewMailSafe()
 end
 
 function GameAdapters.GetBagItemCountsSnapshot(maxUnique)
-    local cap = (type(maxUnique) == "number" and maxUnique > 0) and math.floor(maxUnique) or 60
+    local cap = (type(maxUnique) == "number" and maxUnique > 0) and math.floor(maxUnique) or 200
     if type(_G.C_Container) ~= "table" or type(_G.C_Container.GetContainerNumSlots) ~= "function" then
-        return nil
+        return nil, false
     end
     local getNumSlots = _G.C_Container.GetContainerNumSlots
     local getItemInfo = (type(_G.C_Container.GetContainerItemInfo) == "function") and _G.C_Container.GetContainerItemInfo or nil
     local getItemID = (type(_G.C_Container.GetContainerItemID) == "function") and _G.C_Container.GetContainerItemID or nil
     local counts = {}
     local unique = 0
+    local truncated = false
     for bag = 0, 4 do
         local slots = SafeAPI.SafeRead(getNumSlots, bag)
         if slots ~= UNAVAILABLE and type(slots) == "number" and slots > 0 then
@@ -550,12 +551,15 @@ function GameAdapters.GetBagItemCountsSnapshot(maxUnique)
                 if getItemInfo then
                     local info = SafeAPI.SafeRead(getItemInfo, bag, slot)
                     if info ~= UNAVAILABLE and type(info) == "table" then
-                        itemID = info.itemID
-                        stackCount = info.stackCount
+                        local rawID = info.itemID
+                        local rawStack = info.stackCount
+                        if not SafeAPI.IsSecret(rawID) then itemID = rawID end
+                        if not SafeAPI.IsSecret(rawStack) then stackCount = rawStack end
                     end
-                elseif getItemID then
+                end
+                if itemID == nil and getItemID then
                     local id = SafeAPI.SafeRead(getItemID, bag, slot)
-                    if id ~= UNAVAILABLE then
+                    if id ~= UNAVAILABLE and not SafeAPI.IsSecret(id) then
                         itemID = id
                         stackCount = 1
                     end
@@ -567,12 +571,14 @@ function GameAdapters.GetBagItemCountsSnapshot(maxUnique)
                     elseif unique < cap then
                         counts[itemID] = qty
                         unique = unique + 1
+                    else
+                        truncated = true
                     end
                 end
             end
         end
     end
-    return (unique > 0) and counts or nil
+    return (unique > 0) and counts or nil, truncated
 end
 
 function GameAdapters.GetPlayerCharKeySafe()

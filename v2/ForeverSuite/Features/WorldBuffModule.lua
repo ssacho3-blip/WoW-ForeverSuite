@@ -34,6 +34,18 @@ function WorldBuffModule:GetStore()
     return st
 end
 
+function WorldBuffModule:GetScopeKey()
+    local model = ns.Domain and ns.Domain.WorldBuffModel
+    local realm = ns.Api and ns.Api.SafeAPI and type(ns.Api.SafeAPI.GetCanonicalRealm) == "function"
+        and ns.Api.SafeAPI.GetCanonicalRealm() or "ForeverKR"
+    local faction = ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerFaction) == "function"
+        and ns.Api.GameAdapters.GetPlayerFaction() or "Neutral"
+    if model and type(model.MakeScopeKey) == "function" then
+        return model.MakeScopeKey(realm, faction)
+    end
+    return tostring(realm) .. ":" .. tostring(faction)
+end
+
 function WorldBuffModule:OnMonsterYell(msg, speaker)
     if self:IsYielded() then
         return false, "YIELDED"
@@ -65,10 +77,15 @@ function WorldBuffModule:OnMonsterYell(msg, speaker)
     end
     local origStore = self:GetStore()
     local store = {}
-    for k, v in pairs(origStore) do store[k] = v end
+    for k, v in pairs(origStore) do
+        if type(k) == "string" and string.find(k, ":", 1, true) and type(v) == "table" then
+            store[k] = v
+        end
+    end
     local faction = ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerFaction) == "function"
         and ns.Api.GameAdapters.GetPlayerFaction() or nil
-    if not model.RecordDrop(store, matched.id, nowSec, faction, speaker) then
+    local scopeKey = self:GetScopeKey()
+    if not model.RecordDrop(store, matched.id, nowSec, faction, speaker, scopeKey) then
         return false, "RECORD_FAILED"
     end
     if ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite() then
@@ -90,7 +107,7 @@ function WorldBuffModule:GetSummaryText()
     if not model then return "월드버프: 집계 없음" end
     local nowSec = ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetEpochTimestamp) == "function"
         and ns.Api.GameAdapters.GetEpochTimestamp() or 0
-    local states = model.GetCooldownStates(self:GetStore(), nowSec)
+    local states = model.GetCooldownStates(self:GetStore(), nowSec, self:GetScopeKey())
     return model.FormatSummaryLine(states)
 end
 
@@ -103,11 +120,13 @@ function WorldBuffModule:PrintStatus()
     if not model then return false, "NO_MODEL" end
     local nowSec = ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetEpochTimestamp) == "function"
         and ns.Api.GameAdapters.GetEpochTimestamp() or 0
-    local states = model.GetCooldownStates(self:GetStore(), nowSec)
+    local states = model.GetCooldownStates(self:GetStore(), nowSec, self:GetScopeKey())
     ns.Api.SafeAPI.Print("=== 월드버프 쿨다운 현황 ===")
     for _, st in ipairs(states) do
         local statusTxt = "미관측"
-        if st.ready == true then
+        if st.cooldownSec == 0 and type(st.lastDropAt) == "number" then
+            statusTxt = "관측됨 (고정 쿨다운 없음)"
+        elseif st.ready == true then
             statusTxt = "드랍 가능"
         elseif type(st.remainingSec) == "number" then
             statusTxt = "남은 쿨 " .. model.FormatRemaining(st.remainingSec)

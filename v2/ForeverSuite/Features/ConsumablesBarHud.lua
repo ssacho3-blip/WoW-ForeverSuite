@@ -35,21 +35,37 @@ local function CollectPlayerBuffs()
     if type(auras) ~= "table" then
         return buffs
     end
+    local isSec = ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
     local now = (type(ns.Api.GameAdapters.GetMonotonicTime) == "function" and ns.Api.GameAdapters.GetMonotonicTime()) or 0
     for _, a in ipairs(auras) do
-        if type(a) == "table" and type(a.name) == "string" and a.name ~= "" then
-            local rem = nil
-            if type(a.expirationTime) == "number" and a.expirationTime > 0 and now > 0 then
-                rem = a.expirationTime - now
-                if rem < 0 then rem = 0 end
+        if type(a) == "table" then
+            local nm = a.name
+            if (not (isSec and isSec(nm))) and type(nm) == "string" and nm ~= "" then
+                local rem = nil
+                local exp = a.expirationTime
+                if (not (isSec and isSec(exp))) and type(exp) == "number" and exp == exp and exp > 0 and now > 0 then
+                    rem = exp - now
+                    if rem < 0 then rem = 0 end
+                end
+                buffs[#buffs + 1] = { name = nm, remainingSec = rem }
             end
-            buffs[#buffs + 1] = { name = a.name, remainingSec = rem }
         end
     end
     return buffs
 end
 
 function ConsumablesBarHud:Refresh()
+    -- P0-1 / P1-1: Never scan bags/auras or capture stale closures during combat lockdown;
+    -- defer a fresh post-combat recompute cleanly via CombatQueue:RunOrDefer.
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("consumablesBar:refresh", function()
+                ConsumablesBarHud:Refresh()
+            end)
+        end
+        return self.lastStates
+    end
+
     local showBar = ns.Api.ProfileStore and ns.Api.ProfileStore:Get("combat", "showConsumablesBar") == true
     local cls = ns.Api.GameAdapters.GetPlayerClass()
     local lv = ns.Api.GameAdapters.GetPlayerLevel()
@@ -58,16 +74,9 @@ function ConsumablesBarHud:Refresh()
     local states = ns.Domain.ConsumablesModel.EvaluateBarSlots(recs, bagCounts, CollectPlayerBuffs(), 300)
     self.lastStates = states
 
-    local function ApplyNow()
-        ns.Secure.ConsumablesBarFactory:ApplySlots(states, showBar, function(itemID)
-            return ns.Api.GameAdapters.GetItemIconSafe(itemID)
-        end)
-    end
-    if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
-        ns.Secure.CombatQueue:RunOrDefer("consumablesBar:refresh", ApplyNow)
-    else
-        ApplyNow()
-    end
+    ns.Secure.ConsumablesBarFactory:ApplySlots(states, showBar, function(itemID)
+        return ns.Api.GameAdapters.GetItemIconSafe(itemID)
+    end)
     return states
 end
 

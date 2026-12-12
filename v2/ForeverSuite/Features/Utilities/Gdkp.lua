@@ -156,7 +156,7 @@ function UtilitiesPage:RecordCurrentCharacter()
     local isResting = type(ns.Api.GameAdapters.IsPlayerResting) == "function" and ns.Api.GameAdapters.IsPlayerResting() or nil
     local hasMail = type(ns.Api.GameAdapters.HasNewMailSafe) == "function" and ns.Api.GameAdapters.HasNewMailSafe() or nil
     local itemCounts = (not hasSyndicator and type(ns.Api.GameAdapters.GetBagItemCountsSnapshot) == "function")
-        and ns.Api.GameAdapters.GetBagItemCountsSnapshot(60) or nil
+        and ns.Api.GameAdapters.GetBagItemCountsSnapshot(200) or nil
     local snap = {
         name = name,
         realm = ns.Api.SafeAPI.GetCanonicalRealm(),

@@ -439,12 +439,34 @@ function FishingPoolRadar:IsFarmHudYielded()
         and ns.Api.SafeAPI.IsAddOnLoadedByName("FarmHud") == true
 end
 
+local function ApplyClassicMinimapFallback(mm)
+    if mm and type(mm.ClearAllPoints) == "function" and type(mm.SetPoint) == "function" then
+        pcall(function()
+            mm:ClearAllPoints()
+            mm:SetPoint("CENTER", _G.MinimapCluster or _G.UIParent, "TOP", 9, -92)
+            if type(mm.SetScale) == "function" then mm:SetScale(1.0) end
+            if type(mm.SetAlpha) == "function" then mm:SetAlpha(1.0) end
+            if type(mm.EnableMouse) == "function" then mm:EnableMouse(true) end
+        end)
+    end
+end
+
 local function ApplyMinimapSnapshot(mm, snap)
-    return pcall(function()
-        if type(mm.ClearAllPoints) == "function" and type(mm.SetPoint) == "function" and type(snap.point) == "string" then
+    if not (mm and type(snap) == "table" and type(snap.point) == "string") then
+        return false
+    end
+    local okAnchor = pcall(function()
+        if type(mm.ClearAllPoints) == "function" and type(mm.SetPoint) == "function" then
             mm:ClearAllPoints()
             mm:SetPoint(snap.point, snap.relTo or _G.MinimapCluster or _G.UIParent, snap.relPoint or snap.point, snap.x or 0, snap.y or 0)
         end
+    end)
+    if not okAnchor then
+        -- A9-1: Never leave Minimap anchorless/invisible after ClearAllPoints; fall back to Classic default immediately!
+        ApplyClassicMinimapFallback(mm)
+        return false
+    end
+    local okProps = pcall(function()
         if type(mm.SetScale) == "function" and type(snap.scale) == "number" and snap.scale > 0 then
             mm:SetScale(snap.scale)
         end
@@ -455,6 +477,7 @@ local function ApplyMinimapSnapshot(mm, snap)
             mm:EnableMouse(snap.mouseEnabled)
         end
     end)
+    return okProps
 end
 
 function FishingPoolRadar:RestoreFarmHudOverlay(silent)
@@ -464,6 +487,7 @@ function FishingPoolRadar:RestoreFarmHudOverlay(silent)
     local mm = _G.Minimap
     local snap = self._farmHudSavedMinimap
     if not (mm and type(snap) == "table") then
+        if mm then ApplyClassicMinimapFallback(mm) end
         self.farmHudActive = false
         self._farmHudSavedMinimap = nil
         self._farmHudRestoreTries = 0
@@ -479,6 +503,7 @@ function FishingPoolRadar:RestoreFarmHudOverlay(silent)
             end)
             return false, "DEFERRED"
         end
+        ApplyClassicMinimapFallback(mm)
         self.farmHudActive = false
         self._farmHudSavedMinimap = nil
         self._farmHudRestoreTries = 0

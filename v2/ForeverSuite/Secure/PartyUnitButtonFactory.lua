@@ -922,14 +922,32 @@ local function IsClickCastYielded()
     return false, nil
 end
 
+local function ClearClickCastOnPool(buttons)
+    for i = 1, MAX_SLOTS do
+        local btn = buttons[i]
+        if btn and type(btn.SetAttribute) == "function" then
+            if type(btn._fsClickCastKeys) == "table" then
+                for k = 1, #btn._fsClickCastKeys do
+                    pcall(btn.SetAttribute, btn, btn._fsClickCastKeys[k], nil)
+                end
+            end
+            btn._fsClickCastKeys = {}
+            pcall(btn.SetAttribute, btn, "type1", "target")
+            pcall(btn.SetAttribute, btn, "type2", "togglemenu")
+        end
+    end
+end
+
 -- v7.0.0 (A10): Strictly OOC SecureUnitButton click-casting attribute binder.
--- Yields automatically when Clique / Clicked / Cell is loaded; preserves Left-Click target & restores Right-Click togglemenu when cleared.
+-- Yields automatically when Clique / Clicked / Cell is loaded (purging any prior ForeverSuite keys cleanly first);
+-- preserves Left-Click target & restores Right-Click togglemenu when cleared.
 function PartyUnitButtonFactory:ApplyClickCastBindings(bindings)
     if type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() then
         return false, "IN_COMBAT"
     end
     local yielded, owner = IsClickCastYielded()
     if yielded then
+        ClearClickCastOnPool(self.buttons)
         return false, "YIELDED:" .. tostring(owner)
     end
     local validated = (ns.Domain and ns.Domain.PartyGridModel and type(ns.Domain.PartyGridModel.ValidateClickCastBindings) == "function")
@@ -938,27 +956,27 @@ function PartyUnitButtonFactory:ApplyClickCastBindings(bindings)
         validated = {}
     end
     local appliedCount = 0
+    local failedAttrWrites = 0
+    ClearClickCastOnPool(self.buttons)
     for i = 1, MAX_SLOTS do
         local btn = self.buttons[i]
         if btn and type(btn.SetAttribute) == "function" then
-            if type(btn._fsClickCastKeys) == "table" then
-                for k = 1, #btn._fsClickCastKeys do
-                    pcall(btn.SetAttribute, btn, btn._fsClickCastKeys[k], nil)
-                end
-            end
-            btn._fsClickCastKeys = {}
-            -- Restore baseline Left=target, Right=togglemenu before applying custom bindings
-            pcall(btn.SetAttribute, btn, "type1", "target")
-            pcall(btn.SetAttribute, btn, "type2", "togglemenu")
             for j = 1, #validated do
                 local b = validated[j]
-                pcall(btn.SetAttribute, btn, b.attrTypeKey, b.actionType)
-                pcall(btn.SetAttribute, btn, b.attrValKey, b.value)
-                btn._fsClickCastKeys[#btn._fsClickCastKeys + 1] = b.attrTypeKey
-                btn._fsClickCastKeys[#btn._fsClickCastKeys + 1] = b.attrValKey
+                local okT = pcall(btn.SetAttribute, btn, b.attrTypeKey, b.actionType)
+                local okV = pcall(btn.SetAttribute, btn, b.attrValKey, b.value)
+                if okT and okV then
+                    btn._fsClickCastKeys[#btn._fsClickCastKeys + 1] = b.attrTypeKey
+                    btn._fsClickCastKeys[#btn._fsClickCastKeys + 1] = b.attrValKey
+                else
+                    failedAttrWrites = failedAttrWrites + 1
+                end
             end
             appliedCount = appliedCount + 1
         end
+    end
+    if failedAttrWrites > 0 then
+        return false, "PARTIAL", appliedCount
     end
     return true, #validated, appliedCount
 end

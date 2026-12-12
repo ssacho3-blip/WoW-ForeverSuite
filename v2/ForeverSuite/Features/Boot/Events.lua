@@ -331,6 +331,15 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v6:qTurnedIn", "QUEST_TURNED_IN", function(_, questID)
         if ns.Api.SafeAPI.IsSecret(questID) then return end
         ns.Features.QuestExtraModule:OnQuestTurnedIn(questID)
+        if ns.Features.WorldMapOverlay and type(ns.Features.WorldMapOverlay.ClearFocusIfMatch) == "function" then
+            ns.Features.WorldMapOverlay:ClearFocusIfMatch(questID)
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v7:qRemoved", "QUEST_REMOVED", function(_, questID)
+        if ns.Api.SafeAPI.IsSecret(questID) then return end
+        if ns.Features.WorldMapOverlay and type(ns.Features.WorldMapOverlay.ClearFocusIfMatch) == "function" then
+            ns.Features.WorldMapOverlay:ClearFocusIfMatch(questID)
+        end
     end)
     ns.Api.EventBus:OnEvent("v6:qGreeting", "QUEST_GREETING", function()
         SetDialogueFlag(true)
@@ -966,6 +975,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
             ns.Features.ConsumablesBarHud:Refresh()
+        end
+        if ns.Features.SpellRankAuditModule and type(ns.Features.SpellRankAuditModule.FlushPendingLevelUp) == "function" then
+            ns.Features.SpellRankAuditModule:FlushPendingLevelUp()
         end
         SyncDirectorState(false, false)
     end)

@@ -346,26 +346,48 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
         end
     end
 
-    -- v7.0.0 (A6): 27-Spec Tooltip Upgrade Evaluator
+    -- v7.0.0 (A6): 27-Spec Tooltip Upgrade Evaluator (C_Secrets-safe, suppresses already-equipped items, compares weaker dual slot)
     if ns.Api.ProfileStore:Get("ui", "tooltipUpgradeArrow") ~= false
+        and (not ns.Api.SafeAPI.IsSecret(itemID)) and type(itemID) == "number" and itemID > 0
         and self.bisItemByID and self.bisItemByID[itemID]
         and ns.Domain.BiSBrowserModel and type(ns.Domain.BiSBrowserModel.EvaluateSpecUpgradeForItem) == "function"
     then
         local candBis = self.bisItemByID[itemID]
         local eqBis = nil
-        local slotNum = ns.Domain.BiSBrowserModel.ResolveEquipSlot(candBis)
-        if type(slotNum) == "number" and slotNum > 0 then
-            eqSnap = eqSnap or self:GetCachedEquippedGearSnapshot()
-            local phys = eqSnap and eqSnap.physicalSlots and eqSnap.physicalSlots[slotNum]
-            if type(phys) == "table" and type(phys.itemID) == "number" and phys.itemID > 0 and phys.itemID ~= itemID then
-                eqBis = self.bisItemByID[phys.itemID]
-            end
-        end
+        local alreadyEquipped = false
         local activeRole = nil
         if ns.Features.BiSBrowserPage and type(ns.Features.BiSBrowserPage.selectedRole) == "string" then
             activeRole = ns.Features.BiSBrowserPage.selectedRole
         end
-        specUpgradeHint = ns.Domain.BiSBrowserModel.EvaluateSpecUpgradeForItem(candBis, eqBis, pCls, activeRole)
+        local slotNum = ns.Domain.BiSBrowserModel.ResolveEquipSlot(candBis)
+        if type(slotNum) == "number" and slotNum > 0 then
+            eqSnap = eqSnap or self:GetCachedEquippedGearSnapshot()
+            local slotsToCheck = { slotNum }
+            if slotNum == 11 then slotsToCheck = { 11, 12 }
+            elseif slotNum == 13 then slotsToCheck = { 13, 14 } end
+            local evalRole = activeRole or ns.Domain.BiSBrowserModel.GetDefaultRoleForClass(pCls)
+            local weakestScore = nil
+            for _, sId in ipairs(slotsToCheck) do
+                local phys = eqSnap and eqSnap.physicalSlots and eqSnap.physicalSlots[sId]
+                if type(phys) == "table" and type(phys.itemID) == "number" and phys.itemID > 0 then
+                    if phys.itemID == itemID then
+                        alreadyEquipped = true
+                        break
+                    end
+                    local b = self.bisItemByID[phys.itemID]
+                    if b and evalRole then
+                        local sc = ns.Domain.BiSBrowserModel.ScoreItemForSpec(b, evalRole)
+                        if weakestScore == nil or sc < weakestScore then
+                            weakestScore = sc
+                            eqBis = b
+                        end
+                    end
+                end
+            end
+        end
+        if not alreadyEquipped then
+            specUpgradeHint = ns.Domain.BiSBrowserModel.EvaluateSpecUpgradeForItem(candBis, eqBis, pCls, activeRole)
+        end
     end
 
     local lines = ns.Domain.TooltipModel.BuildItemLines(itemID, sellPrice, 1, protected, {

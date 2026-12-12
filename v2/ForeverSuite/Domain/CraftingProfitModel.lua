@@ -58,7 +58,9 @@ local function ValidPositivePrice(v)
     if type(v) ~= "number" or v ~= v or v <= 0 or v >= math_huge then
         return nil
     end
-    return math_floor(v)
+    local f = math_floor(v)
+    if f < 1 then return nil end
+    return f
 end
 
 -- Evaluates exact crafting profit/margin after 5% AH cut.
@@ -80,6 +82,9 @@ function CraftingProfitModel.EvaluateRecipeProfit(recipe, getPriceFn)
     local missingItems = {}
     for _, rg in ipairs(recipe.reagents) do
         if type(rg) ~= "table" or type(rg.itemID) ~= "number" or rg.itemID <= 0 then
+            return { status = "INVALID_RECIPE", netProfit = nil, marginPct = nil, materialCost = nil, outputPrice = nil, missingItems = {} }
+        end
+        if type(rg.qty) == "number" and (rg.qty ~= rg.qty or rg.qty >= math_huge or rg.qty < 0) then
             return { status = "INVALID_RECIPE", netProfit = nil, marginPct = nil, materialCost = nil, outputPrice = nil, missingItems = {} }
         end
         local q = (type(rg.qty) == "number" and rg.qty >= 1) and math_floor(rg.qty) or 1

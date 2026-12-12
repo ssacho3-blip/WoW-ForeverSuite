@@ -119,11 +119,18 @@ do
     assertEq(hoverSpec.size, 22, "A4: hovered pin size boosted to 22")
     assertEq(hoverSpec.alpha, 1.00, "A4: hovered pin alpha is 1.0")
 
-    -- QuestTrackerView:ToggleFocusQuest toggles WorldMapOverlay focus state
+    -- QuestTrackerView:ToggleFocusQuest toggles WorldMapOverlay focus state + QUEST_TURNED_IN auto-clears focus
     local wm = ns.Features.WorldMapOverlay
     local f1 = ns.Features.QuestTrackerView:ToggleFocusQuest(101)
     assertEq(f1, 101, "A4: ToggleFocusQuest sets focused quest to 101")
     assertEq(wm:GetFocusedQuest(), 101, "A4: WorldMapOverlay reflects focused quest 101")
+    __FS_FIRE_EVENT("QUEST_TURNED_IN", 101)
+    assertEq(wm:GetFocusedQuest(), nil, "A4: QUEST_TURNED_IN auto-clears matching focused quest")
+    ns.Features.QuestTrackerView:ToggleFocusQuest(202)
+    __FS_FIRE_EVENT("QUEST_REMOVED", 202)
+    assertEq(wm:GetFocusedQuest(), nil, "A4: QUEST_REMOVED auto-clears matching focused quest")
+    local fToggleOn = ns.Features.QuestTrackerView:ToggleFocusQuest(101)
+    assertEq(fToggleOn, 101, "A4: re-focus 101 works")
     local f2 = ns.Features.QuestTrackerView:ToggleFocusQuest(101)
     assertEq(f2, nil, "A4: toggling same quest clears focus")
     assertEq(wm:GetFocusedQuest(), nil, "A4: WorldMapOverlay focus cleared")

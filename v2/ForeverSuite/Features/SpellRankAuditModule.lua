@@ -185,8 +185,12 @@ function SpellRankAuditModule:OnPlayerLevelUp(newLevel)
     end
     local pack = _G.ForeverSuiteData and _G.ForeverSuiteData.packs and _G.ForeverSuiteData.packs.training_prices
     if type(pack) ~= "table" or type(pack.entries) ~= "table" or #pack.entries == 0 then
+        if ns.Api.SafeAPI.InCombat() then
+            self._pendingLevelUp = lv
+        end
         return nil
     end
+    self._pendingLevelUp = nil
     local cls = ns.Api.GameAdapters.GetPlayerClass()
     local knownList = ns.Api.GameAdapters.ScanKnownSpellBookSpells()
     local knownSet = {}
@@ -209,6 +213,15 @@ function SpellRankAuditModule:OnPlayerLevelUp(newLevel)
         end
     end
     return unlockInfo
+end
+
+function SpellRankAuditModule:FlushPendingLevelUp()
+    if type(self._pendingLevelUp) == "number" and self._pendingLevelUp > 0 and not ns.Api.SafeAPI.InCombat() then
+        local lv = self._pendingLevelUp
+        self._pendingLevelUp = nil
+        return self:OnPlayerLevelUp(lv)
+    end
+    return nil
 end
 
 function SpellRankAuditModule:UpgradeSlot(entry)

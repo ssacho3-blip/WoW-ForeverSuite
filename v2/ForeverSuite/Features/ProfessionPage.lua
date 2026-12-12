@@ -698,11 +698,14 @@ function ProfessionPage:RenderRight()
             end
         elseif self.marketMode == "craft" and ns.Domain and ns.Domain.CraftingProfitModel then
             local cpm = ns.Domain.CraftingProfitModel
-            local safeGetPrice = function(id)
-                local v = getPrice(id)
-                if v == nil or (ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(v)) then return nil end
-                if type(v) ~= "number" or v ~= v or v <= 0 then return nil end
-                return v
+            local safeGetPrice = nil
+            if hasPriceSource and type(getPrice) == "function" then
+                safeGetPrice = function(id)
+                    local v = getPrice(id)
+                    if ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(v) then return nil end
+                    if type(v) ~= "number" or v ~= v or v <= 0 then return nil end
+                    return v
+                end
             end
             local ranked = cpm.RankProfitableRecipes(nil, safeGetPrice, {
                 pricedOnly = self.marketPricedOnly,
