@@ -42,6 +42,7 @@ Domain/TravelQuestModel.lua
 Domain/PowerQoLModel.lua
 Domain/SettingsSchemaModel.lua
 Domain/ProfileMigrationModel.lua
+Domain/SetupPresetModel.lua
 Domain/HomeDashboardModel.lua
 Domain/GlobalSearchModel.lua
 Domain/MailboxModel.lua
