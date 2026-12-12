@@ -2,14 +2,14 @@
 -- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).
 --                 Auto-synced by fsx data compile-gj.
 _G.ForeverSuiteData = _G.ForeverSuiteData or { epoch = 0, packs = {} }
-_G.ForeverSuiteData.version = "6.20.0"
+_G.ForeverSuiteData.version = "6.20.1"
 
 _G.ForeverSuiteData.manifest = {
 schema = 6,
 builtForInterface = 16001,
 builtForBuild = "71139",
 upstreamSource = "GodJohnson-6.12",
-generatedEpoch = 1797084502,
+generatedEpoch = 1797093268,
 ttlDays = 365,
 packs = {
         atlas_npcs = { shards = 2, ttlDays = 365 },
@@ -28,11 +28,15 @@ packs = {
         dungeon_quests = { shards = 2, ttlDays = 365 },
         dungeon_steps = { shards = 3, ttlDays = 365 },
         dungeons = { shards = 1, ttlDays = 365 },
+        raid_t1_bosses = { shards = 1, ttlDays = 365 },
+        raid_t1_dungeons = { shards = 1, ttlDays = 365 },
+        raid_t1_entrances = { shards = 1, ttlDays = 365 },
+        raid_t1_overrides = { shards = 1, ttlDays = 365 },
         fishing = { shards = 1, ttlDays = 365 },
         game_presets = { shards = 1, ttlDays = 365 },
         gather_heatmap = { shards = 3, ttlDays = 365 },
         hunter_pets = { shards = 2, ttlDays = 365 },
-        item_catalog = { shards = 52, ttlDays = 365 },
+        item_catalog = { shards = 51, ttlDays = 365 },
         item_sets = { shards = 2, ttlDays = 365 },
         item_translations = { shards = 23, ttlDays = 365 },
         map_quest_starts = { shards = 9, ttlDays = 365 },
@@ -49,10 +53,6 @@ packs = {
         quest_routes = { shards = 3, ttlDays = 365 },
         quest_starters = { shards = 1, ttlDays = 365 },
         quest_tips = { shards = 1, ttlDays = 365 },
-        raid_t1_bosses = { shards = 1, ttlDays = 365 },
-        raid_t1_dungeons = { shards = 1, ttlDays = 365 },
-        raid_t1_entrances = { shards = 1, ttlDays = 365 },
-        raid_t1_overrides = { shards = 1, ttlDays = 365 },
         rewards = { shards = 4, ttlDays = 365 },
         special_guides = { shards = 1, ttlDays = 365 },
         training_prices = { shards = 4, ttlDays = 365 },

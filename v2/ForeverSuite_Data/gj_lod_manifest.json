@@ -472,44 +472,6 @@
       "output_sha256": "9ef2e6a3018d11ca953104a22893608888d0b7bd852af00ad3427eda98819e14"
     },
     {
-      "addon_name": "ForeverSuite_Data_BiS",
-      "pack_id": "bis",
-      "title": "BiS 장비 및 획득처 전체",
-      "source_files": [
-        "GodJohnsonBiSData/BiSData.lua",
-        "GodJohnsonBiSData/BiSItemFacts315.lua",
-        "GodJohnsonBiSData/AcquisitionData.lua",
-        "GodJohnsonBiSData/Acquisitions408.lua",
-        "GodJohnsonBiSData/BiSQuestRewards452.lua",
-        "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonGoldBorder/BiSEvidence.lua"
-      ],
-      "input_count": 4016,
-      "output_count": 4016,
-      "skipped_count": 0,
-      "shards": 9,
-      "output_sha256": "be5cb035f5109b6d8f96593d68cfbb230d53f947b0e94964658d49c795b1f196"
-    },
-    {
-      "addon_name": "ForeverSuite_Data_BiS",
-      "pack_id": "bis_evidence",
-      "title": "직업·전문화별 BiS 능력치 우선순위 가이드",
-      "source_files": [
-        "GodJohnsonBiSData/BiSData.lua",
-        "GodJohnsonBiSData/BiSItemFacts315.lua",
-        "GodJohnsonBiSData/AcquisitionData.lua",
-        "GodJohnsonBiSData/Acquisitions408.lua",
-        "GodJohnsonBiSData/BiSQuestRewards452.lua",
-        "GodJohnsonGoldBorder/ItemTranslation445.lua",
-        "GodJohnsonGoldBorder/BiSEvidence.lua"
-      ],
-      "input_count": 28,
-      "output_count": 28,
-      "skipped_count": 0,
-      "shards": 1,
-      "output_sha256": "a6d7a509e8bade0b48024df1b3d467e35d15416e601149d44acc04719db3c7d2"
-    },
-    {
       "addon_name": "ForeverSuite_Data_Profession",
       "pack_id": "prof_guides",
       "title": "전문기술 구간별 육성 가이드",
@@ -661,6 +623,44 @@
       "skipped_count": 0,
       "shards": 4,
       "output_sha256": "ff5fac3d603570f68b57e72e95faef1d7ed8b8a806aba581ed617e2b862324cb"
+    },
+    {
+      "addon_name": "ForeverSuite_Data_BiS",
+      "pack_id": "bis",
+      "title": "BiS 장비 및 획득처 전체",
+      "source_files": [
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSItemFacts315.lua",
+        "GodJohnsonBiSData/AcquisitionData.lua",
+        "GodJohnsonBiSData/Acquisitions408.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua",
+        "GodJohnsonGoldBorder/ItemTranslation445.lua",
+        "GodJohnsonGoldBorder/BiSEvidence.lua"
+      ],
+      "input_count": 4016,
+      "output_count": 4016,
+      "skipped_count": 0,
+      "shards": 9,
+      "output_sha256": "0d7287d6e24b1f59640d4061702d9e0d5a6d3ace248b8c70ec45ae51be80c959"
+    },
+    {
+      "addon_name": "ForeverSuite_Data_BiS",
+      "pack_id": "bis_evidence",
+      "title": "직업·전문화별 BiS 능력치 우선순위 가이드",
+      "source_files": [
+        "GodJohnsonBiSData/BiSData.lua",
+        "GodJohnsonBiSData/BiSItemFacts315.lua",
+        "GodJohnsonBiSData/AcquisitionData.lua",
+        "GodJohnsonBiSData/Acquisitions408.lua",
+        "GodJohnsonBiSData/BiSQuestRewards452.lua",
+        "GodJohnsonGoldBorder/ItemTranslation445.lua",
+        "GodJohnsonGoldBorder/BiSEvidence.lua"
+      ],
+      "input_count": 28,
+      "output_count": 28,
+      "skipped_count": 0,
+      "shards": 1,
+      "output_sha256": "a6d7a509e8bade0b48024df1b3d467e35d15416e601149d44acc04719db3c7d2"
     },
     {
       "addon_name": "ForeverSuite_Data_Pet",
@@ -930,11 +930,11 @@
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/TooltipTranslation438.lua"
       ],
-      "input_count": 23373,
-      "output_count": 23351,
+      "input_count": 22609,
+      "output_count": 22587,
       "skipped_count": 22,
-      "shards": 52,
-      "output_sha256": "d9a812a2f46873e97411a89b85afc343243289b5ed7afeb2c8edf10d653e715e"
+      "shards": 51,
+      "output_sha256": "d9989a705728ada9df0e2bb6dee3c7e0d6e0de0481aa1cc61c2f8b39919e27cc"
     },
     {
       "addon_name": "ForeverSuite_Data_Items",

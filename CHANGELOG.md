@@ -2,6 +2,16 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.20.1] - 2026-12-13
+
+### BiS & ItemCatalog DB Quality Cleanup (`slotOnlyAcq 749->0`, `1,664` Sources Recovered, `764` Dummies Stripped)
+- **BiS 획득처 부위명 오분류 749건 완전 제거 (`tools/fsx/src/gj_compiler.rs`)**:
+  - `dungeon_loot` 역조인 시 부위명만 들어 있던 항목(`"다리"`, `"가슴"`, `"한손 장비"` 등 749건)을 필터링(`stripLeadingSlotPrefix` · `SLOT_ONLY_NOISE`)해 `[드랍]` 오분류를 `749 -> 0건`으로 정리했습니다.
+- **BiS 실제 획득처 1,664건 추가 복원 (`698 -> 2,362개`, 3.4배 증가)**:
+  - `ForeverSuite_Data_Profession` · `ForeverSuite_Data_Reward` · `dungeon_quest_rewards` 시드를 BiS 컴파일에 연결해 **`[제작]` 979건**, **`[상인]` 805건**(상인 판매·평판 교환·명예 PvP), **`[드랍]` 324건**(순수 던전·보스 드랍), **`[퀘스트]` 227건**, **`[월드드랍]` 27건**으로 정밀 재분류했습니다(예: `폭풍매듭 바지 #10010` → `제작(재봉술 185)`).
+- **아이템 도감 블리자드 내부 더미 764건 제거 (`23,351 -> 22,587개`, 51 샤드)**:
+  - `OLDRecruit's Belt`, `TEST`, `Monster -`, `[PH]`, `zzOLD` 등 미사용 내부 더미 764건을 필터링(`IsDummyDb2Name`, 참조 무결성 `0 missing catalog refs` 유지). `Test 72` 회귀 가드 보강(72 assertions).
+
 ## [6.20.0] - 2026-12-13
 
 ### Automatic Class-Fit & Level-Fit BiS Recommendations (`Test 73` PASS)

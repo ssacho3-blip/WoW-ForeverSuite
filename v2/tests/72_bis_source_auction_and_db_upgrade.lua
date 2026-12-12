@@ -28,22 +28,50 @@ do
     assertTrue(#bisEntries >= 3500, "Expanded BiS DB must contain >= 3,500 items (got " .. tostring(#bisEntries) .. ")")
     assertTrue(#catEntries >= 20000, "Expanded item_catalog DB must contain >= 20,000 items (got " .. tostring(#catEntries) .. ")")
 
-    local hasQuest, hasDungeon, hasWorld, hasCraft, hasBindEquip, hasBindPickup = 0, 0, 0, 0, 0, 0
+    local hasQuest, hasDungeon, hasWorld, hasCraft, hasVendor, hasBindEquip, hasBindPickup = 0, 0, 0, 0, 0, 0, 0
+    local SLOT_NOISE = {
+        ["머리"]=true, ["목"]=true, ["어깨"]=true, ["등"]=true, ["망토"]=true,
+        ["가슴"]=true, ["손목"]=true, ["손"]=true, ["허리"]=true, ["다리"]=true,
+        ["발"]=true, ["손가락"]=true, ["장신구"]=true, ["방패"]=true,
+        ["한손"]=true, ["한손 장비"]=true, ["양손"]=true, ["양손 장비"]=true,
+        ["주장비"]=true, ["보조장비"]=true, ["원거리"]=true, ["원거리 장비"]=true,
+        ["마법봉"]=true, ["성물"]=true,
+    }
+    local slotOnlyAcqCount = 0
+    local stormclothItem = nil
     for _, it in ipairs(bisEntries) do
         if it.sourceKind == "quest" then hasQuest = hasQuest + 1
         elseif it.sourceKind == "dungeon" then hasDungeon = hasDungeon + 1
         elseif it.sourceKind == "world" then hasWorld = hasWorld + 1
         elseif it.sourceKind == "craft" then hasCraft = hasCraft + 1
+        elseif it.sourceKind == "vendor" then hasVendor = hasVendor + 1
         end
         if it.bind == "equip" then hasBindEquip = hasBindEquip + 1 end
         if it.bind == "pickup" then hasBindPickup = hasBindPickup + 1 end
+        if type(it.acq) == "string" and SLOT_NOISE[it.acq] then
+            slotOnlyAcqCount = slotOnlyAcqCount + 1
+        end
+        if it.itemID == 10010 then stormclothItem = it end
     end
-    assertTrue(hasQuest >= 50, "BiS DB tags quest reward items (got " .. tostring(hasQuest) .. ")")
-    assertTrue(hasDungeon >= 500, "BiS DB tags dungeon/raid drop items (got " .. tostring(hasDungeon) .. ")")
-    assertTrue(hasWorld >= 10, "BiS DB tags world drop items (got " .. tostring(hasWorld) .. ")")
-    assertTrue(hasCraft >= 20, "BiS DB tags crafted items (got " .. tostring(hasCraft) .. ")")
+    assertEq(slotOnlyAcqCount, 0, "Zero BiS entries have bare slot-only acq noise")
+    assertTrue(hasQuest >= 200, "BiS DB tags >= 200 quest reward items (got " .. tostring(hasQuest) .. ")")
+    assertTrue(hasDungeon >= 300, "BiS DB tags >= 300 genuine dungeon/raid drop items (got " .. tostring(hasDungeon) .. ")")
+    assertTrue(hasWorld >= 20, "BiS DB tags >= 20 world drop items (got " .. tostring(hasWorld) .. ")")
+    assertTrue(hasCraft >= 900, "BiS DB tags >= 900 crafted items from professions join (got " .. tostring(hasCraft) .. ")")
+    assertTrue(hasVendor >= 700, "BiS DB tags >= 700 vendor/reputation/honor items (got " .. tostring(hasVendor) .. ")")
     assertTrue(hasBindEquip >= 100, "BiS DB preserves BoE bind='equip' metadata")
     assertTrue(hasBindPickup >= 300, "BiS DB preserves BoP bind='pickup' metadata")
+    assertTrue(stormclothItem ~= nil and stormclothItem.sourceKind == "craft" and tostring(stormclothItem.acq):find("제작(재봉술", 1, true) ~= nil, "Stormcloth Pants (#10010) accurately classified as Tailoring craft")
+
+    -- Zero Blizzard internal dummy/OLD/TEST/Monster items in item_catalog
+    local dummyCount = 0
+    for _, c in ipairs(catEntries) do
+        local t = tostring(c.title or "")
+        if t:match("^OLD[A-Z]") or t:match("^OLD ") or t:match("^TEST") or t:match("^Monster %-") or t:match("^zzOLD") or t:find("[PH]", 1, true) then
+            dummyCount = dummyCount + 1
+        end
+    end
+    assertEq(dummyCount, 0, "Zero Blizzard OLD/TEST/Monster/PH dummy entries in item_catalog")
 end
 
 ------------------------------------------------------------------------
