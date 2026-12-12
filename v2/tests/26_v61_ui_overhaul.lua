@@ -483,6 +483,8 @@ assertEq(okBadWrap, false, "AC8: native initializer fails loud on unwrapped elem
 
 -- BiSBrowserPage pool-mode wheel sync, hook idempotency (6 cycles), and bottom-scroll shrink clamp test
 local bis = ns.Features.BiSBrowserPage
+local prevMockLevel = _G.__FS_MOCK.level
+_G.__FS_MOCK.level = 60
 _G.ForeverSuiteData = _G.ForeverSuiteData or { packs = {} }
 local mockBisEntries = {}
 for i = 1, 20 do
@@ -570,6 +572,7 @@ assert(bis.emptyState:IsShown() == true, "BiSBrowserPage:Render shows emptyState
 assert(string.find(bis.statusLbl:GetText(), "MOCK_DP_FAILURE", 1, true) ~= nil, "BiSBrowserPage:Render surfaces native ScrollBox error in statusLbl")
 
 bis.host, bis.rows, bis.virtualList, bis.scrollBar = savedBisHost, savedBisRows, savedBisVL, savedBisSB
+_G.__FS_MOCK.level = prevMockLevel
 
 -- CodexPage honesty check under live 1.60.1 native ScrollBox APIs
 hub:SelectPage("codex")

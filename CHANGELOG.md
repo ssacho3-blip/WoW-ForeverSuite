@@ -2,6 +2,20 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [6.20.0] - 2026-12-13
+
+### Automatic Class-Fit & Level-Fit BiS Recommendations (`Test 73` PASS)
+- **BiS 추천 장비 내 직업 · 내 레벨 자동 맞춤 기본 활성화 (`Domain/BiSBrowserModel.lua` · `Features/BiSBrowserPage.lua`)**:
+  - `BiSBrowserPage` 진입 시 **`내 직업 맞춤` (`classOnly = true`)** 및 **`내 레벨 맞춤` (`levelOnly = true`)**을 기본 ON으로 적용해, 현재 캐릭터의 직업과 레벨에 바로 맞는 장비가 최우선으로 표시됩니다.
+  - **9개 직업 전체 장비·무기·성물·Lv 40 방어구 해금 정밀 판별 (`CanClassUseEquipment` · `IsRecommendedForClass`)**:
+    - 전사/성기사 Lv 40 미만 `판금` 차단, 사냥꾼/주술사 Lv 40 미만 `사슬` 차단(`내 레벨 맞춤` 해제 시 Lv 60 엔드게임 판금/사슬 미리보기 허용).
+    - 물리 직업(전사·도적·사냥꾼) 비-망토 `천` 및 순수 주문/지능 장신구·반지 제외, 순수 캐스터(마법사·흑마법사·사제) 근접/힘 전용 장비 제외, `성물`(성서·우상·토템) 직업별 Fail-Closed 잠금 및 실시간 `C_Item.GetItemInfoInstant` 연동(`classID=0` 폴백이 정적 `itemType`을 우회하던 버그 수정).
+  - **현재 레벨 구간 자동 매칭 (`GetLevelWindow` · `MatchesLevelFilter` · `GetLevelBadge`)**:
+    - Lv 1~59: `[현재 레벨 - 10 ~ 현재 레벨 + 3]` 구간 필터링(요구 레벨 초과 시 `Lv27(곧착용)` / `Lv55(부족)` 배지 표시, `reqLevel=0` 퀘스트 보상은 `itemLevel - 5` 폴백 휴리스틱 적용).
+    - Lv 60 만렙: `Lv 50~60` 엔드게임 Pre-BiS & 레이드 BiS 구간 자동 필터링.
+  - **UI & 상태바 동기화**: 상단 토글 3종(`내 직업 맞춤` · `내 레벨 맞춤` · `업그레이드만`) 재배치(`Test 19` 겹침 0건), 하단 상태바에 현재 직업·레벨 범위(`전사 · Lv.28(18~31)`) 또는 미확인 시 정직한 안내(`레벨 정보 미확인(전체)`) 표시.
+  - 회귀 테스트 `v2/tests/73_bis_class_and_level_recommendations.lua` (2,591 assertions) 신설.
+
 ## [6.19.0] - 2026-12-12
 
 ### Full DB2 Item/BiS Expansion (BiS 4,016 & ItemCatalog 23,351) + BiS Source/Auction Check & Readability Overhaul (`Test 72` PASS)

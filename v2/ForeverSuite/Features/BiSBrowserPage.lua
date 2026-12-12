@@ -27,12 +27,16 @@ local BiSBrowserPage = {
     selectedSpecId = nil,
     selectedSpecRole = nil,
     upgradeOnly = false,
-    classOnly = false,
+    classOnly = true,
+    levelOnly = true,
     scrollOffset = 0,
     lastQuery = "",
     slotPillGroup = nil,
     specPillBar = nil,
     sourcePillBar = nil,
+    classToggle = nil,
+    levelToggle = nil,
+    upgradeToggle = nil,
     rows = {},
     virtualList = nil,
     scrollBar = nil,
@@ -76,7 +80,9 @@ local function BuildRowPresentation(rec)
     local titleStr = tostring(sm.sourceTag or "") .. " " .. tostring(dispName)
 
     local slotTag = tostring(it.slot or "장비")
-    if type(it.reqLevel) == "number" and it.reqLevel > 0 then
+    if type(rec.levelBadge) == "string" and rec.levelBadge ~= "" then
+        slotTag = slotTag .. "·" .. rec.levelBadge
+    elseif type(it.reqLevel) == "number" and it.reqLevel > 0 then
         slotTag = slotTag .. "·Lv" .. tostring(it.reqLevel)
     elseif type(it.itemLevel) == "number" and it.itemLevel > 0 then
         slotTag = slotTag .. "·i" .. tostring(it.itemLevel)
@@ -309,16 +315,21 @@ function BiSBrowserPage:Render(query)
         end
     end
     local auc = ns.Bridges and ns.Bridges.Auctionator
+    local playerClass = ns.Api.GameAdapters.GetPlayerClass()
+    local playerLevel = ns.Api.GameAdapters.GetPlayerLevel()
     local list = ns.Domain.BiSBrowserModel.FilterAndCompare(pack.entries, {
         slotFilter = self.slotFilter,
         sourceFilter = self.sourceFilter,
         upgradeOnly = self.upgradeOnly,
         classOnly = self.classOnly,
-        playerClass = ns.Api.GameAdapters.GetPlayerClass(),
+        levelOnly = self.levelOnly,
+        playerClass = playerClass,
+        playerLevel = playerLevel,
         specRole = self.selectedSpecRole,
         query = self.lastQuery,
         equippedBySlot = equippedLevels,
         getBindTypeFn = ns.Api.GameAdapters.GetItemBindTypeSafe,
+        getEquipMetaFn = ns.Api.GameAdapters.GetItemEquipMetaSafe,
         getAhPriceFn = function(iid)
             return (auc and type(auc.GetAuctionPrice) == "function") and auc:GetAuctionPrice(iid) or nil
         end,
@@ -339,7 +350,7 @@ function BiSBrowserPage:Render(query)
             if self.scrollBar then self.scrollBar:SetMetrics(0, VISIBLE_ROWS, 0) end
         end
         if self.emptyState then
-            local emptyTitle, emptyDesc = ns.Domain.BiSBrowserModel.GetEmptyStateMessage(self.sourceFilter)
+            local emptyTitle, emptyDesc = ns.Domain.BiSBrowserModel.GetEmptyStateMessage(self.sourceFilter, self.levelOnly, playerLevel)
             self.emptyState:SetMessage(emptyTitle, emptyDesc)
             self.emptyState:Show()
         end
@@ -418,12 +429,15 @@ function BiSBrowserPage:Render(query)
         if self._lastRenderErr then
             self.statusLbl:SetText("BiS 목록 갱신 실패: " .. tostring(self._lastRenderErr))
         else
-            local srcSuffix = ns.Domain.BiSBrowserModel.GetSourceFilterSuffix(self.sourceFilter)
-            self.statusLbl:SetText(
-                "BiS 후보 " .. tostring(total) .. "건 (부위: " .. tostring(self.slotFilter)
-                .. srcSuffix
-                .. (self.upgradeOnly and " · 업그레이드 전용" or "") .. " · Shift+클릭 채팅 링크)"
-            )
+            self.statusLbl:SetText(ns.Domain.BiSBrowserModel.FormatStatusText(total, {
+                classOnly = self.classOnly,
+                levelOnly = self.levelOnly,
+                playerClass = playerClass,
+                playerLevel = playerLevel,
+                slotFilter = self.slotFilter,
+                sourceFilter = self.sourceFilter,
+                upgradeOnly = self.upgradeOnly,
+            }))
         end
     end
 end
@@ -444,25 +458,21 @@ function BiSBrowserPage:Build(parent)
     slotGroup:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -28)
     self.slotPillGroup = slotGroup
 
-    local upgToggle = W.Toggle(parent, "업그레이드만 보기", self.upgradeOnly, function(v)
-        BiSBrowserPage.upgradeOnly = v
-        BiSBrowserPage.scrollOffset = 0
-        BiSBrowserPage.selectedRec = nil
-        BiSBrowserPage:Render(BiSBrowserPage.lastQuery)
+    local clsToggle = W.Toggle(parent, "내 직업 맞춤", self.classOnly, function(v)
+        BiSBrowserPage:SetClassOnly(v)
         return true
     end)
-    upgToggle:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -26)
-    upgToggle:SetWidth(190)
-
-    local clsToggle = W.Toggle(parent, "내 직업 착용 가능만", self.classOnly, function(v)
-        BiSBrowserPage.classOnly = v
-        BiSBrowserPage.scrollOffset = 0
-        BiSBrowserPage.selectedRec = nil
-        BiSBrowserPage:Render(BiSBrowserPage.lastQuery)
-        return true
-    end)
-    clsToggle:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -52)
+    clsToggle:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -26)
     clsToggle:SetWidth(190)
+    self.classToggle = clsToggle
+
+    local lvlToggle = W.Toggle(parent, "내 레벨 맞춤", self.levelOnly, function(v)
+        BiSBrowserPage:SetLevelOnly(v)
+        return true
+    end)
+    lvlToggle:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -52)
+    lvlToggle:SetWidth(190)
+    self.levelToggle = lvlToggle
 
     local specs = ns.Domain.BiSBrowserModel.GetSpecsForClass(ns.Api.GameAdapters.GetPlayerClass())
     local specOpts = { { value = "all", label = "기본(iLvl)", width = 76 } }
@@ -493,6 +503,17 @@ function BiSBrowserPage:Build(parent)
     sourceBar:SetPoint("LEFT", specBar, "RIGHT", 10, 0)
     sourceBar:SetWidth(306)
     self.sourcePillBar = sourceBar
+
+    local upgToggle = W.Toggle(parent, "업그레이드만", self.upgradeOnly, function(v)
+        BiSBrowserPage.upgradeOnly = v
+        BiSBrowserPage.scrollOffset = 0
+        BiSBrowserPage.selectedRec = nil
+        BiSBrowserPage:Render(BiSBrowserPage.lastQuery)
+        return true
+    end)
+    upgToggle:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -2, -specY)
+    upgToggle:SetWidth(160)
+    self.upgradeToggle = upgToggle
 
     local listTopY = specY + 30
     local leftPane = W.Card(parent, 424, 419)
@@ -643,6 +664,28 @@ function BiSBrowserPage:Build(parent)
 
     self.statusLbl = W.Label(parent, "", "small", T.TEXT.MUTED)
     self.statusLbl:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 4)
+end
+
+function BiSBrowserPage:SetClassOnly(enabled)
+    self.classOnly = enabled and true or false
+    self.scrollOffset = 0
+    self.selectedRec = nil
+    if self.classToggle and type(self.classToggle.SetChecked) == "function" then
+        self.classToggle:SetChecked(self.classOnly)
+    end
+    self:Render(self.lastQuery)
+    return self.classOnly
+end
+
+function BiSBrowserPage:SetLevelOnly(enabled)
+    self.levelOnly = enabled and true or false
+    self.scrollOffset = 0
+    self.selectedRec = nil
+    if self.levelToggle and type(self.levelToggle.SetChecked) == "function" then
+        self.levelToggle:SetChecked(self.levelOnly)
+    end
+    self:Render(self.lastQuery)
+    return self.levelOnly
 end
 
 function BiSBrowserPage:SetSourceFilter(filterId)

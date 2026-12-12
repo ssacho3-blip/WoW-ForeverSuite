@@ -8,6 +8,9 @@ local type = type
 local ipairs = ipairs
 local tostring = tostring
 local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local math_huge = math.huge
 local string_lower = string.lower
 local string_find = string.find
 local table_insert = table.insert
@@ -178,10 +181,80 @@ function BiSBrowserModel.CanClassUseItem(playerClass, itemType)
     return allow[itemType] == true
 end
 
--- Extended 9-class equipment usability evaluator (armor, cloak exception, shields, relics, 1H/2H weapons).
+local CLASS_LABELS = {
+    WARRIOR = "전사",
+    PALADIN = "성기사",
+    HUNTER  = "사냥꾼",
+    ROGUE   = "도적",
+    PRIEST  = "사제",
+    SHAMAN  = "주술사",
+    MAGE    = "마법사",
+    WARLOCK = "흑마법사",
+    DRUID   = "드루이드",
+}
+
+local PURE_PHYSICAL_NO_CLOTH = {
+    WARRIOR = true,
+    ROGUE   = true,
+    HUNTER  = true,
+}
+
+local PURE_PHYSICAL_NO_MANA = {
+    WARRIOR = true,
+    ROGUE   = true,
+}
+
+local PURE_CASTER_CLASSES = {
+    MAGE    = true,
+    WARLOCK = true,
+    PRIEST  = true,
+}
+
+function BiSBrowserModel.GetClassLabel(playerClass)
+    if type(playerClass) ~= "string" or playerClass == "" then return "" end
+    return CLASS_LABELS[playerClass] or playerClass
+end
+
+local function IsArmorUnlockedAtLevel(playerClass, armorSubclass, playerLevel)
+    if type(playerLevel) ~= "number" or playerLevel ~= playerLevel or playerLevel <= 0 then
+        return true
+    end
+    local lv = math_floor(playerLevel)
+    -- Classic / Forever 1.60.1 Lv 40 armor training thresholds
+    if lv < 40 then
+        if (playerClass == "WARRIOR" or playerClass == "PALADIN") and armorSubclass == 4 then
+            return false
+        end
+        if (playerClass == "HUNTER" or playerClass == "SHAMAN") and armorSubclass == 3 then
+            return false
+        end
+    end
+    return true
+end
+
+local function CanClassUseRelicItem(playerClass, item)
+    local armorAllow = CLASS_ARMOR_SUBCLASS[playerClass]
+    if not armorAllow then return true end
+    local title = (type(item.title) == "string") and item.title or ""
+    local alt = string_lower((type(item.altName) == "string") and item.altName or "")
+    local stext = (type(item.slot) == "string") and item.slot or ""
+    if string_find(title, "성서", 1, true) or string_find(title, "성기사", 1, true) or string_find(alt, "libram", 1, true) or stext == "성서" then
+        return armorAllow[7] == true
+    end
+    if string_find(title, "우상", 1, true) or string_find(alt, "idol", 1, true) or stext == "우상" then
+        return armorAllow[8] == true
+    end
+    if string_find(title, "토템", 1, true) or string_find(alt, "totem", 1, true) or stext == "토템" then
+        return armorAllow[9] == true
+    end
+    -- Fail-closed on ambiguous static relics without live subclassID (prevents cross-class relic leakage)
+    return false
+end
+
+-- Extended 9-class equipment usability evaluator (armor, Lv 40 Plate/Mail unlock, cloak exception, shields, relics, 1H/2H weapons).
 -- Combines static pack metadata with live C_Item.GetItemInfoInstant(classID, subclassID, equipLoc) when available.
 -- Fail-Open (returns true) when item metadata is unknown so valid drops are never falsely hidden.
-function BiSBrowserModel.CanClassUseEquipment(playerClass, item, liveMeta)
+function BiSBrowserModel.CanClassUseEquipment(playerClass, item, liveMeta, playerLevel)
     if type(playerClass) ~= "string" or playerClass == "" then return true end
     local armorAllow = CLASS_ARMOR_SUBCLASS[playerClass]
     local weaponAllow = CLASS_WEAPON_SUBCLASS[playerClass]
@@ -195,22 +268,19 @@ function BiSBrowserModel.CanClassUseEquipment(playerClass, item, liveMeta)
         return true
     end
 
-    -- 1. Live DBC metadata (C_Item.GetItemInfoInstant) is authoritative when present
+    -- 1. Live DBC metadata (C_Item.GetItemInfoInstant) is authoritative when it reports Armor (4) or Weapon (2)
     if type(liveMeta) == "table" and type(liveMeta.classID) == "number" and type(liveMeta.subclassID) == "number" then
         if liveMeta.classID == 4 then
-            -- Armor (0 = Misc/Jewelry/Trinket/Offhand frill -> universal)
-            if liveMeta.subclassID == 0 then return true end
             if liveMeta.subclassID >= 1 and liveMeta.subclassID <= 9 then
-                return armorAllow[liveMeta.subclassID] == true
+                if armorAllow[liveMeta.subclassID] ~= true then return false end
+                return IsArmorUnlockedAtLevel(playerClass, liveMeta.subclassID, playerLevel)
             end
-            return true
+            -- Armor subclass 0 (Misc/Jewelry/Trinket): fall through to static check if pack explicitly tags armor/weapon type
         elseif liveMeta.classID == 2 then
             -- Weapon (14 = Miscellaneous, 20 = Fishing Pole -> universal)
             if liveMeta.subclassID == 14 or liveMeta.subclassID == 20 then return true end
             return weaponAllow[liveMeta.subclassID] == true
         end
-        -- Non-equipment (recipe, quest item, consumable, mount, bag, etc.) -> usable/relevant
-        return true
     end
 
     -- 2. Static pack itemType / slot fallback
@@ -219,12 +289,16 @@ function BiSBrowserModel.CanClassUseEquipment(playerClass, item, liveMeta)
     if itype ~= "" then
         local aSub = ARMOR_TEXT_TO_SUBCLASS[itype]
         if aSub then
-            return armorAllow[aSub] == true
+            if armorAllow[aSub] ~= true then return false end
+            return IsArmorUnlockedAtLevel(playerClass, aSub, playerLevel)
         end
         local wSub = ResolveWeaponSubclassFromKorean(itype, stext)
         if wSub ~= nil then
             return weaponAllow[wSub] == true
         end
+    end
+    if itype == "성물" or stext == "성물" then
+        return CanClassUseRelicItem(playerClass, item)
     end
     if stext == "방패" then return armorAllow[6] == true end
     if stext == "마법봉" then return weaponAllow[19] == true end
@@ -234,6 +308,121 @@ function BiSBrowserModel.CanClassUseEquipment(playerClass, item, liveMeta)
 
     -- 3. Unknown metadata -> Fail-Open so valid drops are never hidden
     return true
+end
+
+local function HasAnyKeyword(text, keywords)
+    for i = 1, #keywords do
+        if string_find(text, keywords[i], 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local CASTER_ONLY_STATS = { "지능", "주문", "치유", "마나" }
+local PHYSICAL_STATS    = { "힘", "민첩", "전투력", "치명타", "적중", "방어", "회피", "무기 막기", "방패", "가속" }
+local MELEE_ONLY_STATS  = { "힘", "민첩", "전투력", "방어", "회피", "무기 막기", "원거리" }
+local CASTER_STATS      = { "지능", "정신력", "주문", "치유", "마나" }
+
+-- Class-fit recommendation filter: enforces full equipment/weapon/relic/Lv40 armor usability,
+-- excludes irrelevant Cloth armor for pure physical classes, and excludes pure opposite-archetype stat items.
+function BiSBrowserModel.IsRecommendedForClass(playerClass, item, liveMeta, playerLevel, specRole)
+    if type(playerClass) ~= "string" or playerClass == "" then return true end
+    if type(item) ~= "table" then return true end
+    if not BiSBrowserModel.CanClassUseEquipment(playerClass, item, liveMeta, playerLevel) then
+        return false
+    end
+
+    local slotNum = BiSBrowserModel.ResolveEquipSlot(item)
+    local liveLoc = (type(liveMeta) == "table" and type(liveMeta.equipLoc) == "string") and liveMeta.equipLoc or nil
+    local isUniversalSlot = (slotNum == 15 or liveLoc == "INVTYPE_CLOAK" or slotNum == 2 or slotNum == 11 or slotNum == 13 or liveLoc == "INVTYPE_HOLDABLE")
+    if not isUniversalSlot then
+        local isCloth = (type(liveMeta) == "table" and liveMeta.classID == 4 and liveMeta.subclassID == 1)
+            or (item.itemType == "천")
+        if isCloth then
+            if PURE_PHYSICAL_NO_CLOTH[playerClass] then
+                return false
+            end
+            if specRole == "melee" or specRole == "tank" then
+                return false
+            end
+        end
+    end
+
+    local note = (type(item.note) == "string") and item.note or ""
+    if note ~= "" then
+        if PURE_PHYSICAL_NO_MANA[playerClass] then
+            if HasAnyKeyword(note, CASTER_ONLY_STATS) and not HasAnyKeyword(note, PHYSICAL_STATS) then
+                return false
+            end
+        elseif PURE_CASTER_CLASSES[playerClass] then
+            if HasAnyKeyword(note, MELEE_ONLY_STATS) and not HasAnyKeyword(note, CASTER_STATS) then
+                return false
+            end
+        end
+    end
+
+    return true
+end
+
+-- Resolves an item's effective equip level: exact reqLevel when > 0, else fallback Classic world-drop heuristic (itemLevel - 5, clamped 1..60).
+-- Display badges (GetLevelBadge) always show raw reqLevel or raw iLvl, never fabricated levels.
+function BiSBrowserModel.GetEffectiveLevel(item)
+    if type(item) ~= "table" then return nil end
+    if type(item.reqLevel) == "number" and item.reqLevel == item.reqLevel and item.reqLevel > 0 then
+        return math_floor(item.reqLevel)
+    end
+    if type(item.itemLevel) == "number" and item.itemLevel == item.itemLevel and item.itemLevel > 0 then
+        return math_max(1, math_min(60, math_floor(item.itemLevel) - 5))
+    end
+    return nil
+end
+
+-- Returns recommended [minLv, maxLv] window for the player's current level (Lv 60 -> endgame 50..60; Lv 1..59 -> [lv-10 .. lv+3]).
+function BiSBrowserModel.GetLevelWindow(playerLevel)
+    if type(playerLevel) ~= "number" or playerLevel ~= playerLevel or playerLevel <= 0 then
+        return nil, nil
+    end
+    local lv = math_floor(playerLevel)
+    if lv >= 60 then
+        return 50, 60
+    end
+    return math_max(1, lv - 10), math_min(60, lv + 3)
+end
+
+function BiSBrowserModel.MatchesLevelFilter(item, playerLevel)
+    local minLv, maxLv = BiSBrowserModel.GetLevelWindow(playerLevel)
+    if not minLv or not maxLv then
+        return true
+    end
+    if type(item) ~= "table" then return false end
+    if type(item.reqLevel) == "number" and item.reqLevel == item.reqLevel and item.reqLevel > 0 and math_floor(item.reqLevel) > maxLv then
+        return false
+    end
+    local effLv = BiSBrowserModel.GetEffectiveLevel(item)
+    if not effLv then
+        return true
+    end
+    return effLv >= minLv and effLv <= maxLv
+end
+
+function BiSBrowserModel.GetLevelBadge(item, playerLevel)
+    if type(item) ~= "table" then return nil end
+    local req = (type(item.reqLevel) == "number" and item.reqLevel > 0) and math_floor(item.reqLevel) or nil
+    if req then
+        if type(playerLevel) == "number" and playerLevel > 0 and req > math_floor(playerLevel) then
+            local diff = req - math_floor(playerLevel)
+            if diff <= 3 then
+                return "Lv" .. tostring(req) .. "(곧착용)"
+            end
+            return "Lv" .. tostring(req) .. "(부족)"
+        end
+        return "Lv" .. tostring(req)
+    end
+    if type(item.itemLevel) == "number" and item.itemLevel > 0 then
+        return "i" .. tostring(math_floor(item.itemLevel))
+    end
+    return nil
 end
 
 local tonumber = tonumber
@@ -313,6 +502,15 @@ function BiSBrowserModel.FormatStatsMultiline(note)
     return table_concat(lines, "\n")
 end
 
+local SOURCE_META = {
+    quest   = { tag = "[퀘스트]",   label = "퀘스트 보상" },
+    dungeon = { tag = "[드랍]",     label = "던전·레이드 드랍" },
+    world   = { tag = "[월드드랍]", label = "월드 드랍" },
+    craft   = { tag = "[제작]",     label = "전문기술 제작" },
+    vendor  = { tag = "[상인]",     label = "상인·평판 교환" },
+    unknown = { tag = "[미상]",     label = "획득처 미확인" },
+}
+
 -- Classifies a BiS item's acquisition source (quest / dungeon / world / craft / vendor / unknown)
 -- and auction house buyability (YES / NO / UNKNOWN) using static DB + live bindType + live Auctionator price.
 -- Zero Fabricated Status: returns ahStatus="UNKNOWN" when neither bindType nor AH price confirms tradeability.
@@ -351,17 +549,9 @@ function BiSBrowserModel.ClassifySourceAndAuction(item, liveBindType, ahPrice)
         end
     end
 
-    local SOURCE_META = {
-        quest   = { tag = "[퀘스트]",   label = "퀘스트 보상" },
-        dungeon = { tag = "[드랍]",     label = "던전·레이드 드랍" },
-        world   = { tag = "[월드드랍]", label = "월드 드랍" },
-        craft   = { tag = "[제작]",     label = "전문기술 제작" },
-        vendor  = { tag = "[상인]",     label = "상인·평판 교환" },
-        unknown = { tag = "[미상]",     label = "획득처 미확인" },
-    }
     local sm = SOURCE_META[sk] or SOURCE_META.unknown
 
-    local validPrice = (type(ahPrice) == "number" and ahPrice == ahPrice and ahPrice > 0) and math_floor(ahPrice) or nil
+    local validPrice = (type(ahPrice) == "number" and ahPrice == ahPrice and ahPrice < math_huge and ahPrice >= 1) and math_floor(ahPrice) or nil
     local staticBind = (type(item.bind) == "string") and item.bind or ""
     local ahStatus = "UNKNOWN"
     local ahTag = "경매 ?"
@@ -453,19 +643,57 @@ local function MatchesSourceFilter(meta, sourceFilter)
     return true
 end
 
-function BiSBrowserModel.GetEmptyStateMessage(sourceFilter)
+function BiSBrowserModel.GetEmptyStateMessage(sourceFilter, levelOnly, playerLevel)
     if sourceFilter == "ah" then
-        return "경매 구매 가능 BiS 장비가 없습니다", "Auctionator 경매장 스캔을 실행하거나 획득처 필터를 '전체'로 바꿔 보세요."
+        return "경매 구매 가능 BiS 장비가 없습니다", "Auctionator 경매장 스캔을 실행하거나 '내 레벨 맞춤'·획득처 필터를 해제해 보세요."
+    end
+    local minLv = levelOnly and BiSBrowserModel.GetLevelWindow(playerLevel) or nil
+    if minLv then
+        return "현재 레벨 조건에 맞는 BiS 장비가 없습니다", "'내 레벨 맞춤' 또는 부위·업그레이드 필터를 해제해 전체 장비를 확인해 보세요."
     end
     return "조건에 맞는 BiS 장비가 없습니다", "필터를 '전체'로 바꾸거나 업그레이드 전용 옵션을 해제해 보세요."
 end
 
+local SOURCE_FILTER_LABELS = {
+    quest = "퀘스트",
+    drop  = "드랍",
+    craft = "제작",
+    ah    = "경매 O",
+}
+
 function BiSBrowserModel.GetSourceFilterSuffix(sourceFilter)
-    if sourceFilter == "quest" then return " · 퀘스트" end
-    if sourceFilter == "drop" then return " · 드랍" end
-    if sourceFilter == "craft" then return " · 제작" end
-    if sourceFilter == "ah" then return " · 경매 O" end
-    return ""
+    local lbl = SOURCE_FILTER_LABELS[sourceFilter]
+    return lbl and (" · " .. lbl) or ""
+end
+
+function BiSBrowserModel.FormatStatusText(total, opts)
+    opts = type(opts) == "table" and opts or {}
+    local parts = {}
+    if opts.classOnly then
+        if type(opts.playerClass) == "string" and opts.playerClass ~= "" then
+            parts[#parts + 1] = BiSBrowserModel.GetClassLabel(opts.playerClass)
+        else
+            parts[#parts + 1] = "직업 정보 미확인(전체)"
+        end
+    end
+    if opts.levelOnly then
+        local minLv, maxLv = BiSBrowserModel.GetLevelWindow(opts.playerLevel)
+        if minLv and maxLv then
+            parts[#parts + 1] = "Lv." .. tostring(math_floor(opts.playerLevel)) .. "(" .. tostring(minLv) .. "~" .. tostring(maxLv) .. ")"
+        else
+            parts[#parts + 1] = "레벨 정보 미확인(전체)"
+        end
+    end
+    parts[#parts + 1] = "부위: " .. tostring(opts.slotFilter or "all")
+    local srcLbl = SOURCE_FILTER_LABELS[opts.sourceFilter]
+    if srcLbl then
+        parts[#parts + 1] = srcLbl
+    end
+    if opts.upgradeOnly then
+        parts[#parts + 1] = "업그레이드 전용"
+    end
+    parts[#parts + 1] = "Shift+클릭 채팅 링크"
+    return "BiS 후보 " .. tostring(total or 0) .. "건 (" .. table_concat(parts, " · ") .. ")"
 end
 
 local CLASS_SPECS = {
@@ -535,44 +763,54 @@ function BiSBrowserModel.FilterAndCompare(items, opts)
     local sourceFilter = opts.sourceFilter or "all"
     local upgradeOnly = opts.upgradeOnly == true
     local classOnly = opts.classOnly == true
+    local levelOnly = opts.levelOnly == true
     local playerClass = opts.playerClass
+    local playerLevel = (type(opts.playerLevel) == "number" and opts.playerLevel == opts.playerLevel and opts.playerLevel > 0) and math_floor(opts.playerLevel) or nil
     local specRole = opts.specRole
     local q = string_lower(tostring(opts.query or ""))
     local equippedMap = type(opts.equippedBySlot) == "table" and opts.equippedBySlot or {}
     local getBindTypeFn = (type(opts.getBindTypeFn) == "function") and opts.getBindTypeFn or nil
     local getAhPriceFn = (type(opts.getAhPriceFn) == "function") and opts.getAhPriceFn or nil
+    local getEquipMetaFn = (type(opts.getEquipMetaFn) == "function") and opts.getEquipMetaFn or nil
+    local armorLevelGate = levelOnly and playerLevel or nil
 
     local out = {}
     for _, it in ipairs(items or {}) do
         if type(it) == "table" and type(it.title) == "string" then
-            local classOk = (not classOnly) or BiSBrowserModel.CanClassUseItem(playerClass, it.itemType)
-            if classOk and MatchesSlotFilter(it.slot, slotFilter) then
-                local liveBind = (getBindTypeFn and type(it.itemID) == "number") and getBindTypeFn(it.itemID) or nil
-                local ahPrice = (getAhPriceFn and type(it.itemID) == "number") and getAhPriceFn(it.itemID) or nil
-                local sMeta = BiSBrowserModel.ClassifySourceAndAuction(it, liveBind, ahPrice)
-                if MatchesSourceFilter(sMeta, sourceFilter) then
-                    local hay = string_lower(
-                        it.title .. " " .. tostring(it.altName or "") .. " "
-                        .. tostring(it.slot or "") .. " " .. tostring(it.note or "") .. " "
-                        .. tostring(sMeta.cleanAcq or "") .. " " .. tostring(sMeta.sourceTag or "") .. " "
-                        .. tostring(sMeta.ahTag or "")
-                    )
-                    if q == "" or string_find(hay, q, 1, true) then
-                        local slotNum = BiSBrowserModel.ResolveEquipSlot(it)
-                        local eqIlvl = (type(slotNum) == "number" and slotNum > 0) and equippedMap[slotNum] or nil
-                        local delta, badge, tone = BiSBrowserModel.CompareWithEquipped(it.itemLevel, eqIlvl)
-                        local specScore, specGrade = BiSBrowserModel.ScoreItemForSpec(it, specRole)
-                        if (not upgradeOnly) or (type(delta) == "number" and delta > 0) then
-                            table_insert(out, {
-                                item = it,
-                                equippedIlvl = eqIlvl,
-                                delta = delta,
-                                badge = badge,
-                                tone = tone,
-                                specScore = specScore,
-                                specGrade = specGrade,
-                                sourceMeta = sMeta,
-                            })
+            local levelOk = (not levelOnly) or BiSBrowserModel.MatchesLevelFilter(it, playerLevel)
+            if levelOk and MatchesSlotFilter(it.slot, slotFilter) then
+                local liveEquipMeta = (classOnly and getEquipMetaFn and type(it.itemID) == "number") and getEquipMetaFn(it.itemID) or nil
+                local classOk = (not classOnly) or BiSBrowserModel.IsRecommendedForClass(playerClass, it, liveEquipMeta, armorLevelGate, specRole)
+                if classOk then
+                    local liveBind = (getBindTypeFn and type(it.itemID) == "number") and getBindTypeFn(it.itemID) or nil
+                    local ahPrice = (getAhPriceFn and type(it.itemID) == "number") and getAhPriceFn(it.itemID) or nil
+                    local sMeta = BiSBrowserModel.ClassifySourceAndAuction(it, liveBind, ahPrice)
+                    if MatchesSourceFilter(sMeta, sourceFilter) then
+                        local hay = string_lower(
+                            it.title .. " " .. tostring(it.altName or "") .. " "
+                            .. tostring(it.slot or "") .. " " .. tostring(it.note or "") .. " "
+                            .. tostring(sMeta.cleanAcq or "") .. " " .. tostring(sMeta.sourceTag or "") .. " "
+                            .. tostring(sMeta.ahTag or "")
+                        )
+                        if q == "" or string_find(hay, q, 1, true) then
+                            local slotNum = BiSBrowserModel.ResolveEquipSlot(it)
+                            local eqIlvl = (type(slotNum) == "number" and slotNum > 0) and equippedMap[slotNum] or nil
+                            local delta, badge, tone = BiSBrowserModel.CompareWithEquipped(it.itemLevel, eqIlvl)
+                            local specScore, specGrade = BiSBrowserModel.ScoreItemForSpec(it, specRole)
+                            if (not upgradeOnly) or (type(delta) == "number" and delta > 0) then
+                                table_insert(out, {
+                                    item = it,
+                                    equippedIlvl = eqIlvl,
+                                    delta = delta,
+                                    badge = badge,
+                                    tone = tone,
+                                    specScore = specScore,
+                                    specGrade = specGrade,
+                                    sourceMeta = sMeta,
+                                    effectiveLevel = BiSBrowserModel.GetEffectiveLevel(it),
+                                    levelBadge = BiSBrowserModel.GetLevelBadge(it, playerLevel),
+                                })
+                            end
                         end
                     end
                 end
