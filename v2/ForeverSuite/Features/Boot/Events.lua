@@ -187,6 +187,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
             ns.Features.ConsumablesBarHud:Refresh()
         end
+        if ns.Features.BagWatchHud and type(ns.Features.BagWatchHud.Refresh) == "function" then
+            ns.Features.BagWatchHud:Refresh()
+        end
     end)
     ns.Api.EventBus:OnEvent("v6:fishLoot", "CHAT_MSG_LOOT", function(_, msg)
         if ns.Api.SafeAPI.IsSecret(msg) then return end
@@ -198,6 +201,9 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
             ns.Features.FishingCardHud:OnLootMessage(msg)
+        end
+        if ns.Features.GearWishlistModule and type(ns.Features.GearWishlistModule.OnChatMsgLoot) == "function" then
+            ns.Features.GearWishlistModule:OnChatMsgLoot(msg)
         end
     end)
     ns.Api.EventBus:OnEvent("v6:fishCastSent", "UNIT_SPELLCAST_SENT", function(_, unit, _, castGUID, spellID)
@@ -403,9 +409,12 @@ function ns.Features.Boot.WireEvents(ctx)
     ns.Api.EventBus:OnEvent("v2:encStart", "ENCOUNTER_START", function(_, _, encounterName)
         ns.Features.EncounterTimerHud:OnEncounterStart(encounterName)
     end)
-    ns.Api.EventBus:OnEvent("v2:encEnd", "ENCOUNTER_END", function(_, _, encounterName, _, _, success)
+    ns.Api.EventBus:OnEvent("v2:encEnd", "ENCOUNTER_END", function(_, encounterID, encounterName, _, _, success)
         ns.Features.EncounterTimerHud:OnEncounterEnd(encounterName, success)
         ns.Features.DungeonBrowserPage:OnBossKilled(encounterName, success)
+        if type(ns.Features.DungeonBrowserPage.OnEncounterEnded) == "function" then
+            ns.Features.DungeonBrowserPage:OnEncounterEnded(encounterID, encounterName, success)
+        end
     end)
     ns.Api.EventBus:OnEvent("v610:bossKill", "BOSS_KILL", function(_, encounterID, encounterName)
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnBossKillEvent) == "function" then
@@ -915,6 +924,9 @@ function ns.Features.Boot.WireEvents(ctx)
         if ns.Features.PartyGridHud then
             ns.Features.PartyGridHud:OnCombatStart()
         end
+        if ns.Features.RaidPrepHud and type(ns.Features.RaidPrepHud.Hide) == "function" then
+            ns.Features.RaidPrepHud:Hide()
+        end
         SyncDirectorState(true, true)
     end)
     ns.Api.EventBus:OnEvent("v67:actionBarSlotChanged", "ACTIONBAR_SLOT_CHANGED", function(_, slot)
@@ -988,6 +1000,24 @@ function ns.Features.Boot.WireEvents(ctx)
         end
         if ns.Features.PartyGridHud then
             ns.Features.PartyGridHud:RefreshVisuals()
+        end
+        if ns.Features.RaidPrepHud and type(ns.Features.RaidPrepHud.OnReadyCheck) == "function" then
+            ns.Features.RaidPrepHud:OnReadyCheck()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v71:loreBookRead", "ITEM_TEXT_BEGIN", function()
+        if ns.Features.LoreBooksModule and type(ns.Features.LoreBooksModule.OnItemTextBegin) == "function" then
+            ns.Features.LoreBooksModule:OnItemTextBegin()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v71:mailSendSuccess", "MAIL_SEND_SUCCESS", function()
+        if ns.Features.MailboxModule and type(ns.Features.MailboxModule.OnMailSendResult) == "function" then
+            ns.Features.MailboxModule:OnMailSendResult()
+        end
+    end)
+    ns.Api.EventBus:OnEvent("v71:mailSendFailed", "MAIL_FAILED", function()
+        if ns.Features.MailboxModule and type(ns.Features.MailboxModule.OnMailSendResult) == "function" then
+            ns.Features.MailboxModule:OnMailSendResult()
         end
     end)
     ns.Api.EventBus:OnEvent("v611:readyConfirm", "READY_CHECK_CONFIRM", function()

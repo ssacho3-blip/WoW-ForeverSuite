@@ -71,3 +71,124 @@ function MailboxModel.SummarizeInbox(items)
         lootableIndices = lootableIndices,
     }
 end
+
+local MAX_MAIL_ATTACHMENTS = 12
+
+local VALID_ROUTE_CATEGORIES = {
+    herb = "약초",
+    ore = "광석/주괴",
+    cloth = "천",
+    leather = "가죽",
+    enchant = "마부/착귀",
+    fish = "물고기",
+    consumable = "소모품",
+}
+
+MailboxModel.ROUTE_CATEGORIES = VALID_ROUTE_CATEGORIES
+MailboxModel.MAX_MAIL_ATTACHMENTS = MAX_MAIL_ATTACHMENTS
+
+local function NormalizeRecipient(raw)
+    if type(raw) ~= "string" then return nil end
+    local trimmed = raw:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then return nil end
+    return trimmed
+end
+
+local function StripRealmLower(raw)
+    local norm = NormalizeRecipient(raw)
+    if not norm then return nil end
+    local base = norm:match("^([^%-]+)") or norm
+    return string.lower(base)
+end
+
+-- Plans TOS-safe alt mail batches (<= 12 attachments per mail) with strict Fail-Closed guards:
+-- NEVER routes bound/unknown-bound (requires isBound == false), locked, protected, quest, equip-set,
+-- or self-addressed items (strips -Realm; Fail-Closed when playerName is missing).
+function MailboxModel.PlanAltMailBatches(bagItems, rules, opts)
+    opts = type(opts) == "table" and opts or {}
+    local protectedSet = type(opts.protectedSet) == "table" and opts.protectedSet or {}
+    local selfBase = StripRealmLower(opts.playerName)
+    local byRecipient = {}
+    local recipientOrder = {}
+
+    local skippedBound = 0
+    local skippedProtected = 0
+    local skippedLocked = 0
+    local skippedSelf = 0
+    local skippedUnmatched = 0
+
+    if type(rules) ~= "table" or not selfBase then
+        return {
+            batches = {},
+            totalItems = 0,
+            skippedBound = 0,
+            skippedProtected = 0,
+            skippedLocked = 0,
+            skippedSelf = 0,
+            skippedUnmatched = #(bagItems or {}),
+            error = (not selfBase) and "PLAYER_NAME_UNKNOWN" or nil,
+        }
+    end
+
+    for _, it in ipairs(bagItems or {}) do
+        if type(it) == "table" and type(it.itemID) == "number" and it.itemID > 0 then
+            local cat = type(it.category) == "string" and string.lower(it.category) or nil
+            local recipient = cat and NormalizeRecipient(rules[cat]) or nil
+            if not recipient then
+                skippedUnmatched = skippedUnmatched + 1
+            elseif StripRealmLower(recipient) == selfBase then
+                skippedSelf = skippedSelf + 1
+            elseif it.isBound ~= false or it.isQuestItem == true or it.inEquipSet == true then
+                skippedBound = skippedBound + 1
+            elseif it.isLocked ~= false then
+                skippedLocked = skippedLocked + 1
+            elseif protectedSet[it.itemID] == true then
+                skippedProtected = skippedProtected + 1
+            elseif type(it.bag) == "number" and type(it.slot) == "number" then
+                if not byRecipient[recipient] then
+                    byRecipient[recipient] = {}
+                    recipientOrder[#recipientOrder + 1] = recipient
+                end
+                local bucket = byRecipient[recipient]
+                bucket[#bucket + 1] = {
+                    bag = it.bag,
+                    slot = it.slot,
+                    itemID = it.itemID,
+                    name = (type(it.name) == "string" and it.name ~= "") and it.name or ("#" .. tostring(it.itemID)),
+                    category = cat,
+                    count = (type(it.count) == "number" and it.count > 0) and math_floor(it.count) or 1,
+                }
+            end
+        end
+    end
+
+    local batches = {}
+    local totalItems = 0
+    for rIdx = 1, #recipientOrder do
+        local rec = recipientOrder[rIdx]
+        local items = byRecipient[rec]
+        local chunk = {}
+        for i = 1, #items do
+            chunk[#chunk + 1] = items[i]
+            totalItems = totalItems + 1
+            if #chunk >= MAX_MAIL_ATTACHMENTS or i == #items then
+                batches[#batches + 1] = {
+                    recipient = rec,
+                    subject = "ForeverSuite 자동분류 (" .. tostring(#chunk) .. "종)",
+                    items = chunk,
+                }
+                chunk = {}
+            end
+        end
+    end
+
+    return {
+        batches = batches,
+        totalItems = totalItems,
+        skippedBound = skippedBound,
+        skippedProtected = skippedProtected,
+        skippedLocked = skippedLocked,
+        skippedSelf = skippedSelf,
+        skippedUnmatched = skippedUnmatched,
+    }
+end

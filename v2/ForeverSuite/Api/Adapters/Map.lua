@@ -775,3 +775,81 @@ function GameAdapters.GetCorpsePosition(deathMapID)
     end
     return nil
 end
+
+-- A1 ("어디?"): Secret-safe party/raid unit map coordinate reader (OOC/explore).
+function GameAdapters.GetUnitMapPositionSafe(unit)
+    if SafeAPI.IsSecret(unit) or type(unit) ~= "string" or unit == "" then return nil end
+    local online = true
+    if type(_G.UnitIsConnected) == "function" then
+        local c = SafeAPI.SafeRead(_G.UnitIsConnected, unit)
+        if c ~= UNAVAILABLE then online = IsTruthy(c) end
+    end
+    local zone = nil
+    if unit == "player" then
+        zone = GameAdapters.GetPlayerZoneText()
+    elseif type(_G.GetRaidRosterInfo) == "function" and string.sub(unit, 1, 4) == "raid" then
+        local rIdx = tonumber(string.sub(unit, 5))
+        if rIdx then
+            local ok, _, _, _, _, _, _, rZone = pcall(_G.GetRaidRosterInfo, rIdx)
+            if ok and (not SafeAPI.IsSecret(rZone)) and type(rZone) == "string" and rZone ~= "" then
+                zone = rZone
+            end
+        end
+    end
+    if not online then
+        return { online = false, zone = zone, inInstance = false }
+    end
+    local inInst = false
+    if unit == "player" and type(_G.IsInInstance) == "function" then
+        local okI, isInst, instType = pcall(_G.IsInInstance)
+        if okI and (not SafeAPI.IsSecret(isInst)) and IsTruthy(isInst)
+            and (not SafeAPI.IsSecret(instType)) and (instType == "party" or instType == "raid")
+        then
+            inInst = true
+        end
+    end
+    if not (C_Map and type(C_Map.GetBestMapForUnit) == "function" and type(C_Map.GetPlayerMapPosition) == "function") then
+        return { online = true, zone = zone, inInstance = inInst }
+    end
+    local mapID = SafeAPI.SafeRead(C_Map.GetBestMapForUnit, unit)
+    if mapID == UNAVAILABLE or type(mapID) ~= "number" or mapID <= 0 then
+        return { online = true, zone = zone, inInstance = inInst }
+    end
+    if type(C_Map.GetMapInfo) == "function" then
+        local info = SafeAPI.SafeRead(C_Map.GetMapInfo, mapID)
+        if info ~= UNAVAILABLE and type(info) == "table" then
+            if (not zone or zone == "") and (not SafeAPI.IsSecret(info.name)) and type(info.name) == "string" then
+                zone = info.name
+            end
+            local dungeonMapType = (_G.Enum and _G.Enum.UIMapType and _G.Enum.UIMapType.Dungeon) or 4
+            if (not SafeAPI.IsSecret(info.mapType)) and info.mapType == dungeonMapType then
+                inInst = true
+            end
+        end
+    end
+    local pos = SafeAPI.SafeRead(C_Map.GetPlayerMapPosition, mapID, unit)
+    local x, y = nil, nil
+    if pos ~= UNAVAILABLE and type(pos) == "table" then
+        x, y = pos.x, pos.y
+        if (x == nil or y == nil) and type(pos.GetXY) == "function" then
+            local okXY, gx, gy = pcall(pos.GetXY, pos)
+            if okXY then x, y = gx, gy end
+        end
+        if SafeAPI.IsSecret(x) or SafeAPI.IsSecret(y) or type(x) ~= "number" or type(y) ~= "number" then
+            x, y = nil, nil
+        end
+    end
+    return { mapID = mapID, x = x, y = y, zone = zone, online = true, inInstance = inInst }
+end
+
+-- A4: Returns true when player is currently inside a 5-man dungeon or raid instance.
+function GameAdapters.IsPlayerInDungeonOrRaidSafe()
+    if type(_G.IsInInstance) ~= "function" then
+        return false
+    end
+    local ok, isInst, instType = pcall(_G.IsInInstance)
+    if (not ok) or SafeAPI.IsSecret(isInst) or SafeAPI.IsSecret(instType) then
+        return false
+    end
+    return IsTruthy(isInst) and (instType == "party" or instType == "raid")
+end

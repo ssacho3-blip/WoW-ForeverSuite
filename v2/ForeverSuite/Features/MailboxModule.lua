@@ -383,10 +383,16 @@ function MailboxModule:OnMailClosed()
     self.isOpen = false
     self._inCollectLoop = false
     self._collectingLock = false
+    self._mailSendInFlight = false
     StopWatchTicker()
     if self.bar then
         self.bar:Hide()
     end
+end
+
+function MailboxModule:OnMailSendResult()
+    self._mailSendInFlight = false
+    self._mailSendInFlightAt = 0
 end
 
 function MailboxModule:OnInteractionHide(interactionType)
@@ -394,5 +400,182 @@ function MailboxModule:OnInteractionHide(interactionType)
     local mailType = (_G.Enum and _G.Enum.PlayerInteractionType and _G.Enum.PlayerInteractionType.MailInfo) or 17
     if (not ns.Api.SafeAPI.IsSecret(interactionType) and interactionType == mailType) or IsBlizzMailFrameHidden() then
         self:OnMailClosed()
+    end
+end
+
+-- A2: Smart Alt Mail Auto-Router (WOWEngine benchmark; 1 batch per hardware click, strictly Fail-Closed).
+local function ReadMailRoutes()
+    local ps = ns.Api and ns.Api.ProfileStore
+    if not (ps and type(ps.GetState) == "function") then return {} end
+    local raw = ps:GetState("smartMailRoutesV1")
+    local copy = {}
+    if type(raw) == "table" then
+        for k, v in pairs(raw) do
+            if type(k) == "string" and type(v) == "string" and v ~= "" then
+                copy[k] = v
+            end
+        end
+    end
+    return copy
+end
+
+local function BuildRawMaterialKindIndex()
+    local idx = {}
+    local packs = _G.ForeverSuiteData and _G.ForeverSuiteData.packs
+    local pm = packs and packs.prof_materials and packs.prof_materials.entries
+    if type(pm) == "table" then
+        for i = 1, #pm do
+            local r = pm[i]
+            if type(r) == "table" and type(r.itemID) == "number" and type(r.kind) == "string" then
+                idx[r.itemID] = string.lower(r.kind)
+            end
+        end
+    end
+    return idx
+end
+
+local function ResolveMailRouteCategory(it, rawKindIdx)
+    if type(it.category) == "string" and ns.Domain.MailboxModel.ROUTE_CATEGORIES[string.lower(it.category)] then
+        return string.lower(it.category)
+    end
+    if type(it.itemID) == "number" and rawKindIdx[it.itemID] then
+        local rk = rawKindIdx[it.itemID]
+        if ns.Domain.MailboxModel.ROUTE_CATEGORIES[rk] then return rk end
+        if rk == "gem" then return "ore" end
+        if rk == "food" then return "consumable" end
+    end
+    local cID, scID = it.classID, it.subClassID
+    if cID == 0 then return "consumable" end
+    if cID == 7 then
+        if scID == 5 then return "cloth" end
+        if scID == 6 then return "leather" end
+        if scID == 7 then return "ore" end
+        if scID == 8 then return "fish" end
+        if scID == 9 then return "herb" end
+        if scID == 12 then return "enchant" end
+    end
+    return nil
+end
+
+function MailboxModule:PlanAltMailBatches()
+    local rules = ReadMailRoutes()
+    local items = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.ScanBagItems) == "function")
+        and ns.Api.GameAdapters.ScanBagItems() or {}
+    local rawKindIdx = BuildRawMaterialKindIndex()
+    local enriched = {}
+    for i = 1, #items do
+        local it = items[i]
+        if type(it) == "table" then
+            enriched[#enriched + 1] = {
+                bag = it.bag,
+                slot = it.slot,
+                itemID = it.itemID,
+                name = it.name,
+                category = ResolveMailRouteCategory(it, rawKindIdx),
+                count = it.stackCount or it.count or 1,
+                isBound = it.isBound,
+                isLocked = it.isLocked,
+                isQuestItem = it.isQuestItem == true,
+                inEquipSet = it.inEquipSet == true,
+            }
+        end
+    end
+    local prot = ns.Api.ProfileStore and ns.Api.ProfileStore.db and ns.Api.ProfileStore.db.v2
+        and ns.Api.ProfileStore.db.v2.protectedItems or {}
+    local pName = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerName) == "function")
+        and ns.Api.GameAdapters.GetPlayerName() or nil
+    return ns.Domain.MailboxModel.PlanAltMailBatches(enriched, rules, {
+        playerName = pName,
+        protectedSet = prot,
+    })
+end
+
+function MailboxModule:SendNextAltBatch()
+    if ns.Api.SafeAPI.InCombat() then
+        ns.Api.SafeAPI.Print("전투 중에는 우편 자동 발송을 실행할 수 없습니다.")
+        return false, "IN_COMBAT"
+    end
+    if type(self.ShouldYieldToPostal) == "function" and self:ShouldYieldToPostal() then
+        ns.Api.SafeAPI.Print("Postal 애드온 활성 감지 - 우편 자동 발송을 양보했습니다.")
+        return false, "YIELDED_POSTAL"
+    end
+    if self._mailSendInFlight then
+        local now = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
+            and ns.Api.GameAdapters.GetMonotonicTime() or 0
+        if (now - (self._mailSendInFlightAt or 0)) < 5 then
+            ns.Api.SafeAPI.Print("이전 우편 발송 처리 중입니다. 잠시 후 다시 시도하세요.")
+            return false, "IN_FLIGHT"
+        end
+        self._mailSendInFlight = false
+    end
+    if not self.isOpen then
+        ns.Api.SafeAPI.Print("우체통을 먼저 열어 주세요.")
+        return false, "MAIL_CLOSED"
+    end
+    local plan = self:PlanAltMailBatches()
+    if plan.error == "PLAYER_NAME_UNKNOWN" then
+        ns.Api.SafeAPI.Print("캐릭터명을 확인할 수 없어 안전상 부캐 발송을 중단했습니다.")
+        return false, "PLAYER_NAME_UNKNOWN"
+    end
+    if #plan.batches == 0 then
+        ns.Api.SafeAPI.Print("부캐 자동 발송 대상 아이템이 없습니다. (/fs mail route <분류> <캐릭터명>)")
+        return false, "NO_BATCHES"
+    end
+    local batch = plan.batches[1]
+    self._mailSendInFlight = true
+    self._mailSendInFlightAt = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
+        and ns.Api.GameAdapters.GetMonotonicTime() or 0
+    local ok, res = ns.Api.GameAdapters.SendAltMailBatchSafe(batch)
+    if ok then
+        ns.Api.SafeAPI.Print("★ [부캐 발송] " .. tostring(batch.recipient) .. "에게 " .. tostring(res) .. "개 발송 요청 (남은 배치 " .. tostring(#plan.batches - 1) .. "건)")
+    else
+        self._mailSendInFlight = false
+        if res == "SEND_TAB_REQUIRED" then
+            ns.Api.SafeAPI.Print("[안전 차단] 우체통 '우편 보내기' 탭을 먼저 연 상태에서 실행하세요.")
+        else
+            ns.Api.SafeAPI.Print("부캐 발송 실패: " .. tostring(res))
+        end
+    end
+    return ok, res
+end
+
+function MailboxModule:HandleRouteCommand(rest)
+    local sub, a1, a2 = (rest or ""):match("^(%S+)%s*(%S*)%s*(.*)$")
+    sub = sub and string.lower(sub) or "list"
+    if sub == "send" then
+        return self:SendNextAltBatch()
+    elseif sub == "clear" then
+        if ns.Api.ProfileStore:CanWrite() then
+            ns.Api.ProfileStore:SetState("smartMailRoutesV1", {})
+            ns.Api.SafeAPI.Print("부캐 우편 라우팅 규칙을 초기화했습니다.")
+            return true
+        end
+        return false
+    elseif sub == "list" or a1 == "" then
+        local rules = ReadMailRoutes()
+        local cnt = 0
+        for k, v in pairs(rules) do
+            cnt = cnt + 1
+            ns.Api.SafeAPI.Print("  · " .. tostring(k) .. " -> " .. tostring(v))
+        end
+        if cnt == 0 then
+            ns.Api.SafeAPI.Print("등록된 부캐 우편 규칙이 없습니다. 예: /fs mail route herb 연금부캐")
+        end
+        return true
+    else
+        local cat = sub
+        local target = a1
+        if not ns.Domain.MailboxModel.ROUTE_CATEGORIES[cat] then
+            ns.Api.SafeAPI.Print("지원 분류: herb | ore | cloth | leather | enchant | fish | consumable")
+            return false
+        end
+        local rules = ReadMailRoutes()
+        rules[cat] = target
+        if ns.Api.ProfileStore:CanWrite() then
+            ns.Api.ProfileStore:SetState("smartMailRoutesV1", rules)
+            ns.Api.SafeAPI.Print("부캐 우편 규칙 등록: [" .. cat .. "] -> " .. target)
+            return true
+        end
+        return false
     end
 end

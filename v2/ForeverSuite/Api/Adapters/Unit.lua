@@ -1378,3 +1378,67 @@ function GameAdapters.CollectPartyStatusMembers()
     end
     return members, playerZone, isRaid
 end
+
+-- S1: Collects full OOC raid/party roster (up to 40 raid members or 5 party members) for RaidPrepModel.
+function GameAdapters.CollectRaidPrepRoster()
+    if SafeAPI.InCombat() then
+        return {}, false, true
+    end
+    local isRaid = (type(_G.IsInRaid) == "function") and IsTruthy(SafeAPI.SafeRead(_G.IsInRaid)) or false
+    local tokens = {}
+    if isRaid then
+        local num = (type(_G.GetNumGroupMembers) == "function") and SafeAPI.SafeRead(_G.GetNumGroupMembers) or 0
+        if type(num) ~= "number" or num < 1 then num = 0 end
+        if num > 40 then num = 40 end
+        for i = 1, num do
+            tokens[#tokens + 1] = "raid" .. tostring(i)
+        end
+    else
+        tokens[1] = "player"
+        for i = 1, 4 do
+            local u = "party" .. tostring(i)
+            local ex = (type(_G.UnitExists) == "function") and SafeAPI.SafeRead(_G.UnitExists, u) or UNAVAILABLE
+            if ex ~= UNAVAILABLE and IsTruthy(ex) then
+                tokens[#tokens + 1] = u
+            end
+        end
+    end
+    local roster = {}
+    for i = 1, #tokens do
+        local u = tokens[i]
+        local snap = GameAdapters.GetRaidUnitSnapshot(u)
+        if type(snap) == "table" then
+            local name = u
+            if type(_G.UnitName) == "function" then
+                local okN, rawN = pcall(_G.UnitName, u)
+                if okN and (not SafeAPI.IsSecret(rawN)) and type(rawN) == "string" and rawN ~= "" then
+                    name = rawN
+                end
+            end
+            local isVisible = (u == "player")
+            if (not isVisible) and type(_G.UnitIsVisible) == "function" then
+                local vis = SafeAPI.SafeRead(_G.UnitIsVisible, u)
+                isVisible = (vis ~= UNAVAILABLE) and IsTruthy(vis)
+            end
+            local connKnown = (type(snap.connected) == "boolean")
+            local deadKnown = (type(snap.dead) == "boolean")
+            local isDeadOrGhost = (snap.dead == true) or (snap.ghost == true)
+            local helpful, readable = {}, false
+            if connKnown and snap.connected == true and deadKnown and (not isDeadOrGhost) and isVisible
+                and type(GameAdapters.ScanUnitAurasForRaidFrame) == "function"
+            then
+                helpful, readable = GameAdapters.ScanUnitAurasForRaidFrame(u, "HELPFUL")
+            end
+            roster[#roster + 1] = {
+                unit = u,
+                name = name,
+                classFile = snap.classFile,
+                online = connKnown and snap.connected or true,
+                dead = isDeadOrGhost,
+                aurasReadable = (readable == true) and connKnown and (snap.connected == true) and deadKnown and isVisible,
+                auras = helpful,
+            }
+        end
+    end
+    return roster, isRaid, false
+end

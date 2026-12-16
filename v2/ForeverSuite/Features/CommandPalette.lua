@@ -89,6 +89,42 @@ local QUICK_ACTIONS = {
         end,
     },
     {
+        id = "act_prep",
+        title = "공대·파티 도핑/버프 일괄 점검 (/fs prep)",
+        sub = "자연의 영약·음식·직업버프·영혼석 OOC 스캔 + 1클릭 요약 전송",
+        keywords = "공대 도핑 버프 영약 음식 영혼석 점검 prep raid buff",
+        run = function()
+            if ns.Features.RaidPrepHud then ns.Features.RaidPrepHud:Toggle() end
+        end,
+    },
+    {
+        id = "act_wish",
+        title = "장비 사냥 위시리스트 보기 (/fs wish)",
+        sub = "등록한 BiS/던전 목표 장비 목록 및 획득 달성 현황",
+        keywords = "장비 사냥 위시리스트 목표 비스 wish wishlist bis",
+        run = function()
+            if ns.Features.GearWishlistModule then ns.Features.GearWishlistModule:HandleCommand("list") end
+        end,
+    },
+    {
+        id = "act_where",
+        title = "파티원 위치 & 도착 예상시간 확인 (/fs where)",
+        sub = "어디? · 파티/공대원 현재 지역·거리·도착 ETA 요약",
+        keywords = "파티원 위치 어디 거리 도착 시간 where eta",
+        run = function()
+            if ns.Features.PartyStatusHud then ns.Features.PartyStatusHud:PrintMemberWhereSummary() end
+        end,
+    },
+    {
+        id = "act_books",
+        title = "WoW 포에버 수집 도서 진행도 (/fs books)",
+        sub = "미독 수집 도서 목록 & /way 웨이포인트 안내",
+        keywords = "수집 도서 책 lore books",
+        run = function()
+            if ns.Features.LoreBooksModule then ns.Features.LoreBooksModule:HandleCommand("list") end
+        end,
+    },
+    {
         id = "act_move",
         title = "HUD 배치 편집 모드 전환",
         sub = "/fs move · 모든 HUD 위치 드래그 편집",

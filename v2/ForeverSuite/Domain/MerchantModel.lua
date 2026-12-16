@@ -154,3 +154,75 @@ function MerchantModel.ComputeDurabilityPct(slots)
     end
     return math_floor((curSum / maxSum) * 100 + 0.5)
 end
+
+-- B2: Evaluates merchant item affordability (gold + alternate currencies) with Fail-Closed unknown handling.
+function MerchantModel.EvaluateMerchantAffordability(merchantItems, playerCopper, ownedCurrencies)
+    local out = {}
+    local copperKnown = (type(playerCopper) == "number" and playerCopper == playerCopper and playerCopper >= 0)
+    local curMap = type(ownedCurrencies) == "table" and ownedCurrencies or nil
+
+    for idx, it in ipairs(merchantItems or {}) do
+        if type(it) == "table" then
+            local price = (type(it.price) == "number" and it.price == it.price and it.price >= 0) and math_floor(it.price) or 0
+            local canAfford = true
+            local reason = "OK"
+
+            if price > 0 then
+                if not copperKnown then
+                    canAfford = false
+                    reason = "UNKNOWN"
+                elseif playerCopper < price then
+                    canAfford = false
+                    reason = "GOLD"
+                end
+            end
+
+            if canAfford and type(it.currencies) == "table" and #it.currencies > 0 then
+                for cIdx = 1, #it.currencies do
+                    local req = it.currencies[cIdx]
+                    if type(req) == "table" and type(req.need) == "number" and req.need > 0 then
+                        local have = curMap and req.id ~= nil and curMap[req.id] or nil
+                        if type(have) ~= "number" or have ~= have then
+                            canAfford = false
+                            reason = "UNKNOWN"
+                            break
+                        elseif have < req.need then
+                            canAfford = false
+                            reason = "CURRENCY"
+                            break
+                        end
+                    end
+                end
+            end
+
+            out[#out + 1] = {
+                index = it.index or idx,
+                name = it.name or "",
+                price = price,
+                canAfford = canAfford,
+                reason = reason,
+            }
+        end
+    end
+    return out
+end
+
+-- B2: Evaluates watched bag consumables/reagents against low-stock thresholds.
+function MerchantModel.EvaluateBagWatch(watchList, bagCounts)
+    local out = {}
+    local bags = type(bagCounts) == "table" and bagCounts or {}
+    for _, w in ipairs(watchList or {}) do
+        if type(w) == "table" and type(w.itemID) == "number" and w.itemID > 0 then
+            local count = (type(bags[w.itemID]) == "number" and bags[w.itemID] > 0) and math_floor(bags[w.itemID]) or 0
+            local threshold = (type(w.threshold) == "number" and w.threshold >= 0) and math_floor(w.threshold) or 5
+            out[#out + 1] = {
+                itemID = w.itemID,
+                name = (type(w.name) == "string" and w.name ~= "") and w.name or ("#" .. tostring(w.itemID)),
+                count = count,
+                threshold = threshold,
+                low = count <= threshold,
+            }
+        end
+    end
+    return out
+end

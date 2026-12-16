@@ -2205,3 +2205,73 @@ function DungeonBrowserPage:OnSearch(query)
     self.leftOffset = 0
     self:RenderLeft(query)
 end
+
+-- S3: 1-Click Boss Strategy Briefing (tank/healer/dps/all) with anti-spam cooldown.
+function DungeonBrowserPage:BroadcastBossBriefing(bossEntry, role, channel)
+    local targetBoss = bossEntry or self.selectedBoss
+    if type(targetBoss) ~= "table" then
+        ns.Api.SafeAPI.Print("전송할 보스를 먼저 선택하세요 (/fs dungeons).")
+        return false, "NO_BOSS"
+    end
+    local now = (ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetMonotonicTime) == "function")
+        and ns.Api.GameAdapters.GetMonotonicTime() or 0
+    if not ns.Domain.BossBriefingModel.CanBroadcast(now, self._lastBriefingAt, 5) then
+        ns.Api.SafeAPI.Print("보스 브리핑 재전송 대기 중 (5초 쿨다운).")
+        return false, "COOLDOWN"
+    end
+    local lines = ns.Domain.BossBriefingModel.BuildChatLines(targetBoss, role or "all", 3)
+    if #lines == 0 then
+        return false, "EMPTY_BRIEFING"
+    end
+    self._lastBriefingAt = now
+    local dest = channel
+    if not dest then
+        local inRaid = ns.Api.GameAdapters and type(ns.Api.GameAdapters.IsInRaidSafe) == "function" and ns.Api.GameAdapters.IsInRaidSafe()
+        local inGroup = ns.Api.GameAdapters and type(ns.Api.GameAdapters.IsInGroupSafe) == "function" and ns.Api.GameAdapters.IsInGroupSafe()
+        dest = inRaid and "RAID" or (inGroup and "PARTY" or nil)
+    end
+    for i = 1, #lines do
+        if dest and ns.Api.GameAdapters and type(ns.Api.GameAdapters.SendChatSafe) == "function" then
+            ns.Api.GameAdapters.SendChatSafe(lines[i], dest)
+        else
+            ns.Api.SafeAPI.Print(lines[i])
+        end
+    end
+    return true, lines
+end
+
+-- A3: In-instance numbered boss route state & ENCOUNTER_END auto-check (12.1 C_Secrets safe).
+function DungeonBrowserPage:GetBossRouteState(dungeonKey, bosses)
+    self._killedBosses = self._killedBosses or {}
+    local activeDungeon = nil
+    if (not dungeonKey) and type(self.ResolveCurrentChecklistDungeon) == "function" then
+        activeDungeon = self:ResolveCurrentChecklistDungeon()
+    end
+    local d = activeDungeon or self.selectedDungeon
+    local key = dungeonKey or (d and (d.id or d.title)) or ""
+    local list = bosses or (d and d.bosses) or {}
+    return ns.Domain.DungeonRouteModel.BuildRouteState(key, list, self._killedBosses)
+end
+
+function DungeonBrowserPage:OnEncounterEnded(encounterID, encounterName, success)
+    if ns.Api and ns.Api.SafeAPI then
+        if ns.Api.SafeAPI.IsSecret(success) or ns.Api.SafeAPI.IsSecret(encounterID) or ns.Api.SafeAPI.IsSecret(encounterName) then
+            return false
+        end
+    end
+    if success ~= 1 and success ~= true then
+        return false
+    end
+    self._killedBosses = self._killedBosses or {}
+    if type(encounterID) == "number" and encounterID > 0 then
+        self._killedBosses[encounterID] = true
+    end
+    if type(encounterName) == "string" and encounterName ~= "" then
+        self._killedBosses[encounterName] = true
+    end
+    local route = self:GetBossRouteState()
+    if route and (route.totalCount or 0) > 0 then
+        ns.Api.SafeAPI.Print("[던전 동선] " .. ns.Domain.DungeonRouteModel.FormatRouteSummary(route))
+    end
+    return true
+end

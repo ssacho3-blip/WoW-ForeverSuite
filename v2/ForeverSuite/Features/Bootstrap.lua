@@ -222,6 +222,9 @@ function Bootstrap:Init()
         if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.SyncTargetQuestPillAnchor) == "function" then
             ns.Features.TooltipEnhanceModule:SyncTargetQuestPillAnchor()
         end
+        if ns.Features.BagWatchHud and type(ns.Features.BagWatchHud.Refresh) == "function" then
+            ns.Features.BagWatchHud:Refresh()
+        end
         ns.UI.HudLayout:ApplyAllVisibilityOverrides()
     end
 
@@ -231,6 +234,9 @@ function Bootstrap:Init()
     ns.Api.EventBus:Subscribe("hud:layout_unlocked", function()
         if ns.Secure and ns.Secure.FishingCastButton and type(ns.Secure.FishingCastButton.SyncDock) == "function" then
             ns.Secure.FishingCastButton:SyncDock(ns.Features.FishingCardHud and ns.Features.FishingCardHud.card, false, nil)
+        end
+        if ns.Secure and ns.Secure.FishingCastButton and type(ns.Secure.FishingCastButton.SyncExtraOpenButton) == "function" then
+            ns.Secure.FishingCastButton:SyncExtraOpenButton(ns.Features.FishingCardHud and ns.Features.FishingCardHud.card, false, nil)
         end
     end)
     ns.Api.EventBus:Subscribe("setting:changed", function(sec, key, val)
@@ -278,10 +284,14 @@ function Bootstrap:Init()
             ns.Features.StatusPillHud:ApplyVisibility()
         elseif sec == "ui" and key == "showQuickDock" then
             ns.Features.QuickDockHud:ApplyVisibility()
-        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapPreset" or key == "worldMapQuestLevelFilter" or key == "worldMapClickNav" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap" or key == "worldMapFishingPools") then
+        elseif sec == "ui" and (key == "showWorldMapOverlay" or key == "showWorldMapPins" or key == "worldMapPreset" or key == "worldMapQuestLevelFilter" or key == "worldMapClickNav" or key == "worldMapReveal" or key == "worldMapHeatmap" or key == "worldMapPetHeatmap" or key == "worldMapFishingPools" or key == "showLoreBookPins") then
             ns.Features.WorldMapOverlay:InvalidatePinCache()
             ns.Features.WorldMapOverlay:SyncHeaderHint()
             ns.Features.WorldMapOverlay:ApplyVisibility()
+        elseif sec == "ui" and key == "showBagWatchHud" then
+            if ns.Features.BagWatchHud and type(ns.Features.BagWatchHud.Refresh) == "function" then
+                ns.Features.BagWatchHud:Refresh()
+            end
         elseif sec == "ui" and key == "enhanceTooltips" then
             if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.RefreshTargetQuestPill) == "function" then
                 ns.Features.TooltipEnhanceModule:RefreshTargetQuestPill()

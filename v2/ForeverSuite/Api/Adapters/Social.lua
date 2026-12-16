@@ -794,3 +794,191 @@ function GameAdapters.GetPlayerNotFoundTemplateSafe()
     end
     return "'%s'"
 end
+
+-- A2: Sends ONE alt-mail batch (<= 12 items) via native SendMail (hardware-click OOC only, strictly Fail-Closed).
+-- CRITICAL: Refuses unless SendMailFrame (Tab 2) is shown and cursor is empty so UseContainerItem NEVER drinks/equips!
+function GameAdapters.SendAltMailBatchSafe(batch)
+    if SafeAPI.InCombat() then return false, "IN_COMBAT" end
+    if type(batch) ~= "table" or type(batch.recipient) ~= "string" or batch.recipient == ""
+        or type(batch.items) ~= "table" or #batch.items == 0
+    then
+        return false, "INVALID_BATCH"
+    end
+    local smf = _G.SendMailFrame
+    if not (type(smf) == "table" and type(smf.IsShown) == "function") then
+        return false, "SEND_TAB_REQUIRED"
+    end
+    local isSendShown = SafeAPI.SafeRead(smf.IsShown, smf)
+    if isSendShown == UNAVAILABLE or (not IsTruthy(isSendShown)) then
+        return false, "SEND_TAB_REQUIRED"
+    end
+    if type(_G.GetCursorInfo) == "function" then
+        local cType = SafeAPI.SafeRead(_G.GetCursorInfo)
+        if cType == UNAVAILABLE or cType ~= nil then
+            return false, "CURSOR_BUSY"
+        end
+    end
+    if type(_G.SendMail) ~= "function" then
+        return false, "MAIL_API_UNAVAILABLE"
+    end
+    local useItem = (_G.C_Container and type(_G.C_Container.UseContainerItem) == "function")
+        and _G.C_Container.UseContainerItem or nil
+    local getInfo = (_G.C_Container and type(_G.C_Container.GetContainerItemInfo) == "function")
+        and _G.C_Container.GetContainerItemInfo or nil
+    if type(useItem) ~= "function" or type(getInfo) ~= "function" then
+        return false, "CONTAINER_API_UNAVAILABLE"
+    end
+    if type(_G.GetSendMailMoney) == "function" then
+        local sm = SafeAPI.SafeRead(_G.GetSendMailMoney)
+        if sm == UNAVAILABLE or (type(sm) == "number" and sm > 0) then
+            return false, "SEND_MONEY_NOT_EMPTY"
+        end
+    end
+    if type(_G.GetSendMailCOD) == "function" then
+        local sc = SafeAPI.SafeRead(_G.GetSendMailCOD)
+        if sc == UNAVAILABLE or (type(sc) == "number" and sc > 0) then
+            return false, "SEND_COD_NOT_EMPTY"
+        end
+    end
+    if type(_G.GetSendMailItem) == "function" then
+        for s = 1, 12 do
+            local okS, sName = pcall(_G.GetSendMailItem, s)
+            if (not okS) or SafeAPI.IsSecret(sName) or (type(sName) == "string" and sName ~= "") then
+                return false, "SEND_SLOTS_NOT_EMPTY"
+            end
+        end
+    end
+    if type(_G.ClearSendMail) == "function" then
+        pcall(_G.ClearSendMail)
+    end
+    local attempted = 0
+    for i = 1, #batch.items do
+        if attempted >= 12 then break end
+        local it = batch.items[i]
+        if type(it) == "table" and type(it.bag) == "number" and type(it.slot) == "number" and type(it.itemID) == "number" then
+            -- Live slot re-verification immediately before attaching (Fail-Closed on mismatch, locked, or bound)
+            local live = SafeAPI.SafeRead(getInfo, it.bag, it.slot)
+            if live ~= UNAVAILABLE and type(live) == "table"
+                and (not SafeAPI.IsSecret(live.itemID)) and live.itemID == it.itemID
+                and (not SafeAPI.IsSecret(live.isLocked)) and live.isLocked ~= true
+                and (not SafeAPI.IsSecret(live.isBound)) and live.isBound == false
+            then
+                local ok = pcall(useItem, it.bag, it.slot)
+                if ok then attempted = attempted + 1 end
+            end
+        end
+    end
+    if attempted <= 0 then
+        return false, "NOTHING_ATTACHED"
+    end
+    -- Verify actual mail attachment slots via GetSendMailItem(1..12) so we NEVER send an empty 30c text mail
+    local verifiedAttached = attempted
+    if type(_G.GetSendMailItem) == "function" then
+        verifiedAttached = 0
+        for s = 1, 12 do
+            local okS, sName = pcall(_G.GetSendMailItem, s)
+            if okS and (not SafeAPI.IsSecret(sName)) and type(sName) == "string" and sName ~= "" then
+                verifiedAttached = verifiedAttached + 1
+            end
+        end
+    end
+    if verifiedAttached <= 0 then
+        return false, "ATTACH_VERIFY_FAILED"
+    end
+    local okSend = pcall(_G.SendMail, batch.recipient, batch.subject or "ForeverSuite", "")
+    if not okSend then
+        return false, "SEND_FAILED"
+    end
+    return true, verifiedAttached
+end
+
+-- B1: Secret-safe book title reader on ITEM_TEXT_BEGIN.
+function GameAdapters.GetOpenBookTitleSafe()
+    if type(_G.ItemTextGetItem) ~= "function" then return nil end
+    local raw = SafeAPI.SafeRead(_G.ItemTextGetItem)
+    if raw == UNAVAILABLE or type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    return raw
+end
+
+-- B2: Secret-safe merchant item list reader for affordability shading (Fail-Closed on unreadable extendedCost).
+function GameAdapters.ScanMerchantItemsSafe()
+    if type(_G.GetMerchantNumItems) ~= "function" or type(_G.GetMerchantItemInfo) ~= "function" then
+        return {}
+    end
+    local n = SafeAPI.SafeRead(_G.GetMerchantNumItems)
+    if n == UNAVAILABLE or type(n) ~= "number" or n <= 0 then
+        return {}
+    end
+    local out = {}
+    for i = 1, n do
+        local ok, name, _, price, _, _, _, extendedCost = pcall(_G.GetMerchantItemInfo, i)
+        if ok and (not SafeAPI.IsSecret(name)) and (not SafeAPI.IsSecret(price)) then
+            local currencies = {}
+            local hasExt = (not SafeAPI.IsSecret(extendedCost)) and IsTruthy(extendedCost)
+            if SafeAPI.IsSecret(extendedCost) then
+                currencies[1] = { id = "__unknown__", need = 1 }
+            elseif hasExt then
+                local resolvedAny = false
+                if type(_G.GetMerchantItemCostInfo) == "function" and type(_G.GetMerchantItemCostItem) == "function" then
+                    local okC, itemCount = pcall(_G.GetMerchantItemCostInfo, i)
+                    if okC and (not SafeAPI.IsSecret(itemCount)) and type(itemCount) == "number" and itemCount > 0 then
+                        for cIdx = 1, itemCount do
+                            local okCI, _, val, link = pcall(_G.GetMerchantItemCostItem, i, cIdx)
+                            if okCI and (not SafeAPI.IsSecret(val)) and type(val) == "number" and val > 0 then
+                                local cid = "__unknown__"
+                                if (not SafeAPI.IsSecret(link)) and type(link) == "string" then
+                                    local iid = tonumber(string_match(link, "item:(%d+)"))
+                                    local curId = tonumber(string_match(link, "currency:(%d+)"))
+                                    if iid then
+                                        cid = iid
+                                    elseif curId then
+                                        cid = "cur:" .. tostring(curId)
+                                    end
+                                end
+                                currencies[#currencies + 1] = { id = cid, need = val }
+                                resolvedAny = true
+                            else
+                                currencies[#currencies + 1] = { id = "__unknown__", need = 1 }
+                                resolvedAny = true
+                            end
+                        end
+                    end
+                end
+                if not resolvedAny then
+                    currencies[1] = { id = "__unknown__", need = 1 }
+                end
+            end
+            out[#out + 1] = {
+                index = i,
+                name = type(name) == "string" and name or "",
+                price = type(price) == "number" and price or 0,
+                currencies = currencies,
+            }
+        end
+    end
+    return out
+end
+
+function GameAdapters.BuildMerchantOwnedCurrencyMap(merchantItems, bagCounts)
+    local owned = {}
+    if type(bagCounts) == "table" then
+        for k, v in pairs(bagCounts) do
+            owned[k] = v
+        end
+    end
+    for i = 1, #(merchantItems or {}) do
+        local m = merchantItems[i]
+        if type(m) == "table" and type(m.currencies) == "table" then
+            for j = 1, #m.currencies do
+                local cid = m.currencies[j].id
+                if type(cid) == "number" and owned[cid] == nil then
+                    owned[cid] = 0
+                end
+                -- Non-item cur:* tokens intentionally remain nil -> Fail-Closed UNKNOWN on 1.60.1
+            end
+        end
+    end
+    return owned
+end

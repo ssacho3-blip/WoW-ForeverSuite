@@ -274,7 +274,15 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
         elseif cmd == "k" or cmd == "palette" or cmd == "search" then
             ns.Features.CommandPalette:Toggle(rest)
         elseif cmd == "mail" then
-            ns.Features.MailboxModule:CollectAllSafe()
+            local mSub, mRest = string_match(rest or "", "^(%S+)%s*(.*)$")
+            mSub = mSub and string_lower(mSub) or ""
+            if mSub == "route" then
+                ns.Features.MailboxModule:HandleRouteCommand(mRest)
+            elseif mSub == "send" then
+                ns.Features.MailboxModule:SendNextAltBatch()
+            else
+                ns.Features.MailboxModule:CollectAllSafe()
+            end
         elseif cmd == "ranks" or cmd == "spellrank" or cmd == "rank" then
             if ns.Features.SpellRankAuditModule then
                 ns.Features.SpellRankAuditModule:HandleCommand(string_lower(rest or ""))
@@ -359,9 +367,34 @@ function ns.Features.Boot.RegisterSlashCommands(syncDirectorState)
             else
                 ns.Api.SafeAPI.Print("사용법: /fs quest focus [퀘스트ID] (생략 시 현재 추적 퀘스트 집중 토글/해제)")
             end
+        elseif cmd == "prep" or cmd == "도핑" then
+            if ns.Features.RaidPrepHud then
+                ns.Features.RaidPrepHud:HandleCommand(rest)
+            end
+        elseif cmd == "wish" or cmd == "wishlist" or cmd == "사냥" then
+            if ns.Features.GearWishlistModule then
+                ns.Features.GearWishlistModule:HandleCommand(rest)
+            end
+        elseif cmd == "brief" or cmd == "브리핑" then
+            if ns.Features.DungeonBrowserPage then
+                local bRole = string_lower(string_match(rest or "", "^(%S+)") or "all")
+                ns.Features.DungeonBrowserPage:BroadcastBossBriefing(nil, bRole)
+            end
+        elseif cmd == "where" or cmd == "어디" then
+            if ns.Features.PartyStatusHud and type(ns.Features.PartyStatusHud.PrintMemberWhereSummary) == "function" then
+                ns.Features.PartyStatusHud:PrintMemberWhereSummary()
+            end
+        elseif cmd == "books" or cmd == "도서" then
+            if ns.Features.LoreBooksModule then
+                ns.Features.LoreBooksModule:HandleCommand(rest)
+            end
+        elseif cmd == "watchbar" or cmd == "재료바" then
+            if ns.Features.BagWatchHud then
+                ns.Features.BagWatchHud:HandleCommand(rest)
+            end
         elseif cmd == "help" then
             ns.Api.SafeAPI.Print("허브 페이지: /fs [home|dungeons|bis|professions|goldguide|questguide|codex|partyfinder|utilities|ledger|fonts|settings|diagnostics|move|hud]")
-            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud|k|chat|spam|raid|clickcast|boss|quickloot|watch|channel|greet|preset|cd|pg [clickcast]|party|ranks|consumes [list]|instances|wbuffs|farmhud|patch|quest focus|fish [rank]|gold [fish|mat]|market [fish|mat]|dock|setup|track|mail|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
+            ns.Api.SafeAPI.Print("기능 커맨드: /fs [hud|k|prep|wish|brief|where|books|watchbar|chat|spam|raid|clickcast|boss|quickloot|watch|channel|greet|preset|cd|pg [clickcast]|party|ranks|consumes [list]|instances|wbuffs|farmhud|patch|quest focus|fish [rank]|gold [fish|mat]|market [fish|mat]|dock|setup|track|mail [route|send]|bridges|reset|gdkp|kw|train|farm|fav|profile|protect|cheap|layer|xp|pull|timer|clearway] · /fsdb · /way <x> <y> [이름]")
         else
             ns.UI.CommandHub:Toggle()
         end

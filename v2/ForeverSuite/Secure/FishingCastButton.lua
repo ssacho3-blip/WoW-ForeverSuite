@@ -12,9 +12,11 @@ local FishingCastButton = {
     interactBoundKey = nil,
     dockCastBtn = nil,
     dockLureBtn = nil,
+    dockExtraBtn = nil,
     dockVisible = false,
     dockAnchor = nil,
     lastLure = nil,
+    lastExtraOpen = nil,
     enabled = false,
     bound = false,
     armedUntil = 0,
@@ -212,7 +214,7 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo, isResync)
     local function SafeNum(fn, obj)
         if type(fn) ~= "function" then return nil end
         local ok, v = pcall(fn, obj)
-        if ok and (not (isSec and isSec(v))) and type(v) == "number" and v == v then
+        if ok and (not (isSec and isSec(v))) and type(v) == "number" and v == v and v < 1e12 and v > -1e12 then
             return v
         end
         return nil
@@ -338,6 +340,9 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo, isResync)
         ns.Api.GameAdapters.RunAfter(0.05, function()
             if FishingCastButton.resyncTimerGen == gen and FishingCastButton.dockVisible and FishingCastButton.dockAnchor then
                 FishingCastButton:SyncDock(FishingCastButton.dockAnchor, true, FishingCastButton.lastLure, true)
+                if FishingCastButton.lastExtraOpen then
+                    FishingCastButton:SyncExtraOpenButton(FishingCastButton.dockAnchor, true, FishingCastButton.lastExtraOpen)
+                end
             end
         end)
     end
@@ -634,4 +639,120 @@ function FishingCastButton:SetActive(enabled)
     self.enabled = true
     -- Never hold a persistent BUTTON2 override; arm transiently only on hardware right-click!
     return true, "READY"
+end
+
+-- S4: Angleur-style 1-click OOC SecureActionButton for openable fishing containers (clams / wreckage trunks).
+-- Strictly direct child of _G.UIParent with restricted [combat] state driver hiding.
+function FishingCastButton:EnsureExtraOpenButton()
+    if self.dockExtraBtn then
+        return self.dockExtraBtn
+    end
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        return nil
+    end
+    if type(_G.CreateFrame) ~= "function" then
+        return nil
+    end
+    local ebtn = CreateFrame("Button", "ForeverSuiteFishingDockExtraBtn", _G.UIParent, "SecureActionButtonTemplate,SecureHandlerStateTemplate")
+    if ebtn then
+        ebtn:SetSize(134, 22)
+        if type(ebtn.SetClampedToScreen) == "function" then
+            pcall(ebtn.SetClampedToScreen, ebtn, true)
+        end
+        if type(ebtn.RegisterForClicks) == "function" then
+            pcall(ebtn.RegisterForClicks, ebtn, "LeftButtonUp", "LeftButtonDown")
+        end
+        if type(ebtn.SetAttribute) == "function" then
+            pcall(ebtn.SetAttribute, ebtn, "useOnKeyDown", false)
+            pcall(ebtn.SetAttribute, ebtn, "type", "item")
+            pcall(ebtn.SetAttribute, ebtn, "item", "")
+            pcall(ebtn.SetAttribute, ebtn, "fsVisible", false)
+            pcall(ebtn.SetAttribute, ebtn, "_onstate-combat", "if newstate == 1 or newstate == '1' then self:Hide() elseif self:GetAttribute('fsVisible') then self:Show() end")
+        end
+        if type(_G.RegisterStateDriver) == "function" then
+            pcall(_G.RegisterStateDriver, ebtn, "combat", "[combat] 1; 0")
+        end
+        StyleDockSecureButton(ebtn, "조개/상자 열기", false)
+        if type(ebtn.Hide) == "function" then
+            ebtn:Hide()
+        end
+    end
+    self.dockExtraBtn = ebtn
+    return ebtn
+end
+
+function FishingCastButton:SyncExtraOpenButton(anchorFrame, visible, openableInfo)
+    self.lastExtraOpen = visible and openableInfo or nil
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("fishing:syncExtraOpen", function()
+                FishingCastButton:SyncExtraOpenButton(anchorFrame, FishingCastButton.lastExtraOpen ~= nil, FishingCastButton.lastExtraOpen)
+            end)
+        end
+        return false, "DEFERRED_COMBAT"
+    end
+    local ebtn = self:EnsureExtraOpenButton()
+    if not ebtn then return false, "UNSUPPORTED" end
+    if (not visible) or type(openableInfo) ~= "table" or type(openableInfo.itemID) ~= "number" or (not anchorFrame) then
+        if type(ebtn.SetAttribute) == "function" then pcall(ebtn.SetAttribute, ebtn, "fsVisible", false) end
+        if type(ebtn.Hide) == "function" then ebtn:Hide() end
+        return true, "HIDDEN"
+    end
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    local function SafeNum(fn, obj)
+        if type(fn) ~= "function" then return nil end
+        local ok, v = pcall(fn, obj)
+        if ok and (not (isSec and isSec(v))) and type(v) == "number" and v == v and v < 1e12 and v > -1e12 then
+            return v
+        end
+        return nil
+    end
+    local strata = "LOW"
+    if type(anchorFrame.GetFrameStrata) == "function" then
+        local okS, st = pcall(anchorFrame.GetFrameStrata, anchorFrame)
+        if okS and (not (isSec and isSec(st))) and type(st) == "string" and st ~= "" then
+            strata = st
+        end
+    end
+    local lvl = (SafeNum(anchorFrame.GetFrameLevel, anchorFrame) or 10) + 15
+    local uiScale = (_G.UIParent and SafeNum(_G.UIParent.GetEffectiveScale, _G.UIParent)) or 1.0
+    if uiScale <= 0 then uiScale = 1.0 end
+    local aScale = SafeNum(anchorFrame.GetEffectiveScale, anchorFrame) or uiScale
+    if aScale <= 0 then aScale = uiScale end
+    local ratio = aScale / uiScale
+    local aLeft = SafeNum(anchorFrame.GetLeft, anchorFrame)
+    local aBottom = SafeNum(anchorFrame.GetBottom, anchorFrame)
+    if not (aLeft and aBottom) then
+        if type(ebtn.SetAttribute) == "function" then pcall(ebtn.SetAttribute, ebtn, "fsVisible", false) end
+        if type(ebtn.Hide) == "function" then ebtn:Hide() end
+        return false, "GEOMETRY_UNAVAILABLE"
+    end
+    local btnScale = (type(anchorFrame._fsHudScale) == "number" and anchorFrame._fsHudScale > 0)
+        and anchorFrame._fsHudScale or ratio
+    if type(btnScale) ~= "number" or btnScale <= 0 then btnScale = 1.0 end
+    if type(ebtn.SetScale) == "function" then pcall(ebtn.SetScale, ebtn, btnScale) end
+    if type(ebtn.SetFrameStrata) == "function" then pcall(ebtn.SetFrameStrata, ebtn, strata) end
+    if type(ebtn.SetFrameLevel) == "function" then pcall(ebtn.SetFrameLevel, ebtn, lvl) end
+
+    local itemExpr = "item:" .. tostring(openableInfo.itemID)
+    if type(ebtn.SetAttribute) == "function" then
+        pcall(ebtn.SetAttribute, ebtn, "useOnKeyDown", false)
+        pcall(ebtn.SetAttribute, ebtn, "type", "item")
+        pcall(ebtn.SetAttribute, ebtn, "item", itemExpr)
+        pcall(ebtn.SetAttribute, ebtn, "type1", "item")
+        pcall(ebtn.SetAttribute, ebtn, "item1", itemExpr)
+        pcall(ebtn.SetAttribute, ebtn, "*type1", "item")
+        pcall(ebtn.SetAttribute, ebtn, "*item1", itemExpr)
+        pcall(ebtn.SetAttribute, ebtn, "fsVisible", true)
+    end
+    if ebtn._fsLabel then
+        ebtn._fsLabel:SetText("열기: " .. tostring(openableInfo.name or "상자") .. " (" .. tostring(openableInfo.count or 1) .. ")")
+        ebtn._fsLabel:SetTextColor(0.98, 0.86, 0.44, 1)
+    end
+    local uiLeft = aLeft * ratio
+    local uiBottom = aBottom * ratio
+    ebtn:ClearAllPoints()
+    ebtn:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", (uiLeft / btnScale) + 8, (uiBottom / btnScale) - 26)
+    ebtn:Show()
+    return true, "SHOWN"
 end

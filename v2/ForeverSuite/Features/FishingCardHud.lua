@@ -110,6 +110,24 @@ local function SyncSecureDock(visible)
     end
     local lure = visible and ns.Api.GameAdapters.FindBestFishingLureInBags and ns.Api.GameAdapters.FindBestFishingLureInBags() or nil
     ns.Secure.FishingCastButton:SyncDock(FishingCardHud.card, visible, lure)
+    -- S4: Sync Angleur-style 1-click openable clam/trunk secure button
+    if type(ns.Secure.FishingCastButton.SyncExtraOpenButton) == "function" then
+        local openable = nil
+        if visible and ns.Domain and ns.Domain.FishingCycleModel and ns.Api.GameAdapters.ScanBagItems then
+            openable = ns.Domain.FishingCycleModel.FindBestOpenableInBags(ns.Api.GameAdapters.ScanBagItems())
+        end
+        ns.Secure.FishingCastButton:SyncExtraOpenButton(FishingCardHud.card, visible and openable ~= nil, openable)
+    end
+end
+
+function FishingCardHud:GetCycleFishBanner()
+    if not (ns.Domain and ns.Domain.FishingCycleModel and ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetServerClockSafe) == "function") then
+        return nil
+    end
+    local clk = ns.Api.GameAdapters.GetServerClockSafe()
+    if type(clk) ~= "table" then return nil end
+    local ev = ns.Domain.FishingCycleModel.EvaluateCycleFish(clk.hour, clk.minute, clk.month, clk.day)
+    return ev and ev.banner or nil, ev
 end
 
 local function NotifyDirector()
@@ -344,6 +362,14 @@ function FishingCardHud:RestoreSessionOverrides()
     if self.clickMoveGuarded then
         local ok = self:SyncClickMoveGuard(false)
         if not ok then needsDefer = true end
+    end
+    if self._softTargetPresetOn then
+        local ok = ns.Api.GameAdapters.ApplySoftTargetFishingPreset(false, self.oneKeyInteract == true)
+        if ok then
+            self._softTargetPresetOn = false
+        else
+            needsDefer = true
+        end
     end
     if needsDefer and ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
         ns.Secure.CombatQueue:RunOrDefer("fishing:restoreOverrides", function()
@@ -765,6 +791,18 @@ function FishingCardHud:HandleCommand(raw)
             ns.Features.ProfessionPage:OpenMarketRank("fish")
             ns.Features.ProfessionPage:PrintTopMarketSummary("fish")
         end
+    elseif arg == "cycle" or arg == "time" then
+        local banner = self:GetCycleFishBanner()
+        ns.Api.SafeAPI.Print(banner and ("★ 시간대 황금 어종: " .. banner) or "서버 시계 정보를 확인할 수 없습니다.")
+    elseif arg == "softtarget" or arg == "st" then
+        local wantOn = not (self._softTargetPresetOn == true)
+        local ok, st = ns.Api.GameAdapters.ApplySoftTargetFishingPreset(wantOn, (not wantOn) and (self.oneKeyInteract == true))
+        if ok then
+            self._softTargetPresetOn = wantOn
+            ns.Api.SafeAPI.Print("찌 인식 Soft-Target 프리셋: " .. (wantOn and "ON" or "OFF"))
+        else
+            ns.Api.SafeAPI.Print("Soft-Target 프리셋 변경 불가: " .. tostring(st))
+        end
     else
         self:Toggle()
     end
@@ -797,7 +835,12 @@ function FishingCardHud:UpdateMetaLine()
     if type(self.sessionLootValueCopper) == "number" and self.sessionLootValueCopper > 0 and ns.Domain and ns.Domain.LedgerModel then
         catchValTxt = " (" .. ns.Domain.LedgerModel.FormatCopper(self.sessionLootValueCopper) .. ")"
     end
-    self.metaLbl:SetText(skillTxt .. " | " .. lureTxt .. " | 어획 " .. tostring(self.sessionCatches or 0) .. catchValTxt)
+    local cycleTxt = ""
+    local cycleBanner = self:GetCycleFishBanner()
+    if type(cycleBanner) == "string" and cycleBanner ~= "" then
+        cycleTxt = " | " .. cycleBanner
+    end
+    self.metaLbl:SetText(skillTxt .. " | " .. lureTxt .. " | 어획 " .. tostring(self.sessionCatches or 0) .. catchValTxt .. cycleTxt)
     return true
 end
 

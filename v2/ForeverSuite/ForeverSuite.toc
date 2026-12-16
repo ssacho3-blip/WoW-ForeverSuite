@@ -1,8 +1,8 @@
 ## Interface: 16001, 120105
 ## Title: |cffd4af37Forever|rSuite
-## Notes: WoW Forever 1.60.1 Zero-Taint · 단일 연출자 OS 셸 + 생태계 A1~A10 통합 (v7.0)
+## Notes: WoW Forever 1.60.1 Zero-Taint · 단일 연출자 OS 셸 + 생태계 10종 확장 (v7.1)
 ## Author: Youngseo Cho
-## Version: 7.0.0
+## Version: 7.1.0
 ## SavedVariables: ForeverSuiteV2DB, ForeverSuiteDB
 ## SavedVariablesPerCharacter: ForeverSuiteV2CharDB, ForeverSuiteCharDB
 ## OptionalDeps: Baganator, Syndicator, Auctionator, DialogueUI, Spoken, Platynator, ForeverTotems, RareScanner, WhatTheWhisper, Chattynator, Prat-3.0, BasicChatMods, ls_Glass, DandersFrames, BetterBlizzFrames, Grid2, VuhDo, Cell, InvenRaidFrames3, InvenUnitFrames, ElvUI, BigWigs, DBM-Core, LibSharedMedia-3.0, ForeverSuite_Media, ForeverSuite_Media_Assets, ForeverSuite_Fonts_Global, ForeverSuite_Data
@@ -57,6 +57,12 @@ Domain/CraftingProfitModel.lua
 Domain/ConsumablesModel.lua
 Domain/InstanceLogModel.lua
 Domain/WorldBuffModel.lua
+Domain/RaidPrepModel.lua
+Domain/GearWishlistModel.lua
+Domain/BossBriefingModel.lua
+Domain/FishingCycleModel.lua
+Domain/DungeonRouteModel.lua
+Domain/LoreBooksModel.lua
 Api/SafeAPI.lua
 Api/AddonProbe.lua
 Api/Compat121.lua
@@ -130,6 +136,10 @@ Features/EncounterTimerHud.lua
 Features/InstanceTrackerModule.lua
 Features/ConsumablesBarHud.lua
 Features/WorldBuffModule.lua
+Features/RaidPrepHud.lua
+Features/GearWishlistModule.lua
+Features/LoreBooksModule.lua
+Features/BagWatchHud.lua
 Features/FishingCardHud.lua
 Features/FishingPoolRadar.lua
 Features/MinimapButton.lua

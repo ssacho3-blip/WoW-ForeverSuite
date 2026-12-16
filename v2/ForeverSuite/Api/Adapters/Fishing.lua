@@ -403,3 +403,92 @@ function GameAdapters.GetFishingInteractKeySafe()
     end
     return nil
 end
+
+-- S4: Secret-safe server clock reader for FishingCycleModel (Nightfin / Sunscale / Winter Squid).
+-- Zero Fabricated Status: NEVER fabricates server hour/minute from local OS clock if GetGameTime() is unavailable.
+function GameAdapters.GetServerClockSafe()
+    local hour, minute, month, day = nil, nil, nil, nil
+    if type(_G.GetGameTime) == "function" then
+        local ok, h, m = pcall(_G.GetGameTime)
+        if ok and (not SafeAPI.IsSecret(h)) and (not SafeAPI.IsSecret(m))
+            and type(h) == "number" and type(m) == "number"
+        then
+            hour, minute = h, m
+        end
+    end
+    if hour == nil or minute == nil then
+        return nil
+    end
+    if type(_G.date) == "function" then
+        local okD, dt = pcall(_G.date, "*t")
+        if okD and type(dt) == "table" then
+            if type(dt.month) == "number" then month = dt.month end
+            if type(dt.day) == "number" then day = dt.day end
+        end
+    end
+    return { hour = hour, minute = minute, month = month, day = day }
+end
+
+-- S4: Crash-safe SoftTargetInteract CVar preset for higher bobber detection reliability (journaled in ProfileStore).
+-- Shares CVar ownership safely with oneKeyInteract via sharedKeepActive flag and rolls back journal on SetCVarSafe failure.
+local SOFT_TARGET_FISHING_CVARS = {
+    { name = "SoftTargetInteract",      val = "3" },
+    { name = "SoftTargetInteractArc",   val = "2" },
+    { name = "SoftTargetInteractRange", val = "30" },
+}
+
+function GameAdapters.ApplySoftTargetFishingPreset(enable, sharedKeepActive)
+    if SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    end
+    local ps = ns.Api and ns.Api.ProfileStore
+    if enable then
+        if not (ps and type(ps.RecordCvarJournal) == "function" and type(ps.CanWrite) == "function" and ps:CanWrite()) then
+            return false, "NO_JOURNAL_STORE"
+        end
+        local journal = type(ps.GetState) == "function" and ps:GetState("cvarRestoreJournal") or nil
+        local applied = 0
+        for i = 1, #SOFT_TARGET_FISHING_CVARS do
+            local spec = SOFT_TARGET_FISHING_CVARS[i]
+            local cur = GameAdapters.GetCVarSafe and GameAdapters.GetCVarSafe(spec.name) or nil
+            if cur ~= nil then
+                local createdNew = not (type(journal) == "table" and journal[spec.name] ~= nil)
+                if createdNew then
+                    ps:RecordCvarJournal(spec.name, tostring(cur))
+                end
+                if GameAdapters.SetCVarSafe and GameAdapters.SetCVarSafe(spec.name, spec.val) then
+                    applied = applied + 1
+                elseif createdNew and type(ps.ClearCvarJournal) == "function" then
+                    ps:ClearCvarJournal(spec.name)
+                end
+            end
+        end
+        return applied > 0, applied > 0 and "PRESET_APPLIED" or "CVAR_UNAVAILABLE"
+    else
+        if sharedKeepActive == true then
+            return true, "HELD_BY_ONEKEY"
+        end
+        local journal = ps and type(ps.GetState) == "function" and ps:GetState("cvarRestoreJournal") or nil
+        if type(journal) ~= "table" then
+            return true, "PRESET_NONE"
+        end
+        local anyFailed = false
+        for i = 1, #SOFT_TARGET_FISHING_CVARS do
+            local name = SOFT_TARGET_FISHING_CVARS[i].name
+            local orig = journal[name]
+            if orig ~= nil then
+                if GameAdapters.SetCVarSafe and GameAdapters.SetCVarSafe(name, orig) then
+                    if type(ps.ClearCvarJournal) == "function" then
+                        ps:ClearCvarJournal(name)
+                    end
+                else
+                    anyFailed = true
+                end
+            end
+        end
+        if anyFailed then
+            return false, "RESTORE_FAILED"
+        end
+        return true, "PRESET_RESTORED"
+    end
+end

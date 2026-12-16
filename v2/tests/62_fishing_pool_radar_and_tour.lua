@@ -215,7 +215,8 @@ do
     end
     ns.Api.SafeAPI.InCombat = function() return inCombatFlag end
 
-    -- Hover detection: notifies once, respects 15s cooldown, does NOT save personal pool coordinates on hover alone!
+    -- Hover detection: opt-in in v7.1+ (default false); verify opt-in notifies once, respects 15s cooldown, does NOT save on hover alone!
+    ns.Api.ProfileStore:Set("profession", "fishingPoolHoverAlert", true)
     local alerted1 = R:OnWorldTooltipTitle("기름기 많은 아귀 떼")
     assertEq(alerted1, true, "First valid pool hover must alert")
     local alerted2 = R:OnWorldTooltipTitle("기름기 많은 아귀 떼")

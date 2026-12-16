@@ -46,7 +46,11 @@ local CATALOG = {
     { itemID = 8949,  name = "민첩의 비약", category = "elixir", minLevel = 27, roles = { melee = true, ranged = true }, buffTokens = { "민첩", "agility" } },
     { itemID = 9179,  name = "상급 지능의 비약", category = "elixir", minLevel = 37, roles = { caster = true, healer = true }, buffTokens = { "지능", "intellect" } },
     { itemID = 2454,  name = "사자의 힘 비약", category = "elixir", minLevel = 1,  roles = { melee = true, tank = true }, buffTokens = { "사자의 힘", "lion's strength" } },
-    -- Flask (영약)
+    -- Flask (영약 · WoW Forever 1.60.1 Tier 1 검증 자연의 영약 274273..274276 포함)
+    { itemID = 274273, name = "자연의 정확성 영약", category = "flask", minLevel = 60, roles = { ranged = true, melee = true }, buffTokens = { "자연의 정확성", "natural accuracy", "자연의 영약", "natural flask" } },
+    { itemID = 274274, name = "자연의 공격성 영약", category = "flask", minLevel = 60, roles = { melee = true, tank = true }, buffTokens = { "자연의 공격성", "natural aggression", "자연의 영약", "natural flask" } },
+    { itemID = 274275, name = "자연의 정밀함 영약", category = "flask", minLevel = 60, roles = { caster = true }, buffTokens = { "자연의 정밀함", "natural precision", "자연의 영약", "natural flask" } },
+    { itemID = 274276, name = "자연의 신속함 영약", category = "flask", minLevel = 60, roles = { healer = true, caster = true }, buffTokens = { "자연의 신속함", "natural swiftness", "자연의 영약", "natural flask" } },
     { itemID = 13510, name = "티탄의 영약", category = "flask", minLevel = 50, roles = { tank = true, melee = true, ranged = true }, buffTokens = { "티탄", "titans" } },
     { itemID = 13512, name = "강력한 마력의 영약", category = "flask", minLevel = 50, roles = { caster = true }, buffTokens = { "강력한 마력", "supreme power" } },
     { itemID = 13511, name = "순수한 지혜의 영약", category = "flask", minLevel = 50, roles = { healer = true }, buffTokens = { "순수한 지혜", "distilled wisdom" } },

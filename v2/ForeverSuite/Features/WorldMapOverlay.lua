@@ -887,10 +887,13 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
     end
     local factionKey = tostring(ns.Api.GameAdapters.GetPlayerFaction() or "")
     local allowFishPools = (ns.Api.ProfileStore:Get("ui", "worldMapFishingPools") ~= false)
+    local allowLoreBooks = (ns.Api.ProfileStore:Get("ui", "showLoreBookPins") == true)
+    local loreReadSig = (allowLoreBooks and ns.Features.LoreBooksModule and type(ns.Features.LoreBooksModule.GetReadSignature) == "function")
+        and ns.Features.LoreBooksModule:GetReadSignature() or 0
     local yieldRarePins = (ns.Bridges and ns.Bridges.RareScanner and type(ns.Bridges.RareScanner.ShouldYieldRarePins) == "function"
         and ns.Bridges.RareScanner:ShouldYieldRarePins() == true) or false
     local cacheKey = tostring(mapID) .. "|" .. tostring(preset) .. "|" .. tostring(self.activeCategory) .. "|" .. tostring(allowQuests)
-        .. "|" .. tostring(allowFishPools) .. "|" .. tostring(yieldRarePins)
+        .. "|" .. tostring(allowFishPools) .. "|" .. tostring(allowLoreBooks) .. ":" .. tostring(loreReadSig) .. "|" .. tostring(yieldRarePins)
         .. "|" .. tostring(playerLv or 0) .. "|" .. tostring(levelFilter) .. "|" .. factionKey
         .. "|" .. tostring(qReady) .. "|" .. tostring(atlasReady)
         .. "|" .. tostring(dataEpoch) .. "|" .. table.concat(activeSigParts, ",")
@@ -1026,6 +1029,25 @@ function WorldMapOverlay:BuildPinListForMap(mapID)
                 borderCol = (fp.kind == "wreckage") and T.BORDER.GOLD or T.SEMANTIC.INFO,
                 active = false,
                 label = "[어군] " .. tostring(fp.name or "물고기 떼") .. skillNote .. obsNote,
+            }
+        end
+    end
+
+    -- 4. B1: WoW Forever Collectible Lore Books pins (opt-in, auto-yields when RareScanner is active)
+    if ns.Features.LoreBooksModule and type(ns.Features.LoreBooksModule.GetPinsForMap) == "function" then
+        local books = ns.Features.LoreBooksModule:GetPinsForMap(mapID)
+        for i = 1, #books do
+            local bk = books[i]
+            combined[#combined + 1] = {
+                mapID = mapID,
+                x = bk.x,
+                y = bk.y,
+                kind = "quest_start",
+                glyph = "B",
+                icon = PIN_ICON_BY_KIND.quest_start,
+                borderCol = T.BORDER.GOLD,
+                active = false,
+                label = "[도서] " .. tostring(bk.title or "수집 도서"),
             }
         end
     end

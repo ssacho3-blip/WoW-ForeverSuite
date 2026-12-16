@@ -2,6 +2,30 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [7.1.0] - 2026-12-16
+
+### Ecosystem 10-Feature Expansion (`S1~S4`, `A1~A4`, `B1~B2`) + Gemini 4 Carbon High Code Review Hardening (`80/80 Lua + 35/35 Rust Tests PASS`)
+- **[S1] 공대·파티 도핑/버프/영혼석 일괄 점검 HUD (`Domain/RaidPrepModel.lua` · `Features/RaidPrepHud.lua` · `Api/Adapters/Unit.lua`)**:
+  - 비전투(`OOC`) 전용 5/10/20/40인 영약(WoW Forever 자연의 영약 4종 포함)·음식·직업 버프·영혼석 일괄 점검(`/fs prep`), `READY_CHECK` 옵트인 자동 팝업(`social.prepAutoOnReadyCheck`), 전투 진입 시 자동 숨김, `UnitIsVisible`/유령/오프라인 Fail-Closed(원거리 공대원 허위 미도핑 고발 0건), 1클릭 `/ra`·`/p` 요약 전송(`SendChatSafe`, `|` 제거 및 UTF-8 안전 절단).
+- **[S2] BiS & 던전 드랍 개인 '장비 사냥' 위시리스트 (`Domain/GearWishlistModel.lua` · `Features/GearWishlistModule.lua` · `TooltipEnhanceModule`)**:
+  - 기존 BiS/던전 DB 100% 재활용(`/fs wish [add|del|list|clear]`), 툴팁 황금 배지(`★ 장비 사냥 목표`), 본인 획득(`CHAT_MSG_LOOT`) 엄격 판별(파티원 획득·입찰/차비 제외) 후 달성 축하 알림.
+- **[S3] 보스 공략 1클릭 공대 브리핑 & 역할별(탱/힐/딜) 필터 (`Domain/BossBriefingModel.lua` · `DungeonBrowserPage`)**:
+  - 탱커·힐러·딜러·전체 역할별 핵심 요약 추출 및 5초 스팸 방지 쿨다운 적용 `/ra`·`/p` 1클릭 전송(`/fs brief [tank|healer|dps|all]`).
+- **[S4] 어군 추적기 피벗 → 실전 낚시 2.0 (`Domain/FishingCycleModel.lua` · `Api/Adapters/Fishing.lua` · `Secure/FishingCastButton.lua` · `FishingCardHud`)**:
+  - 실시간 불가한 `fishingPoolHoverAlert` 기본값을 `false`(옵트인)로 피벗하고, 서버 시계 기반 황금 어종 실시간 타이머(`밤비늘 도미`·`겨울 오징어`·`햇살비늘 연어`/`여름 농어`, `/fs fish cycle`), `UIParent` 직속 `SecureActionButton` 조개·표류 상자 1클릭 개봉(`SyncExtraOpenButton` 12.1 `C_Secrets` & `GetEffectiveScale` 안전 보정), `cvarRestoreJournal` 크래시 안전 Soft-Target 프리셋(`/fs fish softtarget`) 추가.
+- **[A1] 파티원 위치 & 인던 입구 도착 예상시간("어디?") (`Domain/PartyStatusModel.lua` · `Api/Adapters/Map.lua` · `PartyStatusHud`)**:
+  - `/fs where`로 파티/공대원별 현재 지역·인던 내부 여부(`UIMapType.Dungeon`)·입구 거리(m)·도착 ETA 계산(타 지역 ETA 미날조).
+- **[A2] 스마트 부캐 우편 자동 분류 발송 (`Domain/MailboxModel.lua` · `Api/Adapters/Social.lua` · `MailboxModule`)**:
+  - `/fs mail route <분류> <캐릭터명>` · `/fs mail send` (최대 12칸/배치, `SendMailFrame` 열림 필수 검증으로 포션 섭취·착귀 장착 사고 원천 차단, `isBound == false`·미잠금·비보호·비본인(-Realm 제거)·Postal 양보·발송 중 락 Fail-Closed 강제).
+- **[A3] 인던/레이드 내부 번호 동선 & `ENCOUNTER_END` 자동 체크 (`Domain/DungeonRouteModel.lua` · `DungeonBrowserPage`)**:
+  - 지하 심굴·하이잘 정상·오닉시아 추천 동선 안내 및 12.1 `C_Secrets` 안전 처치 자동 체크.
+- **[A4] 1.60.1 12월 중순 핫픽스 · 자연의 영약 4종(#274273~274276) · 유연한 자연의 정수(#274030) · 인던퀘 분리 자동수락 (`Pack_balance_1601.lua` · `ConsumablesModel` · `QuestAutomation`)**:
+  - 필드 `autoAccept`와 독립된 `quest.autoAcceptDungeon` 토글 + `IsShiftDownState()` Fail-Closed 우회.
+- **[B1] WoW 포에버 수집 도서 트래커 (`Domain/LoreBooksModel.lua` · `Features/LoreBooksModule.lua` · `WorldMapOverlay`)**:
+  - 검증된 `ForeverSuite_Data_Atlas` 도서관 책 40권 연동 + `ITEM_TEXT_BEGIN` 자동 완독 기록 + `/fs books` + 옵트인 월드맵 핀(`RareScanner:ShouldYieldRarePins()` 자동 양보).
+- **[B2] 상인 화폐 부족분 판별 & 가방 핵심 재료 상시 카운터 HUD (`Domain/MerchantModel.lua` · `MerchantModule` · `Features/BagWatchHud.lua`)**:
+  - 상점 퀵바 `구매확인` 버튼(Fail-Closed 확장 화폐 검증) 및 `BAG_UPDATE_DELAYED` 기반 초경량 재료 카운터(`/fs watchbar`).
+
 ## [7.0.0] - 2026-12-13
 
 ### Ecosystem Benchmark Adoption Release (`A1 ~ A10`, 4 Waves · 77/77 Lua + 35/35 Rust Tests PASS)

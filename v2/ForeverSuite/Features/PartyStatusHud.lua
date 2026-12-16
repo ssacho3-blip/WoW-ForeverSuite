@@ -580,3 +580,37 @@ function PartyStatusHud:OnUnitUpdate(unit)
         end
     end
 end
+
+-- A1 ("어디?"): Prints party/raid members' current location, distance, and ETA to target entrance (or player).
+function PartyStatusHud:PrintMemberWhereSummary(targetEntrance)
+    local ga = ns.Api and ns.Api.GameAdapters
+    if not (ga and type(ga.CollectRaidPrepRoster) == "function") then
+        return {}
+    end
+    local members = ga.CollectRaidPrepRoster()
+    if type(members) ~= "table" or #members == 0 then
+        ns.Api.SafeAPI.Print("현재 파티/공대원이 없습니다.")
+        return {}
+    end
+    local target = targetEntrance
+    if type(target) ~= "table" then
+        local pPos = type(ga.GetPlayerPosition) == "function" and ga.GetPlayerPosition() or nil
+        if type(pPos) == "table" and type(pPos.mapID) == "number" then
+            target = { mapID = pPos.mapID, x = pPos.x, y = pPos.y, dungeonName = "내 위치" }
+        end
+    end
+    local wW, wH = nil, nil
+    if type(target) == "table" and type(target.mapID) == "number" and type(ga.GetMapWorldSize) == "function" then
+        wW, wH = ga.GetMapWorldSize(target.mapID)
+    end
+    local results = {}
+    ns.Api.SafeAPI.Print("★ [어디?] 파티원 위치 · 도착 예상시간 (" .. tostring(target and target.dungeonName or "현재 지역") .. "):")
+    for i = 1, #members do
+        local m = members[i]
+        local pos = (type(ga.GetUnitMapPositionSafe) == "function") and ga.GetUnitMapPositionSafe(m.unit) or { zone = m.zone, online = true }
+        local ev = ns.Domain.PartyStatusModel.EvaluateMemberDistanceEta(pos, target, wW, wH, 11.2)
+        results[#results + 1] = { name = m.name, eval = ev }
+        ns.Api.SafeAPI.Print("  · " .. tostring(m.name) .. ": " .. tostring(ev.label))
+    end
+    return results
+end

@@ -41,10 +41,16 @@ function GameAdapters.ScanBagItems()
                     local stackCount = (not SafeAPI.IsSecret(info.stackCount)) and info.stackCount or 1
                     -- Fail-closed on secret isLocked: treat secret lock state as locked (true)
                     local isLocked = SafeAPI.IsSecret(info.isLocked) or (info.isLocked == true)
+                    -- Fail-closed on bound state: secret or unknown isBound defaults to true (never mails soulbound/unknown)
+                    local isBound = true
+                    if (not SafeAPI.IsSecret(info.isBound)) and type(info.isBound) == "boolean" then
+                        isBound = info.isBound
+                    end
                     local itemName = (not SafeAPI.IsSecret(info.itemName)) and info.itemName or nil
                     local unitPrice = 0
+                    local classID, subClassID = nil, nil
                     if type(itemID) == "number" and C_Item and type(C_Item.GetItemInfo) == "function" then
-                        local okI, iName, _, _, _, _, _, _, _, _, _, sellPrice = pcall(C_Item.GetItemInfo, itemID)
+                        local okI, iName, _, _, _, _, _, _, _, _, _, sellPrice, cID, scID = pcall(C_Item.GetItemInfo, itemID)
                         if okI then
                             if (not itemName) and (not SafeAPI.IsSecret(iName)) and type(iName) == "string" then
                                 itemName = iName
@@ -52,8 +58,20 @@ function GameAdapters.ScanBagItems()
                             if (not SafeAPI.IsSecret(sellPrice)) and type(sellPrice) == "number" then
                                 unitPrice = sellPrice
                             end
+                            if (not SafeAPI.IsSecret(cID)) and type(cID) == "number" then classID = cID end
+                            if (not SafeAPI.IsSecret(scID)) and type(scID) == "number" then subClassID = scID end
                         end
                     end
+                    if classID == nil and type(itemID) == "number" and C_Item and type(C_Item.GetItemInfoInstant) == "function" then
+                        local okInst, _, _, _, _, _, cID, scID = pcall(C_Item.GetItemInfoInstant, itemID)
+                        if okInst then
+                            if (not SafeAPI.IsSecret(cID)) and type(cID) == "number" then classID = cID end
+                            if (not SafeAPI.IsSecret(scID)) and type(scID) == "number" then subClassID = scID end
+                        end
+                    end
+                    -- Enum.ItemClass.Questitem == 12 (verified 1.60.1 classID)
+                    local isQuestItem = (classID == 12)
+                    local inEquipSet = false
                     if type(itemID) == "number" then
                         out[#out + 1] = {
                             bag = bag,
@@ -62,6 +80,11 @@ function GameAdapters.ScanBagItems()
                             quality = quality,
                             stackCount = (type(stackCount) == "number" and stackCount > 0) and stackCount or 1,
                             isLocked = isLocked,
+                            isBound = isBound,
+                            isQuestItem = isQuestItem,
+                            inEquipSet = inEquipSet,
+                            classID = classID,
+                            subClassID = subClassID,
                             name = itemName or ("#" .. tostring(itemID)),
                             unitPrice = unitPrice,
                         }

@@ -414,6 +414,32 @@ function TooltipEnhanceModule:OnItemTooltip(tooltip, itemID)
             added = added + 1
         end
     end
+    -- S2: Personal Gear-Hunt Wishlist gold badge on matching item tooltips
+    if ns.Features.GearWishlistModule and type(ns.Features.GearWishlistModule.GetActiveEntry) == "function" then
+        local wish = ns.Features.GearWishlistModule:GetActiveEntry(itemID)
+        if wish then
+            local srcSuffix = (type(wish.source) == "string" and wish.source ~= "") and (" (" .. wish.source .. ")") or ""
+            if ns.Blizzard.TooltipAdapter.AddLine(tooltip, "★ 장비 사냥 목표 (Wishlist)" .. srcSuffix, nil, T.TEXT.GOLD) then
+                added = added + 1
+            end
+        end
+    end
+    -- A4: Tier 1 Raid epic disenchant hint (Malleable Essence of Nature / 유연한 자연의 정수 #274030)
+    local t1Quality = nil
+    if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetItemEquipMetaSafe) == "function" then
+        local eqMeta = ns.Api.GameAdapters.GetItemEquipMetaSafe(itemID)
+        if type(eqMeta) == "table" and type(eqMeta.quality) == "number" then
+            t1Quality = eqMeta.quality
+        end
+    end
+    if type(t1Quality) == "number" and t1Quality == 4 and type(itemLevel) == "number" and itemLevel >= 65 then
+        local srcTxt = tostring(dropSource or bisNote or "")
+        if srcTxt:find("지하", 1, true) or srcTxt:find("하이잘", 1, true) or srcTxt:find("Barrow", 1, true) or srcTxt:find("Hyjal", 1, true) then
+            if ns.Blizzard.TooltipAdapter.AddLine(tooltip, "마력 추출: 유연한 자연의 정수 (T1 제작 재료)", nil, T.SEMANTIC.SUCCESS) then
+                added = added + 1
+            end
+        end
+    end
     if wantTrans and self.clauseTransMap then
         added = added + ns.Blizzard.TooltipAdapter.TranslateVisibleLines(tooltip, function(rawLine)
             return TooltipEnhanceModule:TranslateClause(rawLine)

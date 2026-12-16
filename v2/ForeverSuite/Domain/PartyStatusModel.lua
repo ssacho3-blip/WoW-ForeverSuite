@@ -382,3 +382,51 @@ function PartyStatusModel.EvaluatePartyOverview(members, playerZone, readyCheckA
         reportText = reportText,
     }
 end
+
+-- A1 ("어디?"): Pure member distance & ETA evaluator to a target dungeon entrance (or rally point).
+-- Zero Fabricated Status: returns etaSec = nil when member is on a different mapID or world size is missing.
+function PartyStatusModel.EvaluateMemberDistanceEta(memberPos, targetEntrance, worldW, worldH, speedYardsPerSec)
+    if type(memberPos) ~= "table" then
+        return { status = "UNKNOWN", label = "위치 미확인", yards = nil, etaSec = nil }
+    end
+    if memberPos.online == false then
+        return { status = "OFFLINE", label = "오프라인", yards = nil, etaSec = nil }
+    end
+    if memberPos.inInstance == true then
+        return { status = "IN_INSTANCE", label = "인던 내부 V", yards = 0, etaSec = 0 }
+    end
+    local zoneName = (type(memberPos.zone) == "string" and memberPos.zone ~= "") and memberPos.zone or "미확인 지역"
+    if type(targetEntrance) ~= "table" or type(targetEntrance.mapID) ~= "number" or targetEntrance.mapID <= 0 then
+        return { status = "ZONE_ONLY", label = zoneName, yards = nil, etaSec = nil }
+    end
+    if type(memberPos.mapID) ~= "number" or memberPos.mapID ~= targetEntrance.mapID then
+        return { status = "OTHER_ZONE", label = "이동중: " .. zoneName, yards = nil, etaSec = nil }
+    end
+    local mx, my = memberPos.x, memberPos.y
+    local tx, ty = targetEntrance.x, targetEntrance.y
+    if type(mx) ~= "number" or type(my) ~= "number" or type(tx) ~= "number" or type(ty) ~= "number"
+        or type(worldW) ~= "number" or type(worldH) ~= "number" or worldW <= 0 or worldH <= 0
+    then
+        return { status = "SAME_ZONE", label = zoneName .. " (거리 미확인)", yards = nil, etaSec = nil }
+    end
+    local dx = (mx - tx) * worldW
+    local dy = (my - ty) * worldH
+    local dist = math_floor((dx * dx + dy * dy) ^ 0.5 + 0.5)
+    if dist <= 40 then
+        return { status = "ARRIVED", label = "입구 도착 V", yards = dist, etaSec = 0 }
+    end
+    local spd = (type(speedYardsPerSec) == "number" and speedYardsPerSec > 0) and speedYardsPerSec or 11.2
+    local etaSec = math_floor((dist / spd) + 0.5)
+    local etaStr
+    if etaSec >= 60 then
+        etaStr = tostring(math_floor(etaSec / 60)) .. "분 " .. tostring(etaSec % 60) .. "초"
+    else
+        etaStr = tostring(etaSec) .. "초"
+    end
+    return {
+        status = "APPROACHING",
+        label = zoneName .. " · " .. tostring(dist) .. "m (~" .. etaStr .. ")",
+        yards = dist,
+        etaSec = etaSec,
+    }
+end

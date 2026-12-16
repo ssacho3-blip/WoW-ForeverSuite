@@ -117,7 +117,7 @@ function MerchantModule:EnsureQuickStrip()
     if not (W and T and type(W.HudGlass) == "function") then
         return nil
     end
-    local bar = W.HudGlass(_G.UIParent, 330, 28, "ForeverSuiteMerchantQuickBar", T.ELEVATION.L1_CARD, {
+    local bar = W.HudGlass(_G.UIParent, 404, 28, "ForeverSuiteMerchantQuickBar", T.ELEVATION.L1_CARD, {
         bg = { 0.055, 0.048, 0.060, 0.90 },
         border = T.BORDER.GOLD_SOFT,
     })
@@ -140,12 +140,22 @@ function MerchantModule:EnsureQuickStrip()
     end, "가방 최저가 정리 추천 Top 5 출력")
     cheapBtn:SetPoint("LEFT", repairBtn, "RIGHT", 4, 0)
 
+    local affordBtn = W.MiniButton(bar, "구매확인", 68, 20, function()
+        local list = MerchantModule:GetAffordabilitySummary()
+        local unAff = 0
+        for i = 1, #list do
+            if list[i].canAfford == false then unAff = unAff + 1 end
+        end
+        ns.Api.SafeAPI.Print("[상점 화폐 확인] 총 " .. tostring(#list) .. "종 중 구매 불가(골드/화폐 부족) " .. tostring(unAff) .. "종")
+    end, "현재 보유 골드·화폐로 구매 불가 품목 수 요약")
+    affordBtn:SetPoint("LEFT", cheapBtn, "RIGHT", 4, 0)
+
     local protBtn = W.MiniButton(bar, "보호 관리", 76, 20, function()
         if ns.UI and ns.UI.CommandHub then
             ns.UI.CommandHub:JumpTo("utilities", { subTab = "protect" })
         end
     end, "판매 보호 아이템 목록 관리 열기")
-    protBtn:SetPoint("LEFT", cheapBtn, "RIGHT", 4, 0)
+    protBtn:SetPoint("LEFT", affordBtn, "RIGHT", 4, 0)
 
     local closeBtn = W.MiniButton(bar, "×", 20, 20, function()
         MerchantModule:HideQuickStrip()
@@ -521,4 +531,28 @@ function MerchantModule:PrintCheapestItems()
         ns.Api.SafeAPI.Print("  " .. tostring(i) .. ". " .. it.name .. " (" .. ns.Domain.LedgerModel.FormatCopper(it.totalPrice) .. ")")
     end
     return cheapest
+end
+
+-- B2: Read-only merchant affordability summary (gold + alternate currencies, Zero-Taint, Fail-Closed).
+function MerchantModule:GetAffordabilitySummary()
+    local ga = ns.Api and ns.Api.GameAdapters
+    if not (ga and type(ga.ScanMerchantItemsSafe) == "function") then
+        return {}
+    end
+    local items = ga.ScanMerchantItemsSafe()
+    local copper = (ns.Api and ns.Api.SafeAPI and type(ns.Api.SafeAPI.GetPlayerMoney) == "function")
+        and ns.Api.SafeAPI.GetPlayerMoney() or nil
+    local bagCounts = {}
+    if type(ga.ScanBagItems) == "function" then
+        local scanned = ga.ScanBagItems()
+        for i = 1, #scanned do
+            local b = scanned[i]
+            if type(b) == "table" and type(b.itemID) == "number" then
+                bagCounts[b.itemID] = (bagCounts[b.itemID] or 0) + (b.stackCount or b.count or 1)
+            end
+        end
+    end
+    local ownedCurrencies = (type(ga.BuildMerchantOwnedCurrencyMap) == "function")
+        and ga.BuildMerchantOwnedCurrencyMap(items, bagCounts) or bagCounts
+    return ns.Domain.MerchantModel.EvaluateMerchantAffordability(items, copper, ownedCurrencies)
 end
