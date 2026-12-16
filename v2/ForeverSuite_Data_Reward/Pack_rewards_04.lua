@@ -1,5 +1,6 @@
 -- Auto-generated LoadOnDemand shard (4/4) by fsx data compile-gj
 ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전체", category = "reward", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 4, 4, {
+{altName="Premier Grand Marshal's Mageblade",availability="vendor-confirmed",itemID=272856,itemLevel=65,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=4,team="Alliance",title="최고급 최고사령관의 마법검",zone="honor · Alliance"},
 {altName="Premier Grand Marshal's Barricade",availability="vendor-confirmed",itemID=278468,itemLevel=65,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=4,team="Alliance",title="최고급 최고사령관의 방벽 방패",zone="honor · Alliance"},
 {altName="Premier Grand Marshal's Punisher",availability="vendor-confirmed",itemID=272847,itemLevel=65,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=4,team="Alliance",title="최고급 최고사령관의 분쇄기",zone="honor · Alliance"},
 {altName="Premier Grand Marshal's Repeater",availability="vendor-confirmed",itemID=272842,itemLevel=65,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=4,team="Alliance",title="최고급 최고사령관의 석궁",zone="honor · Alliance"},

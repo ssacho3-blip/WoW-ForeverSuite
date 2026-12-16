@@ -20,11 +20,11 @@ __FS_LOAD_DATA_ADDON("ForeverSuite_Data_Atlas")
 __FS_LOAD_DATA_ADDON("ForeverSuite_Data_Dungeon")
 __FS_LOAD_DATA_ADDON("ForeverSuite_Data_QuestExtra")
 
-assertEq(_G.ForeverSuiteData.version, "7.0.0", "Manifest version synced to 7.0.0")
+assertEq(_G.ForeverSuiteData.version, "7.1.1", "Manifest version synced to 7.1.1")
 -- Regression (Opus Major #1): worldMapPreset schema uses 'enum' so SettingsPage renders it
 local presetSchema = ns.Api.ProfileStore.schemaByKey["ui.worldMapPreset"]
 assert(presetSchema ~= nil and presetSchema.type == "enum", "ui.worldMapPreset schema must use type='enum' for SettingsPage rendering")
-assertEq(_G.ForeverSuiteData.manifest.upstreamSource, "GodJohnson-6.12", "Manifest upstreamSource synced to GodJohnson-6.12")
+assertEq(_G.ForeverSuiteData.manifest.upstreamSource, "GodJohnson-6.155", "Manifest upstreamSource synced to GodJohnson-6.155")
 assert(_G.ForeverSuiteData.manifest.packs.training_prices ~= nil, "training_prices registered in manifest")
 assert(_G.ForeverSuiteData.manifest.packs.dungeon_quest_rewards ~= nil, "dungeon_quest_rewards registered in manifest")
 

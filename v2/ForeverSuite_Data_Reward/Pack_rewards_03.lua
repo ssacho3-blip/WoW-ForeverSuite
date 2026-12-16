@@ -1,5 +1,6 @@
 -- Auto-generated LoadOnDemand shard (3/4) by fsx data compile-gj
 ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전체", category = "reward", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 3, 4, {
+{altName="Premier Wyrmhide Shoulders",availability="vendor-confirmed",itemID=273387,itemLevel=60,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=3,team="Horde",title="최고급 고룡가죽 어깨보호구",zone="honor · Horde"},
 {altName="Premier Wyrmhide Waistband",availability="vendor-confirmed",itemID=273388,itemLevel=60,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=3,team="Horde",title="최고급 고룡가죽 허리보호띠",zone="honor · Horde"},
 {altName="Premier Wyrmhide Chestpiece",availability="vendor-confirmed",itemID=273384,itemLevel=60,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=3,team="Horde",title="최고급 고룡가죽 흉갑",zone="honor · Horde"},
 {altName="Premier Ringmail Chestpiece",availability="vendor-confirmed",itemID=273357,itemLevel=60,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=3,team="Horde",title="최고급 고리사슬 가슴보호구",zone="honor · Horde"},
@@ -449,5 +450,4 @@ ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전�
 {altName="Premier Grand Marshal's Glaive",availability="vendor-confirmed",itemID=272849,itemLevel=65,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=4,team="Alliance",title="최고급 최고사령관의 글레이브",zone="honor · Alliance"},
 {altName="Premier Grand Marshal's Dirk",availability="vendor-confirmed",itemID=272843,itemLevel=65,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=4,team="Alliance",title="최고급 최고사령관의 더크",zone="honor · Alliance"},
 {altName="Premier Grand Marshal's Tome of Power",availability="vendor-confirmed",itemID=278158,itemLevel=65,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=4,team="Alliance",title="최고급 최고사령관의 마력의 고서",zone="honor · Alliance"},
-{altName="Premier Grand Marshal's Mageblade",availability="vendor-confirmed",itemID=272856,itemLevel=65,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=4,team="Alliance",title="최고급 최고사령관의 마법검",zone="honor · Alliance"},
 })

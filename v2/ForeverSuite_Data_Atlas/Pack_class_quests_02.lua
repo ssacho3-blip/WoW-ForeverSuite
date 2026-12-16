@@ -371,9 +371,6 @@ ForeverSuite_RegisterPack("class_quests", 2, { title = "직업 퀘스트 및 단
 {altName="The Price of Hope",classMask=2,level=53,mapID=1448,minLevel=44,questID=82135,side=1,title="The Price of Hope",x=0.4506,y=0.5208,zone="Lv.53 (최소 44)"},
 {altName="Wild Leather Vest",classMask=4,level=45,mapID=1444,minLevel=30,questID=82657,side=1,title="Wild Leather Vest",x=0.3063,y=0.4271,zone="Lv.45 (최소 30)"},
 {altName="Legacy of Valor",classMask=1,level=60,minLevel=55,questID=84124,side=0,title="Legacy of Valor",walkthrough="[포에버 수락 안내] 정확한 수락 위치는 자료 확인 중입니다.",zone="Lv.60 (최소 55)"},
-{altName="Beach Bot",classMask=1,level=60,mapID=1446,minLevel=55,questID=84135,side=0,title="해변의 로봇",x=0.5924,y=0.9149,zone="Lv.60 (최소 55)"},
-{altName="Poacher's Den",classMask=1,level=60,mapID=1428,minLevel=58,questID=84211,side=0,title="밀렵꾼의 소굴",x=0.5300,y=0.2440,zone="Lv.60 (최소 58)"},
-{altName="Rift Away",classMask=1,level=62,mapID=1446,minLevel=58,questID=84213,side=0,title="균열을 향하여",x=0.5529,y=0.9552,zone="Lv.62 (최소 58)"},
 {altName="Oi!",classMask=2,level=57,mapID=1423,minLevel=54,questID=84318,side=0,title="여어!",x=0.5344,y=0.5852,zone="Lv.57 (최소 54)"},
 {altName="Oh No Ye Don't!",classMask=2,level=58,mapID=1423,minLevel=54,questID=84319,side=0,title="어딜 감히!",x=0.5344,y=0.5852,zone="Lv.58 (최소 54)"},
 {altName="A Wee Bit O' Necromancy",classMask=2,level=59,mapID=1423,minLevel=54,questID=84330,side=0,title="약간의 강령술",x=0.5344,y=0.5852,zone="Lv.59 (최소 54)"},
@@ -450,4 +447,7 @@ ForeverSuite_RegisterPack("class_quests", 2, { title = "직업 퀘스트 및 단
 {altName="Confounding Flash",classMask=16,level=10,minLevel=10,questID=94826,side=1,title="Confounding Flash",walkthrough="1. [종족 기술 스승 찾기] 아이언포지 신비의 전당에 있는 대사제 밈스*에게 가세요.\n2. [대화로 기술 배우기] 해당 퀘스트를 완료하고 마법책에서 교란의 섬광을 확인하세요.",zone="Lv.10 (최소 10)"},
 {altName="Taming the Beast",classMask=4,level=10,mapID=1429,minLevel=10,questID=94863,side=1,title="야수 길들이기",walkthrough="1. [정확한 야수 찾기] 엘윈 숲 골드샤이어 동쪽 숲에서 살아 있는 회색 숲늑대을 찾으세요. 이름이 비슷한 다른 야수와 구분하세요.\n2. [조련용 막대 사용] 회색 숲늑대을 대상으로 이번 퀘스트에서 받은 조련용 막대를 사용하고 정신 집중이 끝날 때까지 기다리세요.\n3. [길들이기 확인 후 보고] 퀘스트의 길들이기 목표가 완료되면 조세핀 카슨에게 돌아가 막대를 반납하세요.",x=0.4120,y=0.6620,zone="Lv.10 (최소 10)"},
 {altName="Taming the Beast",classMask=4,level=10,mapID=1429,minLevel=10,questID=94864,side=1,title="야수 길들이기",walkthrough="1. [정확한 야수 찾기] 엘윈 숲 골드샤이어 남쪽과 동쪽 숲에서 살아 있는 새끼 숲곰을 찾으세요. 이름이 비슷한 다른 야수와 구분하세요.\n2. [조련용 막대 사용] 새끼 숲곰을 대상으로 이번 퀘스트에서 받은 조련용 막대를 사용하고 정신 집중이 끝날 때까지 기다리세요.\n3. [길들이기 확인 후 보고] 퀘스트의 길들이기 목표가 완료되면 조세핀 카슨에게 돌아가 막대를 반납하세요.",x=0.4120,y=0.6620,zone="Lv.10 (최소 10)"},
+{altName="A Paladin's Steed",classMask=2,level=40,mapID=1420,minLevel=40,questID=94971,side=2,title="성기사의 군마",x=0.2209,y=0.4466,zone="Lv.40 (최소 40)"},
+{altName="The Debt",classMask=2,level=24,mapID=1421,minLevel=18,questID=95034,side=2,title="갚아야 할 빚",walkthrough="1. [이동] 은빛소나무 숲 공동묘지의 루미나 윈드싱어에게 가세요.\n2. [완료] 루미나 윈드싱어와 대화해 이 단계를 완료하세요.",x=0.4320,y=0.4080,zone="Lv.24 (최소 18)"},
+{altName="A Moon-Kissed Blade",classMask=2,level=25,mapID=1421,minLevel=20,questID=95036,side=2,title="달빛을 머금은 칼날",walkthrough="1. [루미나에게 수락 후 무기 기록 받기] 공동묘지의 루미나에게 달빛을 머금은 칼날을 받으세요. 곁에 있는 트레반 롤에게 말을 걸어 무기 기록을 받은 뒤 재료를 모으세요.\n2. [성채 은 주괴] 그림자송곳니 성채 마지막 아루갈 방 옆 테이블의 반짝이는 물체를 클릭해 마력 깃든 은 주괴를 챙기세요.\n3. [폐광 재목] 폐광 초반 스니드 작업장 주변 고블린 목공에게서 흰돌참나무 재목을 얻으세요.\n4. [보석 정화] 조람 해안 울릭 프로스트베일에게 코르석 찾기를 먼저 받으세요. 검은심연 나락 입장 포탈 전 동굴의 주문을 쓰는 정예 나가에게 보석을 얻어 울릭에게 정화받으세요.\n5. [완료] 무기 기록과 재료 3개를 챙겨 은빛소나무 숲 공동묘지의 트레반 롤에게 돌아가세요.",x=0.4320,y=0.4080,zone="Lv.25 (최소 20)"},
 })

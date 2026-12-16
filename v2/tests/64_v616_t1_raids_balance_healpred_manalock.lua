@@ -78,24 +78,34 @@ do
     end
     assert(foundBarrow ~= nil, "지하 심굴 must appear under raid10 filter")
     assertEq(foundBarrow.title, "지하 심굴", "Canonical Korean title for Barrow Deeps")
+    assertEq(foundBarrow.instance, 3052, "Barrow Deeps live instance ID from GodJohnson-6.155")
     assertEq(foundBarrow.partySize, 10, "Barrow Deeps partySize must be 10")
     assertEq(foundBarrow.bossCount, 8, "Barrow Deeps declared bossCount must be 8")
 
     assert(foundHyjal ~= nil, "하이잘 정상 must appear under raid20 filter")
     assertEq(foundHyjal.title, "하이잘 정상", "Canonical Korean title for Hyjal Summit")
+    assertEq(foundHyjal.instance, 2981, "Hyjal Summit live instance ID from GodJohnson-6.155")
     assertEq(foundHyjal.partySize, 20, "Hyjal Summit partySize must be 20")
     assertEq(foundHyjal.bossCount, 13, "Hyjal Summit declared bossCount must be 13")
 
-    -- Verify exact boss counts & Barrow Deeps verified names
+    -- Verify exact boss counts & live GodJohnson-6.155 verified names + loot
     local bdBosses = DBM.GetBossesForDungeon(mergedB, foundBarrow)
     assertEq(#bdBosses, 8, "Barrow Deeps must have exactly 8 bosses")
     assertEq(bdBosses[1].titleEn, "Chillhowl", "Barrow Deeps boss 1 must be Chillhowl")
-    assertEq(bdBosses[6].titleEn, "Amethrax", "Barrow Deeps boss 6 must be Amethrax")
+    assertEq(bdBosses[1].title, "한기포효", "Barrow Deeps boss 1 live Korean name")
+    assert(bdBosses[1].itemCount > 0, "Barrow Deeps boss 1 must expose live loot items")
+    assert(type(bdBosses[1].tip) == "string" and string.find(bdBosses[1].tip, "냉기 광역", 1, true) ~= nil, "H4: Curated tactical tip preserved over generic source text")
+    assertEq(bdBosses[5].titleEn, "Amethrax", "Barrow Deeps boss 5 must be Amethrax")
     assertEq(bdBosses[8].titleEn, "Sonya Darkhallow", "Barrow Deeps boss 8 must be Sonya Darkhallow")
+    -- B6: Mixed-version nil-resilience check
+    assert(#DBM.MergeDungeons(packs.dungeons.entries, nil, nil) == #packs.dungeons.entries, "B6: MergeDungeons nil-safe")
+    assert(#DBM.MergeBosses(packs.dungeon_bosses.entries, nil, nil) == #packs.dungeon_bosses.entries, "B6: MergeBosses nil-safe")
 
     local hsBosses = DBM.GetBossesForDungeon(mergedB, foundHyjal)
-    assertEq(#hsBosses, 13, "Hyjal Summit must have exactly 13 structured pre-launch boss slots")
-    assertEq(hsBosses[1].status, "prelaunch_override_ready", "Hyjal Summit slots honestly mark prelaunch_override_ready")
+    assertEq(#hsBosses, 13, "Hyjal Summit must have exactly 13 live bosses")
+    assertEq(hsBosses[1].title, "반달라", "Hyjal Summit boss 1 live Korean name")
+    assertEq(hsBosses[1].status, "verified", "Hyjal Summit boss 1 is verified from live GodJohnson-6.155")
+    assert(hsBosses[1].itemCount > 0, "Hyjal Summit boss 1 must expose live loot items")
 
     -- Verify 3 Barrow Deeps entrances & 1 Hyjal Summit entrance without instance==0 cross-contamination
     local bdEntCount, hsEntCount = 0, 0

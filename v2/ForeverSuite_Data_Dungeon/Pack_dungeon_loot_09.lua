@@ -1,5 +1,8 @@
--- Auto-generated LoadOnDemand shard (9/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 9, 12, {
+-- Auto-generated LoadOnDemand shard (9/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 9, 13, {
+{equipSlot=9,itemID=231115,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="손목",title="소용돌이 손목싸개",zone="손목"},
+{equipSlot=8,itemID=231155,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="발",title="초월의 장화",zone="발"},
+{equipSlot=10,itemID=231156,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="손",title="초월의 장갑",zone="손"},
 {equipSlot=1,itemID=231157,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="머리",title="초월의 머리띠",zone="머리"},
 {equipSlot=7,itemID=231158,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="다리",title="초월의 다리보호구",zone="다리"},
 {equipSlot=5,itemID=231159,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="가슴",title="초월의 로브",zone="가슴"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=8,itemID=233716,itemLevel=78,itemType="가죽",quality=4,reqLevel=60,slot="발",title="태초의 발보호대",zone="발"},
 {equipSlot=3,itemID=233717,itemLevel=78,itemType="가죽",quality=4,reqLevel=60,slot="어깨",title="태초의 어깨덧옷",zone="어깨"},
 {equipSlot=1,itemID=233718,itemLevel=81,itemType="가죽",quality=4,reqLevel=60,slot="머리",title="태초의 머리장식",zone="머리"},
-{equipSlot=7,itemID=233719,itemLevel=81,itemType="가죽",quality=4,reqLevel=60,slot="다리",title="태초의 짧은바지",zone="다리"},
-{equipSlot=5,itemID=233720,itemLevel=88,itemType="가죽",quality=4,reqLevel=60,slot="가슴",title="태초의 가슴보호대",zone="가슴"},
-{equipSlot=8,itemID=233721,itemLevel=78,itemType="가죽",quality=4,reqLevel=60,slot="발",title="태초의 경갑",zone="발"},
 })

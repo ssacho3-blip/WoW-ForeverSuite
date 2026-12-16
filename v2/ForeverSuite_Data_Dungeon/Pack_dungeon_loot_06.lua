@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (6/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 6, 12, {
+-- Auto-generated LoadOnDemand shard (6/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 6, 13, {
 {equipSlot=1,itemID=22091,itemLevel=60,itemType="판금",quality=4,reqLevel=0,slot="머리",title="성령의 투구",zone="머리"},
 {equipSlot=7,itemID=22092,itemLevel=66,itemType="판금",quality=3,reqLevel=0,slot="다리",title="성령의 다리갑옷",zone="다리"},
 {equipSlot=3,itemID=22093,itemLevel=65,itemType="판금",quality=3,reqLevel=0,slot="어깨",title="성령의 어깨갑옷",zone="어깨"},

@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (37/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 37, 51, {
+{classID=4,equipSlot=8,icon=132539,itemID=231593,itemLevel=71,quality=4,slot="발",title="전투사령관의 공포매듭 장화",zone="발"},
+{classID=4,equipSlot=3,icon=135050,itemID=231594,itemLevel=74,quality=4,slot="어깨",title="장군의 비단 아미스",zone="어깨"},
+{classID=4,equipSlot=7,icon=134587,itemID=231595,itemLevel=71,quality=4,slot="다리",title="전투사령관의 비단 바지",zone="다리"},
 {classID=4,equipSlot=20,icon=132716,itemID=231596,itemLevel=74,quality=4,slot="가슴",title="장군의 비단 의복",zone="가슴"},
 {classID=4,equipSlot=8,icon=132539,itemID=231597,itemLevel=71,quality=4,slot="발",title="전투사령관의 비단 장화",zone="발"},
 {classID=4,equipSlot=10,icon=132953,itemID=231598,itemLevel=71,quality=4,slot="손",title="전투사령관의 비단 장갑",zone="손"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=11,icon=133393,itemID=236112,itemLevel=92,quality=4,slot="손가락",title="신념의 고리",zone="손가락"},
 {classID=4,equipSlot=8,icon=132579,itemID=236113,itemLevel=86,quality=4,slot="발",title="신념의 장화",zone="발"},
 {classID=4,equipSlot=20,icon=132684,itemID=236114,itemLevel=92,quality=4,slot="가슴",title="신념의 제복",zone="가슴"},
-{classID=4,equipSlot=5,icon=132637,itemID=236115,itemLevel=92,quality=4,slot="가슴",title="구원의 튜닉",zone="가슴"},
-{classID=4,equipSlot=11,icon=133393,itemID=236116,itemLevel=92,quality=4,slot="손가락",title="구원의 고리",zone="손가락"},
-{classID=4,equipSlot=1,icon=133117,itemID=236117,itemLevel=88,quality=4,slot="머리",title="구원의 머리보호구",zone="머리"},
 })

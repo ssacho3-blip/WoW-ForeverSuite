@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (47/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 47, 51, {
+{altName="Quilboar Blaster",classID=2,equipSlot=26,icon=135614,itemID=274084,itemLevel=36,quality=3,slot="원거리",title="가시멧돼지 작렬총",zone="원거리"},
+{altName="Glowing Kaleidoscope",classID=13,equipSlot=0,icon=237185,itemID=274093,itemLevel=60,quality=3,title="빛나는 만화경",zone="아이템 도감"},
+{altName="Thornweaver Drape",classID=4,equipSlot=16,icon=133763,itemID=274149,itemLevel=30,quality=3,slot="등",title="가시직조 외투",zone="등"},
 {altName="Tender Nightsaber Haunch",classID=12,equipSlot=0,icon=134006,itemID=274151,itemLevel=1,quality=1,title="연한 흑호 허벅지 고기",zone="아이템 도감"},
 {altName="Roogug's Severed Head",classID=4,equipSlot=12,icon=134172,itemID=274152,itemLevel=30,quality=3,slot="장신구",title="루구그의 절단된 머리카락",zone="장신구"},
 {altName="Geomancer Headdress",classID=4,equipSlot=1,icon=133116,itemID=274155,itemLevel=30,quality=3,slot="머리",title="흙점쟁이 머리장식",zone="머리"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Acid-Etched Blade",classID=12,equipSlot=0,icon=135373,itemID=275929,itemLevel=60,quality=4,title="산성에 부식된 검",zone="아이템 도감"},
 {altName="Arcane Fragment",classID=15,equipSlot=0,icon=134096,itemID=275939,itemLevel=1,quality=0,title="비전 조각",zone="아이템 도감"},
 {altName="Solidified Mana Shard",classID=15,equipSlot=0,icon=134095,itemID=275940,itemLevel=1,quality=0,title="응고된 마나 조각",zone="아이템 도감"},
-{altName="Tuft of Fox Fur",classID=15,equipSlot=0,icon=134322,itemID=275957,itemLevel=60,quality=1,title="여우 털뭉치",zone="아이템 도감"},
-{altName="Abandoned Supplies",classID=12,equipSlot=0,icon=3610517,itemID=275958,itemLevel=1,quality=1,title="버려진 보급품",zone="아이템 도감"},
-{altName="Initiate's Signet of Ferocity",classID=4,equipSlot=11,icon=133367,itemID=275968,itemLevel=63,quality=3,slot="손가락",title="흉포한 감시자의 인장",zone="손가락"},
 })

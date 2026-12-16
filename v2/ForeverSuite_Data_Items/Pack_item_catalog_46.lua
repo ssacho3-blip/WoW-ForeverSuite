@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (46/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 46, 51, {
+{altName="Lookie's Spyglass",classID=4,equipSlot=12,icon=134440,itemID=273298,itemLevel=23,quality=3,slot="장신구",title="루키의 망원경",zone="장신구"},
+{altName="Prickly Pinecone",classID=12,equipSlot=0,icon=5976943,itemID=273304,itemLevel=1,quality=1,title="까칠까칠한 솔방울",zone="아이템 도감"},
+{altName="Disease Ward - Fel Ash Experimentation Notes",classID=12,equipSlot=0,icon=3717598,itemID=273308,itemLevel=1,quality=1,title="질병 수호물 - 지옥 재 실험 기록",zone="아이템 도감"},
 {altName="Vessel Ward - Fel Ash Experimentation Notes",classID=12,equipSlot=0,icon=3717602,itemID=273309,itemLevel=1,quality=1,title="그릇 수호물 - 지옥 재 실험 기록",zone="아이템 도감"},
 {altName="Alchemy Ward - Fel Ash Experimentation Notes",classID=12,equipSlot=0,icon=3717601,itemID=273310,itemLevel=1,quality=1,title="연금술 수호물 - 지옥 재 실험 기록",zone="아이템 도감"},
 {altName="Pack of Journeyman Supplies",classID=15,equipSlot=0,icon=133635,itemID=273318,itemLevel=1,quality=1,title="수습 보급품 꾸러미",zone="아이템 도감"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Thermaplugg Medal of Honor",classID=4,equipSlot=2,icon=133278,itemID=274068,itemLevel=34,quality=3,slot="목",title="텔마플러그 명예 훈장",zone="목"},
 {altName="Mason's Note",classID=12,equipSlot=0,icon=134327,itemID=274077,itemLevel=1,quality=1,title="석공의 쪽지",zone="아이템 도감"},
 {altName="Boar Signet",classID=4,equipSlot=11,icon=133368,itemID=274078,itemLevel=32,quality=3,slot="손가락",title="멧돼지 인장",zone="손가락"},
-{altName="Quilboar Blaster",classID=2,equipSlot=26,icon=135614,itemID=274084,itemLevel=36,quality=3,slot="원거리",title="가시멧돼지 작렬총",zone="원거리"},
-{altName="Glowing Kaleidoscope",classID=13,equipSlot=0,icon=237185,itemID=274093,itemLevel=60,quality=3,title="빛나는 만화경",zone="아이템 도감"},
-{altName="Thornweaver Drape",classID=4,equipSlot=16,icon=133763,itemID=274149,itemLevel=30,quality=3,slot="등",title="가시직조 외투",zone="등"},
 })

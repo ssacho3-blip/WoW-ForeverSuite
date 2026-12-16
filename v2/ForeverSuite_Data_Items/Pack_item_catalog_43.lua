@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (43/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 43, 51, {
+{altName="Skywall Souffle",classID=0,equipSlot=0,icon=651570,itemID=263509,itemLevel=15,quality=1,title="하늘담 수플레",zone="아이템 도감"},
+{altName="Recipe: Skywall Souffle",classID=9,equipSlot=0,icon=134939,itemID=263511,itemLevel=15,quality=1,title="조리법: 하늘담 수플레",zone="아이템 도감"},
+{altName="Pincer Bites",classID=0,equipSlot=0,icon=1508493,itemID=263512,itemLevel=15,quality=1,title="집게 한입요리",zone="아이템 도감"},
 {altName="Recipe: Pincer Bites",classID=9,equipSlot=0,icon=134939,itemID=263513,itemLevel=15,quality=1,title="조리법: 집게 한입요리",zone="아이템 도감"},
 {altName="Farholde Scouting Report",classID=12,equipSlot=0,icon=133471,itemID=263930,itemLevel=1,quality=1,title="파홀드 정찰 보고서",zone="아이템 도감"},
 {altName="Crudely Fashioned Report",classID=12,equipSlot=0,icon=3586020,itemID=263931,itemLevel=1,quality=1,title="엉성하게 만든 보고서",zone="아이템 도감"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Silvered Gauntlets",classID=4,equipSlot=10,icon=132955,itemID=270025,itemLevel=27,quality=3,slot="손",title="은도금 건틀릿",zone="손"},
 {altName="Harpy Bangles",classID=4,equipSlot=9,icon=132610,itemID=270028,itemLevel=27,quality=2,slot="손목",title="하피 팔찌",zone="손목"},
 {altName="Town Clerk's Mittens",classID=4,equipSlot=10,icon=132961,itemID=270029,itemLevel=28,quality=3,slot="손",title="마을 사무원의 벙어리장갑",zone="손"},
-{altName="Tattered Mittens",classID=4,equipSlot=10,icon=132961,itemID=270030,itemLevel=28,quality=3,slot="손",title="너덜너덜한 벙어리장갑",zone="손"},
-{altName="Dark Ritual Leggings",classID=4,equipSlot=7,icon=134582,itemID=270031,itemLevel=29,quality=3,slot="다리",title="암흑 의식 다리보호구",zone="다리"},
-{altName="Cultist's Armguards",classID=4,equipSlot=9,icon=132611,itemID=270032,itemLevel=29,quality=3,slot="손목",title="이교도의 손목보호대",zone="손목"},
 })

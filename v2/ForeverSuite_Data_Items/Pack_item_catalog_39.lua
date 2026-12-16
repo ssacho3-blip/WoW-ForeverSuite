@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (39/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 39, 51, {
+{classID=4,equipSlot=7,icon=134616,itemID=240142,itemLevel=98,quality=4,slot="다리",title="이교도의 다리보호구",zone="다리"},
+{classID=4,equipSlot=3,icon=135074,itemID=240143,itemLevel=98,quality=4,slot="어깨",title="이교도의 어깨덧대",zone="어깨"},
+{classID=4,equipSlot=6,icon=132492,itemID=240144,itemLevel=98,quality=4,slot="허리",title="이교도의 허리띠",zone="허리"},
 {classID=4,equipSlot=9,icon=132612,itemID=240145,itemLevel=98,quality=4,slot="손목",title="이교도의 손목띠",zone="손목"},
 {classID=4,equipSlot=20,icon=132702,itemID=240146,itemLevel=98,quality=4,slot="가슴",title="이교도의 의복",zone="가슴"},
 {classID=4,equipSlot=10,icon=132972,itemID=240147,itemLevel=98,quality=4,slot="손",title="이교도의 손보호대",zone="손"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Guard's Silvered Chain Shirt",classID=4,equipSlot=5,icon=0,itemID=250519,itemLevel=27,quality=3,slot="가슴",title="경비병의 은도금 사슬 셔츠",zone="가슴"},
 {altName="Protector's Silvered Chain Shirt",classID=4,equipSlot=5,icon=0,itemID=250520,itemLevel=27,quality=3,slot="가슴",title="수호자의 은도금 사슬 셔츠",zone="가슴"},
 {altName="Acolyte's Silvered Chain Shirt",classID=4,equipSlot=5,icon=0,itemID=250521,itemLevel=27,quality=3,slot="가슴",title="수행사제의 은도금 사슬 셔츠",zone="가슴"},
-{altName="Crusader's Silvered Chain Shirt",classID=4,equipSlot=5,icon=0,itemID=250522,itemLevel=27,quality=3,slot="가슴",title="성전사의 은도금 사슬 셔츠",zone="가슴"},
-{altName="Veteran's Silvered Chain Leggings",classID=4,equipSlot=7,icon=0,itemID=250523,itemLevel=30,quality=3,slot="다리",title="역전용사의 은도금 사슬 다리보호구",zone="다리"},
-{altName="Guard's Silvered Chain Leggings",classID=4,equipSlot=7,icon=0,itemID=250524,itemLevel=30,quality=3,slot="다리",title="경비병의 은도금 사슬 다리보호구",zone="다리"},
 })

@@ -538,6 +538,16 @@ fn stage_lod_addon(
         });
     }
 
+    if addon_name == "ForeverSuite_Data_Dungeon" {
+        for manual_file in ["Pack_raid_t1_forever_01.lua", "Pack_raid_t1_overrides.lua"] {
+            let src_manual = target_dir.join(manual_file);
+            if src_manual.is_file() {
+                fs::copy(&src_manual, stage_dir.join(manual_file))?;
+                toc_files.push(manual_file.to_string());
+            }
+        }
+    }
+
     let toc_ver = read_core_toc_version(v2_root)?;
     let mut toc = format!(
         "## Interface: 16001, 120105\n\
@@ -674,9 +684,35 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 &mut src,
             )?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonEntranceData4110.lua", false, &mut src)?;
-            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua", true, &mut src)?;
-            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonLootDetails4201.lua", true, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua", false, &mut src)?;
+            {
+                let loot_path = "GodJohnsonGoldBorder/DungeonLootDetails4201.lua";
+                let loot_src = read_zip_lua(&mut archive, loot_path)?
+                    .ok_or_else(|| anyhow::anyhow!("Required GodJohnson source file missing from ZIP: {loot_path}"))?;
+                let patched_src = if loot_src.contains("C.DungeonLootDetails4201=setmetatable(") {
+                    let count = loot_src.matches("C.DungeonLootDetails4201=setmetatable(").count();
+                    if count != 1 {
+                        bail!("Lazy DungeonLootDetails4201 anchor count mismatch (expected 1, got {count})");
+                    }
+                    loot_src.replacen(
+                        "C.DungeonLootDetails4201=setmetatable(",
+                        "C.__FS_LootBuckets4201=buckets; C.DungeonLootDetails4201=setmetatable(",
+                        1,
+                    )
+                } else if loot_src.contains("setmetatable(") {
+                    bail!("Lazy DungeonLootDetails4201 format drifted: setmetatable found without expected anchor");
+                } else {
+                    loot_src
+                };
+                lua.load(&patched_src)
+                    .set_name(loot_path)
+                    .set_mode(ChunkMode::Text)
+                    .exec()
+                    .map_err(|e| anyhow::anyhow!("Sandboxed execution error in required {loot_path}: {e}"))?;
+                src.push(loot_path.to_string());
+            }
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/Dungeon196Data.lua", true, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua", true, &mut src)?;
             exec_zip_lua_patched(
@@ -835,7 +871,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         end
                         if bCount > (existing.bossCount or 0) then existing.bossCount = bCount end
                         if qCount > (existing.questCount or 0) then existing.questCount = qCount end
-                        if d.isRaid == true then existing.isRaid = true end
+                        if d.isRaid == true or key == "barrow_deeps" or key == "hyjal_summit" then existing.isRaid = true end
                         if hasExplicitPartySize then
                             existing.partySize = d.partySize
                         end
@@ -863,7 +899,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                         title = d.name,
                         levels = lvClean,
                         faction = tostring(d.guideFaction or d.faction or "Both"),
-                        isRaid = d.isRaid == true,
+                        isRaid = (d.isRaid == true) or (key == "barrow_deeps") or (key == "hyjal_summit"),
                         partySize = pSize,
                         zone = zoneClean,
                         note = tostring(d.route or ""),
@@ -1249,6 +1285,18 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 for id, it in pairs(C.PublicDungeonItems or {}) do
                     if type(id) == "number" and type(it) == "table" then merged[id] = it end
                 end
+                if type(C.__FS_LootBuckets4201) == "table" and type(C.DungeonLootDetails4201) == "table" then
+                    local bucketCount = 0
+                    for _, build in pairs(C.__FS_LootBuckets4201) do
+                        if type(build) == "function" then
+                            bucketCount = bucketCount + 1
+                            build(C.DungeonLootDetails4201)
+                        end
+                    end
+                    if bucketCount == 0 then
+                        error("Fail-closed: C.__FS_LootBuckets4201 materialized 0 buckets")
+                    end
+                end
                 for id, it in pairs(C.DungeonLootDetails4201 or {}) do
                     if type(id) == "number" and type(it) == "table" and not merged[id] then merged[id] = it end
                 end
@@ -1271,27 +1319,30 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local refItems = (type(refData) == "table" and type(refData.items) == "table") and refData.items or {}
                 local catItems = (type(C.ItemCatalogData315) == "table" and type(C.ItemCatalogData315.items) == "table") and C.ItemCatalogData315.items or {}
                 local bisItems = (type(C.BiSData) == "table" and type(C.BiSData.items) == "table") and C.BiSData.items or {}
+                local farmItems682 = (type(C.BiSFarmItems682) == "table") and C.BiSFarmItems682 or {}
                 local transNames = (type(C.ItemTranslations445) == "table" and type(C.ItemTranslations445.names) == "table") and C.ItemTranslations445.names or {}
                 for id in pairs(bossByItem) do
                     local cur = merged[id]
                     if not (type(cur) == "table" and type(cur.name) == "string" and cur.name ~= "") then
                         local cat = catItems[id]
                         local ref = refItems[id]
+                        local bis = bisItems[id] or farmItems682[id]
                         local koName = transNames[id]
+                            or (type(bis) == "table" and type(bis.name) == "string" and bis.name ~= "" and bis.name)
                             or (type(cat) == "table" and type(cat.name) == "string" and cat.name ~= "" and cat.name)
                             or (type(ref) == "table" and type(ref.koName) == "string" and ref.koName ~= "" and ref.koName)
                             or (type(ref) == "table" and type(ref.name) == "string" and ref.name ~= "" and ref.name)
                             or (type(ref) == "table" and type(ref.enName) == "string" and ref.enName ~= "" and ref.enName)
                             or nil
                         if koName then
-                            local src = (type(cat) == "table" and cat) or (type(ref) == "table" and ref) or {}
+                            local src = (type(bis) == "table" and bis) or (type(cat) == "table" and cat) or (type(ref) == "table" and ref) or {}
                             merged[id] = {
                                 name = koName,
-                                altName = (type(cat) == "table" and cat.altName) or (type(ref) == "table" and ref.enName) or "",
+                                altName = (type(bis) == "table" and bis.altName) or (type(cat) == "table" and cat.altName) or (type(ref) == "table" and ref.enName) or "",
                                 quality = (type(src.quality) == "number" and src.quality) or (type(ref) == "table" and ref.quality) or 1,
                                 itemLevel = (type(src.itemLevel) == "number" and src.itemLevel) or (type(ref) == "table" and ref.itemLevel) or 0,
                                 requiredLevel = (type(src.requiredLevel) == "number" and src.requiredLevel) or 0,
-                                slot = (type(src.slot) == "string" and src.slot) or "",
+                                slot = (type(src.slot) == "string" and src.slot) or (type(src.slotName) == "string" and src.slotName) or "",
                                 type = (type(src.type) == "string" and src.type) or "",
                             }
                         end
@@ -2312,6 +2363,8 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
             exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/AcquisitionData.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/Acquisitions408.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/BiSQuestRewards452.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/ItemCatalogSetSources616.lua", false, &mut src)?;
+            exec_zip_lua(&lua, &mut archive, "GodJohnsonBiSData/ForeverAcquisition616.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/ItemTranslation445.lua", false, &mut src)?;
             exec_zip_lua(&lua, &mut archive, "GodJohnsonGoldBorder/BiSEvidence.lua", false, &mut src)?;
 
@@ -2351,6 +2404,8 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 local questAcq = (type(C.BiSAcquisitionData) == "table") and C.BiSAcquisitionData or {}
                 local recipes = (type(C.AcquisitionFacts408) == "table" and type(C.AcquisitionFacts408.recipes) == "table") and C.AcquisitionFacts408.recipes or {}
                 local sourcesMap = (type(C.AcquisitionFacts408) == "table" and type(C.AcquisitionFacts408.sources) == "table") and C.AcquisitionFacts408.sources or {}
+                local setRewards616 = (type(C.ForeverSetRewardSources616) == "table") and C.ForeverSetRewardSources616 or {}
+                local foreverAcq616Fn = (type(C.ForeverAcquisition616) == "function") and C.ForeverAcquisition616 or nil
                 local transNames = (type(C.ItemTranslations445) == "table" and type(C.ItemTranslations445.names) == "table") and C.ItemTranslations445.names or {}
 
                 local SLOT_ONLY_NOISE = {
@@ -2684,6 +2739,20 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                             if type(it.questName) == "string" and it.questName ~= "" then
                                 hasQuest = true
                                 acqParts[#acqParts+1] = "퀘스트 보상 · " .. it.questName
+                            end
+                        end
+                        local setSrc616 = setRewards616[id]
+                        if type(setSrc616) == "string" and setSrc616 ~= "" then
+                            hasQuest = true
+                            acqParts[#acqParts+1] = (string.gsub(setSrc616, "\n", " · "))
+                        elseif #acqParts == 0 and foreverAcq616Fn then
+                            local ok616, list616 = pcall(foreverAcq616Fn, id, 2)
+                            if ok616 and type(list616) == "table" then
+                                for _, s616 in ipairs(list616) do
+                                    if type(s616) == "string" and s616 ~= "" then
+                                        acqParts[#acqParts+1] = s616
+                                    end
+                                end
                             end
                         end
 
@@ -4534,7 +4603,14 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                     continue;
                 }
                 let low = rel.to_lowercase();
-                let keep = if rel.starts_with("Maps/") && (low.ends_with(".tga") || low.ends_with(".blp")) {
+                let is_source_dir = Path::new(rel).parent().map_or(false, |p| {
+                    p.components().any(|c| {
+                        c.as_os_str()
+                            .to_str()
+                            .map_or(false, |s| s.to_ascii_lowercase().ends_with("source"))
+                    })
+                });
+                let keep = if rel.starts_with("Maps/") && !is_source_dir && (low.ends_with(".tga") || low.ends_with(".blp")) {
                     map_files.push(rel.to_string());
                     true
                 } else if rel.starts_with("Dungeon4130/") && (low.ends_with(".tga") || low.ends_with(".blp")) {
@@ -4705,6 +4781,15 @@ AssetsManifest.lua\n"
         let mut pack_lines = String::new();
         let mut seen_packs = std::collections::BTreeMap::<String, usize>::new();
         seen_packs.insert("fishing".into(), 1);
+        let dungeon_dir = v2_root.join("ForeverSuite_Data_Dungeon");
+        if dungeon_dir.join("Pack_raid_t1_forever_01.lua").is_file() {
+            seen_packs.insert("raid_t1_bosses".into(), 1);
+            seen_packs.insert("raid_t1_dungeons".into(), 1);
+            seen_packs.insert("raid_t1_entrances".into(), 1);
+        }
+        if dungeon_dir.join("Pack_raid_t1_overrides.lua").is_file() {
+            seen_packs.insert("raid_t1_overrides".into(), 1);
+        }
         for p in &manifest.packs {
             if p.pack_id != "media_assets" {
                 seen_packs.insert(p.pack_id.clone(), p.shards);
@@ -5621,6 +5706,84 @@ local rows={
             cq_lua.lines().any(|l| l.contains("questID=8803,") && l.contains("mapID=1453") && l.contains("x=0.5000") && l.contains("y=0.2400")),
             "#8803 must discard Stormwind ry=2250 before averaging so clean y=0.2400 survives uncontaminated, got: {cq_lua}"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn v711_gj_6155_lazy_loot_buckets_616_bis_and_t1_preservation() -> Result<()> {
+        let dir = tempdir()?;
+        let zip_path = dir.path().join("GodJohnson-6.155.zip");
+        let v2_root = dir.path().join("v2");
+        fs::create_dir_all(v2_root.join("ForeverSuite"))?;
+        fs::create_dir_all(v2_root.join("ForeverSuite_Data"))?;
+        fs::create_dir_all(v2_root.join("ForeverSuite_Data_Dungeon"))?;
+        fs::write(
+            v2_root.join("ForeverSuite/ForeverSuite.toc"),
+            "## Interface: 16001\n## Title: ForeverSuite\n## Version: 7.1.1\n",
+        )?;
+        fs::write(
+            v2_root.join("ForeverSuite_Data_Dungeon/Pack_raid_t1_forever_01.lua"),
+            "-- curated T1 raid pack\n",
+        )?;
+        fs::write(
+            v2_root.join("ForeverSuite_Data_Dungeon/Pack_raid_t1_overrides.lua"),
+            "-- curated T1 overrides\n",
+        )?;
+        {
+            let file = fs::File::create(&zip_path)?;
+            let mut z = zip::ZipWriter::new(file);
+            let opts = zip::write::SimpleFileOptions::default();
+            let entries: &[(&str, &str)] = &[
+                ("GodJohnsonGoldBorder/DungeonData.lua", "GJCompanion.DungeonInfo = {}\nfor i=1,30 do GJCompanion.DungeonInfo[i]={instance=i,name='던전'..i,bosses={{name='보스'..i,loot={{id=100+i,name='드랍'..i}}}},quests={{id=387+i-1,name='퀘스트'..i}}} end\nGJCompanion.DungeonInfo[31]={key='barrow_deeps',instance=3052,name='지하 심굴',partySize=10,isRaid=false,bosses={{name='한기포효',items={278555}}}}\nGJCompanion.DungeonInfo[32]={key='brs',instance=229,name='검은바위 첨탑',partySize=10,isRaid=false,bosses={{name='드라키사스',items={101}}}}\nGJCompanion.Dungeons = GJCompanion.DungeonInfo\n"),
+                ("GodJohnsonGoldBorder/DungeonGuideData.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonPublicReference.lua", "GJCompanion.PublicDungeonItems = { [101] = { name = '드랍1', quality = 3 } }\n"),
+                ("GodJohnsonGoldBorder/ClassSetUpgradeData348.lua", "GJCompanion.ClassSetUpgradeData348 = { quests = { [8950] = { text = '정수 획득' } } }\n"),
+                ("GodJohnsonGoldBorder/DungeonLevel60Data4130.lua", "local _t = GJCompanion.ClassSetUpgradeData348.quests[8950].text\nassert(_t == '정수 획득')\n"),
+                ("GodJohnsonGoldBorder/DungeonLootDetails4201.lua", "local C=GJCompanion\nlocal buckets={[544]=function(items) rawset(items,278555,C.LazyDungeonRecord5089({name='서리울음의 망토',quality=4,itemLevel=66,slot='등',type='천'},'t0:',{})) end}\nC.DungeonLootDetails4201=setmetatable({},{__index=function(items,id) local k=math.floor(id/512); local b=buckets[k]; if b then b(items); buckets[k]=nil end; return rawget(items,id) end})\n"),
+                ("GodJohnsonGoldBorder/Dungeon196Data.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonLootRelease196.lua", "local C=GJCompanion\nfunction C.DungeonReleaseItem196(id) return nil end\n"),
+                ("GodJohnsonGoldBorder/DungeonBrowser.lua", "-- stub\nlocal function DB() end\n"),
+                ("GodJohnsonGoldBorder/DungeonLootCoverage218.lua", "-- stub\n"),
+                ("GodJohnsonGoldBorder/DungeonSources221.lua", "-- stub\n"),
+                ("GodJohnsonBiSData/BiSData.lua", "GJCompanion.BiSData = { items = { [226929] = { name = '마술사의 손목보호구', slot = '손목' }, [278555] = { name = '서리울음의 망토', slot = '등' } } }\n"),
+                ("GodJohnsonBiSData/ItemCatalogSetSources616.lua", "GJCompanion.ForeverSetRewardSources616 = { [226929] = '세트 업그레이드 · 진지한 제안\\n교환처 · 델리아나' }\n"),
+                ("GodJohnsonBiSData/ForeverAcquisition616.lua", "function GJCompanion.ForeverAcquisition616(id, limit) if id == 278555 then return { '우두머리 전리품 · 한기포효 (지하 심굴)' } end end\n"),
+                ("GodJohnsonProfessionData/ProfessionData472.lua", "GJCompanion.ProfessionData472 = { professions = { { id = 186, name = '채광', recipes = { { id = 1, name = '구리 제련', skill = 1 } }, npcs = { { npcID = 5513, name = '겔만 스톤핸드', role = '교관', mapID = 1453, x = 59.25, y = 37.83, zone = '스톰윈드', faction = 'Alliance' } } } } }\n"),
+                ("GodJohnsonRewardData/Data416.lua", "GJCompanion.RewardCatalogData416 = { items = { [5001] = { name = '한글 보상', quality = 3 } }, offers = { { itemID = 5001, mode = 'reward', team = 'Neutral' } } }\n"),
+                ("GodJohnsonHunterPetData/Data4114.lua", "GJCompanion.HunterPetData4114 = { families = {{ id = 1, name = '늑대' }}, beasts = {{ npcID = 10, name = '회색 늑대', familyID = 1, minLevel = 10, maxLevel = 12 }}, abilities = {} }\n"),
+                ("GodJohnsonGoldBorder/MapServiceNPCData.lua", "GJCompanion.MapServiceNPCs = { [1453] = {{ id = 5513, name = '겔만 스톤핸드', service = '채광 상급자', kind = 'professionNPC', faction = 'A', x = 0.5925, y = 0.3783 }} }\n"),
+                ("GodJohnsonGoldBorder/ClassQuestData.lua", "GJCompanion.ClassQuests = { [26] = { id = 26, name = '귀중한 교훈', en = 'A Lesson to Learn', level = 16, minLevel = 16, classMask = 1024, side = 1, raceMask = 32, starts = {{ mapID = 1457, x = 35.37, y = 8.40 }} } }\n"),
+                ("GodJohnsonGoldBorder/TrainingData.lua", "GJCompanion.TrainingData = { WARRIOR = {{ id = 78, name = '영웅의 일격', level = 1 }} }\n"),
+                ("GodJohnsonGoldBorder/MapQuestStartData.lua", "GJCompanion.MapQuestStartZones = { [1457] = '26|3537|840|16|Alliance||||0||||16|마스렌길|4217' }\nfunction GJCompanion.MapQuestLocalTitle(qid) return nil end\n"),
+            ];
+            for (name, body) in entries {
+                z.start_file(*name, opts)?;
+                z.write_all(body.as_bytes())?;
+            }
+            z.finish()?;
+        }
+
+        compile_gj_lod_packs(&zip_path, &v2_root)?;
+
+        // 1. Lazy bucket loot materialized
+        let loot_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Dungeon/Pack_dungeon_loot_01.lua"))?;
+        assert!(loot_lua.contains("itemID=278555") && loot_lua.contains("서리울음의 망토"), "Lazy bucket 4201 loot must materialize: {loot_lua}");
+        // 2. 10-man Barrow Deeps flagged as isRaid=true, while 10-man BRS stays isRaid=false (B1)
+        let dun_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_Dungeon/Pack_dungeons_01.lua"))?;
+        assert!(dun_lua.lines().any(|l| l.contains("id=\"barrow_deeps\"") && l.contains("isRaid=true")), "10-man Barrow Deeps must be isRaid=true: {dun_lua}");
+        assert!(dun_lua.lines().any(|l| l.contains("id=\"brs\"") && l.contains("isRaid=false")), "10-man BRS dungeon must stay isRaid=false: {dun_lua}");
+        // 3. BiS enriched with ForeverSetRewardSources616 & ForeverAcquisition616
+        let bis_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data_BiS/Pack_bis_01.lua"))?;
+        assert!(bis_lua.contains("itemID=226929") && bis_lua.contains("세트 업그레이드"), "BiS must include ItemCatalogSetSources616: {bis_lua}");
+        assert!(bis_lua.contains("itemID=278555") && bis_lua.contains("한기포효"), "BiS must include ForeverAcquisition616 fallback: {bis_lua}");
+        // 4. Manual T1 raid packs preserved in directory, TOC, and manifest.lua
+        assert!(v2_root.join("ForeverSuite_Data_Dungeon/Pack_raid_t1_forever_01.lua").is_file());
+        assert!(v2_root.join("ForeverSuite_Data_Dungeon/Pack_raid_t1_overrides.lua").is_file());
+        let dun_toc = fs::read_to_string(v2_root.join("ForeverSuite_Data_Dungeon/ForeverSuite_Data_Dungeon.toc"))?;
+        assert!(dun_toc.contains("Pack_raid_t1_forever_01.lua") && dun_toc.contains("Pack_raid_t1_overrides.lua"));
+        let manifest_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data/manifest.lua"))?;
+        assert!(manifest_lua.contains("raid_t1_dungeons") && manifest_lua.contains("raid_t1_overrides") && manifest_lua.contains("GodJohnson-6.155"));
         Ok(())
     }
 }

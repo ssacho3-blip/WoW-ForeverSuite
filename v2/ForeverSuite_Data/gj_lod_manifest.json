@@ -1,7 +1,7 @@
 {
   "generator": "fsx 0.1.0",
-  "source_zip": "GodJohnson-6.12.zip",
-  "source_zip_sha256": "866bfc0542027a2f7d42bd79b1b720ccb6d5caf0e6cbccf5f65539033a41b648",
+  "source_zip": "GodJohnson-6.155.zip",
+  "source_zip_sha256": "76bfc11c2769e5901c046f7ccc2b08bdcdfbd612e28840a4591e54e768b3b1a5",
   "packs": [
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -26,8 +26,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -49,11 +50,11 @@
         "GodJohnsonBiSData/BiSData.lua",
         "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
-      "input_count": 70,
-      "output_count": 35,
+      "input_count": 72,
+      "output_count": 37,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "469543827e80d2dc9b9e8f48cbd1ac6eb1012bda6c350c0eb510427f5b02cdbe"
+      "output_sha256": "aa1e9c5955d81c4cbc343cfc8cba8face3a6a937943e0ceee2b1479b194004f1"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -78,8 +79,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -101,11 +103,11 @@
         "GodJohnsonBiSData/BiSData.lua",
         "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
-      "input_count": 373,
-      "output_count": 373,
+      "input_count": 394,
+      "output_count": 394,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "da5a6ddf48b21115320fbee13c7fb4f93338a8ac702da7a7fe5434833a7830c0"
+      "output_sha256": "2720969630f850e913d90ff1cc98ebc0b20552246b3e85c74be7fc63b92e84c5"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -130,8 +132,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -157,7 +160,7 @@
       "output_count": 843,
       "skipped_count": 5,
       "shards": 2,
-      "output_sha256": "37e3d27fbceb87031380dcd23b3573d1c41b00be258f4a7b27269030ec639da8"
+      "output_sha256": "79eea002bcd7993f363dee25de23142c5f9dbcb3a5e60a0ec7b1e599af9bc308"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -182,8 +185,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -205,11 +209,11 @@
         "GodJohnsonBiSData/BiSData.lua",
         "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
-      "input_count": 5357,
-      "output_count": 5357,
+      "input_count": 5574,
+      "output_count": 5574,
       "skipped_count": 0,
-      "shards": 12,
-      "output_sha256": "d4000a96694734b34160ddc4c1ecf9c8d779ffbb59034f1e82fe66d1f0b5c68e"
+      "shards": 13,
+      "output_sha256": "d51fec4517ae75c74b8c6750a0f77a0c4bca1191bc84b059f8800783db9257d2"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -234,8 +238,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -257,11 +262,11 @@
         "GodJohnsonBiSData/BiSData.lua",
         "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
-      "input_count": 1008,
-      "output_count": 1008,
+      "input_count": 1010,
+      "output_count": 1010,
       "skipped_count": 0,
       "shards": 3,
-      "output_sha256": "7e3a4572985eb37e2103291b72ac4243c2af07592a839b70d1675251d4645327"
+      "output_sha256": "8d4fc8eff3872c095e567cc758d736a6c37d85462393d7865bdcc6a1953c25c9"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -286,8 +291,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -338,8 +344,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -361,11 +368,11 @@
         "GodJohnsonBiSData/BiSData.lua",
         "GodJohnsonBiSData/BiSQuestRewards452.lua"
       ],
-      "input_count": 71,
-      "output_count": 71,
+      "input_count": 72,
+      "output_count": 72,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "ad4ab03e84ba9b127295b5be9885ae76fe80d6c3745fa963182f9bee573b432e"
+      "output_sha256": "ccd110a09c1879177e493ea5f1bf4e24998e6c87a5a837d10bc86b659f9a2e01"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -390,8 +397,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -417,7 +425,7 @@
       "output_count": 37,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "aab84fe16125f993e8e8993110fe1a775968a9cb6b8cdb836ac7793c1dce59d4"
+      "output_sha256": "aa9d890fb63c8aa20afe4b562e8fd07aa895aa57c628669b9048e84121768bc5"
     },
     {
       "addon_name": "ForeverSuite_Data_Dungeon",
@@ -442,8 +450,9 @@
         "GodJohnsonGoldBorder/DungeonDalaranMaps468.lua",
         "GodJohnsonGoldBorder/DungeonBrowser.lua",
         "GodJohnsonGoldBorder/DungeonEntranceData4110.lua",
-        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
+        "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/DungeonLevel60Data4130.lua",
+        "GodJohnsonGoldBorder/DungeonEntranceAuditData351.lua",
         "GodJohnsonGoldBorder/DungeonLootDetails4201.lua",
         "GodJohnsonGoldBorder/Dungeon196Data.lua",
         "GodJohnsonGoldBorder/DungeonLegacyEncounters196.lua",
@@ -515,7 +524,7 @@
       "output_count": 2541,
       "skipped_count": 0,
       "shards": 6,
-      "output_sha256": "ed75d887fa709ce6cd868558ea94d9c7e4d1d0caf06ae4c370827e031d70d972"
+      "output_sha256": "7136cb1c7f5b89413a500f708e59ebf402433ac86e2e401e535050a38a142b9d"
     },
     {
       "addon_name": "ForeverSuite_Data_Profession",
@@ -618,11 +627,11 @@
         "GodJohnsonRewardData/MerchantGuideData4111.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua"
       ],
-      "input_count": 1540,
-      "output_count": 1540,
+      "input_count": 1541,
+      "output_count": 1541,
       "skipped_count": 0,
       "shards": 4,
-      "output_sha256": "ff5fac3d603570f68b57e72e95faef1d7ed8b8a806aba581ed617e2b862324cb"
+      "output_sha256": "e45ef4b0431add9999389370a6adcdb0864021b08fed3352762874385e2011ad"
     },
     {
       "addon_name": "ForeverSuite_Data_BiS",
@@ -634,6 +643,8 @@
         "GodJohnsonBiSData/AcquisitionData.lua",
         "GodJohnsonBiSData/Acquisitions408.lua",
         "GodJohnsonBiSData/BiSQuestRewards452.lua",
+        "GodJohnsonBiSData/ItemCatalogSetSources616.lua",
+        "GodJohnsonBiSData/ForeverAcquisition616.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/BiSEvidence.lua"
       ],
@@ -641,7 +652,7 @@
       "output_count": 4016,
       "skipped_count": 0,
       "shards": 9,
-      "output_sha256": "0d7287d6e24b1f59640d4061702d9e0d5a6d3ace248b8c70ec45ae51be80c959"
+      "output_sha256": "e28c6761893536e400d6039155b9321772d4ce8a657f54f8864982e6a6f23f36"
     },
     {
       "addon_name": "ForeverSuite_Data_BiS",
@@ -653,6 +664,8 @@
         "GodJohnsonBiSData/AcquisitionData.lua",
         "GodJohnsonBiSData/Acquisitions408.lua",
         "GodJohnsonBiSData/BiSQuestRewards452.lua",
+        "GodJohnsonBiSData/ItemCatalogSetSources616.lua",
+        "GodJohnsonBiSData/ForeverAcquisition616.lua",
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/BiSEvidence.lua"
       ],
@@ -744,11 +757,11 @@
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
       ],
-      "input_count": 967,
-      "output_count": 954,
+      "input_count": 964,
+      "output_count": 951,
       "skipped_count": 13,
       "shards": 3,
-      "output_sha256": "a4394ea7d20825d40f6251935846b9444e4b59e558ba657f17a5ad0a99b771ea"
+      "output_sha256": "3e8e3a17c918ae9592f47c5061a04fda3ff645486b5c0a447a72525b850a8204"
     },
     {
       "addon_name": "ForeverSuite_Data_Atlas",
@@ -837,11 +850,11 @@
         "GodJohnsonGoldBorder/ClassSetUpgradeData348.lua",
         "GodJohnsonGoldBorder/TrainingPrices218.lua"
       ],
-      "input_count": 238,
-      "output_count": 189,
+      "input_count": 237,
+      "output_count": 188,
       "skipped_count": 49,
       "shards": 1,
-      "output_sha256": "db751eb405cd904f422e72d36fdd9075a4e57e1486fad30524973de020cd9575"
+      "output_sha256": "3561f62392afba30191615a001f60d48319b44c3f0285d61aa177d96b5ed23c2"
     },
     {
       "addon_name": "ForeverSuite_Data_Atlas",
@@ -872,7 +885,7 @@
       "output_count": 114,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "c7c18738d847c6174ce02ec6d111f7f9649e8fca694363ca955cdd27c1fee84d"
+      "output_sha256": "14bb440b882caabd0ea637fcee533a2ce838bd5fc52af39b3f088d198c13346f"
     },
     {
       "addon_name": "ForeverSuite_Data_Atlas",
@@ -914,11 +927,11 @@
         "GodJohnsonGoldBorder/ClassQuestData.lua",
         "GodJohnsonGoldBorder/ClassQuestLateData354.lua"
       ],
-      "input_count": 3709,
-      "output_count": 3708,
+      "input_count": 3792,
+      "output_count": 3791,
       "skipped_count": 1,
       "shards": 9,
-      "output_sha256": "cacd491bc28899541430d7c627de357ed99ca1dc36cf8b923bd23c18727df43a"
+      "output_sha256": "06cde2197d78702c9f3ef97feba190c784f9826cddc453bafea5df5b741d1c58"
     },
     {
       "addon_name": "ForeverSuite_Data_Items",
@@ -930,11 +943,11 @@
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/TooltipTranslation438.lua"
       ],
-      "input_count": 22609,
-      "output_count": 22587,
+      "input_count": 22812,
+      "output_count": 22790,
       "skipped_count": 22,
       "shards": 51,
-      "output_sha256": "d9989a705728ada9df0e2bb6dee3c7e0d6e0de0481aa1cc61c2f8b39919e27cc"
+      "output_sha256": "0371feb15e96e9a87e76f7a7ead78bc7d4c1e8c50c41c4bd6e37be030ec4ba2d"
     },
     {
       "addon_name": "ForeverSuite_Data_Items",
@@ -946,11 +959,11 @@
         "GodJohnsonGoldBorder/ItemTranslation445.lua",
         "GodJohnsonGoldBorder/TooltipTranslation438.lua"
       ],
-      "input_count": 10103,
-      "output_count": 10103,
+      "input_count": 10115,
+      "output_count": 10115,
       "skipped_count": 0,
       "shards": 23,
-      "output_sha256": "4ad633ecb71cfb53b17201df92c9a56ab860ea8cc0ec07204bc4cdeb323ff9e0"
+      "output_sha256": "c07d17dd619348dade194919625a3c092ec6b360b997e092d403e6cc2e1c2c20"
     },
     {
       "addon_name": "ForeverSuite_Data_Items",
@@ -967,7 +980,7 @@
       "output_count": 541,
       "skipped_count": 0,
       "shards": 2,
-      "output_sha256": "90df986b13422475091361dc5214a74efc1f9ddcab07580dd33b3a81854eb776"
+      "output_sha256": "f959340974fda3bd566ff4e4f6fb7e8e14d6e521fda4b74c507796e307ccd0db"
     },
     {
       "addon_name": "ForeverSuite_Data_QuestExtra",
@@ -979,7 +992,6 @@
         "GodJohnsonGoldBorder/EscortQuests249.lua",
         "GodJohnsonGoldBorder/QuickTipsData428.lua",
         "GodJohnsonGoldBorder/GrowthGuideData5042.lua",
-        "GodJohnsonGoldBorder/BagQuestItemGuide347.lua",
         "GodJohnsonGoldBorder/CompletedQuestItemData.lua"
       ],
       "input_count": 1093,
@@ -998,7 +1010,6 @@
         "GodJohnsonGoldBorder/EscortQuests249.lua",
         "GodJohnsonGoldBorder/QuickTipsData428.lua",
         "GodJohnsonGoldBorder/GrowthGuideData5042.lua",
-        "GodJohnsonGoldBorder/BagQuestItemGuide347.lua",
         "GodJohnsonGoldBorder/CompletedQuestItemData.lua"
       ],
       "input_count": 63,
@@ -1017,7 +1028,6 @@
         "GodJohnsonGoldBorder/EscortQuests249.lua",
         "GodJohnsonGoldBorder/QuickTipsData428.lua",
         "GodJohnsonGoldBorder/GrowthGuideData5042.lua",
-        "GodJohnsonGoldBorder/BagQuestItemGuide347.lua",
         "GodJohnsonGoldBorder/CompletedQuestItemData.lua"
       ],
       "input_count": 91,
@@ -1036,7 +1046,6 @@
         "GodJohnsonGoldBorder/EscortQuests249.lua",
         "GodJohnsonGoldBorder/QuickTipsData428.lua",
         "GodJohnsonGoldBorder/GrowthGuideData5042.lua",
-        "GodJohnsonGoldBorder/BagQuestItemGuide347.lua",
         "GodJohnsonGoldBorder/CompletedQuestItemData.lua"
       ],
       "input_count": 89,
@@ -1055,14 +1064,13 @@
         "GodJohnsonGoldBorder/EscortQuests249.lua",
         "GodJohnsonGoldBorder/QuickTipsData428.lua",
         "GodJohnsonGoldBorder/GrowthGuideData5042.lua",
-        "GodJohnsonGoldBorder/BagQuestItemGuide347.lua",
         "GodJohnsonGoldBorder/CompletedQuestItemData.lua"
       ],
       "input_count": 647,
       "output_count": 647,
       "skipped_count": 0,
       "shards": 2,
-      "output_sha256": "88db39f4ccf6ab6d7ec124049b1c8ff5b45feb7057ba85bb7f960d3d7a7d71cb"
+      "output_sha256": "10a75b1b6c6db3d4da7abf5a007abaf967ff11159d82784c00e3f8340da8521b"
     },
     {
       "addon_name": "ForeverSuite_Data_QuestExtra",
@@ -1074,7 +1082,6 @@
         "GodJohnsonGoldBorder/EscortQuests249.lua",
         "GodJohnsonGoldBorder/QuickTipsData428.lua",
         "GodJohnsonGoldBorder/GrowthGuideData5042.lua",
-        "GodJohnsonGoldBorder/BagQuestItemGuide347.lua",
         "GodJohnsonGoldBorder/CompletedQuestItemData.lua"
       ],
       "input_count": 1612,
@@ -1139,11 +1146,11 @@
         "Media/Notifications",
         "Media/Fonts"
       ],
-      "input_count": 268,
-      "output_count": 268,
+      "input_count": 269,
+      "output_count": 269,
       "skipped_count": 0,
       "shards": 1,
-      "output_sha256": "d84f64ae3cdeb17b957be596b852a18ebdd1599bf9e8ce73f0c080a1151369cc"
+      "output_sha256": "105f01c03f3b917c45b46d684340fbd016712978d1e69a560a5b27bd2ea1fac4"
     }
   ]
 }

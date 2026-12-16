@@ -2,6 +2,21 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [7.1.1] - 2026-12-16
+
+### Full Upstream DB Refresh (`GodJohnson-6.12` → `GodJohnson-6.155`, 2026-12-15) + Tier 1 Raid Live Loot & Boss Sync (`80/80 Lua + 36/36 Rust Tests PASS`)
+- **[DB Refresh] `GodJohnson-6.155` 전체 11개 LoD 데이터 팩 재컴파일 (`181 샤드 · 45 서브팩 · 65,995 검증 행 · 0 오류`)**:
+  - **Tier 1 신규 공격대 실측 데이터 전면 반영**: **지하 심굴**(`instance=3052`, 10인, 8우두머리 실명·NPC ID·44개 드랍) 및 **하이잘 정상**(`instance=2981`, 20인, 13우두머리 실명·NPC ID·152개 드랍) 정식 통합 (`dungeons` 35→37, `dungeon_bosses` 373→394).
+  - **던전 드랍·아이템·퀘스트·지도 확장**: `dungeon_loot` 5,357→**5,574**(+217건, 13샤드), `item_catalog` 22,587→**22,790**(+203건), `item_translations` 10,103→**10,115**, `map_quest_starts` 3,708→**3,791**(+83건), `media_assets` 268→**269**(`BlackmawFesteringGrotto.tga` 추가, 원시 `BlackmawGrottoSource/` 타일 제외).
+- **[Compiler] `tools/fsx/src/gj_compiler.rs` 6.155 호환성 및 무결성 강화 (`cargo test` 36/36 PASS)**:
+  - `DungeonLootDetails4201.lua` 5.089 지연 로딩 버킷(`setmetatable` + `buckets[key]`) 강제 실체화(Fail-Closed 앵커 검증 포함)로 2,741건 누락 가능성 원천 차단.
+  - `ClassSetUpgradeData348.lua` → `DungeonLevel60Data4130.lua` → `DungeonEntranceAuditData351.lua` TOC 로드 순서 정렬(`ForeverRaidSchedule647` 의존성 해결, 37개 다중 입구 보존).
+  - `BiSFarmItems682` 드랍 이름 보강 + `ItemCatalogSetSources616.lua` / `ForeverAcquisition616.lua` BiS 획득처 보강.
+  - `stage_lod_addon` 및 `manifest.lua` 생성 시 수동 큐레이션 T1 공대 팩(`Pack_raid_t1_forever_01.lua`, `Pack_raid_t1_overrides.lua`) 자동 보존.
+- **[Domain] `DungeonBrowserModel.MergeDungeons` · `MergeBosses` 라이브 병합 고도화**:
+  - `dungeonKey#order` 단일 키 중복 제거 및 비파괴 병합(`override > live base > prelaunch curated`)으로 지하 심굴 8보스·하이잘 정상 13보스 중복 0건 보장, 실측 `instance`/`npcID`/`itemsCsv`와 큐레이션 날개(`wing`)·3입구 가이드 동시 유지.
+- **[SemVer] 전체 15개 `.toc`, `manifest.lua`, `DataBootstrap.lua`, `SafeAPI.lua`, `HomePage.lua`, `SetupWizard.lua` `7.1.1` 1:1 동기화**.
+
 ## [7.1.0] - 2026-12-16
 
 ### Ecosystem 10-Feature Expansion (`S1~S4`, `A1~A4`, `B1~B2`) + Gemini 4 Carbon High Code Review Hardening (`80/80 Lua + 35/35 Rust Tests PASS`)

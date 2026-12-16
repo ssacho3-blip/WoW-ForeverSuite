@@ -1,5 +1,7 @@
 -- Auto-generated LoadOnDemand shard (6/9) by fsx data compile-gj
 ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 퀘스트 시작 핀", category = "map", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 6, 9, {
+{faction="Horde",level=43,mapID=1444,minLevel=36,npc="블라이즈 몽고메리",prereqID=0,questID=92878,title="말을 잃다",x=0.7491,y=0.4402},
+{faction="Alliance",level=29,mapID=1444,minLevel=24,npc="크리스티 그랜트",prereqID=0,questID=98155,title="온전한 점박이하이에나 모피",x=0.8942,y=0.4599},
 {faction="Alliance",level=20,mapID=1445,minLevel=18,npc="피오라 롱이어즈",prereqID=0,questID=1133,title="아스트라나르로의 여정",x=0.6646,y=0.4515},
 {faction="Horde",level=43,mapID=1445,minLevel=38,npc="대군주 모크모로크",prereqID=0,questID=1166,title="대군주 모크모로크의 근심",x=0.3629,y=0.3141},
 {faction="Horde",level=43,mapID=1445,minLevel=38,npc="타르그",prereqID=0,questID=1168,title="검은용군단",x=0.3737,y=0.3139},
@@ -448,6 +450,4 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Alliance",level=28,mapID=1453,minLevel=28,npc="주교 드라베이",prereqID=1274,questID=1241,title="실종된 사신",x=0.8024,y=0.4407},
 {faction="Alliance",level=28,mapID=1453,minLevel=28,npc="요르겐",prereqID=1241,questID=1242,title="실종된 사신",x=0.7629,y=0.8512},
 {faction="Alliance",level=28,mapID=1453,minLevel=28,npc="엘링 트리아스",prereqID=1242,questID=1243,title="실종된 사신",x=0.6603,y=0.7410},
-{faction="Alliance",level=31,mapID=1453,minLevel=28,npc="엘링 트리아스",prereqID=1245,questID=1246,title="실종된 사신",x=0.6603,y=0.7410},
-{faction="Alliance",level=31,mapID=1453,minLevel=28,npc="다셸 스톤피스트",prereqID=1447,questID=1247,title="실종된 사신",x=0.7426,y=0.5917},
 })

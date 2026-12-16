@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (8/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 8, 12, {
+-- Auto-generated LoadOnDemand shard (8/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 8, 13, {
 {equipSlot=3,itemID=226706,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="어깨",title="어둠추적자 어깨갑옷",zone="어깨"},
 {equipSlot=1,itemID=226707,itemLevel=62,itemType="가죽",quality=3,reqLevel=57,slot="머리",title="어둠추적자 모자",zone="머리"},
 {equipSlot=1,itemID=226708,itemLevel=62,itemType="가죽",quality=3,reqLevel=57,slot="머리",title="자연의정수 두건",zone="머리"},
@@ -336,6 +336,9 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=16,itemID=228145,itemLevel=71,itemType="장착 무기",quality=4,reqLevel=60,slot="주장비",title="마그마다르의 오른발톱",zone="주장비"},
 {equipSlot=17,itemID=228146,itemLevel=71,itemType="장착 무기",quality=4,reqLevel=60,slot="보조장비",title="마그마다르의 왼발톱",zone="보조장비"},
 {equipSlot=2,itemID=228147,itemLevel=66,quality=4,reqLevel=60,slot="목",title="마그마다르의 뿔",zone="목"},
+{altName="Deceit",boss="오닉시아",dungeon="오닉시아의 둥지",equipSlot=0,itemID=228162,itemLevel=0,quality=1,reqLevel=0,title="Deceit",zone="오닉시아의 둥지 · 오닉시아"},
+{altName="Dragonslayer's Javelin",boss="오닉시아",dungeon="오닉시아의 둥지",equipSlot=0,itemID=228165,itemLevel=0,quality=1,reqLevel=0,title="Dragonslayer's Javelin",zone="오닉시아의 둥지 · 오닉시아"},
+{altName="Key to the Kingdom",boss="오닉시아",dungeon="오닉시아의 둥지",equipSlot=0,itemID=228166,itemLevel=0,quality=1,reqLevel=0,title="Key to the Kingdom",zone="오닉시아의 둥지 · 오닉시아"},
 {equipSlot=13,itemID=228297,itemLevel=77,quality=4,reqLevel=60,slot="장신구",title="화염의 파편",zone="장신구"},
 {equipSlot=13,itemID=228298,itemLevel=77,quality=4,reqLevel=60,slot="장신구",title="비늘의 파편",zone="장신구"},
 {equipSlot=17,itemID=228349,itemLevel=66,itemType="장착 무기",quality=4,reqLevel=60,slot="보조장비",title="에스칸다르의 왼발톱",zone="보조장비"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=7,itemID=231112,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="다리",title="소용돌이 다리보호구",zone="다리"},
 {equipSlot=5,itemID=231113,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="가슴",title="소용돌이 예복",zone="가슴"},
 {equipSlot=3,itemID=231114,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="어깨",title="소용돌이 어깨보호구",zone="어깨"},
-{equipSlot=9,itemID=231115,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="손목",title="소용돌이 손목싸개",zone="손목"},
-{equipSlot=8,itemID=231155,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="발",title="초월의 장화",zone="발"},
-{equipSlot=10,itemID=231156,itemLevel=76,itemType="천",quality=4,reqLevel=60,slot="손",title="초월의 장갑",zone="손"},
 })

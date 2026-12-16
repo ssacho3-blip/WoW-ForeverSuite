@@ -1,5 +1,6 @@
 -- Auto-generated LoadOnDemand shard (2/9) by fsx data compile-gj
 ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 퀘스트 시작 핀", category = "map", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 2, 9, {
+{faction="Both",level=42,mapID=1418,minLevel=35,npc="루시앙 토셀렌치",prereqID=712,questID=716,title="돌로 만든 보호구",x=0.2582,y=0.4424},
 {faction="Alliance",level=38,mapID=1418,minLevel=35,npc="시그런 아이언휴",prereqID=0,questID=718,title="신기루",x=0.5380,y=0.4330},
 {faction="Alliance",level=35,mapID=1418,minLevel=35,npc="발굴조사단장 라이돌",prereqID=0,questID=719,title="행운의 곡괭이",x=0.5342,y=0.4339},
 {faction="Alliance",level=35,mapID=1418,minLevel=35,npc="구겨진 지도",prereqID=0,questID=720,title="희망의 전조",x=0.5303,y=0.3394},
@@ -449,5 +450,4 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Both",level=60,mapID=1423,minLevel=60,npc="기능공 빌헬름",prereqID=0,questID=9237,title="빙하의 망토",x=0.7124,y=0.4990},
 {faction="Both",level=60,mapID=1423,minLevel=60,npc="기능공 빌헬름",prereqID=9233,questID=9238,title="빙하의 손목보호대",x=0.7124,y=0.4990},
 {faction="Both",level=60,mapID=1423,minLevel=60,npc="기능공 빌헬름",prereqID=9233,questID=9239,title="빙하의 장갑",x=0.7124,y=0.4990},
-{faction="Both",level=60,mapID=1423,minLevel=60,npc="기능공 빌헬름",prereqID=0,questID=9240,title="빙하의 조끼",x=0.7124,y=0.4990},
 })

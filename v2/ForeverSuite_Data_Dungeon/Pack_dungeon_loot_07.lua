@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (7/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 7, 12, {
+-- Auto-generated LoadOnDemand shard (7/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 7, 13, {
 {equipSlot=5,itemID=211504,itemLevel=30,itemType="사슬",quality=3,reqLevel=25,slot="가슴",title="황혼 복수자의 사슬",zone="가슴"},
 {equipSlot=1,itemID=211505,itemLevel=30,itemType="사슬",quality=3,reqLevel=25,slot="머리",title="황혼의 복수자 투구",zone="머리"},
 {equipSlot=8,itemID=211506,itemLevel=30,itemType="사슬",quality=3,reqLevel=25,slot="발",title="황혼 복수자의 장화",zone="발"},

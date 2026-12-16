@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (38/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 38, 51, {
+{classID=4,equipSlot=5,icon=132637,itemID=236115,itemLevel=92,quality=4,slot="가슴",title="구원의 튜닉",zone="가슴"},
+{classID=4,equipSlot=11,icon=133393,itemID=236116,itemLevel=92,quality=4,slot="손가락",title="구원의 고리",zone="손가락"},
+{classID=4,equipSlot=1,icon=133117,itemID=236117,itemLevel=88,quality=4,slot="머리",title="구원의 머리보호구",zone="머리"},
 {classID=4,equipSlot=10,icon=132959,itemID=236118,itemLevel=88,quality=4,slot="손",title="구원의 장갑",zone="손"},
 {classID=4,equipSlot=9,icon=132601,itemID=236119,itemLevel=88,quality=4,slot="손목",title="구원의 손목보호구",zone="손목"},
 {classID=4,equipSlot=6,icon=132511,itemID=236120,itemLevel=88,quality=4,slot="허리",title="구원의 요대",zone="허리"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=8,icon=132579,itemID=240139,itemLevel=98,quality=4,slot="발",title="이교도의 덧신",zone="발"},
 {classID=4,equipSlot=10,icon=132972,itemID=240140,itemLevel=98,quality=4,slot="손",title="이교도의 장갑",zone="손"},
 {classID=4,equipSlot=1,icon=133182,itemID=240141,itemLevel=98,quality=4,slot="머리",title="이교도의 수도두건",zone="머리"},
-{classID=4,equipSlot=7,icon=134616,itemID=240142,itemLevel=98,quality=4,slot="다리",title="이교도의 다리보호구",zone="다리"},
-{classID=4,equipSlot=3,icon=135074,itemID=240143,itemLevel=98,quality=4,slot="어깨",title="이교도의 어깨덧대",zone="어깨"},
-{classID=4,equipSlot=6,icon=132492,itemID=240144,itemLevel=98,quality=4,slot="허리",title="이교도의 허리띠",zone="허리"},
 })

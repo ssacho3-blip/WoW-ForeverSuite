@@ -446,7 +446,7 @@ local function CloneWithPatch(row, patch)
     return copy
 end
 
--- v6.16.0: Merge base compiled dungeons with Forever Tier 1 Raid pack + single-file hotswap overrides.
+-- v6.16.0 / v7.1.1: Merge base compiled dungeons with Forever Tier 1 Raid pack + single-file hotswap overrides.
 function DungeonBrowserModel.MergeDungeons(baseDungeons, t1Dungeons, overrides)
     local out = {}
     local idxById = {}
@@ -456,11 +456,24 @@ function DungeonBrowserModel.MergeDungeons(baseDungeons, t1Dungeons, overrides)
             ovById[ov.id] = ov
         end
     end
-    local function pushList(list)
+    local function pushList(list, isOverlay)
         for _, d in ipairs(list or {}) do
             if type(d) == "table" and type(d.id) == "string" and d.id ~= "" then
-                local merged = ovById[d.id] and CloneWithPatch(d, ovById[d.id]) or d
                 local existingIdx = idxById[d.id]
+                local baseRow = d
+                if isOverlay and existingIdx then
+                    local prev = out[existingIdx]
+                    baseRow = CloneWithPatch(prev, d)
+                    if (type(baseRow.instance) ~= "number" or baseRow.instance == 0)
+                        and type(prev.instance) == "number" and prev.instance > 0
+                    then
+                        baseRow.instance = prev.instance
+                    end
+                    if type(prev.bossCount) == "number" and prev.bossCount > (baseRow.bossCount or 0) then
+                        baseRow.bossCount = prev.bossCount
+                    end
+                end
+                local merged = ovById[d.id] and CloneWithPatch(baseRow, ovById[d.id]) or baseRow
                 if existingIdx then
                     out[existingIdx] = merged
                 else
@@ -470,12 +483,12 @@ function DungeonBrowserModel.MergeDungeons(baseDungeons, t1Dungeons, overrides)
             end
         end
     end
-    pushList(baseDungeons)
-    pushList(t1Dungeons)
+    pushList(baseDungeons, false)
+    pushList(t1Dungeons, true)
     return out
 end
 
--- v6.16.0 / v6.17.1: Merge base compiled bosses with Forever Tier 1 Raid bosses + single-file hotswap overrides.
+-- v6.16.0 / v6.17.1 / v7.1.1: Merge base compiled bosses with Forever Tier 1 Raid bosses + single-file hotswap overrides.
 function DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
     local out = {}
     local ovByBossKey = {}
@@ -491,21 +504,51 @@ function DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
         end
     end
     local seenKey = {}
-    local function pushList(list)
+    local function pushList(list, isOverlay)
         for _, b in ipairs(list or {}) do
             if type(b) == "table" then
                 local ordKey = (type(b.dungeonKey) == "string" and b.dungeonKey ~= "" and type(b.order) == "number")
                     and (b.dungeonKey .. "#" .. tostring(b.order)) or nil
-                local patch = (type(b.bossKey) == "string" and ovByBossKey[b.bossKey])
+                local dedupKey = ordKey
+                    or ((type(b.bossKey) == "string" and b.bossKey ~= "") and b.bossKey or nil)
+                local baseRow = b
+                local matchedSlot = (dedupKey and seenKey[dedupKey]) or nil
+                if isOverlay and matchedSlot then
+                    local prev = out[matchedSlot]
+                    -- B3: Never merge two distinct non-empty bossKeys that happen to share an order number
+                    local distinctKeys = type(prev.bossKey) == "string" and prev.bossKey ~= ""
+                        and type(b.bossKey) == "string" and b.bossKey ~= ""
+                        and prev.bossKey ~= b.bossKey
+                    if distinctKeys then
+                        dedupKey = b.bossKey
+                        matchedSlot = seenKey[dedupKey]
+                    else
+                        local hasLiveBase = (type(prev.instance) == "number" and prev.instance > 0)
+                            or (type(prev.npcID) == "number" and prev.npcID > 0)
+                            or (type(prev.itemCount) == "number" and prev.itemCount > 0)
+                        if hasLiveBase then
+                            baseRow = CloneWithPatch(b, prev)
+                            baseRow.status = "verified"
+                            -- H4: Preserve rich curated tactical tip when live base only carries generic source boilerplate
+                            if type(b.tip) == "string" and b.tip ~= ""
+                                and (type(prev.tip) ~= "string" or prev.tip == ""
+                                    or string_find(prev.tip, "공개 전리품 자료", 1, true) ~= nil
+                                    or string_find(prev.tip, "공개 자료에 등록된", 1, true) ~= nil)
+                            then
+                                baseRow.tip = b.tip
+                            end
+                        else
+                            baseRow = CloneWithPatch(prev, b)
+                        end
+                    end
+                end
+                local patch = (type(baseRow.bossKey) == "string" and ovByBossKey[baseRow.bossKey])
                     or (ordKey and ovByDungeonOrder[ordKey])
                     or nil
-                local row = patch and CloneWithPatch(b, patch) or b
-                local dedupKey = (type(row.bossKey) == "string" and row.bossKey ~= "") and row.bossKey
-                    or ((type(row.dungeonKey) == "string" and row.dungeonKey ~= "" and type(row.order) == "number")
-                        and (row.dungeonKey .. "#" .. tostring(row.order)) or nil)
+                local row = patch and CloneWithPatch(baseRow, patch) or baseRow
                 if dedupKey then
-                    if seenKey[dedupKey] then
-                        out[seenKey[dedupKey]] = row
+                    if matchedSlot then
+                        out[matchedSlot] = row
                     else
                         out[#out + 1] = row
                         seenKey[dedupKey] = #out
@@ -516,8 +559,8 @@ function DungeonBrowserModel.MergeBosses(baseBosses, t1Bosses, overrides)
             end
         end
     end
-    pushList(baseBosses)
-    pushList(t1Bosses)
+    pushList(baseBosses, false)
+    pushList(t1Bosses, true)
     return out
 end
 

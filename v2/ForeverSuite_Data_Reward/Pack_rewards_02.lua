@@ -1,5 +1,6 @@
 -- Auto-generated LoadOnDemand shard (2/4) by fsx data compile-gj
 ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전체", category = "reward", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 2, 4, {
+{altName="Pattern: Wisdom's Leather Tunic",availability="vendor-confirmed",itemID=252810,itemLevel=27,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Neutral",title="도안: 지혜의 가죽 튜닉",zone="merchant · Neutral"},
 {altName="Pattern: Wisdom's Leather Belt",availability="vendor-confirmed",itemID=252770,itemLevel=17,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Neutral",title="도안: 지혜의 가죽 허리띠",zone="merchant · Neutral"},
 {altName="Pattern: Pearly Leggings",availability="vendor-confirmed",itemID=253996,itemLevel=30,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Neutral",title="도안: 진줏빛 다리보호구",zone="merchant · Neutral"},
 {altName="Pattern: Pearly Circlet",availability="vendor-confirmed",itemID=253958,itemLevel=25,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Neutral",title="도안: 진줏빛 머리장식",zone="merchant · Neutral"},
@@ -250,8 +251,8 @@ ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전�
 {availability="client-requirement",itemID=21118,itemLevel=43,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=3,team="Alliance",title="아라소르 부적",zone="reputation · Alliance"},
 {altName="Talisman of Arathor",availability="vendor-confirmed",itemID=21119,itemLevel=33,mode="reputation",note="상인 · 사무엘 호키 · 아라소르 연맹 약간 우호적 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=3,team="Alliance",title="아라소르 부적",zone="reputation · Alliance"},
 {availability="client-requirement",itemID=20132,itemLevel=20,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=1,team="Alliance",title="아라소르 전투 휘장",zone="reputation · Alliance"},
-{availability="vendor-confirmed",itemID=262765,itemLevel=20,mode="reputation",note="아제로스 상업 관리국 상점 공개 관측",quality=1,team="Alliance",title="아제로스 상업 관리국 휘장",zone="reputation · Alliance"},
 {availability="vendor-confirmed",itemID=262765,itemLevel=20,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=1,team="Alliance",title="아제로스 상업 관리국 휘장",zone="merchant · Alliance"},
+{availability="vendor-confirmed",itemID=262765,itemLevel=20,mode="reputation",note="아제로스 상업 관리국 상점 공개 관측",quality=1,team="Alliance",title="아제로스 상업 관리국 휘장",zone="reputation · Alliance"},
 {altName="Raider Handwraps",availability="vendor-confirmed",itemID=272097,itemLevel=65,mode="reputation",note="검은창 공격대 평판 · 확고한 동맹 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=4,team="Horde",title="약탈병 손등싸개",zone="reputation · Horde"},
 {altName="Raider Handwraps",availability="vendor-confirmed",itemID=272098,itemLevel=55,mode="reputation",note="검은창 공격대 평판 · 확고한 동맹 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=4,team="Horde",title="약탈병 손등싸개",zone="reputation · Horde"},
 {availability="vendor-confirmed",itemID=272101,itemLevel=65,mode="reputation",note="검은창 공격대 평판 · 확고한 동맹 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=4,team="Horde",title="약탈병 손보호대",zone="reputation · Horde"},
@@ -297,8 +298,8 @@ ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전�
 {altName="Tailoring Certification",availability="vendor-confirmed",itemID=271627,itemLevel=1,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=2,team="Alliance",title="재봉술 인증서",zone="merchant · Alliance"},
 {altName="Warsong Gulch Silk Bandage",availability="vendor-confirmed",itemID=19068,itemLevel=35,mode="reputation",note="상인 · 일리야나 문블레이즈 · 은빛날개 파수대 약간 우호적 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=1,team="Alliance",title="전쟁노래 협곡 비단 붕대",zone="reputation · Alliance"},
 {altName="Warsong Gulch Silk Bandage",availability="vendor-confirmed",itemID=19068,itemLevel=35,mode="reputation",note="상인 · 켈름 하건스 · 전쟁노래 정찰대 약간 우호적 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=1,team="Horde",title="전쟁노래 협곡 비단 붕대",zone="reputation · Horde"},
-{altName="Warsong Gulch Field Ration",availability="vendor-confirmed",itemID=19062,itemLevel=35,mode="reputation",note="상인 · 켈름 하건스 · 전쟁노래 정찰대 약간 우호적 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=1,team="Horde",title="전쟁노래 협곡 야전 휴대식량",zone="reputation · Horde"},
 {altName="Warsong Gulch Field Ration",availability="vendor-confirmed",itemID=19062,itemLevel=35,mode="reputation",note="상인 · 일리야나 문블레이즈 · 은빛날개 파수대 약간 우호적 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=1,team="Alliance",title="전쟁노래 협곡 야전 휴대식량",zone="reputation · Alliance"},
+{altName="Warsong Gulch Field Ration",availability="vendor-confirmed",itemID=19062,itemLevel=35,mode="reputation",note="상인 · 켈름 하건스 · 전쟁노래 정찰대 약간 우호적 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=1,team="Horde",title="전쟁노래 협곡 야전 휴대식량",zone="reputation · Horde"},
 {availability="vendor-confirmed",itemID=18841,itemLevel=51,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=1,team="Neutral",title="전투 마나 물약",zone="honor · Neutral"},
 {availability="vendor-confirmed",itemID=18839,itemLevel=45,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=1,team="Neutral",title="전투 치유 물약",zone="honor · Neutral"},
 {altName="Battle Healer's Cloak",availability="vendor-confirmed",itemID=19529,itemLevel=33,mode="reputation",note="상인 · 켈름 하건스 · 전쟁노래 정찰대 우호적 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=3,team="Horde",title="전투치유사의 망토",zone="reputation · Horde"},
@@ -449,5 +450,4 @@ ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전�
 {altName="Premier Wyrmhide Headguard",availability="vendor-confirmed",itemID=273386,itemLevel=60,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=3,team="Horde",title="최고급 고룡가죽 머리보호구",zone="honor · Horde"},
 {altName="Premier Wyrmhide Treads",availability="vendor-confirmed",itemID=273383,itemLevel=60,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=3,team="Horde",title="최고급 고룡가죽 발보호대",zone="honor · Horde"},
 {altName="Premier Wyrmhide Armguards",availability="vendor-confirmed",itemID=273381,itemLevel=60,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=3,team="Horde",title="최고급 고룡가죽 손목보호대",zone="honor · Horde"},
-{altName="Premier Wyrmhide Shoulders",availability="vendor-confirmed",itemID=273387,itemLevel=60,mode="honor",note="명예로 구매하는 PvP 보상 · 최신 비용은 상점에서 확인하세요.",quality=3,team="Horde",title="최고급 고룡가죽 어깨보호구",zone="honor · Horde"},
 })

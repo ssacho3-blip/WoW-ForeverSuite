@@ -65,6 +65,9 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=2,equipSlot=21,icon=134296,itemID=228145,itemLevel=71,quality=4,slot="주장비",title="마그마다르의 오른발톱",zone="주장비"},
 {classID=2,equipSlot=22,icon=134296,itemID=228146,itemLevel=71,quality=4,slot="보조장비",title="마그마다르의 왼발톱",zone="보조장비"},
 {classID=4,equipSlot=2,icon=133309,itemID=228147,itemLevel=66,quality=4,slot="목",title="마그마다르의 뿔",zone="목"},
+{altName="Deceit",classID=2,equipSlot=21,icon=0,itemID=228162,itemLevel=0,quality=1,slot="주장비",title="속임수",zone="주장비"},
+{altName="Dragonslayer's Javelin",classID=2,equipSlot=25,icon=135130,itemID=228165,itemLevel=0,quality=1,slot="투척",title="용사냥꾼의 투창",zone="투척"},
+{altName="Key to the Kingdom",classID=2,equipSlot=17,icon=237379,itemID=228166,itemLevel=0,quality=1,slot="양손",title="도시로 통하는 열쇠",zone="양손"},
 {altName="Libram of Holy Alacrity",classID=4,equipSlot=28,icon=134916,itemID=228175,itemLevel=60,quality=3,slot="성물",title="신성한 기민함의 성서",zone="성물"},
 {altName="Totem of Thunder",classID=4,equipSlot=28,icon=134920,itemID=228176,itemLevel=65,quality=3,slot="성물",title="천둥의 토템",zone="성물"},
 {altName="Gift of Gob",classID=13,equipSlot=0,icon=133015,itemID=228189,itemLevel=1,quality=3,title="고브의 선물",zone="아이템 도감"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {classID=4,equipSlot=1,icon=133076,itemID=231590,itemLevel=74,quality=4,slot="머리",title="장군의 공포매듭 두건",zone="머리"},
 {classID=4,equipSlot=20,icon=132716,itemID=231591,itemLevel=74,quality=4,slot="가슴",title="장군의 공포매듭 로브",zone="가슴"},
 {classID=4,equipSlot=3,icon=135050,itemID=231592,itemLevel=74,quality=4,slot="어깨",title="장군의 공포매듭 어깨보호대",zone="어깨"},
-{classID=4,equipSlot=8,icon=132539,itemID=231593,itemLevel=71,quality=4,slot="발",title="전투사령관의 공포매듭 장화",zone="발"},
-{classID=4,equipSlot=3,icon=135050,itemID=231594,itemLevel=74,quality=4,slot="어깨",title="장군의 비단 아미스",zone="어깨"},
-{classID=4,equipSlot=7,icon=134587,itemID=231595,itemLevel=71,quality=4,slot="다리",title="전투사령관의 비단 바지",zone="다리"},
 })

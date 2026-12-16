@@ -133,7 +133,6 @@ ForeverSuite_RegisterPack("game_presets", 2, { title = "갓존슨 권장 게임 
 {category="general",name="restrictCalendarInvites",value="0"},
 {category="camera",name="ShakeStrengthCamera",value="0"},
 {category="general",name="ShakeStrengthUI",value="0"},
-{category="general",name="showInGameNavigation",value="0"},
 {category="general",name="showLoadingScreenTips",value="1"},
 {category="general",name="ShowQuestUnitCircles",value="1"},
 {category="general",name="showTargetOfTarget",value="1"},

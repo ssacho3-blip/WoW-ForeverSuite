@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (44/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 44, 51, {
+{altName="Tattered Mittens",classID=4,equipSlot=10,icon=132961,itemID=270030,itemLevel=28,quality=3,slot="손",title="너덜너덜한 벙어리장갑",zone="손"},
+{altName="Dark Ritual Leggings",classID=4,equipSlot=7,icon=134582,itemID=270031,itemLevel=29,quality=3,slot="다리",title="암흑 의식 다리보호구",zone="다리"},
+{altName="Cultist's Armguards",classID=4,equipSlot=9,icon=132611,itemID=270032,itemLevel=29,quality=3,slot="손목",title="이교도의 손목보호대",zone="손목"},
 {altName="Demonhide Bracers",classID=4,equipSlot=9,icon=132602,itemID=270033,itemLevel=27,quality=2,slot="손목",title="악마가죽 팔보호구",zone="손목"},
 {altName="Shadow Gauntlets",classID=4,equipSlot=10,icon=132955,itemID=270034,itemLevel=27,quality=2,slot="손",title="어둠의 건틀릿",zone="손"},
 {altName="Reclaimer's Robes",classID=4,equipSlot=5,icon=135010,itemID=270035,itemLevel=27,quality=2,slot="가슴",title="재생자의 로브",zone="가슴"},
@@ -115,7 +118,7 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Leatherworking Sign",classID=15,equipSlot=0,icon=136247,itemID=270882,itemLevel=1,quality=2,title="가죽세공 표지판",zone="아이템 도감"},
 {altName="Tailoring Sign",classID=15,equipSlot=0,icon=136249,itemID=270883,itemLevel=1,quality=2,title="재봉술 표지판",zone="아이템 도감"},
 {altName="Advertising License Application",classID=15,equipSlot=0,icon=1505958,itemID=270887,itemLevel=1,quality=3,title="광고 면허 접수",zone="아이템 도감"},
-{altName="Advertising License Application",classID=15,equipSlot=0,icon=1505959,itemID=270888,itemLevel=1,quality=3,title="광고 면허 접수",zone="reputation · Alliance"},
+{altName="Advertising License Application",classID=15,equipSlot=0,icon=1505959,itemID=270888,itemLevel=1,quality=3,title="광고 면허 접수",zone="merchant · Alliance"},
 {altName="Massive Pile of Forms",classID=12,equipSlot=0,icon=133459,itemID=270896,itemLevel=1,quality=1,title="가공할 서류 더미",zone="아이템 도감"},
 {altName="Massive Pile of Completed Forms",classID=12,equipSlot=0,icon=133459,itemID=270897,itemLevel=1,quality=1,title="가공할 완성된 서류 더미",zone="아이템 도감"},
 {altName="Reed-woven Heart",classID=12,equipSlot=0,icon=134185,itemID=270901,itemLevel=25,quality=1,title="갈대로 엮은 심장",zone="아이템 도감"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Drape of Recovery",classID=4,equipSlot=16,icon=133758,itemID=272413,itemLevel=65,quality=3,slot="등",title="회복의 외투",zone="등"},
 {altName="Howling Idol",classID=4,equipSlot=28,icon=134912,itemID=272427,itemLevel=65,quality=3,slot="성물",title="울부짖는 우상",zone="성물"},
 {altName="Enraged Idol",classID=4,equipSlot=28,icon=611424,itemID=272428,itemLevel=65,quality=3,slot="성물",title="격노한 우상",zone="성물"},
-{altName="Idol of Synthesis",classID=4,equipSlot=28,icon=132848,itemID=272429,itemLevel=65,quality=3,slot="성물",title="융합의 우상",zone="성물"},
-{altName="Swarming Idol",classID=4,equipSlot=28,icon=463485,itemID=272430,itemLevel=65,quality=3,slot="성물",title="들끓는 우상",zone="성물"},
-{altName="Tidal Totem",classID=4,equipSlot=28,icon=4667424,itemID=272431,itemLevel=65,quality=3,slot="성물",title="해일 토템",zone="성물"},
 })

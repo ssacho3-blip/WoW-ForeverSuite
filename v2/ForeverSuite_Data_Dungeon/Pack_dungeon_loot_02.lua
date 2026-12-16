@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (2/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 2, 12, {
+-- Auto-generated LoadOnDemand shard (2/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 2, 13, {
 {equipSlot=0,itemID=10824,itemLevel=0,quality=1,reqLevel=0,title="적열의 부적",zone="던전 드랍"},
 {altName="Dire Nail",boss="에라니쿠스의 사령",dungeon="가라앉은 사원",equipSlot=16,itemID=10828,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="재앙 손톱",zone="가라앉은 사원 · 에라니쿠스의 사령"},
 {altName="Dragon's Eye",boss="에라니쿠스의 사령",dungeon="가라앉은 사원",equipSlot=2,itemID=10829,itemLevel=0,quality=1,reqLevel=0,slot="목",title="용의 눈",zone="가라앉은 사원 · 에라니쿠스의 사령"},

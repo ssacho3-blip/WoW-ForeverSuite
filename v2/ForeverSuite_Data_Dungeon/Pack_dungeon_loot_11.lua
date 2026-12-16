@@ -1,5 +1,8 @@
--- Auto-generated LoadOnDemand shard (11/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 11, 12, {
+-- Auto-generated LoadOnDemand shard (11/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 11, 13, {
+{equipSlot=6,itemID=246059,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="허리",title="심문관의 장식끈",zone="허리"},
+{equipSlot=5,itemID=246060,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="가슴",title="심문관의 흉갑",zone="가슴"},
+{equipSlot=3,itemID=246061,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="어깨",title="심문관의 견장",zone="어깨"},
 {equipSlot=1,itemID=246062,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="머리",title="심문관의 안면보호대",zone="머리"},
 {boss="바록스 블릭후프",dungeon="검은아귀 요새",equipSlot=0,itemID=249692,itemLevel=1,quality=1,reqLevel=0,title="바록스 블릭후프의 머리카락",zone="검은아귀 요새 · 바록스 블릭후프"},
 {boss="꺾이지 않는 해골주둥이",dungeon="검은아귀 요새",equipSlot=0,itemID=249696,itemLevel=1,quality=1,reqLevel=0,title="굽히지 않는 자의 엄니",zone="검은아귀 요새 · 꺾이지 않는 해골주둥이"},
@@ -124,6 +127,7 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {boss="남작 리븐데어",dungeon="스트라솔름",equipSlot=0,itemID=272024,itemLevel=60,quality=3,reqLevel=0,title="곡물 운송 기록",zone="스트라솔름 · 남작 리븐데어"},
 {boss="바록스 블릭후프",dungeon="검은아귀 요새",equipSlot=0,itemID=272027,itemLevel=60,quality=3,reqLevel=0,title="자비우스의 징표",zone="검은아귀 요새 · 바록스 블릭후프"},
 {boss="나나야",dungeon="구체자의 정원",equipSlot=0,itemID=272028,itemLevel=60,quality=3,reqLevel=0,title="프레이야의 인장",zone="구체자의 정원 · 나나야"},
+{boss="부패의 고대정령",dungeon="하이잘 정상",equipSlot=0,itemID=272403,itemLevel=0,quality=4,reqLevel=0,title="용맹한 자의 허리보호대",zone="하이잘 정상 · 부패의 고대정령"},
 {equipSlot=8,itemID=272453,itemLevel=60,itemType="천",quality=3,reqLevel=55,slot="발",title="최고급 학자 발등싸개",zone="발"},
 {equipSlot=10,itemID=272455,itemLevel=60,itemType="천",quality=3,reqLevel=55,slot="손",title="최고급 학자 장갑",zone="손"},
 {equipSlot=1,itemID=272457,itemLevel=60,itemType="천",quality=3,reqLevel=55,slot="머리",title="최고급 학자 두건",zone="머리"},
@@ -399,7 +403,11 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {altName="Blueprint: Toxin Study",boss="사령관 스프링베일",dungeon="그림자송곳니 성채",equipSlot=0,itemID=273105,itemLevel=25,quality=2,reqLevel=0,title="도면: 독소 연구대",zone="그림자송곳니 성채 · 사령관 스프링베일"},
 {altName="Blueprint: Greenhouse",boss="그늘이빨",dungeon="저습지 발굴 현장",equipSlot=0,itemID=273106,itemLevel=25,quality=2,reqLevel=0,title="도면: 온실",zone="저습지 발굴 현장 · 그늘이빨"},
 {altName="Blueprint: Trapper's Workbench",boss="사냥개조련사 록시",dungeon="붉은십자군 수도원",equipSlot=0,itemID=273109,itemLevel=60,quality=2,reqLevel=0,title="도면: 덫사냥꾼의 작업대",zone="붉은십자군 수도원 · 사냥개조련사 록시"},
+{altName="Blueprint: Anarchist's Workbench",boss="에즈라 그림",dungeon="스트라솔름",equipSlot=0,itemID=273117,itemLevel=60,itemType="제조법",quality=2,reqLevel=0,title="도면: 무정부주의자의 작업대",zone="스트라솔름 · 에즈라 그림"},
+{altName="Blueprint: Loom",boss="남작부인 아나스타리",dungeon="스트라솔름",equipSlot=0,itemID=273124,itemLevel=60,itemType="제조법",quality=2,reqLevel=0,title="도면: 베틀",zone="스트라솔름 · 남작부인 아나스타리"},
 {boss="나나야",dungeon="구체자의 정원",equipSlot=0,itemID=273128,itemLevel=60,quality=2,reqLevel=0,title="창조자의 불꽃",zone="구체자의 정원 · 나나야"},
+{altName="Essence of Anarchy",boss="에즈라 그림",dungeon="스트라솔름",equipSlot=0,itemID=273129,itemLevel=60,itemType="기타",quality=2,reqLevel=0,title="무질서의 정수",zone="스트라솔름 · 에즈라 그림"},
+{altName="Bottled Screams",boss="남작부인 아나스타리",dungeon="스트라솔름",equipSlot=0,itemID=273131,itemLevel=60,itemType="기타",quality=2,reqLevel=0,title="병에 담긴 비명",zone="스트라솔름 · 남작부인 아나스타리"},
 {altName="Skum's Bucket",boss="스컴",dungeon="통곡의 동굴",equipSlot=17,itemID=273137,itemLevel=22,itemType="보조장비",quality=3,reqLevel=17,slot="보조장비",title="스컴의 양동이",zone="통곡의 동굴 · 스컴"},
 {altName="Blueprint: Fishing Rack",boss="겔리하스트",dungeon="검은심연 나락",equipSlot=0,itemID=273141,itemLevel=25,quality=2,reqLevel=0,title="도면: 낚시 선반",zone="검은심연 나락 · 겔리하스트"},
 {altName="Ogre Loincloth",boss="라크조르",dungeon="폐광",equipSlot=7,itemID=273289,itemLevel=22,itemType="천",quality=3,reqLevel=17,slot="다리",title="오우거 헝겊",zone="폐광 · 라크조르"},
@@ -442,12 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=8,itemID=273379,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="발",title="최고급 꿈결가죽 발등싸개",zone="발"},
 {equipSlot=5,itemID=273380,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="가슴",title="최고급 꿈결가죽 튜닉",zone="가슴"},
 {equipSlot=10,itemID=273382,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="손",title="최고급 고룡가죽 건틀릿",zone="손"},
-{equipSlot=8,itemID=273383,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="발",title="최고급 고룡가죽 발보호대",zone="발"},
-{equipSlot=5,itemID=273384,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="가슴",title="최고급 고룡가죽 흉갑",zone="가슴"},
-{equipSlot=7,itemID=273385,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="다리",title="최고급 고룡가죽 다리보호구",zone="다리"},
-{equipSlot=1,itemID=273386,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="머리",title="최고급 고룡가죽 머리보호구",zone="머리"},
-{equipSlot=3,itemID=273387,itemLevel=60,itemType="가죽",quality=3,reqLevel=55,slot="어깨",title="최고급 고룡가죽 어깨보호구",zone="어깨"},
-{equipSlot=10,itemID=273391,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="손",title="최고급 부사령관의 달빛가죽 건틀릿",zone="손"},
-{equipSlot=3,itemID=273392,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="어깨",title="최고급 작전사령관의 달빛가죽 어깨덮개",zone="어깨"},
-{equipSlot=7,itemID=273393,itemLevel=65,itemType="가죽",quality=4,reqLevel=60,slot="다리",title="최고급 작전사령관의 달빛가죽 다리보호대",zone="다리"},
 })

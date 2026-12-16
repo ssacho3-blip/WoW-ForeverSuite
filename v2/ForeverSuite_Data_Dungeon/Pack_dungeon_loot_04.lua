@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (4/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 4, 12, {
+-- Auto-generated LoadOnDemand shard (4/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 4, 13, {
 {altName="Chestplate of Tranquility",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=5,itemID=18373,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="평온의 흉갑",zone="혈투의 전장 · 왕자 토르텔드린"},
 {altName="Flamescarred Shoulders",boss="마술사 칼렌드리스",dungeon="혈투의 전장",equipSlot=3,itemID=18374,itemLevel=0,quality=1,reqLevel=0,slot="어깨",title="화염에 그을린 어깨보호대",zone="혈투의 전장 · 마술사 칼렌드리스"},
 {altName="Bracers of the Eclipse",boss="왕자 토르텔드린",dungeon="혈투의 전장",equipSlot=9,itemID=18375,itemLevel=0,quality=1,reqLevel=0,slot="손목",title="쇠퇴의 팔보호구",zone="혈투의 전장 · 왕자 토르텔드린"},

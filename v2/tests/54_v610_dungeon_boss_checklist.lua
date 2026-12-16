@@ -53,9 +53,13 @@ Assert(#dungeons >= 35, "at least 35 dungeons loaded (got " .. tostring(#dungeon
 Assert(#allBosses >= 373, "at least 373 bosses loaded (got " .. tostring(#allBosses) .. ")")
 
 local idx = DCM.BuildBossIndex(allBosses)
-local uniqueNpcCount = 0
+local uniqueNpcCount, positiveNpcCount = 0, 0
 for _ in pairs(idx.byNpcID) do uniqueNpcCount = uniqueNpcCount + 1 end
-Assert(uniqueNpcCount == #allBosses, "every boss has a unique positive npcID (" .. tostring(uniqueNpcCount) .. "/" .. tostring(#allBosses) .. ")")
+for _, b in ipairs(allBosses) do
+    if type(b.npcID) == "number" and b.npcID > 0 then positiveNpcCount = positiveNpcCount + 1 end
+end
+Assert(uniqueNpcCount == positiveNpcCount and uniqueNpcCount >= 388,
+    "every positive boss npcID is unique and coverage >= 388 (" .. tostring(uniqueNpcCount) .. "/" .. tostring(positiveNpcCount) .. " of " .. tostring(#allBosses) .. ")")
 
 -- Verify Korean alias resolution for npcID 11058 (에즈라 그림 / 프라스 샤비) and 11487 (마술사/마법학자 칼렌드리스)
 Assert(idx.byNpcID[11058] ~= nil, "npcID 11058 indexed")

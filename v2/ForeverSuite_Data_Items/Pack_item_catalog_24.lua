@@ -221,7 +221,7 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Argent Shoulders",classID=4,equipSlot=3,icon=135044,itemID=19059,itemLevel=61,quality=3,slot="어깨",title="은빛 여명회 어깨보호구",zone="어깨"},
 {altName="Warsong Gulch Enriched Ration",classID=0,equipSlot=0,icon=133989,itemID=19060,itemLevel=55,quality=1,title="전쟁노래 협곡 비상 휴대식량",zone="아이템 도감"},
 {altName="Warsong Gulch Iron Ration",classID=0,equipSlot=0,icon=133950,itemID=19061,itemLevel=45,quality=1,title="전쟁노래 협곡 전투 휴대식량",zone="아이템 도감"},
-{altName="Warsong Gulch Field Ration",classID=0,equipSlot=0,icon=133951,itemID=19062,itemLevel=35,quality=1,title="전쟁노래 협곡 야전 휴대식량",zone="reputation · Horde"},
+{altName="Warsong Gulch Field Ration",classID=0,equipSlot=0,icon=133951,itemID=19062,itemLevel=35,quality=1,title="전쟁노래 협곡 야전 휴대식량",zone="reputation · Alliance"},
 {altName="Shackle Key",classID=12,equipSlot=0,icon=134247,itemID=19064,itemLevel=1,quality=1,title="족쇄 열쇠",zone="아이템 도감"},
 {altName="Emerald Circle",classID=4,equipSlot=11,icon=133379,itemID=19065,itemLevel=59,quality=3,slot="손가락",title="에메랄드 고리",zone="손가락"},
 {altName="Warsong Gulch Runecloth Bandage",classID=0,equipSlot=0,icon=133682,itemID=19066,itemLevel=55,quality=1,title="전쟁노래 협곡 룬매듭 붕대",zone="아이템 도감"},

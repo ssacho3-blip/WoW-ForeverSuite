@@ -133,7 +133,7 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Horde",level=10,mapID=1412,minLevel=10,npc="멀른 어스퓨리",prereqID=0,questID=94911,title="자연의 아이",x=0.3342,y=0.2259},
 {faction="Horde",level=13,mapID=1412,minLevel=7,npc="알라나 스톰워커",prereqID=0,questID=95350,title="아제로스에 오신 걸 환영합니다",x=0.3337,y=0.2257},
 {faction="Horde",level=4,mapID=1412,minLevel=1,npc="예언자 그레이텅",prereqID=755,questID=95805,title="안쉬와 무샤의 은총",x=0.4254,y=0.9013},
-{faction="Horde",level=60,mapID=1412,minLevel=55,npc="Mayena Earthseeker",prereqID=0,questID=95928,x=0.3491,y=0.2205},
+{faction="Horde",level=60,mapID=1412,minLevel=55,npc="마예나 어스시커",prereqID=0,questID=95928,x=0.3491,y=0.2205},
 {faction="Horde",level=5,mapID=1412,minLevel=4,npc="요 샤프메인",prereqID=757,questID=96130,title="차쿠야크",x=0.4693,y=0.5965},
 {faction="Horde",level=29,mapID=1412,minLevel=23,npc="마주콘",prereqID=0,questID=96241,title="독 얘기 좀 하세, 친구",x=0.3250,y=0.2066},
 {faction="Horde",level=29,mapID=1412,minLevel=23,npc="멀른 어스퓨리",prereqID=0,questID=96259,title="망자를 수호하라",x=0.3342,y=0.2259},
@@ -293,6 +293,7 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Horde",level=60,mapID=1413,minLevel=60,npc="호드 전쟁인도자",prereqID=0,questID=8439,title="아라시 분지 정복",x=0.4671,y=0.0868},
 {faction="Both",level=20,mapID=1413,minLevel=1,npc="신비한 체계 설명서",prereqID=0,questID=78145,title="신비한 체계 설명서",x=0.5630,y=0.0880},
 {faction="Both",level=20,mapID=1413,minLevel=1,npc="박스탄: 파괴 마법에 관하여",prereqID=0,questID=79097,title="박스탄: 파괴 마법에 관하여",x=0.6270,y=0.3630},
+{faction="Both",level=20,mapID=1413,minLevel=15,npc="현상수배!",prereqID=0,questID=92706,title="현상 수배: 브루즈",x=0.6259,y=0.3747},
 {faction="Horde",level=18,mapID=1413,minLevel=14,npc="브랑 와일드고어",prereqID=0,questID=95494,title="상처 입은 자존심과 사자 가죽",x=0.4380,y=0.1221},
 {faction="Horde",level=18,mapID=1413,minLevel=14,npc="브랑 와일드고어",prereqID=0,questID=95495,title="은둔자 무두장이",x=0.4380,y=0.1221},
 {faction="Horde",level=18,mapID=1413,minLevel=14,npc="브랑 와일드고어",prereqID=0,questID=95507,title="브랑의 사냥감",x=0.4380,y=0.1221},
@@ -449,5 +450,4 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Both",level=42,mapID=1418,minLevel=35,npc="로트윌 베리아투스",prereqID=711,questID=712,title="바위의 정령 연구",x=0.2595,y=0.4487},
 {faction="Both",level=37,mapID=1418,minLevel=35,npc="로트윌 베리아투스",prereqID=0,questID=713,title="최고의 냉각제",x=0.2595,y=0.4487},
 {faction="Both",level=37,mapID=1418,minLevel=35,npc="로트윌 베리아투스",prereqID=713,questID=714,title="태엽...장치?",x=0.2595,y=0.4487},
-{faction="Both",level=42,mapID=1418,minLevel=35,npc="루시앙 토셀렌치",prereqID=712,questID=716,title="돌로 만든 보호구",x=0.2582,y=0.4424},
 })

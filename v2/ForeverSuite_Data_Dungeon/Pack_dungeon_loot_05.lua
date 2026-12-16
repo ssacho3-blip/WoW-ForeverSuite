@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (5/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 5, 12, {
+-- Auto-generated LoadOnDemand shard (5/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 5, 13, {
 {altName="Pitchfork of Madness",boss="레나타키",dungeon="줄구룹",equipSlot=16,itemID=19963,itemLevel=0,quality=1,reqLevel=0,slot="양손 장비",title="광기의 쇠스랑",zone="줄구룹 · 레나타키"},
 {altName="Renataki's Soul Conduit",boss="레나타키",dungeon="줄구룹",equipSlot=16,itemID=19964,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="레나타키의 영혼의 쐐기",zone="줄구룹 · 레나타키"},
 {altName="Wushoolay's Poker",boss="우슐레이",dungeon="줄구룹",equipSlot=16,itemID=19965,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="우슐레이의 비수",zone="줄구룹 · 우슐레이"},

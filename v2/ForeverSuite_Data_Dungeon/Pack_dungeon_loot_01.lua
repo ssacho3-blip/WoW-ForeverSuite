@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (1/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 1, 12, {
+-- Auto-generated LoadOnDemand shard (1/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 1, 13, {
 {equipSlot=0,itemID=730,itemLevel=11,itemType="재료",quality=1,reqLevel=0,title="멀록 눈알",zone="재료"},
 {altName="Vendetta",equipSlot=16,itemID=776,itemLevel=31,itemType="단검",quality=3,reqLevel=26,slot="한손 장비",title="복수의 단검",zone="한손 장비"},
 {altName="Runed Ring",equipSlot=11,itemID=862,itemLevel=0,quality=1,reqLevel=0,slot="손가락",title="룬문자 반지",zone="손가락"},

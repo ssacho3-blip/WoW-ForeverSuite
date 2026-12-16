@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (42/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 42, 51, {
+{altName="Radiant Handwraps",classID=4,equipSlot=10,icon=0,itemID=254031,itemLevel=40,quality=3,slot="손",title="찬란하게 빛나는 손등싸개",zone="손"},
+{altName="Pattern: Radiant Handwraps",classID=9,equipSlot=0,icon=134939,itemID=254032,itemLevel=40,quality=3,title="도안: 찬란하게 빛나는 손등싸개",zone="merchant · Neutral"},
+{altName="Earthen Silk Shoulders",classID=4,equipSlot=3,icon=0,itemID=254033,itemLevel=41,quality=2,slot="어깨",title="대지의 비단 어깨보호구",zone="어깨"},
 {altName="Pattern: Earthen Silk Shoulders",classID=9,equipSlot=0,icon=134939,itemID=254034,itemLevel=41,quality=2,title="도안: 대지의 비단 어깨보호구",zone="아이템 도감"},
 {altName="Mageweave Reagent Bag",classID=1,equipSlot=18,icon=133622,itemID=254035,itemLevel=35,quality=1,slot="가방",title="마법매듭 재료 가방",zone="가방"},
 {altName="Pattern: Mageweave Reagent Bag",classID=9,equipSlot=0,icon=134939,itemID=254036,itemLevel=40,quality=2,title="도안: 마법매듭 재료 가방",zone="merchant · Neutral"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Deadwood Tribal Beads",classID=12,equipSlot=0,icon=237185,itemID=263439,itemLevel=1,quality=1,title="마른가지 부족 구슬",zone="아이템 도감"},
 {altName="Shadowsong Family Signet",classID=12,equipSlot=0,icon=4638422,itemID=263491,itemLevel=1,quality=1,title="섀도송 가문 인장",zone="아이템 도감"},
 {altName="Hippogryph Down",classID=12,equipSlot=0,icon=2103806,itemID=263493,itemLevel=1,quality=1,title="히포그리프 솜털",zone="아이템 도감"},
-{altName="Skywall Souffle",classID=0,equipSlot=0,icon=651570,itemID=263509,itemLevel=15,quality=1,title="하늘담 수플레",zone="아이템 도감"},
-{altName="Recipe: Skywall Souffle",classID=9,equipSlot=0,icon=134939,itemID=263511,itemLevel=15,quality=1,title="조리법: 하늘담 수플레",zone="아이템 도감"},
-{altName="Pincer Bites",classID=0,equipSlot=0,icon=1508493,itemID=263512,itemLevel=15,quality=1,title="집게 한입요리",zone="아이템 도감"},
 })

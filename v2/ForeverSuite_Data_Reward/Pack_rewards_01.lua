@@ -88,8 +88,8 @@ ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전�
 {availability="client-requirement",itemID=275983,itemLevel=65,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=4,team="Neutral",title="경계하는 감시자의 인장",zone="reputation · Neutral"},
 {altName="Raider Gauntlets",availability="vendor-confirmed",itemID=272095,itemLevel=65,mode="reputation",note="검은창 공격대 평판 · 확고한 동맹 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=4,team="Horde",title="공격대원 건틀릿",zone="reputation · Horde"},
 {altName="Raider Gauntlets",availability="vendor-confirmed",itemID=272096,itemLevel=55,mode="reputation",note="검은창 공격대 평판 · 확고한 동맹 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=4,team="Horde",title="공격대원 건틀릿",zone="reputation · Horde"},
-{availability="vendor-confirmed",itemID=270888,itemLevel=1,mode="reputation",note="아제로스 상업 관리국 상점 공개 관측",quality=3,team="Alliance",title="광고 면허 접수",zone="reputation · Alliance"},
 {availability="vendor-confirmed",itemID=270888,itemLevel=1,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Alliance",title="광고 면허 접수",zone="merchant · Alliance"},
+{availability="vendor-confirmed",itemID=270888,itemLevel=1,mode="reputation",note="아제로스 상업 관리국 상점 공개 관측",quality=3,team="Alliance",title="광고 면허 접수",zone="reputation · Alliance"},
 {availability="client-requirement",itemID=274741,itemLevel=25,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=2,team="Neutral",title="구겨진 킬트",zone="reputation · Neutral"},
 {availability="client-requirement",itemID=275971,itemLevel=63,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=3,team="Neutral",title="굳건한 감시자의 인장",zone="reputation · Neutral"},
 {availability="client-requirement",itemID=275975,itemLevel=68,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=3,team="Neutral",title="굳건한 감시자의 인장",zone="reputation · Neutral"},
@@ -102,6 +102,7 @@ ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전�
 {altName="Outrunner's Bow",availability="vendor-confirmed",itemID=20438,itemLevel=23,mode="reputation",note="상인 · 일리야나 문블레이즈 · 은빛날개 파수대 매우 우호적 · 공개 판매 목록; 현재 구매 비용은 상점에서 확인",quality=3,team="Alliance",title="길잡이의 활",zone="reputation · Alliance"},
 {availability="client-requirement",itemID=274379,itemLevel=1,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=2,team="Neutral",title="깨어나는 씨앗 깍지",zone="reputation · Neutral"},
 {availability="client-requirement",itemID=21326,itemLevel=62,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=4,team="Neutral",title="나무구렁 수호자",zone="reputation · Neutral"},
+{altName="Barkskin Satchel",availability="vendor-confirmed",costText="마른가지 부족 구슬 15개",itemID=262801,itemLevel=60,mapID=2482,mode="reputation",note="18칸 고유 가방 · 나무껍질 땅굴 우호적",quality=2,team="Neutral",title="나무껍질 가방",x=0.2108,y=0.7851,zone="reputation · Neutral"},
 {availability="client-requirement",itemID=274761,itemLevel=55,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=3,team="Neutral",title="낙하산 사제 호출기",zone="reputation · Neutral"},
 {availability="client-requirement",itemID=276204,itemLevel=45,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=3,team="Neutral",title="난타의 쓰레기",zone="reputation · Neutral"},
 {availability="client-requirement",itemID=274758,itemLevel=55,mode="reputation",note="현재 클라이언트 요구조건 · 상점 판매 여부와 구매 비용은 확인이 필요합니다.",quality=2,team="Neutral",title="냉철 보호대",zone="reputation · Neutral"},
@@ -449,5 +450,4 @@ ForeverSuite_RegisterPack("rewards", 2, { title = "포에버 보상·상인 전�
 {altName="Pattern: Wisdom's Leather Hood",availability="vendor-confirmed",itemID=252803,itemLevel=25,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Neutral",title="도안: 지혜의 가죽 두건",zone="merchant · Neutral"},
 {altName="Pattern: Wisdom's Leather Gloves",availability="vendor-confirmed",itemID=252782,itemLevel=20,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Neutral",title="도안: 지혜의 가죽 장갑",zone="merchant · Neutral"},
 {altName="Pattern: Wisdom's Leather Boots",availability="vendor-confirmed",itemID=252791,itemLevel=22,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Neutral",title="도안: 지혜의 가죽 장화",zone="merchant · Neutral"},
-{altName="Pattern: Wisdom's Leather Tunic",availability="vendor-confirmed",itemID=252810,itemLevel=27,mode="merchant",note="공개 베타 상인 관측 가격 · 현재 재고와 조건은 상점에서 확인",quality=3,team="Neutral",title="도안: 지혜의 가죽 튜닉",zone="merchant · Neutral"},
 })

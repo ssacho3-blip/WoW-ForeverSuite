@@ -1,5 +1,8 @@
--- Auto-generated LoadOnDemand shard (10/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 10, 12, {
+-- Auto-generated LoadOnDemand shard (10/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 10, 13, {
+{equipSlot=7,itemID=233719,itemLevel=81,itemType="가죽",quality=4,reqLevel=60,slot="다리",title="태초의 짧은바지",zone="다리"},
+{equipSlot=5,itemID=233720,itemLevel=88,itemType="가죽",quality=4,reqLevel=60,slot="가슴",title="태초의 가슴보호대",zone="가슴"},
+{equipSlot=8,itemID=233721,itemLevel=78,itemType="가죽",quality=4,reqLevel=60,slot="발",title="태초의 경갑",zone="발"},
 {equipSlot=3,itemID=233722,itemLevel=78,itemType="가죽",quality=4,reqLevel=60,slot="어깨",title="태초의 견갑",zone="어깨"},
 {equipSlot=1,itemID=233723,itemLevel=81,itemType="가죽",quality=4,reqLevel=60,slot="머리",title="태초의 가면",zone="머리"},
 {equipSlot=17,itemID=235893,itemLevel=83,quality=4,reqLevel=60,slot="보조장비",title="어둠결속 고서",zone="보조장비"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {equipSlot=9,itemID=246056,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="손목",title="심문관의 손목보호대",zone="손목"},
 {equipSlot=8,itemID=246057,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="발",title="심문관의 디딤장화",zone="발"},
 {equipSlot=7,itemID=246058,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="다리",title="심문관의 판금 바지",zone="다리"},
-{equipSlot=6,itemID=246059,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="허리",title="심문관의 장식끈",zone="허리"},
-{equipSlot=5,itemID=246060,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="가슴",title="심문관의 흉갑",zone="가슴"},
-{equipSlot=3,itemID=246061,itemLevel=98,itemType="판금",quality=4,reqLevel=60,slot="어깨",title="심문관의 견장",zone="어깨"},
 })

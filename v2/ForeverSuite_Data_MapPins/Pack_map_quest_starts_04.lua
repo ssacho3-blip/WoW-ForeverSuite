@@ -1,5 +1,6 @@
 -- Auto-generated LoadOnDemand shard (4/9) by fsx data compile-gj
 ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 퀘스트 시작 핀", category = "map", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 4, 9, {
+{faction="Horde",level=42,mapID=1431,minLevel=37,npc="연금술사 파우스틴",prereqID=1383,questID=1388,title="진실의 물약",x=0.8745,y=0.3525},
 {faction="Horde",level=42,mapID=1431,minLevel=37,npc="죽음추적자 즈레더스",prereqID=1388,questID=1391,title="진실의 물약",x=0.8781,y=0.3563},
 {faction="Alliance",level=45,mapID=1431,minLevel=40,npc="순찰대장 소리갈",prereqID=0,questID=1395,title="네더가드 요새 보급품",x=0.7578,y=0.4616},
 {faction="Both",level=20,mapID=1431,minLevel=1,npc="범죄에 맞서는 해부학",prereqID=0,questID=78147,title="범죄에 맞서는 해부학",x=0.1670,y=0.2840},
@@ -342,8 +343,8 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Alliance",level=14,mapID=1436,minLevel=8,npc="정찰대장 다누빈",prereqID=0,questID=102,title="서부 몰락지대 순찰",x=0.5642,y=0.4762},
 {faction="Both",level=16,mapID=1436,minLevel=10,npc="선장 그레이슨",prereqID=0,questID=103,title="불꽃을 지키는 자",x=0.3001,y=0.8602},
 {faction="Both",level=20,mapID=1436,minLevel=15,npc="선장 그레이슨",prereqID=0,questID=104,title="해안의 위협",x=0.3001,y=0.8602},
-{faction="Alliance",level=10,mapID=1436,minLevel=9,npc="농부 살딘",prereqID=0,questID=109,title="그라이언 스타우트맨틀에게 보고",x=0.5604,y=0.3123},
 {faction="Alliance",level=10,mapID=1436,minLevel=9,npc="농부 펄브로우",prereqID=0,questID=109,title="그라이언 스타우트맨틀에게 보고",x=0.5995,y=0.1936},
+{faction="Alliance",level=10,mapID=1436,minLevel=9,npc="농부 살딘",prereqID=0,questID=109,title="그라이언 스타우트맨틀에게 보고",x=0.5604,y=0.3123},
 {faction="Alliance",level=18,mapID=1436,minLevel=14,npc="그라이언 스타우트맨틀",prereqID=132,questID=135,title="데피아즈단",x=0.5633,y=0.4752},
 {faction="Alliance",level=18,mapID=1436,minLevel=14,npc="그라이언 스타우트맨틀",prereqID=141,questID=142,title="데피아즈단",x=0.5633,y=0.4752},
 {faction="Alliance",level=14,mapID=1436,minLevel=14,npc="그라이언 스타우트맨틀",prereqID=143,questID=144,title="서부 몰락지대로의 전갈",x=0.5633,y=0.4752},
@@ -449,5 +450,4 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Alliance",level=32,mapID=1437,minLevel=24,npc="발굴조사단장 웰가르",prereqID=98216,questID=98310,title="미래를 엿보다",x=0.3881,y=0.5239},
 {faction="Alliance",level=32,mapID=1437,minLevel=24,npc="발굴조사단장 웰가르",prereqID=98310,questID=98313,title="후속 연구를 위하여",x=0.3881,y=0.5239},
 {faction="Alliance",level=28,mapID=1437,minLevel=24,npc="제임스 할로란",prereqID=484,questID=98815,title="고원 가죽",x=0.0855,y=0.5574},
-{faction="Alliance",level=31,mapID=1437,minLevel=24,npc="발굴조사단장 웰가르",prereqID=95810,questID=98824,title="태고의 분광경",x=0.3881,y=0.5239},
 })

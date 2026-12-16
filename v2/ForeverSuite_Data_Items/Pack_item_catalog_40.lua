@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (40/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 40, 51, {
+{altName="Crusader's Silvered Chain Shirt",classID=4,equipSlot=5,icon=0,itemID=250522,itemLevel=27,quality=3,slot="가슴",title="성전사의 은도금 사슬 셔츠",zone="가슴"},
+{altName="Veteran's Silvered Chain Leggings",classID=4,equipSlot=7,icon=0,itemID=250523,itemLevel=30,quality=3,slot="다리",title="역전용사의 은도금 사슬 다리보호구",zone="다리"},
+{altName="Guard's Silvered Chain Leggings",classID=4,equipSlot=7,icon=0,itemID=250524,itemLevel=30,quality=3,slot="다리",title="경비병의 은도금 사슬 다리보호구",zone="다리"},
 {altName="Protector's Silvered Chain Leggings",classID=4,equipSlot=7,icon=0,itemID=250525,itemLevel=30,quality=3,slot="다리",title="수호자의 은도금 사슬 다리보호구",zone="다리"},
 {altName="Acolyte's Silvered Chain Leggings",classID=4,equipSlot=7,icon=0,itemID=250526,itemLevel=30,quality=3,slot="다리",title="수행사제의 은도금 사슬 다리보호구",zone="다리"},
 {altName="Crusader's Silvered Chain Leggings",classID=4,equipSlot=7,icon=0,itemID=250527,itemLevel=30,quality=3,slot="다리",title="성전사의 은도금 사슬 다리보호구",zone="다리"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Trapper's Leather Tunic",classID=4,equipSlot=5,icon=0,itemID=252509,itemLevel=27,quality=3,slot="가슴",title="덫사냥꾼의 가죽 튜닉",zone="가슴"},
 {altName="Stormrider's Leather Tunic",classID=4,equipSlot=5,icon=0,itemID=252510,itemLevel=27,quality=3,slot="가슴",title="폭풍기수의 가죽 튜닉",zone="가슴"},
 {altName="Wisdom's Leather Tunic",classID=4,equipSlot=5,icon=0,itemID=252511,itemLevel=27,quality=3,slot="가슴",title="지혜의 가죽 튜닉",zone="가슴"},
-{altName="Brawler's Leather Helm",classID=4,equipSlot=1,icon=0,itemID=252512,itemLevel=30,quality=3,slot="머리",title="싸움꾼의 가죽 투구",zone="머리"},
-{altName="Trapper's Leather Helm",classID=4,equipSlot=1,icon=0,itemID=252513,itemLevel=30,quality=3,slot="머리",title="덫사냥꾼의 가죽 투구",zone="머리"},
-{altName="Stormrider's Leather Helm",classID=4,equipSlot=1,icon=0,itemID=252514,itemLevel=30,quality=3,slot="머리",title="폭풍기수의 가죽 투구",zone="머리"},
 })

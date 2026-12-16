@@ -2,14 +2,14 @@
 -- Responsibility: v6 Static LoD Data Pack Manifest (interface version, build, TTL, and full pack registry).
 --                 Auto-synced by fsx data compile-gj.
 _G.ForeverSuiteData = _G.ForeverSuiteData or { epoch = 0, packs = {} }
-_G.ForeverSuiteData.version = "7.0.0"
+_G.ForeverSuiteData.version = "7.1.1"
 
 _G.ForeverSuiteData.manifest = {
 schema = 6,
 builtForInterface = 16001,
 builtForBuild = "71139",
-upstreamSource = "GodJohnson-6.12",
-generatedEpoch = 1797093268,
+upstreamSource = "GodJohnson-6.155",
+generatedEpoch = 1797385815,
 ttlDays = 365,
 packs = {
         atlas_npcs = { shards = 2, ttlDays = 365 },
@@ -21,17 +21,13 @@ packs = {
         completed_quest_items = { shards = 4, ttlDays = 365 },
         dungeon_bosses = { shards = 1, ttlDays = 365 },
         dungeon_entrances = { shards = 1, ttlDays = 365 },
-        dungeon_loot = { shards = 12, ttlDays = 365 },
+        dungeon_loot = { shards = 13, ttlDays = 365 },
         dungeon_map_meta = { shards = 1, ttlDays = 365 },
         dungeon_portraits = { shards = 1, ttlDays = 365 },
         dungeon_quest_rewards = { shards = 1, ttlDays = 365 },
         dungeon_quests = { shards = 2, ttlDays = 365 },
         dungeon_steps = { shards = 3, ttlDays = 365 },
         dungeons = { shards = 1, ttlDays = 365 },
-        raid_t1_bosses = { shards = 1, ttlDays = 365 },
-        raid_t1_dungeons = { shards = 1, ttlDays = 365 },
-        raid_t1_entrances = { shards = 1, ttlDays = 365 },
-        raid_t1_overrides = { shards = 1, ttlDays = 365 },
         fishing = { shards = 1, ttlDays = 365 },
         game_presets = { shards = 1, ttlDays = 365 },
         gather_heatmap = { shards = 3, ttlDays = 365 },
@@ -53,6 +49,10 @@ packs = {
         quest_routes = { shards = 3, ttlDays = 365 },
         quest_starters = { shards = 1, ttlDays = 365 },
         quest_tips = { shards = 1, ttlDays = 365 },
+        raid_t1_bosses = { shards = 1, ttlDays = 365 },
+        raid_t1_dungeons = { shards = 1, ttlDays = 365 },
+        raid_t1_entrances = { shards = 1, ttlDays = 365 },
+        raid_t1_overrides = { shards = 1, ttlDays = 365 },
         rewards = { shards = 4, ttlDays = 365 },
         special_guides = { shards = 1, ttlDays = 365 },
         training_prices = { shards = 4, ttlDays = 365 },

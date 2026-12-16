@@ -1,5 +1,7 @@
 -- Auto-generated LoadOnDemand shard (7/9) by fsx data compile-gj
 ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 퀘스트 시작 핀", category = "map", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 7, 9, {
+{faction="Alliance",level=31,mapID=1453,minLevel=28,npc="엘링 트리아스",prereqID=1245,questID=1246,title="실종된 사신",x=0.6603,y=0.7410},
+{faction="Alliance",level=31,mapID=1453,minLevel=28,npc="다셸 스톤피스트",prereqID=1447,questID=1247,title="실종된 사신",x=0.7426,y=0.5917},
 {faction="Alliance",level=33,mapID=1453,minLevel=28,npc="엘링 트리아스",prereqID=1247,questID=1248,title="실종된 사신",x=0.6603,y=0.7410},
 {faction="Alliance",level=38,mapID=1453,minLevel=33,npc="앵거스 스턴",prereqID=0,questID=1260,title="모건 스턴",x=0.5179,y=0.9364},
 {faction="Alliance",level=37,mapID=1453,minLevel=30,npc="앵거스 스턴",prereqID=1222,questID=1271,title="고독한 은둔자 선술집에서의 잔치",x=0.5179,y=0.9364},
@@ -280,8 +282,8 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=0,questID=8918,title="진지한 제안",x=0.3495,y=0.3829},
 {faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=0,questID=8919,title="진지한 제안",x=0.3495,y=0.3829},
 {faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=0,questID=8920,title="진지한 제안",x=0.3495,y=0.3829},
-{faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=0,questID=8923,title="초자연적 장치",x=0.3496,y=0.3826},
 {faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=0,questID=8923,title="초자연적 장치",x=0.3495,y=0.3829},
+{faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=0,questID=8923,title="초자연적 장치",x=0.3496,y=0.3826},
 {faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=8978,questID=8927,title="정당한 보상",x=0.3495,y=0.3829},
 {faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=0,questID=8930,title="안시온을 찾아서",x=0.3495,y=0.3829},
 {faction="Horde",level=60,mapID=1454,minLevel=58,npc="모크바르",prereqID=8978,questID=8938,title="정당한 보상",x=0.3495,y=0.3829},
@@ -448,6 +450,4 @@ ForeverSuite_RegisterPack("map_quest_starts", 2, { title = "월드맵 미수락 
 {faction="Alliance",level=60,mapID=1455,minLevel=58,npc="델리아나",prereqID=8977,questID=8934,title="정당한 보상",x=0.4353,y=0.5264},
 {faction="Alliance",level=60,mapID=1455,minLevel=58,npc="델리아나",prereqID=8977,questID=8935,title="정당한 보상",x=0.4353,y=0.5264},
 {faction="Alliance",level=60,mapID=1455,minLevel=58,npc="델리아나",prereqID=8977,questID=8936,title="정당한 보상",x=0.4353,y=0.5264},
-{faction="Alliance",level=60,mapID=1455,minLevel=58,npc="델리아나",prereqID=8977,questID=8937,title="정당한 보상",x=0.4353,y=0.5264},
-{faction="Alliance",level=60,mapID=1455,minLevel=58,npc="델리아나",prereqID=0,questID=8960,title="보들리의 불행한 운명",x=0.4353,y=0.5264},
 })

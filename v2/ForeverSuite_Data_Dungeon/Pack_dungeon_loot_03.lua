@@ -1,5 +1,5 @@
--- Auto-generated LoadOnDemand shard (3/12) by fsx data compile-gj
-ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 3, 12, {
+-- Auto-generated LoadOnDemand shard (3/13) by fsx data compile-gj
+ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 전체", category = "dungeon", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 3, 13, {
 {altName="Deathbone Chestplate",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=5,itemID=14624,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="죽음의 뼈흉갑",zone="스칼로맨스 · 조교 말리시아"},
 {altName="Necropile Robe",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=5,itemID=14626,itemLevel=0,quality=1,reqLevel=0,slot="가슴",title="시체더미 로브",zone="스칼로맨스 · 조교 말리시아"},
 {altName="Necropile Cuffs",boss="조교 말리시아",dungeon="스칼로맨스",equipSlot=9,itemID=14629,itemLevel=0,quality=1,reqLevel=0,slot="손목",title="시체더미 소매장식",zone="스칼로맨스 · 조교 말리시아"},
@@ -376,9 +376,9 @@ ForeverSuite_RegisterPack("dungeon_loot", 2, { title = "던전 드랍 아이템 
 {altName="Dragonrider Boots",boss="대족장 렌드 블랙핸드",dungeon="검은바위 첨탑",equipSlot=8,itemID=18102,itemLevel=0,quality=1,reqLevel=0,slot="발",title="용기사 장화",zone="검은바위 첨탑 · 대족장 렌드 블랙핸드"},
 {altName="Band of Rumination",boss="대족장 렌드 블랙핸드",dungeon="검은바위 첨탑",equipSlot=11,itemID=18103,itemLevel=0,quality=1,reqLevel=0,slot="손가락",title="묵상의 고리",zone="검은바위 첨탑 · 대족장 렌드 블랙핸드"},
 {altName="Feralsurge Girdle",boss="대족장 렌드 블랙핸드",dungeon="검은바위 첨탑",equipSlot=6,itemID=18104,itemLevel=0,quality=1,reqLevel=0,slot="허리",title="성난굽이 허리띠",zone="검은바위 첨탑 · 대족장 렌드 블랙핸드"},
-{equipSlot=17,itemID=18202,itemLevel=66,itemType="장착 무기",quality=4,reqLevel=60,slot="보조장비",title="에스칸다르의 왼발톱",zone="보조장비"},
+{boss="반달라",dungeon="하이잘 정상",equipSlot=0,itemID=18202,itemLevel=0,quality=4,reqLevel=0,title="Eskhandar's Left Claw",zone="하이잘 정상 · 반달라"},
 {altName="Eskhandar's Right Claw",boss="마그마다르",dungeon="화산 심장부",equipSlot=16,itemID=18203,itemLevel=0,quality=1,reqLevel=0,slot="주장비",title="에스칸다르의 오른발톱",zone="화산 심장부 · 마그마다르"},
-{equipSlot=0,itemID=18204,itemLevel=66,quality=4,reqLevel=60,title="에스칸다르의 모피",zone="던전 드랍"},
+{boss="한기포효",dungeon="지하 심굴",equipSlot=0,itemID=18204,itemLevel=0,quality=4,reqLevel=0,title="Eskhandar's Pelt",zone="지하 심굴 · 한기포효"},
 {altName="Eskhandar's Collar",boss="오닉시아",dungeon="오닉시아의 둥지",equipSlot=2,itemID=18205,itemLevel=0,quality=1,reqLevel=0,slot="목",title="에스칸다르의 목줄",zone="오닉시아의 둥지 · 오닉시아"},
 {altName="Crescent Key",boss="푸실린",dungeon="혈투의 전장",equipSlot=0,itemID=18249,itemLevel=1,itemType="기타",quality=1,reqLevel=0,slot="기타",title="초승달 열쇠",zone="혈투의 전장 · 푸실린"},
 {altName="Gordok Shackle Key",boss="경비병 몰다르",dungeon="혈투의 전장",equipSlot=0,itemID=18250,itemLevel=1,itemType="기타",quality=2,reqLevel=0,slot="기타",title="고르독 족쇄 열쇠",zone="혈투의 전장 · 경비병 몰다르"},

@@ -1,5 +1,8 @@
 -- Auto-generated LoadOnDemand shard (41/51) by fsx data compile-gj
 ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼런스 카탈로그", category = "item", source = "Extracted from Local GodJohnson Backup", license = "Personal-Local-Only" }, 41, 51, {
+{altName="Brawler's Leather Helm",classID=4,equipSlot=1,icon=0,itemID=252512,itemLevel=30,quality=3,slot="머리",title="싸움꾼의 가죽 투구",zone="머리"},
+{altName="Trapper's Leather Helm",classID=4,equipSlot=1,icon=0,itemID=252513,itemLevel=30,quality=3,slot="머리",title="덫사냥꾼의 가죽 투구",zone="머리"},
+{altName="Stormrider's Leather Helm",classID=4,equipSlot=1,icon=0,itemID=252514,itemLevel=30,quality=3,slot="머리",title="폭풍기수의 가죽 투구",zone="머리"},
 {altName="Wisdom's Leather Helm",classID=4,equipSlot=1,icon=0,itemID=252515,itemLevel=30,quality=3,slot="머리",title="지혜의 가죽 투구",zone="머리"},
 {altName="Brawler's Leather Legguards",classID=4,equipSlot=7,icon=0,itemID=252516,itemLevel=30,quality=3,slot="다리",title="싸움꾼의 가죽 다리보호대",zone="다리"},
 {altName="Trapper's Leather Legguards",classID=4,equipSlot=7,icon=0,itemID=252517,itemLevel=30,quality=3,slot="다리",title="덫사냥꾼의 가죽 다리보호대",zone="다리"},
@@ -447,7 +450,4 @@ ForeverSuite_RegisterPack("item_catalog", 2, { title = "전체 아이템 레퍼�
 {altName="Pattern: Black Handwraps",classID=9,equipSlot=0,icon=134939,itemID=254028,itemLevel=40,quality=3,title="도안: 검은 손등싸개",zone="merchant · Neutral"},
 {altName="Golden Handwraps",classID=4,equipSlot=10,icon=0,itemID=254029,itemLevel=40,quality=3,slot="손",title="황금 손등싸개",zone="손"},
 {altName="Pattern: Golden Handwraps",classID=9,equipSlot=0,icon=134939,itemID=254030,itemLevel=40,quality=3,title="도안: 황금 손등싸개",zone="merchant · Neutral"},
-{altName="Radiant Handwraps",classID=4,equipSlot=10,icon=0,itemID=254031,itemLevel=40,quality=3,slot="손",title="찬란하게 빛나는 손등싸개",zone="손"},
-{altName="Pattern: Radiant Handwraps",classID=9,equipSlot=0,icon=134939,itemID=254032,itemLevel=40,quality=3,title="도안: 찬란하게 빛나는 손등싸개",zone="merchant · Neutral"},
-{altName="Earthen Silk Shoulders",classID=4,equipSlot=3,icon=0,itemID=254033,itemLevel=41,quality=2,slot="어깨",title="대지의 비단 어깨보호구",zone="어깨"},
 })
