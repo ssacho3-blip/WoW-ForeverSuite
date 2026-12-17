@@ -26,6 +26,7 @@ assert(string.find(ns.Features.StatusPillHud.label:GetText(), "가방 60칸", 1,
 ns.Api.EventBus:Subscribe("test:err", function() error("deliberate_err") end)
 ns.Api.EventBus:Publish("test:err")
 assert(#_G.__FS_MOCK.errorsForwarded == 1 and string.find(_G.__FS_MOCK.errorsForwarded[1], "deliberate_err", 1, true))
+_G.__FS_MOCK.errorsForwarded = {}
 _G.__FS_MOCK.money = 65000
 __FS_FIRE_EVENT("PLAYER_MONEY")
 assert(string.find(ns.Features.StatusPillHud.label:GetText(), "1g 50s 00c", 1, true))

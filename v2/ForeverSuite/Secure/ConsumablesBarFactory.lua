@@ -22,7 +22,15 @@ local ConsumablesBarFactory = {
 ns.Secure.ConsumablesBarFactory = ConsumablesBarFactory
 
 local function InCombat()
-    return type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() == true
+    if ns.Api and ns.Api.SafeAPI and type(ns.Api.SafeAPI.InCombat) == "function" then
+        return ns.Api.SafeAPI.InCombat()
+    end
+    if type(_G.InCombatLockdown) == "function" then
+        local ok, res = pcall(_G.InCombatLockdown)
+        if not ok then return true end
+        return res == true
+    end
+    return false
 end
 
 function ConsumablesBarFactory:EnsurePool()
@@ -88,13 +96,16 @@ function ConsumablesBarFactory:ApplySlots(slotStates, showBar, resolveIconFn)
                 btn:SetAttribute("item", nil)
             end
             local tex = (type(resolveIconFn) == "function") and resolveIconFn(st.item.itemID) or nil
-            if tex and btn._icon and type(btn._icon.SetTexture) == "function" then
+            if btn._icon and type(btn._icon.SetTexture) == "function" then
                 pcall(btn._icon.SetTexture, btn._icon, tex)
             end
             if btn._icon and btn._check then
                 if st.state == "ACTIVE_LOCKED" then
                     btn._icon:SetAlpha(0.45)
                     btn._check:Show()
+                elseif st.state == "UNVERIFIED_LOCKED" then
+                    btn._icon:SetAlpha(0.35)
+                    btn._check:Hide()
                 elseif st.state == "MISSING" then
                     btn._icon:SetAlpha(0.28)
                     btn._check:Hide()
@@ -110,6 +121,9 @@ function ConsumablesBarFactory:ApplySlots(slotStates, showBar, resolveIconFn)
         else
             btn:SetAttribute("type", nil)
             btn:SetAttribute("item", nil)
+            if btn._icon and type(btn._icon.SetTexture) == "function" then
+                pcall(btn._icon.SetTexture, btn._icon, nil)
+            end
             btn._slotState = nil
             btn:Hide()
         end

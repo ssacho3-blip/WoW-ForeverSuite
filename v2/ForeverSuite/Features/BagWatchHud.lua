@@ -118,14 +118,21 @@ function BagWatchHud:HandleCommand(rest)
     local sub, arg = string_match(rest or "", "^(%S+)%s*(.*)$")
     sub = sub and string_lower(sub) or "list"
     if sub == "add" and arg ~= "" then
-        local idTok, thrTok, nameTok = string_match(arg, "^(%S+)%s*(%S*)%s*(.*)$")
-        local id = ns.Domain.MerchantModel.ParseItemIDArg(idTok or "")
+        local id, linkName, tail = ns.Domain.MerchantModel.ParseItemArgWithTail(arg)
         if not id then
             ns.Api.SafeAPI.Print("사용법: /fs watchbar add <아이템ID|링크> [경고수량] [이름]")
             return false
         end
-        local thr = tonumber(thrTok) or 5
-        local nm = (nameTok and nameTok ~= "") and nameTok or ("#" .. tostring(id))
+        local thrTok, nameTok = string_match(tail or "", "^(%S*)%s*(.*)$")
+        local thr = tonumber(thrTok)
+        local customName = ""
+        if thr then
+            customName = (nameTok or ""):match("^%s*(.-)%s*$") or ""
+        else
+            thr = 5
+            customName = (tail or ""):match("^%s*(.-)%s*$") or ""
+        end
+        local nm = (customName ~= "" and customName) or linkName or ("#" .. tostring(id))
         local list = ReadWatchList()
         for i = 1, #list do
             if list[i].itemID == id then

@@ -101,13 +101,42 @@ local function StripRealmLower(raw)
     return string.lower(base)
 end
 
+local function ExtractRealmLower(raw)
+    local norm = NormalizeRecipient(raw)
+    if not norm then return nil end
+    local realm = norm:match("^[^%-]+%-(.+)$")
+    if not realm or realm == "" then return nil end
+    return string.lower(realm:gsub("%s+", ""))
+end
+
+local function NormalizeRealmOnly(raw)
+    if type(raw) ~= "string" then return nil end
+    local trimmed = raw:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then return nil end
+    return string.lower(trimmed:gsub("%s+", ""))
+end
+
+MailboxModel.ExtractRealmLower = ExtractRealmLower
+MailboxModel.NormalizeRealmOnly = NormalizeRealmOnly
+
+function MailboxModel.BuildScopeKey(realm, faction)
+    local r = NormalizeRealmOnly(realm)
+    if not r then return nil end
+    local f = (type(faction) == "string" and faction ~= "") and string.lower(faction) or "unknown"
+    return r .. ":" .. f
+end
+
 -- Plans TOS-safe alt mail batches (<= 12 attachments per mail) with strict Fail-Closed guards:
 -- NEVER routes bound/unknown-bound (requires isBound == false), locked, protected, quest, equip-set,
--- or self-addressed items (strips -Realm; Fail-Closed when playerName is missing).
+-- cross-realm/cross-faction mismatched, or self-addressed items (strips -Realm; Fail-Closed when playerName is missing).
 function MailboxModel.PlanAltMailBatches(bagItems, rules, opts)
     opts = type(opts) == "table" and opts or {}
     local protectedSet = type(opts.protectedSet) == "table" and opts.protectedSet or {}
     local selfBase = StripRealmLower(opts.playerName)
+    local curRealmNorm = NormalizeRealmOnly(opts.currentRealm)
+    local curFactionNorm = (type(opts.currentFaction) == "string" and opts.currentFaction ~= "")
+        and string.lower(opts.currentFaction) or nil
+    local requireRealmMatch = opts.requireRealmMatch == true
     local byRecipient = {}
     local recipientOrder = {}
 
@@ -115,7 +144,22 @@ function MailboxModel.PlanAltMailBatches(bagItems, rules, opts)
     local skippedProtected = 0
     local skippedLocked = 0
     local skippedSelf = 0
+    local skippedRealmMismatch = 0
     local skippedUnmatched = 0
+
+    if opts.protectedCorrupted == true then
+        return {
+            batches = {},
+            totalItems = 0,
+            skippedBound = 0,
+            skippedProtected = #(bagItems or {}),
+            skippedLocked = 0,
+            skippedSelf = 0,
+            skippedRealmMismatch = 0,
+            skippedUnmatched = 0,
+            error = "PROTECTED_ITEMS_CORRUPTED",
+        }
+    end
 
     if type(rules) ~= "table" or not selfBase then
         return {
@@ -125,6 +169,7 @@ function MailboxModel.PlanAltMailBatches(bagItems, rules, opts)
             skippedProtected = 0,
             skippedLocked = 0,
             skippedSelf = 0,
+            skippedRealmMismatch = 0,
             skippedUnmatched = #(bagItems or {}),
             error = (not selfBase) and "PLAYER_NAME_UNKNOWN" or nil,
         }
@@ -133,9 +178,52 @@ function MailboxModel.PlanAltMailBatches(bagItems, rules, opts)
     for _, it in ipairs(bagItems or {}) do
         if type(it) == "table" and type(it.itemID) == "number" and it.itemID > 0 then
             local cat = type(it.category) == "string" and string.lower(it.category) or nil
-            local recipient = cat and NormalizeRecipient(rules[cat]) or nil
+            local rawRule = cat and rules[cat] or nil
+            local recipient = nil
+            local recipientRealmNorm = nil
+            local ruleRealmNorm = nil
+            local ruleFactionNorm = nil
+            if type(rawRule) == "table" then
+                recipient = NormalizeRecipient(rawRule.target or rawRule.recipient)
+                recipientRealmNorm = ExtractRealmLower(recipient)
+                ruleRealmNorm = NormalizeRealmOnly(rawRule.realm)
+                ruleFactionNorm = (type(rawRule.faction) == "string" and rawRule.faction ~= "")
+                    and string.lower(rawRule.faction) or nil
+            elseif type(rawRule) == "string" then
+                recipient = NormalizeRecipient(rawRule)
+                recipientRealmNorm = ExtractRealmLower(recipient)
+            end
+
+            local realmMismatch = false
+            if recipient then
+                -- Explicit -Realm suffix on recipient ALWAYS takes precedence over stored rawRule.realm (prevents Connected Realms bypass!)
+                if recipientRealmNorm then
+                    if (curRealmNorm and recipientRealmNorm ~= curRealmNorm)
+                        or (requireRealmMatch and (not curRealmNorm))
+                    then
+                        realmMismatch = true
+                    end
+                end
+                local effectiveRealmNorm = recipientRealmNorm or ruleRealmNorm
+                if not realmMismatch then
+                    if requireRealmMatch then
+                        if (not curRealmNorm) or (not effectiveRealmNorm) or (effectiveRealmNorm ~= curRealmNorm) then
+                            realmMismatch = true
+                        elseif curFactionNorm and ruleFactionNorm and ruleFactionNorm ~= curFactionNorm then
+                            realmMismatch = true
+                        end
+                    elseif curRealmNorm and effectiveRealmNorm and effectiveRealmNorm ~= curRealmNorm then
+                        realmMismatch = true
+                    elseif curFactionNorm and ruleFactionNorm and ruleFactionNorm ~= curFactionNorm then
+                        realmMismatch = true
+                    end
+                end
+            end
+
             if not recipient then
                 skippedUnmatched = skippedUnmatched + 1
+            elseif realmMismatch then
+                skippedRealmMismatch = skippedRealmMismatch + 1
             elseif StripRealmLower(recipient) == selfBase then
                 skippedSelf = skippedSelf + 1
             elseif it.isBound ~= false or it.isQuestItem == true or it.inEquipSet == true then
@@ -189,6 +277,7 @@ function MailboxModel.PlanAltMailBatches(bagItems, rules, opts)
         skippedProtected = skippedProtected,
         skippedLocked = skippedLocked,
         skippedSelf = skippedSelf,
+        skippedRealmMismatch = skippedRealmMismatch,
         skippedUnmatched = skippedUnmatched,
     }
 end

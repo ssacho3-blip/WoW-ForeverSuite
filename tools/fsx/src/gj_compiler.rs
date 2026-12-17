@@ -539,9 +539,29 @@ fn stage_lod_addon(
     }
 
     if addon_name == "ForeverSuite_Data_Dungeon" {
-        for manual_file in ["Pack_raid_t1_forever_01.lua", "Pack_raid_t1_overrides.lua"] {
+        for (manual_file, required_packs) in [
+            (
+                "Pack_raid_t1_forever_01.lua",
+                &["raid_t1_bosses", "raid_t1_dungeons", "raid_t1_entrances"][..],
+            ),
+            ("Pack_raid_t1_overrides.lua", &["raid_t1_overrides"][..]),
+        ] {
             let src_manual = target_dir.join(manual_file);
             if src_manual.is_file() {
+                let manual_src = fs::read_to_string(&src_manual)
+                    .with_context(|| format!("Failed to read manual T1 pack: {}", src_manual.display()))?;
+                full_moon::parse(&manual_src)
+                    .map_err(|e| anyhow::anyhow!("Invalid Lua syntax in manual T1 pack {manual_file}: {e:?}"))?;
+                if !manual_src.contains("ForeverSuite_RegisterPack(") {
+                    bail!("Fail-closed: manual T1 pack {manual_file} missing ForeverSuite_RegisterPack call");
+                }
+                for req_pid in required_packs {
+                    let q1 = format!("\"{req_pid}\"");
+                    let q2 = format!("'{req_pid}'");
+                    if !manual_src.contains(&q1) && !manual_src.contains(&q2) {
+                        bail!("Fail-closed: manual T1 pack {manual_file} missing required pack_id '{req_pid}'");
+                    }
+                }
                 fs::copy(&src_manual, stage_dir.join(manual_file))?;
                 toc_files.push(manual_file.to_string());
             }
@@ -574,10 +594,18 @@ fn stage_lod_addon(
     ))
 }
 
-fn commit_staged_addons(staged: Vec<StagedAddon>) -> Result<()> {
-    let mut swapped: Vec<(StagedAddon, bool)> = Vec::new();
+struct StagedFile {
+    stage_path: PathBuf,
+    target_path: PathBuf,
+    prev_path: PathBuf,
+}
+
+fn commit_staged_generation(staged_addons: Vec<StagedAddon>, staged_files: Vec<StagedFile>) -> Result<()> {
+    let mut swapped_addons: Vec<(StagedAddon, bool)> = Vec::new();
+    let mut swapped_files: Vec<(StagedFile, bool)> = Vec::new();
+
     let res: Result<()> = (|| {
-        for s in staged {
+        for s in staged_addons {
             if s.prev_dir.exists() {
                 fs::remove_dir_all(&s.prev_dir)?;
             }
@@ -592,27 +620,131 @@ fn commit_staged_addons(staged: Vec<StagedAddon>) -> Result<()> {
                 let _ = fs::remove_dir_all(&s.stage_dir);
                 return Err(e.into());
             }
-            swapped.push((s, had_prev));
+            swapped_addons.push((s, had_prev));
+        }
+        for sf in staged_files {
+            if sf.prev_path.exists() {
+                fs::remove_file(&sf.prev_path)?;
+            }
+            let had_prev = sf.target_path.exists();
+            if had_prev {
+                fs::rename(&sf.target_path, &sf.prev_path)?;
+            }
+            if let Err(e) = fs::rename(&sf.stage_path, &sf.target_path) {
+                if had_prev {
+                    let _ = fs::rename(&sf.prev_path, &sf.target_path);
+                }
+                let _ = fs::remove_file(&sf.stage_path);
+                return Err(e.into());
+            }
+            swapped_files.push((sf, had_prev));
         }
         Ok(())
     })();
 
     if let Err(err) = res {
-        for (s, had_prev) in swapped.into_iter().rev() {
-            let _ = fs::remove_dir_all(&s.target_dir);
-            if had_prev {
-                let _ = fs::rename(&s.prev_dir, &s.target_dir);
+        let mut rollback_errs: Vec<String> = Vec::new();
+        for (sf, had_prev) in swapped_files.into_iter().rev() {
+            if sf.target_path.exists() {
+                if let Err(e) = fs::remove_file(&sf.target_path) {
+                    rollback_errs.push(format!("remove {}: {e}", sf.target_path.display()));
+                }
             }
+            if had_prev {
+                if let Err(e) = fs::rename(&sf.prev_path, &sf.target_path) {
+                    rollback_errs.push(format!("restore {}: {e}", sf.target_path.display()));
+                }
+            }
+        }
+        for (s, had_prev) in swapped_addons.into_iter().rev() {
+            if s.target_dir.exists() {
+                if let Err(e) = fs::remove_dir_all(&s.target_dir) {
+                    rollback_errs.push(format!("remove {}: {e}", s.target_dir.display()));
+                }
+            }
+            if had_prev {
+                if let Err(e) = fs::rename(&s.prev_dir, &s.target_dir) {
+                    rollback_errs.push(format!("restore {}: {e}", s.target_dir.display()));
+                }
+            }
+        }
+        if !rollback_errs.is_empty() {
+            bail!("{err}; rollback errors: {}", rollback_errs.join(" | "));
         }
         return Err(err);
     }
 
-    for (s, had_prev) in swapped {
+    for (sf, had_prev) in swapped_files {
+        if had_prev {
+            let _ = fs::remove_file(&sf.prev_path);
+        }
+    }
+    for (s, had_prev) in swapped_addons {
         if had_prev {
             let _ = fs::remove_dir_all(&s.prev_dir);
         }
     }
     Ok(())
+}
+
+/// Whitespace-resilient detector/patcher for lazy-loaded `C.DungeonLootDetails4201 = setmetatable(...)` (P2-14).
+fn patch_lazy_loot_4201_source(loot_src: &str) -> Result<String> {
+    // Find all occurrences of `setmetatable` followed by optional whitespace and `(`
+    let bytes = loot_src.as_bytes();
+    let needle = b"setmetatable";
+    let mut setmeta_positions = Vec::new();
+    let mut i = 0usize;
+    while i + needle.len() <= bytes.len() {
+        if &bytes[i..i + needle.len()] == needle {
+            let before_ok = i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+            let mut j = i + needle.len();
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if before_ok && j < bytes.len() && bytes[j] == b'(' {
+                setmeta_positions.push(i);
+            }
+            i += needle.len();
+        } else {
+            i += 1;
+        }
+    }
+    if setmeta_positions.is_empty() {
+        return Ok(loot_src.to_string());
+    }
+    let mut anchor_starts = Vec::new();
+    for pos in &setmeta_positions {
+        let prefix = &loot_src[..*pos];
+        let trimmed = prefix.trim_end();
+        if let Some(before_eq) = trimmed.strip_suffix('=') {
+            let lhs = before_eq.trim_end();
+            // Match `C.DungeonLootDetails4201` allowing optional whitespace around `.`
+            let mut segs = lhs.rsplitn(2, '.');
+            let rhs_field = segs.next().unwrap_or("").trim();
+            let lhs_rest = segs.next().unwrap_or("").trim_end();
+            let obj_ident = lhs_rest
+                .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .next()
+                .unwrap_or("");
+            if rhs_field == "DungeonLootDetails4201" && (obj_ident == "C" || obj_ident == "GJCompanion") {
+                let start_idx = lhs_rest.len() - obj_ident.len();
+                anchor_starts.push((start_idx, obj_ident.to_string()));
+            }
+        }
+    }
+    if anchor_starts.len() != 1 {
+        bail!(
+            "Lazy DungeonLootDetails4201 format drifted: found {} setmetatable calls and {} expected anchors",
+            setmeta_positions.len(),
+            anchor_starts.len()
+        );
+    }
+    let (idx, obj_ident) = &anchor_starts[0];
+    let mut patched = String::with_capacity(loot_src.len() + 48);
+    patched.push_str(&loot_src[..*idx]);
+    patched.push_str(&format!("{obj_ident}.__FS_LootBuckets4201=buckets; "));
+    patched.push_str(&loot_src[*idx..]);
+    Ok(patched)
 }
 
 fn collect_entries_from_lua(lua: &Lua, extractor_script: &str) -> Result<(usize, usize, Vec<String>)> {
@@ -691,21 +823,7 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 let loot_path = "GodJohnsonGoldBorder/DungeonLootDetails4201.lua";
                 let loot_src = read_zip_lua(&mut archive, loot_path)?
                     .ok_or_else(|| anyhow::anyhow!("Required GodJohnson source file missing from ZIP: {loot_path}"))?;
-                let patched_src = if loot_src.contains("C.DungeonLootDetails4201=setmetatable(") {
-                    let count = loot_src.matches("C.DungeonLootDetails4201=setmetatable(").count();
-                    if count != 1 {
-                        bail!("Lazy DungeonLootDetails4201 anchor count mismatch (expected 1, got {count})");
-                    }
-                    loot_src.replacen(
-                        "C.DungeonLootDetails4201=setmetatable(",
-                        "C.__FS_LootBuckets4201=buckets; C.DungeonLootDetails4201=setmetatable(",
-                        1,
-                    )
-                } else if loot_src.contains("setmetatable(") {
-                    bail!("Lazy DungeonLootDetails4201 format drifted: setmetatable found without expected anchor");
-                } else {
-                    loot_src
-                };
+                let patched_src = patch_lazy_loot_4201_source(&loot_src)?;
                 lua.load(&patched_src)
                     .set_name(loot_path)
                     .set_mode(ChunkMode::Text)
@@ -1285,16 +1403,33 @@ pub fn compile_gj_lod_packs(zip_path: &Path, v2_root: &Path) -> Result<()> {
                 for id, it in pairs(C.PublicDungeonItems or {}) do
                     if type(id) == "number" and type(it) == "table" then merged[id] = it end
                 end
+                if type(C.DungeonLootDetails4201) == "table" and getmetatable(C.DungeonLootDetails4201) ~= nil
+                    and type(C.__FS_LootBuckets4201) ~= "table"
+                then
+                    error("Fail-closed: DungeonLootDetails4201 has metatable but C.__FS_LootBuckets4201 was not captured")
+                end
                 if type(C.__FS_LootBuckets4201) == "table" and type(C.DungeonLootDetails4201) == "table" then
                     local bucketCount = 0
-                    for _, build in pairs(C.__FS_LootBuckets4201) do
+                    for bk, build in pairs(C.__FS_LootBuckets4201) do
                         if type(build) == "function" then
                             bucketCount = bucketCount + 1
-                            build(C.DungeonLootDetails4201)
+                            local okB, errB = pcall(build, C.DungeonLootDetails4201)
+                            if not okB then
+                                error("Fail-closed: lazy loot bucket " .. tostring(bk) .. " failed: " .. tostring(errB))
+                            end
                         end
                     end
                     if bucketCount == 0 then
                         error("Fail-closed: C.__FS_LootBuckets4201 materialized 0 buckets")
+                    end
+                    local matCount = 0
+                    for id, it in pairs(C.DungeonLootDetails4201) do
+                        if type(id) == "number" and type(it) == "table" then
+                            matCount = matCount + 1
+                        end
+                    end
+                    if matCount == 0 then
+                        error("Fail-closed: C.__FS_LootBuckets4201 produced 0 loot items")
                     end
                 end
                 for id, it in pairs(C.DungeonLootDetails4201 or {}) do
@@ -4772,6 +4907,9 @@ AssetsManifest.lua\n"
     };
     let manifest_json = serde_json::to_string_pretty(&manifest)? + "\n";
     // Auto-sync v2/ForeverSuite_Data/manifest.lua with core version, upstream source, epoch, and full sub-pack registry
+    // P2-13: Stage BOTH manifest.lua and gj_lod_manifest.json alongside addon directories and commit as ONE atomic generation!
+    let pid = std::process::id();
+    let mut staged_files: Vec<StagedFile> = Vec::new();
     if let Ok(core_ver) = read_core_toc_version(v2_root) {
         let up_stem = manifest.source_zip.trim_end_matches(".zip");
         let now_epoch = std::time::SystemTime::now()
@@ -4795,11 +4933,11 @@ AssetsManifest.lua\n"
                 seen_packs.insert(p.pack_id.clone(), p.shards);
             }
         }
-        for (pid, shards) in &seen_packs {
-            if !is_safe_lua_ident(pid) {
-                bail!("Unsafe pack_id rejected in manifest.lua generation: {pid}");
+        for (pid_key, shards) in &seen_packs {
+            if !is_safe_lua_ident(pid_key) {
+                bail!("Unsafe pack_id rejected in manifest.lua generation: {pid_key}");
             }
-            pack_lines.push_str(&format!("        {pid} = {{ shards = {shards}, ttlDays = 365 }},\n"));
+            pack_lines.push_str(&format!("        {pid_key} = {{ shards = {shards}, ttlDays = 365 }},\n"));
         }
         let escaped_core_ver = lua_escape(&core_ver);
         let escaped_up_stem = lua_escape(&up_stem);
@@ -4822,17 +4960,25 @@ _G.ForeverSuiteData.manifest = {{\n\
         );
         full_moon::parse(&lua_manifest)
             .map_err(|e| anyhow::anyhow!("Invalid generated manifest.lua: {e:?}"))?;
-        let ml_tmp = data_dir.join("manifest.lua.tmp");
+        let ml_tmp = data_dir.join(format!(".manifest.{pid}.tmp"));
         fs::write(&ml_tmp, lua_manifest.as_bytes())?;
-        fs::rename(&ml_tmp, data_dir.join("manifest.lua"))?;
+        staged_files.push(StagedFile {
+            stage_path: ml_tmp,
+            target_path: data_dir.join("manifest.lua"),
+            prev_path: data_dir.join(format!(".manifest.{pid}.prev")),
+        });
     }
 
-    commit_staged_addons(staged_addons)?;
-
     let manifest_path = data_dir.join("gj_lod_manifest.json");
-    let manifest_tmp = data_dir.join(format!(".gj_lod_manifest.{}.tmp", std::process::id()));
+    let manifest_tmp = data_dir.join(format!(".gj_lod_manifest.{pid}.tmp"));
     fs::write(&manifest_tmp, manifest_json.as_bytes())?;
-    fs::rename(&manifest_tmp, &manifest_path)?;
+    staged_files.push(StagedFile {
+        stage_path: manifest_tmp,
+        target_path: manifest_path,
+        prev_path: data_dir.join(format!(".gj_lod_manifest.{pid}.prev")),
+    });
+
+    commit_staged_generation(staged_addons, staged_files)?;
 
     let total_entries: usize = manifest.packs.iter().map(|p| p.output_count).sum();
     let total_shards: usize = manifest.packs.iter().map(|p| p.shards).sum();
@@ -5723,11 +5869,13 @@ local rows={
         )?;
         fs::write(
             v2_root.join("ForeverSuite_Data_Dungeon/Pack_raid_t1_forever_01.lua"),
-            "-- curated T1 raid pack\n",
+            "ForeverSuite_RegisterPack(\"raid_t1_dungeons\", 6, {}, 1, 1, {})\n\
+             ForeverSuite_RegisterPack(\"raid_t1_bosses\", 6, {}, 1, 1, {})\n\
+             ForeverSuite_RegisterPack(\"raid_t1_entrances\", 6, {}, 1, 1, {})\n",
         )?;
         fs::write(
             v2_root.join("ForeverSuite_Data_Dungeon/Pack_raid_t1_overrides.lua"),
-            "-- curated T1 overrides\n",
+            "ForeverSuite_RegisterPack(\"raid_t1_overrides\", 6, {}, 1, 1, {})\n",
         )?;
         {
             let file = fs::File::create(&zip_path)?;
@@ -5784,6 +5932,64 @@ local rows={
         assert!(dun_toc.contains("Pack_raid_t1_forever_01.lua") && dun_toc.contains("Pack_raid_t1_overrides.lua"));
         let manifest_lua = fs::read_to_string(v2_root.join("ForeverSuite_Data/manifest.lua"))?;
         assert!(manifest_lua.contains("raid_t1_dungeons") && manifest_lua.contains("raid_t1_overrides") && manifest_lua.contains("GodJohnson-6.155"));
+        Ok(())
+    }
+
+    #[test]
+    fn v712_p2_13_14_lazy_bucket_whitespace_t1_content_and_atomic_rollback() -> Result<()> {
+        // 1. Whitespace-resilient lazy bucket patcher handles spacing changes AND fails closed on format drift
+        let spaced = "local C = GJCompanion\nlocal buckets = {}\nC . DungeonLootDetails4201 = setmetatable ( {}, {} )\n";
+        let patched = patch_lazy_loot_4201_source(spaced)?;
+        assert!(patched.contains("C.__FS_LootBuckets4201=buckets;"), "Whitespace variant must be patched");
+
+        let drifted = "local C = GJCompanion\nlocal x = setmetatable ({}, {})\n";
+        assert!(patch_lazy_loot_4201_source(drifted).is_err(), "Drifted setmetatable without anchor must fail closed");
+
+        // 2. Atomic generation commit rolls back BOTH addon dirs AND manifest files on failure
+        let dir = tempdir()?;
+        let addon_target = dir.path().join("ForeverSuite_Data_Dungeon");
+        let addon_stage = dir.path().join(".stage_addon");
+        let addon_prev = dir.path().join(".prev_addon");
+        fs::create_dir_all(&addon_target)?;
+        fs::create_dir_all(&addon_stage)?;
+        fs::write(addon_target.join("old.lua"), "OLD_ADDON")?;
+        fs::write(addon_stage.join("new.lua"), "NEW_ADDON")?;
+
+        let m_target = dir.path().join("manifest.lua");
+        let m_stage = dir.path().join(".manifest.tmp");
+        let m_prev = dir.path().join(".manifest.prev");
+        fs::write(&m_target, "OLD_MANIFEST")?;
+        fs::write(&m_stage, "NEW_MANIFEST")?;
+
+        // Second file points to a missing stage_path to force mid-commit failure AFTER addon_target & m_target swapped!
+        let missing_stage = dir.path().join(".nonexistent.tmp");
+        let j_target = dir.path().join("gj_lod_manifest.json");
+        let j_prev = dir.path().join(".gj.prev");
+        fs::write(&j_target, "OLD_JSON")?;
+
+        let res = commit_staged_generation(
+            vec![StagedAddon {
+                stage_dir: addon_stage,
+                target_dir: addon_target.clone(),
+                prev_dir: addon_prev,
+            }],
+            vec![
+                StagedFile {
+                    stage_path: m_stage,
+                    target_path: m_target.clone(),
+                    prev_path: m_prev,
+                },
+                StagedFile {
+                    stage_path: missing_stage,
+                    target_path: j_target.clone(),
+                    prev_path: j_prev,
+                },
+            ],
+        );
+        assert!(res.is_err(), "Mid-commit failure must error");
+        assert_eq!(fs::read_to_string(addon_target.join("old.lua"))?, "OLD_ADDON", "Addon directory must roll back");
+        assert_eq!(fs::read_to_string(&m_target)?, "OLD_MANIFEST", "manifest.lua must roll back");
+        assert_eq!(fs::read_to_string(&j_target)?, "OLD_JSON", "gj_lod_manifest.json must remain intact");
         Ok(())
     }
 }

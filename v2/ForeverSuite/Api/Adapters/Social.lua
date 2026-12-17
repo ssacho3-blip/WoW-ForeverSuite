@@ -796,13 +796,27 @@ function GameAdapters.GetPlayerNotFoundTemplateSafe()
 end
 
 -- A2: Sends ONE alt-mail batch (<= 12 items) via native SendMail (hardware-click OOC only, strictly Fail-Closed).
--- CRITICAL: Refuses unless SendMailFrame (Tab 2) is shown and cursor is empty so UseContainerItem NEVER drinks/equips!
+-- CRITICAL: Refuses unless SendMailFrame (Tab 2) is shown+visible, cursor is empty, and GetSendMailItem verifies exact (itemID, count) multiset!
 function GameAdapters.SendAltMailBatchSafe(batch)
     if SafeAPI.InCombat() then return false, "IN_COMBAT" end
     if type(batch) ~= "table" or type(batch.recipient) ~= "string" or batch.recipient == ""
         or type(batch.items) ~= "table" or #batch.items == 0
     then
         return false, "INVALID_BATCH"
+    end
+    -- Defense-in-depth (MAIL-REALM-01): reject explicit cross-realm recipient (Name-OtherRealm).
+    -- Uses GetVerifiedRealm() (NEVER falls back to hardcoded "ForeverKR" when realm APIs fail!).
+    local recRealm = batch.recipient:match("^[^%-]+%-(.+)$")
+    if recRealm and recRealm ~= "" then
+        local curRealm = (type(SafeAPI.GetVerifiedRealm) == "function") and SafeAPI.GetVerifiedRealm() or nil
+        if type(curRealm) ~= "string" or curRealm == "" then
+            return false, "CROSS_REALM_REJECTED"
+        end
+        local recNorm = string.lower(recRealm:gsub("%s+", ""))
+        local curNorm = string.lower(curRealm:gsub("%s+", ""))
+        if recNorm ~= curNorm then
+            return false, "CROSS_REALM_REJECTED"
+        end
     end
     local smf = _G.SendMailFrame
     if not (type(smf) == "table" and type(smf.IsShown) == "function") then
@@ -812,14 +826,32 @@ function GameAdapters.SendAltMailBatchSafe(batch)
     if isSendShown == UNAVAILABLE or (not IsTruthy(isSendShown)) then
         return false, "SEND_TAB_REQUIRED"
     end
-    if type(_G.GetCursorInfo) == "function" then
-        local cType = SafeAPI.SafeRead(_G.GetCursorInfo)
-        if cType == UNAVAILABLE or cType ~= nil then
-            return false, "CURSOR_BUSY"
+    if type(smf.IsVisible) == "function" then
+        local isSendVisible = SafeAPI.SafeRead(smf.IsVisible, smf)
+        if isSendVisible == UNAVAILABLE or (not IsTruthy(isSendVisible)) then
+            return false, "SEND_TAB_REQUIRED"
         end
+    end
+    local mf = _G.MailFrame
+    if type(mf) == "table" and type(mf.IsShown) == "function" then
+        local mfShown = SafeAPI.SafeRead(mf.IsShown, mf)
+        if mfShown == UNAVAILABLE or (not IsTruthy(mfShown)) then
+            return false, "SEND_TAB_REQUIRED"
+        end
+    end
+    -- Fail-Closed: require GetCursorInfo, GetSendMailItem, SendMail, and Container APIs
+    if type(_G.GetCursorInfo) ~= "function" then
+        return false, "CURSOR_API_UNAVAILABLE"
+    end
+    local cType = SafeAPI.SafeRead(_G.GetCursorInfo)
+    if cType == UNAVAILABLE or cType ~= nil then
+        return false, "CURSOR_BUSY"
     end
     if type(_G.SendMail) ~= "function" then
         return false, "MAIL_API_UNAVAILABLE"
+    end
+    if type(_G.GetSendMailItem) ~= "function" then
+        return false, "MAIL_VERIFY_API_UNAVAILABLE"
     end
     local useItem = (_G.C_Container and type(_G.C_Container.UseContainerItem) == "function")
         and _G.C_Container.UseContainerItem or nil
@@ -840,50 +872,81 @@ function GameAdapters.SendAltMailBatchSafe(batch)
             return false, "SEND_COD_NOT_EMPTY"
         end
     end
-    if type(_G.GetSendMailItem) == "function" then
-        for s = 1, 12 do
-            local okS, sName = pcall(_G.GetSendMailItem, s)
-            if (not okS) or SafeAPI.IsSecret(sName) or (type(sName) == "string" and sName ~= "") then
-                return false, "SEND_SLOTS_NOT_EMPTY"
-            end
+    for s = 1, 12 do
+        local okS, sName = pcall(_G.GetSendMailItem, s)
+        if (not okS) or SafeAPI.IsSecret(sName) or (type(sName) == "string" and sName ~= "") then
+            return false, "SEND_SLOTS_NOT_EMPTY"
         end
     end
     if type(_G.ClearSendMail) == "function" then
         pcall(_G.ClearSendMail)
     end
+    local targetTotal = (#batch.items <= 12) and #batch.items or 12
+    local expectedCounts = {} -- key = itemID .. ":" .. count -> remaining expected slots
     local attempted = 0
-    for i = 1, #batch.items do
-        if attempted >= 12 then break end
+    for i = 1, targetTotal do
         local it = batch.items[i]
-        if type(it) == "table" and type(it.bag) == "number" and type(it.slot) == "number" and type(it.itemID) == "number" then
-            -- Live slot re-verification immediately before attaching (Fail-Closed on mismatch, locked, or bound)
-            local live = SafeAPI.SafeRead(getInfo, it.bag, it.slot)
-            if live ~= UNAVAILABLE and type(live) == "table"
-                and (not SafeAPI.IsSecret(live.itemID)) and live.itemID == it.itemID
-                and (not SafeAPI.IsSecret(live.isLocked)) and live.isLocked ~= true
-                and (not SafeAPI.IsSecret(live.isBound)) and live.isBound == false
-            then
-                local ok = pcall(useItem, it.bag, it.slot)
-                if ok then attempted = attempted + 1 end
+        if type(it) ~= "table" or type(it.bag) ~= "number" or type(it.slot) ~= "number" or type(it.itemID) ~= "number" then
+            if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+            return false, "INVALID_BATCH_ITEM"
+        end
+        -- Live slot re-verification immediately before attaching (Fail-Closed on mismatch, locked, or bound)
+        local live = SafeAPI.SafeRead(getInfo, it.bag, it.slot)
+        if live == UNAVAILABLE or type(live) ~= "table"
+            or SafeAPI.IsSecret(live.itemID) or live.itemID ~= it.itemID
+            or SafeAPI.IsSecret(live.isLocked) or live.isLocked == true
+            or SafeAPI.IsSecret(live.isBound) or live.isBound ~= false
+        then
+            if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+            return false, "SLOT_MISMATCH"
+        end
+        local liveCnt = (not SafeAPI.IsSecret(live.stackCount) and type(live.stackCount) == "number" and live.stackCount > 0)
+            and live.stackCount or (it.count or 1)
+        local ok = pcall(useItem, it.bag, it.slot)
+        if not ok then
+            if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+            return false, "ATTACH_CALL_FAILED"
+        end
+        attempted = attempted + 1
+        local k = tostring(it.itemID) .. ":" .. tostring(liveCnt)
+        expectedCounts[k] = (expectedCounts[k] or 0) + 1
+    end
+    if attempted ~= targetTotal or attempted <= 0 then
+        if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+        return false, "PARTIAL_ATTACH_ABORTED"
+    end
+    -- Strict multiset verification of ALL 12 send mail slots against planned (itemID, stackCount)
+    local actualCounts = {}
+    local verifiedAttached = 0
+    for s = 1, 12 do
+        local okS, sName, sItemID, _, sCount = pcall(_G.GetSendMailItem, s)
+        if not okS then
+            if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+            return false, "ATTACH_VERIFY_FAILED"
+        end
+        if SafeAPI.IsSecret(sName) or SafeAPI.IsSecret(sItemID) or SafeAPI.IsSecret(sCount) then
+            if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+            return false, "ATTACH_VERIFY_SECRET"
+        end
+        if type(sName) == "string" and sName ~= "" then
+            if type(sItemID) ~= "number" or sItemID <= 0 or type(sCount) ~= "number" or sCount <= 0 then
+                if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+                return false, "ATTACH_METADATA_MISMATCH"
             end
+            verifiedAttached = verifiedAttached + 1
+            local k = tostring(sItemID) .. ":" .. tostring(sCount)
+            actualCounts[k] = (actualCounts[k] or 0) + 1
         end
     end
-    if attempted <= 0 then
-        return false, "NOTHING_ATTACHED"
+    if verifiedAttached ~= attempted then
+        if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+        return false, "ATTACH_COUNT_MISMATCH"
     end
-    -- Verify actual mail attachment slots via GetSendMailItem(1..12) so we NEVER send an empty 30c text mail
-    local verifiedAttached = attempted
-    if type(_G.GetSendMailItem) == "function" then
-        verifiedAttached = 0
-        for s = 1, 12 do
-            local okS, sName = pcall(_G.GetSendMailItem, s)
-            if okS and (not SafeAPI.IsSecret(sName)) and type(sName) == "string" and sName ~= "" then
-                verifiedAttached = verifiedAttached + 1
-            end
+    for k, expN in pairs(expectedCounts) do
+        if actualCounts[k] ~= expN then
+            if type(_G.ClearSendMail) == "function" then pcall(_G.ClearSendMail) end
+            return false, "ATTACH_ITEM_MISMATCH"
         end
-    end
-    if verifiedAttached <= 0 then
-        return false, "ATTACH_VERIFY_FAILED"
     end
     local okSend = pcall(_G.SendMail, batch.recipient, batch.subject or "ForeverSuite", "")
     if not okSend then
@@ -902,9 +965,12 @@ function GameAdapters.GetOpenBookTitleSafe()
     return raw
 end
 
--- B2: Secret-safe merchant item list reader for affordability shading (Fail-Closed on unreadable extendedCost).
+-- B2: Secret-safe merchant item list reader for affordability shading (prefers C_MerchantFrame.GetItemInfo;
+--     falls back to legacy GetMerchantItemInfo using the exact 8th return value extendedCost; Fail-Closed on unreadable fields).
 function GameAdapters.ScanMerchantItemsSafe()
-    if type(_G.GetMerchantNumItems) ~= "function" or type(_G.GetMerchantItemInfo) ~= "function" then
+    local hasModern = _G.C_MerchantFrame and type(_G.C_MerchantFrame.GetItemInfo) == "function"
+    local hasLegacy = type(_G.GetMerchantItemInfo) == "function"
+    if type(_G.GetMerchantNumItems) ~= "function" or (not hasModern and not hasLegacy) then
         return {}
     end
     local n = SafeAPI.SafeRead(_G.GetMerchantNumItems)
@@ -913,11 +979,30 @@ function GameAdapters.ScanMerchantItemsSafe()
     end
     local out = {}
     for i = 1, n do
-        local ok, name, _, price, _, _, _, extendedCost = pcall(_G.GetMerchantItemInfo, i)
-        if ok and (not SafeAPI.IsSecret(name)) and (not SafeAPI.IsSecret(price)) then
+        local ok, name, price, extendedCost = false, nil, nil, nil
+        if hasModern then
+            local info = SafeAPI.SafeRead(_G.C_MerchantFrame.GetItemInfo, i)
+            if info ~= UNAVAILABLE and type(info) == "table" then
+                ok = true
+                name = info.name
+                price = info.price
+                extendedCost = info.hasExtendedCost
+            end
+        elseif hasLegacy then
+            -- Legacy GetMerchantItemInfo(i) returns: name, texture, price, stackCount, numAvailable, isPurchasable, isUsable, extendedCost
+            local okL, lName, _, lPrice, _, _, _, _, lExt = pcall(_G.GetMerchantItemInfo, i)
+            if okL then
+                ok = true
+                name = lName
+                price = lPrice
+                extendedCost = lExt
+            end
+        end
+        if ok and (not SafeAPI.IsSecret(name)) then
             local currencies = {}
+            local priceUnknown = SafeAPI.IsSecret(price) or type(price) ~= "number"
             local hasExt = (not SafeAPI.IsSecret(extendedCost)) and IsTruthy(extendedCost)
-            if SafeAPI.IsSecret(extendedCost) then
+            if priceUnknown or SafeAPI.IsSecret(extendedCost) then
                 currencies[1] = { id = "__unknown__", need = 1 }
             elseif hasExt then
                 local resolvedAny = false
@@ -953,7 +1038,7 @@ function GameAdapters.ScanMerchantItemsSafe()
             out[#out + 1] = {
                 index = i,
                 name = type(name) == "string" and name or "",
-                price = type(price) == "number" and price or 0,
+                price = (not priceUnknown) and price or 0,
                 currencies = currencies,
             }
         end

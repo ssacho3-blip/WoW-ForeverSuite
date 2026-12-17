@@ -147,13 +147,12 @@ function GearWishlistModule:HandleCommand(rest)
     local sub, arg = string_match(rest or "", "^(%S+)%s*(.*)$")
     sub = sub and string_lower(sub) or "list"
     if sub == "add" and arg ~= "" then
-        local idStr, nameRest = string_match(arg, "^(%S+)%s*(.*)$")
-        local id = tonumber(idStr) or tonumber(string_match(arg, "item:(%d+)"))
+        local id, linkName, nameRest = ns.Domain.MerchantModel.ParseItemArgWithTail(arg)
         if not id then
             ns.Api.SafeAPI.Print("사용법: /fs wish add <아이템ID|링크> [이름]")
             return false
         end
-        local nm = (nameRest and nameRest ~= "") and nameRest or ("아이템 #" .. tostring(id))
+        local nm = (nameRest and nameRest ~= "" and nameRest) or linkName or ("아이템 #" .. tostring(id))
         local ok, st = self:AddItem({ itemID = id, name = nm })
         ns.Api.SafeAPI.Print(ok and ("★ 장비 사냥 등록: " .. nm) or ("장비 사냥 등록 실패: " .. tostring(st)))
         return ok

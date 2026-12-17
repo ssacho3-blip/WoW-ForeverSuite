@@ -1429,11 +1429,16 @@ function GameAdapters.CollectRaidPrepRoster()
             then
                 helpful, readable = GameAdapters.ScanUnitAurasForRaidFrame(u, "HELPFUL")
             end
+            -- P2-4: NEVER use `connKnown and snap.connected or true` in Lua (turns false into true!).
+            local onlineVal = nil
+            if connKnown then
+                onlineVal = (snap.connected == true)
+            end
             roster[#roster + 1] = {
                 unit = u,
                 name = name,
                 classFile = snap.classFile,
-                online = connKnown and snap.connected or true,
+                online = onlineVal,
                 dead = isDeadOrGhost,
                 aurasReadable = (readable == true) and connKnown and (snap.connected == true) and deadKnown and isVisible,
                 auras = helpful,

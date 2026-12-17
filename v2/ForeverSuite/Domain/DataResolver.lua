@@ -80,13 +80,39 @@ function DataResolver.Resolve(kind, key, staticPacks, manifest, currentInterface
                 return pack.byKey[key], "STATIC"
             end
             if type(pack.entries) == "table" then
-                if pack.entries[key] ~= nil then
+                -- P2-12: Sequential row arrays (entries[1] is a row table) MUST be looked up by domain key
+                -- (instance / id / itemID / questID / zone), NEVER by treating a dungeon/item ID as an array position!
+                local firstRow = pack.entries[1]
+                local isRowArray = (type(firstRow) == "table")
+                    and (firstRow.instance ~= nil or firstRow.id ~= nil or firstRow.itemID ~= nil or firstRow.questID ~= nil or firstRow.zone ~= nil)
+                if isRowArray then
+                    local n = #pack.entries
+                    if type(pack._domainIndex) ~= "table" or pack._domainIndexCount ~= n then
+                        local idx = {}
+                        for i = 1, n do
+                            local row = pack.entries[i]
+                            if type(row) == "table" then
+                                if row.instance ~= nil and idx[row.instance] == nil then idx[row.instance] = row end
+                                if row.id ~= nil and idx[row.id] == nil then idx[row.id] = row end
+                                if row.itemID ~= nil and idx[row.itemID] == nil then idx[row.itemID] = row end
+                                if row.questID ~= nil and idx[row.questID] == nil then idx[row.questID] = row end
+                                if row.zone ~= nil and idx[row.zone] == nil then idx[row.zone] = row end
+                            end
+                        end
+                        pack._domainIndex = idx
+                        pack._domainIndexCount = n
+                    end
+                    if pack._domainIndex[key] ~= nil then
+                        return pack._domainIndex[key], "STATIC"
+                    end
+                elseif pack.entries[key] ~= nil then
                     return pack.entries[key], "STATIC"
-                end
-                for i = 1, #pack.entries do
-                    local row = pack.entries[i]
-                    if type(row) == "table" and (row.id == key or row.itemID == key or row.questID == key or row.zone == key) then
-                        return row, "STATIC"
+                else
+                    for i = 1, #pack.entries do
+                        local row = pack.entries[i]
+                        if type(row) == "table" and (row.instance == key or row.id == key or row.itemID == key or row.questID == key or row.zone == key) then
+                            return row, "STATIC"
+                        end
                     end
                 end
             end

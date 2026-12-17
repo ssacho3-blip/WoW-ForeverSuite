@@ -87,6 +87,27 @@ local function ExtractRoleSentence(text, role)
     return text
 end
 
+local function CleanStrategyText(raw)
+    if type(raw) ~= "string" then return "" end
+    local s = raw:gsub("^%s+", ""):gsub("%s+$", "")
+    if s == "" then return "" end
+    -- Filter placeholder / source-only disclaimers so briefings never broadcast fabricated/unverified copy
+    local low = string_lower(s)
+    if string_find(s, "공략 미확인", 1, true)
+        or string_find(s, "추후 업데이트", 1, true)
+        or string_find(s, "공개 전리품 자료", 1, true)
+        or string_find(s, "클래식 전리품 참고", 1, true)
+        or string_find(low, "tbd", 1, true)
+        or s:match("^출처%s*[:：].*$")
+    then
+        return ""
+    end
+    -- Strip trailing source tags like "(출처: ...)"
+    s = s:gsub("%s*%(%s*출처%s*[:：][^%)]*%)", "")
+    s = s:gsub("^%s+", ""):gsub("%s+$", "")
+    return s
+end
+
 function BossBriefingModel.BuildRoleBriefing(bossEntry, role)
     if type(bossEntry) ~= "table" then return "" end
     local normRole = NormalizeRole(role)
@@ -96,15 +117,22 @@ function BossBriefingModel.BuildRoleBriefing(bossEntry, role)
         return tips[normRole]
     end
 
+    -- P2-9: Include real pack `tip` field (384/394 bosses in Pack_dungeon_bosses_01.lua & T1 raids store tactics in `tip`!)
+    -- Note: Use explicit fixed loop bound (1..5), NEVER `#candidates` on a sparse Lua table containing leading nils!
+    local candidates = {
+        [1] = bossEntry.summary,
+        [2] = bossEntry.tactics,
+        [3] = bossEntry.mechanics,
+        [4] = bossEntry.tip,
+        [5] = bossEntry.note,
+    }
     local rawSummary = ""
-    if type(bossEntry.summary) == "string" and bossEntry.summary ~= "" then
-        rawSummary = bossEntry.summary
-    elseif type(bossEntry.tactics) == "string" and bossEntry.tactics ~= "" then
-        rawSummary = bossEntry.tactics
-    elseif type(bossEntry.mechanics) == "string" and bossEntry.mechanics ~= "" then
-        rawSummary = bossEntry.mechanics
-    elseif type(bossEntry.note) == "string" and bossEntry.note ~= "" then
-        rawSummary = bossEntry.note
+    for i = 1, 5 do
+        local cleaned = CleanStrategyText(candidates[i])
+        if cleaned ~= "" then
+            rawSummary = cleaned
+            break
+        end
     end
 
     if normRole == "all" then
@@ -150,7 +178,8 @@ function BossBriefingModel.BuildChatLines(bossEntry, role, maxLines)
 
     local body = BossBriefingModel.BuildRoleBriefing(bossEntry, normRole)
     if body == "" then
-        body = "핵심 기믹 확인 후 전투 시작"
+        -- P2-9: Zero Fabricated Status — return empty lines (EMPTY_BRIEFING) instead of broadcasting placeholder text!
+        return {}
     end
     local header = "[" .. bossName .. " · " .. roleTag .. "] "
     local combined = header .. body

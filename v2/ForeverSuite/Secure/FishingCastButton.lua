@@ -473,10 +473,12 @@ function FishingCastButton:EnsureButton()
             pcall(btn.SetAttribute, btn, "*type1", "spell")
             pcall(btn.SetAttribute, btn, "*spell1", spellName)
             -- Restricted Blizzard combat state driver: clears override bindings atomically BEFORE combat lockdown!
-            pcall(btn.SetAttribute, btn, "_onstate-combat", "if newstate == 1 or newstate == '1' then self:ClearBindings() end")
-        end
-        if type(_G.RegisterStateDriver) == "function" then
-            pcall(_G.RegisterStateDriver, btn, "combat", "[combat] 1; 0")
+            local okAttr = pcall(btn.SetAttribute, btn, "_onstate-combat", "if newstate == 1 or newstate == '1' then self:ClearBindings() end")
+            local okDriver = false
+            if okAttr and type(_G.RegisterStateDriver) == "function" then
+                okDriver = pcall(_G.RegisterStateDriver, btn, "combat", "[combat] 1; 0") == true
+            end
+            btn._fsCombatDriverWired = (okAttr == true and okDriver == true)
         end
         if type(btn.SetScript) == "function" then
             pcall(btn.SetScript, btn, "PostClick", function(_, _, down)
@@ -507,9 +509,17 @@ function FishingCastButton:DisarmNow()
     self.armedUntil = 0
     if not self.bound then return true, "ALREADY_CLEAR" end
     if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
-        -- Restricted state driver (`_onstate-combat -> self:ClearBindings()`) owns combat-entry clearing
-        self.bound = false
-        return true, "CLEARED_BY_STATE_DRIVER"
+        -- P2-11: Only claim CLEARED_BY_STATE_DRIVER when the restricted combat driver was actually verified wired!
+        if self.button and self.button._fsCombatDriverWired then
+            self.bound = false
+            return true, "CLEARED_BY_STATE_DRIVER"
+        end
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("fishingCast:disarm", function()
+                FishingCastButton:DisarmNow()
+            end)
+        end
+        return false, "DEFERRED_DISARM"
     end
     if self.button and type(_G.ClearOverrideBindings) == "function" then
         pcall(_G.ClearOverrideBindings, self.button)
@@ -575,12 +585,18 @@ end
 function FishingCastButton:OnCombatEntered()
     self.armedUntil = 0
     -- Safe no-op on live WoW (restricted _onstate-combat state driver owns ClearBindings); invoked in mock harness for EasyCast button
-    if self.button and type(self.button.ClearBindings) == "function" then
-        pcall(self.button.ClearBindings, self.button)
+    if self.button and self.button._fsCombatDriverWired then
+        if type(self.button.ClearBindings) == "function" then
+            pcall(self.button.ClearBindings, self.button)
+        end
+        self.bound = false
+    elseif self.bound and ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+        ns.Secure.CombatQueue:RunOrDefer("fishingCast:disarm", function()
+            FishingCastButton:DisarmNow()
+        end)
     end
-    self.bound = false
     self.interactBoundKey = nil
-    return true, "CLEARED_BY_STATE_DRIVER"
+    return true, (self.button and self.button._fsCombatDriverWired) and "CLEARED_BY_STATE_DRIVER" or "DEFERRED_DISARM"
 end
 
 function FishingCastButton:OnWorldRightClick()
@@ -588,6 +604,10 @@ function FishingCastButton:OnWorldRightClick()
     if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then return false, "IN_COMBAT" end
     local btn = self:EnsureButton()
     if not btn then return false, "UNSUPPORTED" end
+    -- P2-11: Refuse EasyCast override binding if combat state driver failed to register!
+    if not btn._fsCombatDriverWired then
+        return false, "COMBAT_DRIVER_UNAVAILABLE"
+    end
     local spellName = ResolveFishingSpellName()
     if type(btn.SetAttribute) == "function" then
         pcall(btn.SetAttribute, btn, "type", "spell")
@@ -615,12 +635,18 @@ function FishingCastButton:OnWorldRightClick()
     self.armedUntil = now + 0.75
     self.clearTimerGen = self.clearTimerGen + 1
     local gen = self.clearTimerGen
+    local timerOk = false
     if ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.RunAfter) == "function" then
-        ns.Api.GameAdapters.RunAfter(0.78, function()
+        timerOk = ns.Api.GameAdapters.RunAfter(0.78, function()
             if FishingCastButton.clearTimerGen == gen then
                 FishingCastButton:DisarmNow()
             end
-        end)
+        end) == true
+    end
+    if not timerOk then
+        -- Fail-Closed: if disarm timer could not be scheduled, clear override immediately OOC so BUTTON2 never stays stuck!
+        self:DisarmNow()
+        return false, "TIMER_UNAVAILABLE"
     end
     return true, "ARMED"
 end

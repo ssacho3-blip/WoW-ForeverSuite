@@ -30,54 +30,102 @@ local function GetWallNow()
     return 0
 end
 
-local function ReadStoredState()
+local function GetCharRunKey()
+    local name = (ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerName) == "function")
+        and ns.Api.GameAdapters.GetPlayerName() or ""
+    local realm = (ns.Api and ns.Api.SafeAPI and type(ns.Api.SafeAPI.GetCanonicalRealm) == "function")
+        and ns.Api.SafeAPI.GetCanonicalRealm() or ""
+    if type(name) ~= "string" or name == "" then
+        return ""
+    end
+    if type(realm) == "string" and realm ~= "" then
+        return name .. "-" .. realm
+    end
+    return name
+end
+
+local function ReadStoredState(charKey)
     local raw = ns.Api.ProfileStore and ns.Api.ProfileStore:GetState("instanceLogV1")
     if type(raw) == "table" then
-        return (type(raw.runs) == "table" and raw.runs or {}), (type(raw.activeRun) == "table" and raw.activeRun or nil)
+        local runs = type(raw.runs) == "table" and raw.runs or {}
+        local byChar = type(raw.activeRunsByChar) == "table" and raw.activeRunsByChar or nil
+        local active = nil
+        if byChar and type(charKey) == "string" and charKey ~= "" and type(byChar[charKey]) == "table" then
+            active = byChar[charKey]
+        elseif type(raw.activeRun) == "table" then
+            active = raw.activeRun
+        end
+        return runs, active, byChar
     end
-    return {}, nil
+    return {}, nil, nil
 end
 
 local function ReadStoredRuns()
-    local runs = ReadStoredState()
+    local runs = ReadStoredState(nil)
     return runs
 end
 
-local function WriteStoredState(runs, activeRun)
+local function WriteStoredState(runs, activeRun, charKey, prevByChar)
     if not (ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite()) then
         return false
+    end
+    local byChar = {}
+    if type(prevByChar) == "table" then
+        for k, v in pairs(prevByChar) do
+            byChar[k] = v
+        end
+    end
+    if type(charKey) == "string" and charKey ~= "" then
+        byChar[charKey] = activeRun
     end
     ns.Api.ProfileStore:SetState("instanceLogV1", {
         schema = 1,
         runs = runs,
         activeRun = activeRun,
+        activeRunsByChar = byChar,
     })
     return true
 end
 
+-- P2-7: Tri-state instance query ("INSIDE" | "OUTSIDE" | "UNKNOWN") so transient API errors/Secrets NEVER fabricate an exit!
 local function GetCurrentInstanceSafe()
     if type(_G.GetInstanceInfo) ~= "function" then
-        return nil, "none", 0
+        return "UNKNOWN", nil, "unknown", 0
     end
     local ok, name, instType, _, _, _, _, _, instID = pcall(_G.GetInstanceInfo)
-    if not ok or ns.Api.SafeAPI.IsSecret(name) or ns.Api.SafeAPI.IsSecret(instType) then
-        return nil, "none", 0
+    if not ok or ns.Api.SafeAPI.IsSecret(name) or ns.Api.SafeAPI.IsSecret(instType) or ns.Api.SafeAPI.IsSecret(instID) then
+        return "UNKNOWN", nil, "unknown", 0
     end
-    local idNum = (not ns.Api.SafeAPI.IsSecret(instID) and type(instID) == "number") and instID or 0
-    return (type(name) == "string" and name ~= "") and name or nil, tostring(instType or "none"), idNum
+    local tStr = (type(instType) == "string" and instType ~= "") and instType or "none"
+    local idNum = (type(instID) == "number") and instID or 0
+    local cleanName = (type(name) == "string" and name ~= "") and name or nil
+    if (tStr == "party" or tStr == "raid") and cleanName ~= nil then
+        return "INSIDE", cleanName, tStr, idNum
+    end
+    return "OUTSIDE", cleanName, tStr, idNum
 end
 
 function InstanceTrackerModule:OnZoneChanged()
-    local instName, instType, instID = GetCurrentInstanceSafe()
-    local isDungeonOrRaid = (instType == "party" or instType == "raid") and (instName ~= nil)
+    local instState, instName, instType, instID = GetCurrentInstanceSafe()
+    if instState == "UNKNOWN" then
+        -- Fail-Closed: preserve existing activeRun during transient API failure or Secret return
+        return self:GetLockoutStatus()
+    end
+    local isDungeonOrRaid = (instState == "INSIDE")
     local nowSec = GetWallNow()
     if type(nowSec) ~= "number" or nowSec <= 0 then
         return self:GetLockoutStatus()
     end
-    local runs, savedActive = ReadStoredState()
+    -- P2-6: Resolve curChar & charKey BEFORE checking savedActive so /reload restores in-progress run accurately!
+    local curChar = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerName) == "function"
+        and ns.Api.GameAdapters.GetPlayerName()) or ""
+    local charKey = GetCharRunKey()
+    local runs, savedActive, prevByChar = ReadStoredState(charKey)
     if (not self.activeRun) and savedActive then
         local age = (type(savedActive.enteredAt) == "number") and (nowSec - savedActive.enteredAt) or -1
-        if age >= 0 and age <= 7200 and (savedActive.character == "" or savedActive.character == curChar) then
+        local savedChar = savedActive.character or ""
+        local matchesChar = (savedChar == "" or savedChar == curChar or savedChar == charKey)
+        if age >= 0 and age <= 7200 and matchesChar then
             self.activeRun = savedActive
         end
     end
@@ -87,7 +135,6 @@ function InstanceTrackerModule:OnZoneChanged()
     local xpSnap = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerXPSnapshot) == "function") and ns.Api.GameAdapters.GetPlayerXPSnapshot() or nil
     local curXP = (type(xpSnap) == "table" and (not (isSec and isSec(xpSnap.xp))) and type(xpSnap.xp) == "number") and xpSnap.xp or nil
     local curLv = ns.Api.GameAdapters.GetPlayerLevel()
-    local curChar = ns.Api.GameAdapters.GetPlayerName() or ""
     local isDeadOrGhost = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.IsPlayerDeadOrGhost) == "function")
         and (ns.Api.GameAdapters.IsPlayerDeadOrGhost() == true) or false
 
@@ -135,7 +182,7 @@ function InstanceTrackerModule:OnZoneChanged()
     end
 
     if stateDirty then
-        WriteStoredState(runs, self.activeRun)
+        WriteStoredState(runs, self.activeRun, charKey, prevByChar)
     end
     return self:GetLockoutStatus()
 end

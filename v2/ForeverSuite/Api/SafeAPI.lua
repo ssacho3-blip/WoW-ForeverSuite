@@ -50,7 +50,9 @@ function SafeAPI.InCombat()
     return false
 end
 
-function SafeAPI.GetCanonicalRealm()
+-- Strict live realm reader for security-sensitive guards (alt-mail routing):
+-- NEVER fabricates a fallback realm ("ForeverKR") when both WoW realm APIs fail or return Secret values.
+function SafeAPI.GetVerifiedRealm()
     local raw = SafeAPI.SafeRead(_G.GetNormalizedRealmName)
     if raw ~= UNAVAILABLE and type(raw) == "string" and raw ~= "" then
         return raw
@@ -59,7 +61,11 @@ function SafeAPI.GetCanonicalRealm()
     if fb ~= UNAVAILABLE and type(fb) == "string" and fb ~= "" then
         return fb
     end
-    return "ForeverKR"
+    return nil
+end
+
+function SafeAPI.GetCanonicalRealm()
+    return SafeAPI.GetVerifiedRealm() or "ForeverKR"
 end
 
 function SafeAPI.IsWorldMapShown()
@@ -238,7 +244,7 @@ function SafeAPI.GetAddonVersion()
             return v
         end
     end
-    return "7.1.1"
+    return "7.1.2"
 end
 
 function SafeAPI.IsAddOnLoadedByName(name)

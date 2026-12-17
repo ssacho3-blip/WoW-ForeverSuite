@@ -429,9 +429,10 @@ function MerchantModule:OnMerchantShow()
         end
     end
 
-    -- 2. Buyback-budgeted junk auto-sell (fail-closed if protectedItems or buybackCount unreadable)
+    -- 2. Buyback-budgeted junk auto-sell (fail-closed if protectedItems is corrupted/unreadable or buybackCount unreadable)
     if ns.Api.ProfileStore:Get("merchant", "autoSellJunk") then
-        local protected = ns.Api.ProfileStore.db and ns.Api.ProfileStore.db.v2 and ns.Api.ProfileStore.db.v2.protectedItems
+        local v2Root = ns.Api.ProfileStore.db and ns.Api.ProfileStore.db.v2
+        local protected = v2Root and (v2Root._protectedItemsCorrupted ~= true) and v2Root.protectedItems or nil
         local existingBuyback = ns.Api.GameAdapters.GetNumBuybackItems()
         if type(protected) == "table" and type(existingBuyback) == "number" then
             local items = ns.Api.GameAdapters.ScanBagItems()

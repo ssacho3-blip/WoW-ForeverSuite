@@ -60,7 +60,7 @@ function HomePage:Build(parent)
     heroIcon:SetPoint("LEFT", hero, "LEFT", 14, 0)
     self.heroIcon = heroIcon
 
-    local heroTitle = W.Label(hero, "★ ForeverSuite " .. tostring(ns.Api.SafeAPI.GetAddonVersion() or "7.1.1"), "title", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
+    local heroTitle = W.Label(hero, "★ ForeverSuite " .. tostring(ns.Api.SafeAPI.GetAddonVersion() or "7.1.2"), "title", T.TEXT.GOLD, { justifyH = "LEFT", wordWrap = false })
     heroTitle:SetPoint("TOPLEFT", hero, "TOPLEFT", 14 + T.ICON.LG + 12, -11)
     heroTitle:SetPoint("TOPRIGHT", hero, "TOPRIGHT", -276, -11)
     self.heroTitle = heroTitle
@@ -222,7 +222,7 @@ end
 
 -- v7.0.0 (A10): In-game 1.60.1 balance & v7.0.0 release notes summary
 function HomePage:GetPatchNotesSummary()
-    local ver = (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.GetAddonVersion()) or "7.1.1"
+    local ver = (ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.GetAddonVersion()) or "7.1.2"
     local lines = {
         "ForeverSuite v" .. tostring(ver) .. " 주요 기능 (A1~A10):",
         " - [A1] BiS 경매장 원클릭 검색(Auctionator) & 제작 수익 계산기 (생활/경제 > 시세·수익)",

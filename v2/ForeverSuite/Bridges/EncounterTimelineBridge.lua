@@ -104,14 +104,45 @@ function EncounterTimelineBridge:GetUpcomingEvents(limit)
         return out
     end
     local cap = (type(limit) == "number" and limit >= 1) and math_floor(limit) or 3
-    for _, ev in ipairs(rawList) do
+    for _, rawItem in ipairs(rawList) do
+        local ev = nil
+        local fallbackId = nil
+        if type(rawItem) == "table" then
+            ev = rawItem
+        elseif type(rawItem) == "number" and (not ns.Api.SafeAPI.IsSecret(rawItem)) then
+            -- P2-2: Real 12.1 C_EncounterTimeline.GetEventList() returns numeric event IDs -> resolve via GetEventInfo & GetEventTimeRemaining
+            fallbackId = rawItem
+            local info = nil
+            if type(etNs.GetEventInfo) == "function" then
+                local okInfo, rawInfo = pcall(etNs.GetEventInfo, rawItem)
+                if okInfo and (not ns.Api.SafeAPI.IsSecret(rawInfo)) and type(rawInfo) == "table" then
+                    info = rawInfo
+                end
+            end
+            local remVal = nil
+            if type(etNs.GetEventTimeRemaining) == "function" then
+                local okRem, rawRem = pcall(etNs.GetEventTimeRemaining, rawItem)
+                if okRem and (not ns.Api.SafeAPI.IsSecret(rawRem)) and type(rawRem) == "number" and rawRem == rawRem then
+                    remVal = rawRem
+                end
+            end
+            if type(info) == "table" then
+                ev = {
+                    id = rawItem,
+                    label = info.label or info.spellName or info.name or info.text or info.title,
+                    remaining = remVal or info.remaining or info.timeRemaining or info.remainingDuration,
+                    startTime = info.startTime,
+                    duration = info.duration,
+                }
+            end
+        end
         if type(ev) == "table" then
             local rawLabel = PickPlainString(ev, LABEL_KEYS)
             local rawRem = ResolveRemainingSeconds(ev)
             if type(rawLabel) == "string" and type(rawRem) == "number" and rawRem > 0 then
                 local rawId = ev.id
                 local safeId = (type(rawId) ~= "nil" and (not ns.Api.SafeAPI.IsSecret(rawId)) and type(rawId) == "number")
-                    and rawId or (#out + 1)
+                    and rawId or (fallbackId or (#out + 1))
                 out[#out + 1] = {
                     id = safeId,
                     label = rawLabel,

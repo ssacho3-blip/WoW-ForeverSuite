@@ -207,34 +207,105 @@ local FISHING_AUDIO_CVARS = {
     { name = "Sound_MusicVolume", target = "0.15" },
 }
 
-function GameAdapters.SetFishingSoundBoostSafe(enable)
+-- P1-7: Shared per-feature CVar ownership registry so overlapping presets (oneKeyInteract / softTargetPreset)
+-- never restore or clear journal entries still held by another active feature, and NEVER mutate CVars without a confirmed journal!
+local cvarOwners = {}
+GameAdapters._cvarOwners = cvarOwners
+
+local function HasOtherCvarOwner(cvarName, ownerId)
+    local owners = cvarOwners[cvarName]
+    if type(owners) ~= "table" then return false end
+    for k, active in pairs(owners) do
+        if active and k ~= ownerId then
+            return true
+        end
+    end
+    return false
+end
+
+local function ApplyJournaledCvarGroup(ownerId, specs, enable, sharedKeepActive)
     if SafeAPI.InCombat() then
         return false, "IN_COMBAT"
     end
     local ps = ns.Api and ns.Api.ProfileStore
     if enable then
-        for i = 1, #FISHING_AUDIO_CVARS do
-            local spec = FISHING_AUDIO_CVARS[i]
-            local cur = GameAdapters.GetCVarRaw(spec.name)
-            if cur ~= nil and ps and type(ps.RecordCvarJournal) == "function" then
-                ps:RecordCvarJournal(spec.name, tostring(cur))
-            end
-            GameAdapters.SetCVarSafe(spec.name, spec.target)
+        if not (ps and type(ps.CanWrite) == "function" and ps:CanWrite() and type(ps.RecordCvarJournal) == "function") then
+            return false, "NO_JOURNAL_STORE"
         end
-        return true, "BOOST_ON"
-    else
-        local journal = ps and ps.db and ps.db.v2 and ps.db.v2.state and ps.db.v2.state.cvarRestoreJournal
-        for i = 1, #FISHING_AUDIO_CVARS do
-            local spec = FISHING_AUDIO_CVARS[i]
-            local orig = type(journal) == "table" and journal[spec.name] or nil
-            if orig ~= nil then
-                if GameAdapters.SetCVarSafe(spec.name, orig) and ps and type(ps.ClearCvarJournal) == "function" then
-                    ps:ClearCvarJournal(spec.name)
+        local journal = (type(ps.GetState) == "function" and ps:GetState("cvarRestoreJournal"))
+            or (ps.db and ps.db.v2 and ps.db.v2.state and ps.db.v2.state.cvarRestoreJournal)
+        local applied = 0
+        local failed = 0
+        for i = 1, #specs do
+            local spec = specs[i]
+            local targetVal = spec.target or spec.val
+            local cur = GameAdapters.GetCVarRaw(spec.name)
+            if cur == nil then
+                failed = failed + 1
+            else
+                local alreadyJournaled = (type(journal) == "table" and journal[spec.name] ~= nil)
+                local okRec = true
+                if not alreadyJournaled then
+                    okRec = ps:RecordCvarJournal(spec.name, tostring(cur)) == true
+                end
+                if not okRec then
+                    failed = failed + 1
+                else
+                    local okSet = GameAdapters.SetCVarSafe(spec.name, targetVal)
+                    local verify = okSet and GameAdapters.GetCVarRaw(spec.name) or nil
+                    if okSet and (verify == nil or tostring(verify) == tostring(targetVal) or tonumber(verify) == tonumber(targetVal)) then
+                        cvarOwners[spec.name] = cvarOwners[spec.name] or {}
+                        cvarOwners[spec.name][ownerId] = true
+                        applied = applied + 1
+                    else
+                        if (not alreadyJournaled) and type(ps.ClearCvarJournal) == "function" and (not HasOtherCvarOwner(spec.name, ownerId)) then
+                            ps:ClearCvarJournal(spec.name)
+                        end
+                        failed = failed + 1
+                    end
                 end
             end
         end
-        return true, "BOOST_OFF"
+        if applied == 0 then
+            return false, "CVAR_APPLY_FAILED"
+        end
+        return true, (failed > 0) and "PARTIAL" or "OK"
+    else
+        local journal = (ps and type(ps.GetState) == "function" and ps:GetState("cvarRestoreJournal"))
+            or (ps and ps.db and ps.db.v2 and ps.db.v2.state and ps.db.v2.state.cvarRestoreJournal)
+        local anyFailed = false
+        local heldByOther = false
+        for i = 1, #specs do
+            local name = specs[i].name
+            if cvarOwners[name] then
+                cvarOwners[name][ownerId] = nil
+            end
+            if sharedKeepActive == true or HasOtherCvarOwner(name, ownerId) then
+                heldByOther = true
+            else
+                local orig = (type(journal) == "table") and journal[name] or nil
+                if orig ~= nil then
+                    if GameAdapters.SetCVarSafe(name, orig) then
+                        if ps and type(ps.ClearCvarJournal) == "function" then
+                            ps:ClearCvarJournal(name)
+                        end
+                    else
+                        anyFailed = true
+                    end
+                end
+            end
+        end
+        if anyFailed then
+            return false, "RESTORE_FAILED"
+        end
+        return true, heldByOther and "HELD_BY_OTHER" or "RESTORED"
     end
+end
+
+function GameAdapters.SetFishingSoundBoostSafe(enable)
+    local ok, reason = ApplyJournaledCvarGroup("soundBoost", FISHING_AUDIO_CVARS, enable, false)
+    if not ok then return false, reason end
+    return true, enable and "BOOST_ON" or "BOOST_OFF"
 end
 
 local FISHING_INTERACT_CVARS = {
@@ -245,33 +316,9 @@ local FISHING_INTERACT_CVARS = {
 }
 
 function GameAdapters.SetFishingOneKeyInteractSafe(enable)
-    if SafeAPI.InCombat() then
-        return false, "IN_COMBAT"
-    end
-    local ps = ns.Api and ns.Api.ProfileStore
-    if enable then
-        for i = 1, #FISHING_INTERACT_CVARS do
-            local spec = FISHING_INTERACT_CVARS[i]
-            local cur = GameAdapters.GetCVarRaw(spec.name)
-            if cur ~= nil and ps and type(ps.RecordCvarJournal) == "function" then
-                ps:RecordCvarJournal(spec.name, tostring(cur))
-            end
-            GameAdapters.SetCVarSafe(spec.name, spec.target)
-        end
-        return true, "INTERACT_ON"
-    else
-        local journal = ps and ps.db and ps.db.v2 and ps.db.v2.state and ps.db.v2.state.cvarRestoreJournal
-        for i = 1, #FISHING_INTERACT_CVARS do
-            local spec = FISHING_INTERACT_CVARS[i]
-            local orig = type(journal) == "table" and journal[spec.name] or nil
-            if orig ~= nil then
-                if GameAdapters.SetCVarSafe(spec.name, orig) and ps and type(ps.ClearCvarJournal) == "function" then
-                    ps:ClearCvarJournal(spec.name)
-                end
-            end
-        end
-        return true, "INTERACT_OFF"
-    end
+    local ok, reason = ApplyJournaledCvarGroup("oneKey", FISHING_INTERACT_CVARS, enable, false)
+    if not ok then return false, reason end
+    return true, enable and "INTERACT_ON" or "INTERACT_OFF"
 end
 
 function GameAdapters.GetFishingSpellNameSafe()
@@ -438,57 +485,15 @@ local SOFT_TARGET_FISHING_CVARS = {
 }
 
 function GameAdapters.ApplySoftTargetFishingPreset(enable, sharedKeepActive)
-    if SafeAPI.InCombat() then
-        return false, "IN_COMBAT"
+    local ok, reason = ApplyJournaledCvarGroup("softTargetPreset", SOFT_TARGET_FISHING_CVARS, enable, sharedKeepActive == true)
+    if not ok then
+        return false, (reason == "CVAR_APPLY_FAILED") and "CVAR_UNAVAILABLE" or reason
     end
-    local ps = ns.Api and ns.Api.ProfileStore
     if enable then
-        if not (ps and type(ps.RecordCvarJournal) == "function" and type(ps.CanWrite) == "function" and ps:CanWrite()) then
-            return false, "NO_JOURNAL_STORE"
-        end
-        local journal = type(ps.GetState) == "function" and ps:GetState("cvarRestoreJournal") or nil
-        local applied = 0
-        for i = 1, #SOFT_TARGET_FISHING_CVARS do
-            local spec = SOFT_TARGET_FISHING_CVARS[i]
-            local cur = GameAdapters.GetCVarSafe and GameAdapters.GetCVarSafe(spec.name) or nil
-            if cur ~= nil then
-                local createdNew = not (type(journal) == "table" and journal[spec.name] ~= nil)
-                if createdNew then
-                    ps:RecordCvarJournal(spec.name, tostring(cur))
-                end
-                if GameAdapters.SetCVarSafe and GameAdapters.SetCVarSafe(spec.name, spec.val) then
-                    applied = applied + 1
-                elseif createdNew and type(ps.ClearCvarJournal) == "function" then
-                    ps:ClearCvarJournal(spec.name)
-                end
-            end
-        end
-        return applied > 0, applied > 0 and "PRESET_APPLIED" or "CVAR_UNAVAILABLE"
-    else
-        if sharedKeepActive == true then
-            return true, "HELD_BY_ONEKEY"
-        end
-        local journal = ps and type(ps.GetState) == "function" and ps:GetState("cvarRestoreJournal") or nil
-        if type(journal) ~= "table" then
-            return true, "PRESET_NONE"
-        end
-        local anyFailed = false
-        for i = 1, #SOFT_TARGET_FISHING_CVARS do
-            local name = SOFT_TARGET_FISHING_CVARS[i].name
-            local orig = journal[name]
-            if orig ~= nil then
-                if GameAdapters.SetCVarSafe and GameAdapters.SetCVarSafe(name, orig) then
-                    if type(ps.ClearCvarJournal) == "function" then
-                        ps:ClearCvarJournal(name)
-                    end
-                else
-                    anyFailed = true
-                end
-            end
-        end
-        if anyFailed then
-            return false, "RESTORE_FAILED"
-        end
-        return true, "PRESET_RESTORED"
+        return true, "PRESET_APPLIED"
     end
+    if reason == "HELD_BY_OTHER" then
+        return true, "HELD_BY_ONEKEY"
+    end
+    return true, "PRESET_RESTORED"
 end

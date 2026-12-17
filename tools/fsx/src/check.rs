@@ -672,7 +672,8 @@ pub fn check_secret_dataflow(rel_path: &Path, source: &str) -> Vec<String> {
             if let Some((lhs, rhs)) = assign_slice.split_once('=') {
                 if !rhs.starts_with('=') && !lhs.ends_with('~') && !lhs.ends_with('<') && !lhs.ends_with('>') {
                     let is_source = next_line_secret
-                        || secret_sources.iter().any(|src| contains_whole_ident(rhs, src));
+                        || secret_sources.iter().any(|src| contains_whole_ident(rhs, src))
+                        || secret_vars.iter().any(|sv| rhs.trim() == sv);
                     if is_source {
                         let is_pcall = contains_whole_ident(rhs, "pcall");
                         for (arg_idx, name) in lhs.split(',').enumerate() {
@@ -751,11 +752,20 @@ pub fn check_secret_dataflow(rel_path: &Path, source: &str) -> Vec<String> {
                 || trimmed.contains(&format!(".. {v}"))
                 || trimmed.contains(&format!("..{v}"));
             let bad_len = trimmed.contains(&format!("#{v}"));
-            let bad_rel = [" > ", " < ", " >= ", " <= ", " == ", " ~= ", ">0", "<0"]
+            let bad_rel = [
+                " > ", " < ", " >= ", " <= ", " == ", " ~= ", ">0", "<0",
+                &format!("{v}>="), &format!("{v}<="), &format!("{v}>"), &format!("{v}<"),
+                &format!("{v}=="), &format!("{v}~="), &format!(">={v}"), &format!("<={v}"),
+                &format!(">{v}"), &format!("<{v}"),
+            ]
                 .iter()
                 .any(|op| trimmed.contains(op))
                 && !allowed_nil_check;
-            let bad_arith = [" + ", " - ", " * ", " / ", "+1", "-1"]
+            let bad_arith = [
+                " + ", " - ", " * ", " / ", "+1", "-1",
+                &format!("{v}+"), &format!("{v}-"), &format!("{v}*"), &format!("{v}/"),
+                &format!("+{v}"), &format!("-{v}"), &format!("*{v}"), &format!("/{v}"),
+            ]
                 .iter()
                 .any(|op| trimmed.contains(op));
             let bad_fn = forbidden_sinks
@@ -912,6 +922,7 @@ pub fn run_check(addon_dir: &Path) -> Result<CheckReport> {
                 prod_sources.push('\n');
             }
             violations.extend(check_unwired_feature_methods(addon_dir, &prod_sources));
+            violations.extend(check_undefined_game_adapter_calls(addon_dir));
             if v2_root.join("ForeverSuite_Data/gj_lod_manifest.json").is_file() {
                 violations.extend(check_dead_packs(v2_root, &prod_sources));
                 violations.extend(check_fabricated_pack_data(v2_root));
@@ -984,6 +995,91 @@ fn contains_whole_ident(haystack: &str, ident: &str) -> bool {
         }
     }
     false
+}
+
+pub fn check_undefined_game_adapter_calls(addon_dir: &Path) -> Vec<String> {
+    let mut defined: HashSet<String> = HashSet::new();
+    let mut api_files: Vec<PathBuf> = Vec::new();
+    let ga_main = addon_dir.join("Api/GameAdapters.lua");
+    if ga_main.is_file() {
+        api_files.push(ga_main);
+    }
+    let adapters_dir = addon_dir.join("Api/Adapters");
+    if let Ok(rd) = fs::read_dir(&adapters_dir) {
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.extension().and_then(|s| s.to_str()) == Some("lua") {
+                api_files.push(p);
+            }
+        }
+    }
+    for p in &api_files {
+        if let Ok(src) = fs::read_to_string(p) {
+            for line in src.lines() {
+                let t = line.trim();
+                for prefix in ["function GameAdapters.", "function ns.Api.GameAdapters."] {
+                    if let Some(rest) = t.strip_prefix(prefix) {
+                        let name: String = rest.bytes().take_while(|b| is_ident_char(*b)).map(|b| b as char).collect();
+                        if !name.is_empty() {
+                            defined.insert(name);
+                        }
+                    }
+                }
+                for prefix in ["GameAdapters.", "ns.Api.GameAdapters."] {
+                    if let Some(rest) = t.strip_prefix(prefix) {
+                        if let Some((lhs, _)) = rest.split_once('=') {
+                            let name = lhs.trim();
+                            if !name.is_empty() && name.bytes().all(is_ident_char) {
+                                defined.insert(name.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if defined.is_empty() {
+        return Vec::new();
+    }
+
+    let mut violations = Vec::new();
+    let scan_dirs = ["Features", "UI", "Secure", "Bridges", "Blizzard"];
+    for dir_name in scan_dirs {
+        let dir = addon_dir.join(dir_name);
+        let mut stack = vec![dir];
+        while let Some(cur) = stack.pop() {
+            let Ok(rd) = fs::read_dir(&cur) else { continue };
+            for ent in rd.flatten() {
+                let p = ent.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().and_then(|s| s.to_str()) == Some("lua") {
+                    let Ok(src) = fs::read_to_string(&p) else { continue };
+                    let rel = p.strip_prefix(addon_dir).unwrap_or(&p).to_string_lossy().to_string();
+                    for (idx, line) in src.lines().enumerate() {
+                        let trimmed = line.trim();
+                        if trimmed.starts_with("--") {
+                            continue;
+                        }
+                        let mut search = trimmed;
+                        while let Some(pos) = search.find("ns.Api.GameAdapters.") {
+                            let after = &search[pos + "ns.Api.GameAdapters.".len()..];
+                            let name: String = after.bytes().take_while(|b| is_ident_char(*b)).map(|b| b as char).collect();
+                            let rest_after = &after[name.len()..];
+                            if !name.is_empty() && rest_after.starts_with('(') && !defined.contains(&name) {
+                                violations.push(format!(
+                                    "[{rel}:{}] A0 Undefined GameAdapters call: ns.Api.GameAdapters.{name}() is not defined in Api/GameAdapters",
+                                    idx + 1
+                                ));
+                            }
+                            search = after;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    violations
 }
 
 pub fn check_unwired_feature_methods(addon_dir: &Path, prod_sources: &str) -> Vec<String> {
@@ -1362,5 +1458,33 @@ end
         let good = "local btn = CreateFrame('Button', 'B1', _G.UIParent, 'SecureActionButtonTemplate')\nbtn:SetPoint('BOTTOMLEFT', _G.UIParent, 'BOTTOMLEFT', 8, 8)\nlocal lbl = btn:CreateFontString(nil, 'OVERLAY')\nlbl:SetPoint('CENTER', btn, 'CENTER', 0, 0)\n";
         let ok_errs = check_lua_source(Path::new("Secure/GoodAnchor.lua"), good);
         assert!(ok_errs.is_empty(), "Secure/ UIParent anchor and child->btn must pass: {ok_errs:?}");
+    }
+
+    #[test]
+    fn v712_secret_no_space_alias_and_undefined_game_adapter_gate() {
+        let secret_alias_bad = r#"
+function Foo()
+    local ok, dur = pcall(C_UnitAuras.GetAuraDuration, "player", 1)
+    local cur = dur
+    if cur>=0 then return 1 end
+end
+"#;
+        let errs = check_secret_dataflow(Path::new("Features/BadSecretAlias.lua"), secret_alias_bad);
+        assert!(!errs.is_empty(), "must catch aliased no-space comparison cur>=0: {errs:?}");
+
+        let dir = tempfile::tempdir().unwrap();
+        let api_dir = dir.path().join("Api");
+        let feat_dir = dir.path().join("Features");
+        fs::create_dir_all(&api_dir).unwrap();
+        fs::create_dir_all(&feat_dir).unwrap();
+        fs::write(api_dir.join("GameAdapters.lua"), "function GameAdapters.PlayNotificationSound(id) end\n").unwrap();
+        fs::write(
+            feat_dir.join("BadCaller.lua"),
+            "ns.Api.GameAdapters.PlayNotificationSound(1)\nns.Api.GameAdapters.GetPlayerAurasSafe()\n",
+        )
+        .unwrap();
+        let ga_errs = check_undefined_game_adapter_calls(dir.path());
+        assert_eq!(ga_errs.len(), 1, "must catch undefined GetPlayerAurasSafe() while allowing defined PlayNotificationSound(): {ga_errs:?}");
+        assert!(ga_errs[0].contains("GetPlayerAurasSafe"), "unexpected violation: {ga_errs:?}");
     }
 }

@@ -138,9 +138,10 @@ end
 --   EXPIRING:      buff active with <= warnThresholdSec remaining (re-enabled alert)
 --   READY:         owned in bags and buff not active (clickable)
 --   MISSING:       not in bags
-function ConsumablesModel.EvaluateBarSlots(recs, bagCounts, activeBuffs, warnThresholdSec)
+function ConsumablesModel.EvaluateBarSlots(recs, bagCounts, activeBuffs, warnThresholdSec, aurasReadable)
     local warnSec = (type(warnThresholdSec) == "number" and warnThresholdSec > 0) and math_floor(warnThresholdSec) or DEFAULT_WARN_SEC
     local bags = type(bagCounts) == "table" and bagCounts or {}
+    local readable = (aurasReadable ~= false)
     local out = {}
 
     for _, item in ipairs(recs or {}) do
@@ -157,6 +158,10 @@ function ConsumablesModel.EvaluateBarSlots(recs, bagCounts, activeBuffs, warnThr
                     state = "ACTIVE_LOCKED"
                     clickAllowed = false
                 end
+            elseif (not readable) and count > 0 and type(item.buffTokens) == "table" and #item.buffTokens > 0 then
+                -- Fail-Closed duplicate-eat guard: when player buffs are Secret/unreadable, lock consumable click!
+                state = "UNVERIFIED_LOCKED"
+                clickAllowed = false
             elseif count > 0 then
                 state = "READY"
                 clickAllowed = true

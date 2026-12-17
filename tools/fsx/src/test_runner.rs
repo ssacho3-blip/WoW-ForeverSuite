@@ -342,6 +342,14 @@ end
 function QuestFlagsPVP() return _G.__FS_MOCK.questPvp end
 function GetQuestMoneyToGet() return _G.__FS_MOCK.questReqMoney or 0 end
 function GetNumQuestItems() return _G.__FS_MOCK.questReqItems or 0 end
+function GetNumQuestCurrencies() return _G.__FS_MOCK.questReqCurrencies or 0 end
+function GetCursorInfo() return _G.__FS_MOCK.cursorInfo end
+function RegisterStateDriver(frame, state, values)
+    if type(frame) == "table" then
+        frame._stateDrivers = frame._stateDrivers or {}
+        frame._stateDrivers[state] = values
+    end
+end
 function AcceptQuest() _G.__FS_MOCK.acceptedQuests = _G.__FS_MOCK.acceptedQuests + 1 end
 function IsQuestCompletable() return true end
 function CompleteQuest() _G.__FS_MOCK.completedQuests = (_G.__FS_MOCK.completedQuests or 0) + 1 end
@@ -802,8 +810,23 @@ C_Map = {
     end,
 }
 
+local DEFAULT_MOCK_CVARS = {
+    Sound_SFXVolume = "0.5",
+    Sound_AmbienceVolume = "0.5",
+    Sound_MusicVolume = "0.4",
+    SoftTargetInteract = "1",
+    SoftTargetInteractArc = "0",
+    SoftTargetInteractRange = "15",
+    SoftTargetIconGameObject = "0",
+}
 C_CVar = {
-    GetCVar = function(name) return (_G.__FS_MOCK.cvars or {})[name] end,
+    GetCVar = function(name)
+        local cv = _G.__FS_MOCK.cvars
+        if type(cv) == "table" and cv[name] ~= nil then
+            return cv[name]
+        end
+        return DEFAULT_MOCK_CVARS[name]
+    end,
     SetCVar = function(name, val)
         _G.__FS_MOCK.cvars = _G.__FS_MOCK.cvars or {}
         _G.__FS_MOCK.cvars[name] = tostring(val)
@@ -1020,6 +1043,7 @@ fn setup_vm(v2_root: &Path) -> Result<Lua> {
     }
 
     let v2_root_str = v2_root.to_string_lossy().to_string();
+    lua_err(globals.set("__FS_V2_ROOT", v2_root_str.clone()))?;
     let loader_fn = lua_err(lua.create_function(move |lua_ctx, addon_name: Option<String>| {
         let folder = addon_name.unwrap_or_else(|| "ForeverSuite_Data".to_string());
         if folder.contains("..") || folder.contains('/') || folder.contains('\\') {
@@ -1089,8 +1113,20 @@ pub fn run_tests(v2_root: &Path) -> Result<TestSummary> {
         match lua.load(&src).set_name(label).exec() {
             Ok(()) => {
                 let asserts: usize = lua_err(lua.globals().get("__FS_ASSERT_COUNT"))?;
+                let (fwd_err_count, first_fwd_err, allow_fwd): (usize, String, bool) = lua_err(
+                    lua.load(
+                        "local m = _G.__FS_MOCK or {}; local errs = m.errorsForwarded or {}; return #errs, tostring(errs[1] or ''), (m.allowForwardedErrors == true)",
+                    )
+                    .eval(),
+                )?;
                 if asserts == 0 {
                     let msg = format!("{label}: test file executed 0 assertions (fail-closed)");
+                    println!("  [FAIL] {msg}");
+                    failures.push(msg);
+                } else if fwd_err_count > 0 && !allow_fwd {
+                    let msg = format!(
+                        "{label}: {fwd_err_count} unexpected EventBus/errorhandler error(s) forwarded (first: {first_fwd_err})"
+                    );
                     println!("  [FAIL] {msg}");
                     failures.push(msg);
                 } else {

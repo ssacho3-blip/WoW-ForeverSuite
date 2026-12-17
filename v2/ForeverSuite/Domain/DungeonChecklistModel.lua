@@ -463,9 +463,30 @@ function DungeonChecklistModel.EvaluateLootForPlayer(item, ctx)
     }
 end
 
+-- P2-10: Stable per-boss identity key that works even when npcID == 0 (e.g., 6 Mount Hyjal bosses).
+function DungeonChecklistModel.GetBossKey(boss, dungeonKey)
+    if type(boss) ~= "table" then return nil end
+    if type(boss.bossKey) == "string" and boss.bossKey ~= "" then
+        return boss.bossKey
+    end
+    local dk = (type(dungeonKey) == "string" and dungeonKey ~= "") and dungeonKey
+        or (type(boss.dungeonKey) == "string" and boss.dungeonKey ~= "") and boss.dungeonKey
+        or (type(boss.dungeon) == "string" and boss.dungeon ~= "") and boss.dungeon
+        or ""
+    local ord = (type(boss.order) == "number") and math_floor(boss.order) or 0
+    local nm = (type(boss.title) == "string" and boss.title ~= "") and boss.title
+        or (type(boss.name) == "string" and boss.name ~= "") and boss.name
+        or tostring(boss.npcID or 0)
+    return dk .. "#" .. tostring(ord) .. ":" .. nm
+end
+
 -- Resolves effective kill status for a boss (manualOverride takes precedence over automatic detection).
 function DungeonChecklistModel.IsBossKilled(boss, runState)
     if type(boss) ~= "table" or type(runState) ~= "table" then return false, nil end
+    local bKey = DungeonChecklistModel.GetBossKey(boss, runState.dungeonKey)
+    if bKey and type(runState.manualOverride) == "table" and runState.manualOverride[bKey] ~= nil then
+        return runState.manualOverride[bKey] == true, "manual"
+    end
     local npcID = (type(boss.npcID) == "number" and boss.npcID > 0) and boss.npcID or nil
     if npcID and type(runState.manualOverride) == "table" and runState.manualOverride[npcID] ~= nil then
         return runState.manualOverride[npcID] == true, "manual"
@@ -509,6 +530,7 @@ function DungeonChecklistModel.BuildChecklistViewModel(dungeon, bosses, lootByID
     local hideKilled = opts.hideKilled == true
     local unkilledFirst = (opts.unkilledFirst ~= false)
     local selectedNpcID = opts.selectedBossNpcID
+    local selectedBossKey = opts.selectedBossKey
     local dKey = (type(dungeon) == "table" and type(dungeon.id) == "string") and dungeon.id or ""
     local wings = MULTI_WING_DEFS[dKey]
     local wingKey = opts.wingKey or "all"
@@ -586,6 +608,7 @@ function DungeonChecklistModel.BuildChecklistViewModel(dungeon, bosses, lootByID
             if (not hideKilled) or (not killed) then
                 bossEntries[#bossEntries + 1] = {
                     boss = b,
+                    bossKey = DungeonChecklistModel.GetBossKey(b, dKey),
                     npcID = b.npcID,
                     order = (type(b.order) == "number") and b.order or 999,
                     cls = cls,
@@ -613,9 +636,15 @@ function DungeonChecklistModel.BuildChecklistViewModel(dungeon, bosses, lootByID
     end)
 
     -- Flatten into virtual-scroll display rows (boss header + expanded drop rows)
+    -- P2-10: Use stable bossKey when provided; only match positive npcID so npcID==0 bosses NEVER expand together!
     local rows = {}
     for _, be in ipairs(bossEntries) do
-        local expanded = (selectedNpcID ~= nil and be.npcID == selectedNpcID)
+        local expanded = false
+        if selectedBossKey ~= nil then
+            expanded = (be.bossKey == selectedBossKey)
+        elseif type(selectedNpcID) == "number" and selectedNpcID > 0 then
+            expanded = (be.npcID == selectedNpcID)
+        end
         rows[#rows + 1] = {
             kind = "boss",
             entry = be,

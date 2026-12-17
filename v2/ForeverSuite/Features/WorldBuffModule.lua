@@ -58,7 +58,10 @@ function WorldBuffModule:OnMonsterYell(msg, speaker)
     -- Guard: boss combat yells inside dungeons/raids (e.g., Onyxia's Lair / BWL) must NEVER trigger city World Buff timers
     if type(_G.IsInInstance) == "function" then
         local okInst, inInst, instType = pcall(_G.IsInInstance)
-        if okInst and (not ns.Api.SafeAPI.IsSecret(inInst)) and inInst == true and instType ~= "none" then
+        if not okInst or ns.Api.SafeAPI.IsSecret(inInst) or ns.Api.SafeAPI.IsSecret(instType) then
+            return false, "INSTANCE_UNVERIFIABLE"
+        end
+        if inInst == true and instType ~= "none" then
             return false, "IN_INSTANCE"
         end
     end

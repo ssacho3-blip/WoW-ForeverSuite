@@ -2,6 +2,33 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [7.1.2] - 2026-12-17
+
+### GPT-6.3 Astra Deep Audit Full Hardening (27+1 Verified Fixes · `81/81 Lua + 38/38 Rust + 6/6 Python Tests PASS`)
+- **[P0-1 / P1-9] Windows 설치기·자동업데이터 소유권 및 롤백 보호 원자화 (`scripts/install_windows.ps1` · `scripts/auto_update_windows.ps1`)**:
+  - `Invoke-AtomicAddonSwap`의 `ForeverSuite_*` 와일드카드 격리·삭제를 제거하고 백업·격리·삭제 모두 `$ExpectedAddOns` 명시 소유권 목록으로 통일(비관리 사용자 폴더 100% 보존, `-BackupMode` 무손실 백업).
+  - `installer.lock` 및 `backups\installer.lock`(`Setup.exe` 공용 락) 이중 선점 내부에서 `-ExpectedVersion`, `-ExpectedCurrentVersion`, `-EnforceRollbackHold`, `-ClearRollbackHold` 및 설치 후 15개 TOC 버전 일치 재검증으로 동시 롤백·설치 경쟁 차단.
+  - 오프라인 `Setup.exe`는 작업 스케줄러를 건드리지 않는 수동 1클릭 설치기이므로, 기존 v7.1.1에서 백그라운드 자동 업데이트 예약 작업을 켜 두었던 사용자는 ZIP의 `Update_Now_Windows.bat` 또는 `Install_ForeverSuite_Windows.bat`을 1회 실행해 `%USERPROFILE%\.foreversuite\updater\` 스크립트를 v7.1.2로 함께 갱신할 수 있습니다(이미 최신 버전이어도 스크립트를 원자적으로 동기화).
+- **[P1-1 / P1-2 / P2-3] 스마트 우편 서버·진영 격리 및 첨부 다중집합 정밀 검증 (`Domain/MailboxModel.lua` · `Features/MailboxModule.lua` · `Api/Adapters/Social.lua`)**:
+  - 부캐 우편 라우팅을 `smartMailRoutesV2[realm:faction]`으로 격리하고 미확인 서버·타 서버 규칙 및 공백 추가 토큰 차단.
+  - `SendAltMailBatchSafe`에서 `SendMailFrame:IsVisible()`·`GetCursorInfo`·`GetSendMailItem` 필수 검증 및 계획 `(itemID, stackCount)` 다중집합 1:1 대조(부분 첨부·불일치 시 `ClearSendMail` 후 `SendMail` 0회).
+  - `VerifyMailSlotStillSafe` 헤더 API 부재 시 Fail-Closed 및 금액·첨부 재검증 적용.
+- **[P1-3] v5→v6 프로필 보호 아이템 합집합 보존 (`Domain/ProfileMigrationModel.lua` · `Features/MerchantModule.lua`)**:
+  - 레거시 V1 `protectedItems`가 기존 V2 보호 목록을 덮어쓰지 않고 합집합 병합하며, 손상 시 `_protectedItemsCorrupted` 플래그로 자동 판매·우편 발송 Fail-Closed 차단.
+- **[P1-4 / P3-3] 원클릭 소모품 바 실전 오라 어댑터 배선 & 비활성 조기 반환 (`Features/ConsumablesBarHud.lua` · `Domain/ConsumablesModel.lua` · `Secure/ConsumablesBarFactory.lua`)**:
+  - 미존재 `GetPlayerAurasSafe()` 호출을 실제 `ScanUnitAurasForRaidFrame("player", "HELPFUL")`로 교체해 활성 영약 중복 섭취 잠금(`ACTIVE_LOCKED`) 및 Secret 오라 잠금(`UNVERIFIED_LOCKED`) 실전 작동, 빈 슬롯 텍스처 초기화, 비활성 시 `UNIT_AURA` 가방 스캔 0회.
+- **[P1-5 / P1-6 / P1-7 / P1-8] 전투 안전·Clique 보호·CVar 공유 소유권·퀘스트 화폐 가드**:
+  - FarmHud Lite `RestoreFarmHudOverlay` 전투 진입 시 `CombatQueue` 지연 + 다중 앵커(`GetNumPoints`) 스냅샷 복원 (`Features/FishingPoolRadar.lua`).
+  - 파티 클릭캐스트 속성 소유권(`_fsOwnedClickCast`) 추적으로 `Clique`/`Clicked`/`Cell` 선점 속성 100% 보존 (`Secure/PartyUnitButtonFactory.lua`).
+  - 낚시 CVar 저널 기록 선행 검증 및 기능별 공유 소유권(`_cvarOwners`) 도입 (`Api/Adapters/Fishing.lua`).
+  - `CompleteQuestSafe`·`TurnInQuestSafe` 공통 `CheckQuestRequiredCostsSafe()`로 골드·아이템·화폐(`GetNumQuestCurrencies` / `C_QuestOffer.GetQuestRequiredCurrencyInfo`) 일괄 차단 (`Api/Adapters/Spell.lua`).
+- **[P2-1 ~ P2-14 & P3-1 ~ P3-2 + 보너스] 런타임 계약·T1 레이드·컴파일러·정적 분석 하드닝**:
+  - `GetAlpha()`/`instType` Secret 가드 (`Director.lua`, `FishingPoolRadar.lua`, `WorldBuffModule.lua`), `EncounterTimelineBridge` 숫자 이벤트 ID 조회, `Unit.lua` 오프라인 `online=false` 보존, `ScanMerchantItemsSafe` `C_MerchantFrame.GetItemInfo` 우선 + 8번 `extendedCost` 인덱스 교정.
+  - `InstanceTrackerModule` `curChar` 스코프 수정(`/reload` 복구) 및 `INSIDE/OUTSIDE/UNKNOWN` 3-상태 전환.
+  - `DungeonBrowserPage` 실제 병합 보스 배열 동선 연결(`GetBossRouteState`), `BossBriefingModel` 실제 `tip` 공략 연결 및 출처 문구 필터링, 하이잘 `npcID=0` 6보스 `bossKey` 개별 확장·수동 처치 지원.
+  - `FishingCastButton` EasyCast 상태 드라이버·타이머 등록 검증, `DataResolver` 도메인 키 인덱스(`instance=36` 폐광 정확 조회), `MerchantModel.ParseItemArgWithTail` 공백 포함 아이템 링크 파서(`BagWatchHud`/`GearWishlistModule`), 어군 알림 `PlayNotificationSound` 및 레벨업 알림 `GetSpellName` 배선 교정(`SpellRankAuditModule`).
+  - `fsx`: `gj_compiler.rs` 매니페스트+애드온 단일 트랜잭션 승격 및 공백 무관 lazy bucket·T1 팩 내용 검증, `check.rs` `GameAdapters` 미정의 호출 정적 게이트(`check_undefined_game_adapter_calls`) 및 공백 없는 Secret 연산/별칭 추적, `test_runner.rs` `EventBus` 예외 자동 실패 및 `__FS_V2_ROOT` 경로 독립화.
+
 ## [7.1.1] - 2026-12-16
 
 ### Full Upstream DB Refresh (`GodJohnson-6.12` → `GodJohnson-6.155`, 2026-12-15) + Tier 1 Raid Live Loot & Boss Sync (`80/80 Lua + 36/36 Rust Tests PASS`)

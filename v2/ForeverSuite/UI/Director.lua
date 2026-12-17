@@ -80,26 +80,32 @@ end
 function Director:StepTween(elapsed)
     local dt = (type(elapsed) == "number" and elapsed > 0) and elapsed or 0.016
     local anyMoving = false
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
     for channelId, target in pairs(self.targets) do
         local frame = self.channels[channelId]
         if type(frame) == "table" and type(frame.SetAlpha) == "function" then
             local cur = target
+            local alphaSecret = false
             if type(frame.GetAlpha) == "function" then
                 local ok, a = pcall(frame.GetAlpha, frame)
-                if ok and type(a) == "number" then
+                if ok and isSec and isSec(a) then
+                    alphaSecret = true
+                elseif ok and type(a) == "number" and a == a then
                     cur = a
                 end
             end
-            local diff = target - cur
-            if math_abs(diff) <= EPSILON then
-                pcall(frame.SetAlpha, frame, target)
-            else
-                local step = diff * (dt * self.tweenSpeed)
-                if math_abs(step) >= math_abs(diff) then
+            if not alphaSecret then
+                local diff = target - cur
+                if math_abs(diff) <= EPSILON then
                     pcall(frame.SetAlpha, frame, target)
                 else
-                    pcall(frame.SetAlpha, frame, cur + step)
-                    anyMoving = true
+                    local step = diff * (dt * self.tweenSpeed)
+                    if math_abs(step) >= math_abs(diff) then
+                        pcall(frame.SetAlpha, frame, target)
+                    else
+                        pcall(frame.SetAlpha, frame, cur + step)
+                        anyMoving = true
+                    end
                 end
             end
         end

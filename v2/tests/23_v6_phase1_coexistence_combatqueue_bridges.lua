@@ -163,6 +163,8 @@ end)
 _G.__FS_MOCK.inCombat = false
 CQ:Flush()
 assertEq(replacementRan, 1, "newer replacement callback survived old callback crash without being overwritten")
+assertEq(#_G.__FS_MOCK.errorsForwarded, 2, "exactly 2 intentional CombatQueue errors forwarded to geterrorhandler")
+_G.__FS_MOCK.errorsForwarded = {}
 
 ------------------------------------------------------------------------
 -- 3. C7: Crash-safe cvarRestoreJournal inside active ForeverSuiteV2DB

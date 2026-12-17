@@ -123,6 +123,41 @@ function MerchantModel.ParseItemIDArg(raw)
     return nil
 end
 
+-- P3-1: Extracts leading full WoW item hyperlink (preserving spaces inside [Item Name]) or numeric itemID + trailing args.
+-- Returns (itemID, linkDisplayNameOrNil, remainingTailString)
+function MerchantModel.ParseItemArgWithTail(raw)
+    if type(raw) ~= "string" then
+        return nil, nil, ""
+    end
+    local trimmed = raw:match("^%s*(.-)%s*$") or ""
+    if trimmed == "" then
+        return nil, nil, ""
+    end
+    -- Match full WoW hyperlink in Lua 5.1: optional |cXXXXXXXX prefix, |Hitem:<id>...|h[<name>]|h, optional |r suffix
+    local _, idStr, dispName, tail = trimmed:match("^(|c%x+|Hitem:(%d+)[^|]*|h%[([^%]]*)%]|h|r)%s*(.*)$")
+    if not idStr then
+        _, idStr, dispName, tail = trimmed:match("^(|Hitem:(%d+)[^|]*|h%[([^%]]*)%]|h|r)%s*(.*)$")
+    end
+    if not idStr then
+        _, idStr, dispName, tail = trimmed:match("^(|Hitem:(%d+)[^|]*|h%[([^%]]*)%]|h)%s*(.*)$")
+    end
+    if idStr then
+        local iid = tonumber(idStr)
+        local nm = (type(dispName) == "string" and dispName ~= "") and dispName or nil
+        local t = tail or ""
+        local cleanTail = t:match("^%s*(.-)%s*$") or ""
+        return iid, nm, cleanTail
+    end
+    local firstTok, restTail = trimmed:match("^(%S+)%s*(.*)$")
+    local iid = MerchantModel.ParseItemIDArg(firstTok or "")
+    if iid then
+        local rt = restTail or ""
+        local cleanRest = rt:match("^%s*(.-)%s*$") or ""
+        return iid, nil, cleanRest
+    end
+    return nil, nil, trimmed
+end
+
 function MerchantModel.DecideRepair(cost, canRepair, canGuildRepair, useGuildSetting, playerMoney, guildWithdrawLimit, guildBankMoney)
     if not canRepair or type(cost) ~= "number" or cost <= 0 then
         return "NONE"

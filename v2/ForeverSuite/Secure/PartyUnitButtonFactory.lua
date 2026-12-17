@@ -922,32 +922,53 @@ local function IsClickCastYielded()
     return false, nil
 end
 
-local function ClearClickCastOnPool(buttons)
+local function ClearClickCastOnPool(buttons, isYielded)
     for i = 1, MAX_SLOTS do
         local btn = buttons[i]
         if btn and type(btn.SetAttribute) == "function" then
-            if type(btn._fsClickCastKeys) == "table" then
+            local owned = btn._fsOwnedClickCast
+            if type(owned) == "table" then
+                for attrKey, meta in pairs(owned) do
+                    local stillOwned = true
+                    if type(btn.GetAttribute) == "function" then
+                        local okG, curVal = pcall(btn.GetAttribute, btn, attrKey)
+                        if okG and curVal ~= meta.written then
+                            -- External addon (e.g. Clique/Clicked/Cell) overwrote this attribute: NEVER clobber it!
+                            stillOwned = false
+                        end
+                    end
+                    if stillOwned then
+                        local restoreVal = meta.prev
+                        if restoreVal == nil and attrKey == "type2" then
+                            restoreVal = "togglemenu"
+                        elseif restoreVal == nil and attrKey == "type1" then
+                            restoreVal = "target"
+                        end
+                        pcall(btn.SetAttribute, btn, attrKey, restoreVal)
+                    end
+                end
+            elseif (not isYielded) and type(btn._fsClickCastKeys) == "table" and #btn._fsClickCastKeys > 0 then
                 for k = 1, #btn._fsClickCastKeys do
                     pcall(btn.SetAttribute, btn, btn._fsClickCastKeys[k], nil)
                 end
             end
+            btn._fsOwnedClickCast = {}
             btn._fsClickCastKeys = {}
-            pcall(btn.SetAttribute, btn, "type1", "target")
-            pcall(btn.SetAttribute, btn, "type2", "togglemenu")
         end
     end
 end
 
--- v7.0.0 (A10): Strictly OOC SecureUnitButton click-casting attribute binder.
--- Yields automatically when Clique / Clicked / Cell is loaded (purging any prior ForeverSuite keys cleanly first);
--- preserves Left-Click target & restores Right-Click togglemenu when cleared.
+-- v7.0.0 (A10) / v7.1.2 (P1-6): Strictly OOC SecureUnitButton click-casting attribute binder.
+-- Tracks per-key ownership { prev, written } so Clique / Clicked / Cell attributes are NEVER clobbered on yield!
 function PartyUnitButtonFactory:ApplyClickCastBindings(bindings)
-    if type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() then
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        return false, "IN_COMBAT"
+    elseif type(_G.InCombatLockdown) == "function" and _G.InCombatLockdown() then
         return false, "IN_COMBAT"
     end
     local yielded, owner = IsClickCastYielded()
     if yielded then
-        ClearClickCastOnPool(self.buttons)
+        ClearClickCastOnPool(self.buttons, true)
         return false, "YIELDED:" .. tostring(owner)
     end
     local validated = (ns.Domain and ns.Domain.PartyGridModel and type(ns.Domain.PartyGridModel.ValidateClickCastBindings) == "function")
@@ -957,15 +978,37 @@ function PartyUnitButtonFactory:ApplyClickCastBindings(bindings)
     end
     local appliedCount = 0
     local failedAttrWrites = 0
-    ClearClickCastOnPool(self.buttons)
+    ClearClickCastOnPool(self.buttons, false)
     for i = 1, MAX_SLOTS do
         local btn = self.buttons[i]
         if btn and type(btn.SetAttribute) == "function" then
+            btn._fsOwnedClickCast = btn._fsOwnedClickCast or {}
+            btn._fsClickCastKeys = btn._fsClickCastKeys or {}
+            if #validated > 0 then
+                -- Preserve explicit Left-Click target only when ForeverSuite owns click-casting
+                local curT1 = (type(btn.GetAttribute) == "function") and btn:GetAttribute("type1") or nil
+                if curT1 == nil then
+                    pcall(btn.SetAttribute, btn, "type1", "target")
+                    btn._fsOwnedClickCast["type1"] = { prev = nil, written = "target" }
+                end
+            end
             for j = 1, #validated do
                 local b = validated[j]
+                local prevT = (type(btn.GetAttribute) == "function") and btn:GetAttribute(b.attrTypeKey) or nil
+                local prevV = (type(btn.GetAttribute) == "function") and btn:GetAttribute(b.attrValKey) or nil
                 local okT = pcall(btn.SetAttribute, btn, b.attrTypeKey, b.actionType)
                 local okV = pcall(btn.SetAttribute, btn, b.attrValKey, b.value)
                 if okT and okV then
+                    if not btn._fsOwnedClickCast[b.attrTypeKey] then
+                        btn._fsOwnedClickCast[b.attrTypeKey] = { prev = prevT, written = b.actionType }
+                    else
+                        btn._fsOwnedClickCast[b.attrTypeKey].written = b.actionType
+                    end
+                    if not btn._fsOwnedClickCast[b.attrValKey] then
+                        btn._fsOwnedClickCast[b.attrValKey] = { prev = prevV, written = b.value }
+                    else
+                        btn._fsOwnedClickCast[b.attrValKey].written = b.value
+                    end
                     btn._fsClickCastKeys[#btn._fsClickCastKeys + 1] = b.attrTypeKey
                     btn._fsClickCastKeys[#btn._fsClickCastKeys + 1] = b.attrValKey
                 else

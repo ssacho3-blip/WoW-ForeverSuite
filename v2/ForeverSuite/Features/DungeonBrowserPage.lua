@@ -599,11 +599,21 @@ function DungeonBrowserPage:EnsureQuickLootHud()
                 if mouseBtn == "RightButton" then
                     DungeonBrowserPage:ToggleBossManualKilled(rowBtn._bossEntry.boss)
                 else
+                    local bKey = rowBtn._bossEntry.bossKey
                     local nid = rowBtn._bossEntry.npcID
-                    if DungeonBrowserPage.quickLootExpandedNpcID == nid then
-                        DungeonBrowserPage.quickLootExpandedNpcID = nil
-                    else
-                        DungeonBrowserPage.quickLootExpandedNpcID = nid
+                    if bKey ~= nil then
+                        if DungeonBrowserPage.quickLootExpandedBossKey == bKey then
+                            DungeonBrowserPage.quickLootExpandedBossKey = nil
+                        else
+                            DungeonBrowserPage.quickLootExpandedBossKey = bKey
+                        end
+                        DungeonBrowserPage.quickLootExpandedNpcID = (type(nid) == "number" and nid > 0 and DungeonBrowserPage.quickLootExpandedBossKey) and nid or nil
+                    elseif type(nid) == "number" and nid > 0 then
+                        if DungeonBrowserPage.quickLootExpandedNpcID == nid then
+                            DungeonBrowserPage.quickLootExpandedNpcID = nil
+                        else
+                            DungeonBrowserPage.quickLootExpandedNpcID = nid
+                        end
                     end
                     DungeonBrowserPage:RefreshQuickLootHud(true)
                 end
@@ -630,7 +640,7 @@ function DungeonBrowserPage:EnsureQuickLootHud()
     return btn
 end
 
-function DungeonBrowserPage:BuildCurrentChecklistViewModel(overrideDungeon, overrideDropFilter, overrideHideKilled, overrideExpandedNpcID)
+function DungeonBrowserPage:BuildCurrentChecklistViewModel(overrideDungeon, overrideDropFilter, overrideHideKilled, overrideExpandedNpcID, overrideExpandedBossKey)
     local _, allBosses = self:GetMergedDungeonData()
     local targetDungeon = overrideDungeon or self:ResolveCurrentChecklistDungeon()
     local bosses = targetDungeon and ns.Domain.DungeonBrowserModel.GetBossesForDungeon(
@@ -654,6 +664,7 @@ function DungeonBrowserPage:BuildCurrentChecklistViewModel(overrideDungeon, over
             hideKilled = overrideHideKilled == true,
             unkilledFirst = (overrideDungeon == nil),
             selectedBossNpcID = overrideExpandedNpcID,
+            selectedBossKey = overrideExpandedBossKey,
             playerClass = ns.Api.GameAdapters.GetPlayerClass(),
             equippedIlvlBySlot = gearSnap.ilvlBySlot,
             slotOccupied = gearSnap.slotOccupied,
@@ -684,7 +695,8 @@ function DungeonBrowserPage:RefreshQuickLootHud(forceRenderPopup)
         nil,
         self.quickLootDropFilter,
         self.quickLootHideKilled,
-        self.quickLootExpandedNpcID
+        self.quickLootExpandedNpcID,
+        self.quickLootExpandedBossKey
     )
     self.quickLootVM = vm
 
@@ -1232,11 +1244,16 @@ function DungeonBrowserPage:OnUnitMayHaveDied(unit, throttle)
 end
 
 function DungeonBrowserPage:ToggleBossManualKilled(boss)
-    if type(boss) ~= "table" or type(boss.npcID) ~= "number" or boss.npcID <= 0 then
+    if type(boss) ~= "table" then
+        return false
+    end
+    local d = self.selectedDungeon or self:ResolveCurrentChecklistDungeon()
+    local bKey = ns.Domain.DungeonChecklistModel.GetBossKey(boss, d and d.id or nil)
+    local hasNpc = (type(boss.npcID) == "number" and boss.npcID > 0)
+    if (not bKey) and (not hasNpc) then
         return false
     end
     if not self.activeRun then
-        local d = self.selectedDungeon or self:ResolveCurrentChecklistDungeon()
         local now = ns.Api.GameAdapters.GetMonotonicTime() or 0
         self.activeRun = {
             name = (d and d.title) or "던전",
@@ -1257,7 +1274,13 @@ function DungeonBrowserPage:ToggleBossManualKilled(boss)
     end
     self.activeRun.manualOverride = self.activeRun.manualOverride or {}
     local curKilled = ns.Domain.DungeonChecklistModel.IsBossKilled(boss, self.activeRun)
-    self.activeRun.manualOverride[boss.npcID] = not curKilled
+    local nextVal = not curKilled
+    if bKey then
+        self.activeRun.manualOverride[bKey] = nextVal
+    end
+    if hasNpc then
+        self.activeRun.manualOverride[boss.npcID] = nextVal
+    end
     self:PersistActiveRun()
     self:RefreshQuickLootHud(false)
     if self.host and type(self.host.IsVisible) == "function" and self.host:IsVisible() and self.activeTab == "bosses" then
@@ -2240,17 +2263,50 @@ function DungeonBrowserPage:BroadcastBossBriefing(bossEntry, role, channel)
     return true, lines
 end
 
--- A3: In-instance numbered boss route state & ENCOUNTER_END auto-check (12.1 C_Secrets safe).
+-- A3 / P2-8: In-instance numbered boss route state & ENCOUNTER_END auto-check (12.1 C_Secrets safe).
+-- Uses actual merged boss pack via GetMergedDungeonData() + GetBossesForDungeon() and reuses activeRun kill state!
 function DungeonBrowserPage:GetBossRouteState(dungeonKey, bosses)
-    self._killedBosses = self._killedBosses or {}
     local activeDungeon = nil
     if (not dungeonKey) and type(self.ResolveCurrentChecklistDungeon) == "function" then
         activeDungeon = self:ResolveCurrentChecklistDungeon()
     end
     local d = activeDungeon or self.selectedDungeon
     local key = dungeonKey or (d and (d.id or d.title)) or ""
-    local list = bosses or (d and d.bosses) or {}
-    return ns.Domain.DungeonRouteModel.BuildRouteState(key, list, self._killedBosses)
+    local list = bosses
+    if type(list) ~= "table" or #list == 0 then
+        if d and type(self.GetMergedDungeonData) == "function" and ns.Domain and ns.Domain.DungeonBrowserModel
+            and type(ns.Domain.DungeonBrowserModel.GetBossesForDungeon) == "function"
+        then
+            local _, allBosses = self:GetMergedDungeonData()
+            list = ns.Domain.DungeonBrowserModel.GetBossesForDungeon(allBosses, d)
+        end
+        if (type(list) ~= "table" or #list == 0) and d and type(d.bosses) == "table" then
+            list = d.bosses
+        end
+        list = list or {}
+    end
+
+    local runKey = (self.activeRun and tostring(self.activeRun.dungeonKey or key) .. ":" .. tostring(self.activeRun.startedAt or 0))
+        or tostring(key)
+    self._killedBossesByRun = self._killedBossesByRun or {}
+    local runKills = self._killedBossesByRun[runKey] or {}
+    local mergedKilled = {}
+    for k, v in pairs(runKills) do
+        if v then mergedKilled[k] = true end
+    end
+    if self.activeRun and ns.Domain and ns.Domain.DungeonChecklistModel
+        and type(ns.Domain.DungeonChecklistModel.IsBossKilled) == "function"
+    then
+        for i = 1, #list do
+            local b = list[i]
+            if ns.Domain.DungeonChecklistModel.IsBossKilled(b, self.activeRun) then
+                if type(b.npcID) == "number" and b.npcID > 0 then mergedKilled[b.npcID] = true end
+                if type(b.title) == "string" and b.title ~= "" then mergedKilled[b.title] = true end
+                if type(b.name) == "string" and b.name ~= "" then mergedKilled[b.name] = true end
+            end
+        end
+    end
+    return ns.Domain.DungeonRouteModel.BuildRouteState(key, list, mergedKilled)
 end
 
 function DungeonBrowserPage:OnEncounterEnded(encounterID, encounterName, success)
@@ -2262,12 +2318,23 @@ function DungeonBrowserPage:OnEncounterEnded(encounterID, encounterName, success
     if success ~= 1 and success ~= true then
         return false
     end
-    self._killedBosses = self._killedBosses or {}
+    local d = (type(self.ResolveCurrentChecklistDungeon) == "function" and self:ResolveCurrentChecklistDungeon())
+        or self.selectedDungeon
+    local key = (d and (d.id or d.title)) or ""
+    local runKey = (self.activeRun and tostring(self.activeRun.dungeonKey or key) .. ":" .. tostring(self.activeRun.startedAt or 0))
+        or tostring(key)
+    self._killedBossesByRun = self._killedBossesByRun or {}
+    local runKills = self._killedBossesByRun[runKey]
+    if type(runKills) ~= "table" then
+        runKills = {}
+        self._killedBossesByRun[runKey] = runKills
+    end
+    -- Keep encounterID in its own string namespace ("enc:<id>") so it NEVER collides with npcID!
     if type(encounterID) == "number" and encounterID > 0 then
-        self._killedBosses[encounterID] = true
+        runKills["enc:" .. tostring(encounterID)] = true
     end
     if type(encounterName) == "string" and encounterName ~= "" then
-        self._killedBosses[encounterName] = true
+        runKills[encounterName] = true
     end
     local route = self:GetBossRouteState()
     if route and (route.totalCount or 0) > 0 then

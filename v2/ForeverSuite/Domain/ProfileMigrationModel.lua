@@ -134,14 +134,26 @@ function ProfileMigrationModel.Migrate(rawV2DB, defaults, optionalLegacyV1DB)
             db._backup_v5_schema = curSchema
         end
 
+        -- Preserve corrupted-protectedItems signal before EnsureShape normalizes missing tables
+        local hadCorruptedProtected = (type(src.v2) == "table" and src.v2.protectedItems ~= nil and type(src.v2.protectedItems) ~= "table")
         EnsureShape(db, defaults)
+        if hadCorruptedProtected then
+            db.v2._protectedItemsCorrupted = true
+        end
 
-        -- Non-destructive one-time import from legacy v1 ForeverSuiteDB if provided
+        -- Non-destructive one-time import from legacy v1 ForeverSuiteDB if provided (UNION merge, never overwrite V2!)
         local srcLegacy = (type(optionalLegacyV1DB) == "table") and optionalLegacyV1DB or db
         if type(srcLegacy.account) == "table" and not db._legacyImported then
             local acct = srcLegacy.account
             if type(acct.utility) == "table" and type(acct.utility.protectedItems) == "table" then
-                db.v2.protectedItems = DeepCopy(acct.utility.protectedItems)
+                if type(db.v2.protectedItems) ~= "table" then
+                    db.v2.protectedItems = {}
+                end
+                for itemID, flag in pairs(acct.utility.protectedItems) do
+                    if flag then
+                        db.v2.protectedItems[itemID] = DeepCopy(flag)
+                    end
+                end
             end
             if type(srcLegacy._diagnostics) == "table" and type(srcLegacy._diagnostics.taintCounts) == "table" then
                 db.v2.diagnostics.importedV1TaintCounts = DeepCopy(srcLegacy._diagnostics.taintCounts)

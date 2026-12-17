@@ -203,8 +203,8 @@ function SpellRankAuditModule:OnPlayerLevelUp(newLevel)
     self.lastLevelUpUnlock = unlockInfo
     if type(unlockInfo) == "table" and unlockInfo.count > 0 then
         local msg = ns.Domain.SpellRankModel.FormatLevelUpMessage(unlockInfo, function(spellID)
-            if ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetSpellNameSafe) == "function" then
-                return ns.Api.GameAdapters.GetSpellNameSafe(spellID)
+            if ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetSpellName) == "function" then
+                return ns.Api.GameAdapters.GetSpellName(spellID)
             end
             return nil
         end)

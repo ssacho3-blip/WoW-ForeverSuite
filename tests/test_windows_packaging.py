@@ -24,6 +24,7 @@ class WindowsPackagingTests(unittest.TestCase):
             self.assertTrue(raw.startswith(b"\xef\xbb\xbf"), f"{rel} must have UTF-8 BOM for PowerShell 5.1")
             self.assertIn(b"\r\n", raw, f"{rel} must use CRLF line endings")
             text = raw.decode("utf-8-sig")
+            self.assertNotIn("\n", text.replace("\r\n", ""), f"{rel} must use pure CRLF (no bare LF)")
             self.assertEqual(text.count("{"), text.count("}"), f"Unbalanced curly braces in {rel}")
 
         boot_raw = (REPO_ROOT / "scripts/bootstrap_windows.ps1").read_bytes()
@@ -35,6 +36,19 @@ class WindowsPackagingTests(unittest.TestCase):
         inst = (REPO_ROOT / "scripts/install_windows.ps1").read_text(encoding="utf-8-sig")
         self.assertNotIn(", $null)", inst, "install_windows.ps1 must use [NullString]::Value instead of $null in File::Replace for PS 5.1")
         self.assertIn("[NullString]::Value", inst)
+        # P0-1 regression (WIN-OWN-01): Invoke-AtomicAddonSwap MUST NEVER wildcard-delete ForeverSuite_* outside $ExpectedAddOns!
+        self.assertNotIn('-like "ForeverSuite_*"', inst, "WIN-OWN-01: install_windows.ps1 must NEVER wildcard-delete non-managed ForeverSuite_* folders")
+        self.assertIn("-BackupMode", inst, "WIN-OWN-01: backup copy must preserve all files inside managed folders")
+        # P1-9 & Sol #3 regression: installer validates ExpectedVersion, ExpectedCurrentVersion, EnforceRollbackHold & ClearRollbackHold INSIDE installer.lock
+        for marker in (
+            "$ExpectedVersion",
+            "$ExpectedCurrentVersion",
+            "$EnforceRollbackHold",
+            "$ClearRollbackHold",
+            "$backupLockPath",
+            "Get-TocVersion $installedToc",
+        ):
+            self.assertIn(marker, inst, f"P1-9: missing marker {marker} in install_windows.ps1")
         for addon in build_windows_zip.EXPECTED_ADDONS:
             self.assertIn(f'"{addon}"', inst, f"Missing addon {addon} in install_windows.ps1")
         for marker in (
@@ -63,6 +77,8 @@ class WindowsPackagingTests(unittest.TestCase):
         auto = (REPO_ROOT / "scripts/auto_update_windows.ps1").read_text(encoding="utf-8-sig")
         self.assertNotIn('$Repo = [string]$cfg.repo', auto, "auto_update_windows.ps1 must NOT allow config.json repo hijack")
         self.assertNotIn(", $null)", auto, "auto_update_windows.ps1 must use [NullString]::Value instead of $null in File::Replace for PS 5.1")
+        # Sol #3 regression: auto_update_windows.ps1 MUST NEVER delete rollback_hold.json outside installer.lock!
+        self.assertNotIn("Remove-Item -LiteralPath $RollbackHoldPath", auto, "Sol #3: auto_update_windows.ps1 must delegate rollback_hold deletion to installer.lock via -ClearRollbackHold")
         self.assertIn("[NullString]::Value", auto)
         for marker in (
             "ForeverSuite_AutoUpdate",
@@ -85,6 +101,15 @@ class WindowsPackagingTests(unittest.TestCase):
             "-Encoding Unicode",
             "1439",
             "WindowsPowerShell\\v1.0\\powershell.exe",
+            "-ExpectedVersion",
+            "-ExpectedCurrentVersion",
+            "-EnforceRollbackHold",
+            "-ClearRollbackHold",
+            "Get-LocalInstalledVersion $pkgSourceV2",
+            "$installerParams.ContainsKey(",
+            "$siblingInstaller",
+            "$resolvedSelfDir",
+            "매개변수 메타데이터 검증에 실패했습니다",
         ):
             self.assertIn(marker, auto, f"Missing marker {marker} in auto_update_windows.ps1")
 

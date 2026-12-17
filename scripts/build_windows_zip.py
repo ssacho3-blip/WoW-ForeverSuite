@@ -81,6 +81,7 @@ def build_readme(version: str) -> bytes:
         "- 직전 버전으로 롤백: 'Rollback_ForeverSuite_Windows.bat' 더블클릭",
         "",
         "[참고]",
+        "- 오프라인 원클릭 Setup.exe는 작업 스케줄러를 변경하지 않습니다. 기존 v7.1.1에서 백그라운드 자동 업데이트를 켜 두었던 경우 Update_Now_Windows.bat 또는 Install_ForeverSuite_Windows.bat을 1회 실행하면 %USERPROFILE%\\.foreversuite\\updater\\ 스크립트도 v7.1.2로 갱신됩니다.",
         "- 타사 애드온(Baganator, WeakAuras 등)은 절대 건드리지 않습니다.",
         "- 백업 및 로그 경로: %USERPROFILE%\\.foreversuite\\",
         "- WTF 폴더는 macOS와 Windows 간 그래픽/해상도 차이 때문에 별도 동기화하지 마세요.",

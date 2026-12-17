@@ -9,7 +9,7 @@ local T = ns.UI.Tokens
 local W = ns.UI.Widgets
 
 local MEDIA_PREFIX = "Interface\\AddOns\\ForeverSuite_Media_Assets\\"
-local DISK_ROOT = "v2/ForeverSuite_Media_Assets/"
+local DISK_ROOT = (_G.__FS_V2_ROOT or "v2") .. "/ForeverSuite_Media_Assets/"
 
 local function isPowerOfTwo(n)
     if type(n) ~= "number" or n < 16 then return false end
@@ -115,17 +115,18 @@ assert(ico._iconPath == T.ICON.FALLBACK, "IconFrame nil fallback must use T.ICON
 verifyTgaAsset(ico._iconPath, "IconFrame fallback")
 
 -- 7. Static source scan of key UI & Feature files to guarantee zero regression to Retail-only paths
+local V2_ROOT = _G.__FS_V2_ROOT or "v2"
 local FILES_TO_SCAN = {
-    "v2/ForeverSuite/UI/Tokens.lua",
-    "v2/ForeverSuite/UI/CommandHub.lua",
-    "v2/ForeverSuite/Domain/HomeDashboardModel.lua",
-    "v2/ForeverSuite/Features/PartyFinderPage.lua",
-    "v2/ForeverSuite/Features/CodexPage.lua",
-    "v2/ForeverSuite/Features/UtilitiesPage.lua",
-    "v2/ForeverSuite/Features/LedgerPage.lua",
-    "v2/ForeverSuite/Features/WorldMapOverlay.lua",
-    "v2/ForeverSuite/Features/ProcCooldownHud.lua",
-    "v2/ForeverSuite/Features/DungeonBrowserPage.lua",
+    V2_ROOT .. "/ForeverSuite/UI/Tokens.lua",
+    V2_ROOT .. "/ForeverSuite/UI/CommandHub.lua",
+    V2_ROOT .. "/ForeverSuite/Domain/HomeDashboardModel.lua",
+    V2_ROOT .. "/ForeverSuite/Features/PartyFinderPage.lua",
+    V2_ROOT .. "/ForeverSuite/Features/CodexPage.lua",
+    V2_ROOT .. "/ForeverSuite/Features/UtilitiesPage.lua",
+    V2_ROOT .. "/ForeverSuite/Features/LedgerPage.lua",
+    V2_ROOT .. "/ForeverSuite/Features/WorldMapOverlay.lua",
+    V2_ROOT .. "/ForeverSuite/Features/ProcCooldownHud.lua",
+    V2_ROOT .. "/ForeverSuite/Features/DungeonBrowserPage.lua",
 }
 for _, fpath in ipairs(FILES_TO_SCAN) do
     local fh = io.open(fpath, "rb")

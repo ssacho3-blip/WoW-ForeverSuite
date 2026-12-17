@@ -2,7 +2,7 @@
 ## Title: |cffd4af37Forever|rSuite
 ## Notes: WoW Forever 1.60.1 Zero-Taint · 단일 연출자 OS 셸 + 생태계 10종 확장 (v7.1)
 ## Author: Youngseo Cho
-## Version: 7.1.1
+## Version: 7.1.2
 ## SavedVariables: ForeverSuiteV2DB, ForeverSuiteDB
 ## SavedVariablesPerCharacter: ForeverSuiteV2CharDB, ForeverSuiteCharDB
 ## OptionalDeps: Baganator, Syndicator, Auctionator, DialogueUI, Spoken, Platynator, ForeverTotems, RareScanner, WhatTheWhisper, Chattynator, Prat-3.0, BasicChatMods, ls_Glass, DandersFrames, BetterBlizzFrames, Grid2, VuhDo, Cell, InvenRaidFrames3, InvenUnitFrames, ElvUI, BigWigs, DBM-Core, LibSharedMedia-3.0, ForeverSuite_Media, ForeverSuite_Media_Assets, ForeverSuite_Fonts_Global, ForeverSuite_Data

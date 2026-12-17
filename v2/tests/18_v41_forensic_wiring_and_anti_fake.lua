@@ -152,8 +152,8 @@ do
     local pickedSpell = nil
     local prevCSpell = _G.C_Spell
     local prevPlace = _G.PlaceAction
-    _G.C_Spell = { PickupSpell = function(id) pickedSpell = id end }
-    _G.PlaceAction = function() end
+    _G.C_Spell = { PickupSpell = function(id) pickedSpell = id; _G.__FS_MOCK.cursorInfo = "spell" end }
+    _G.PlaceAction = function() _G.__FS_MOCK.cursorInfo = nil end
     local okBar, cntBar = ns.Api.GameAdapters.RestoreActionBarSafe({ [1] = { kind = "spell", id = 133 } })
     check(okBar and cntBar == 1 and pickedSpell == 133, "Wave B A7: RestoreActionBarSafe must support 1.60.1 C_Spell.PickupSpell")
     _G.C_Spell = prevCSpell

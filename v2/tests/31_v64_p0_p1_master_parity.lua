@@ -251,13 +251,17 @@ local savedTakeMoney = _G.TakeInboxMoney
 local savedAutoLoot = _G.AutoLootMailItem
 local takenM, takenI = {}, {}
 _G.GetInboxNumItems = function() return 3 end
+local mail1Cleared = false
 _G.GetInboxHeaderInfo = function(i)
-    if i == 1 then return nil, nil, "부캐", "골드", 30000, 0, 30, 1 end
+    if i == 1 then
+        if mail1Cleared then return nil, nil, "부캐", "골드", 0, 0, 30, 0 end
+        return nil, nil, "부캐", "골드", 30000, 0, 30, 1
+    end
     if i == 2 then return nil, nil, "상인", "COD청구", 0, 500000, 3, 1 end
     if i == 3 then return nil, nil, "불명", "COD미상", 1000, nil, 3, 1 end -- nil COD fails closed!
 end
-_G.TakeInboxMoney = function(i) takenM[#takenM + 1] = i end
-_G.AutoLootMailItem = function(i) takenI[#takenI + 1] = i end
+_G.TakeInboxMoney = function(i) takenM[#takenM + 1] = i; if i == 1 then mail1Cleared = true end end
+_G.AutoLootMailItem = function(i) takenI[#takenI + 1] = i; if i == 1 then mail1Cleared = true end end
 
 ns.Features.MailboxModule:OnMailShow()
 -- Postal yield check

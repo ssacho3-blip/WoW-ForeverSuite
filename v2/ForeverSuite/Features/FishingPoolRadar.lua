@@ -157,8 +157,8 @@ function FishingPoolRadar:OnWorldTooltipTitle(rawTitle)
     self.lastAlertAt = now
     local kindTag = (parsed.kind == "wreckage") and "표류 잔해" or "어군"
     ns.Api.SafeAPI.Print("★ " .. kindTag .. " 감지: " .. tostring(parsed.name))
-    if ns.Api.GameAdapters and type(ns.Api.GameAdapters.PlayAlertSound) == "function" then
-        ns.Api.GameAdapters.PlayAlertSound(8959)
+    if ns.Api.GameAdapters and type(ns.Api.GameAdapters.PlayNotificationSound) == "function" then
+        ns.Api.GameAdapters.PlayNotificationSound(8959)
     end
     return true
 end
@@ -452,18 +452,26 @@ local function ApplyClassicMinimapFallback(mm)
 end
 
 local function ApplyMinimapSnapshot(mm, snap)
-    if not (mm and type(snap) == "table" and type(snap.point) == "string") then
+    if not (mm and type(snap) == "table") then
+        return false
+    end
+    local pts = (type(snap.points) == "table" and #snap.points > 0) and snap.points or nil
+    if (not pts) and type(snap.point) == "string" then
+        pts = { { point = snap.point, relTo = snap.relTo, relPoint = snap.relPoint, x = snap.x, y = snap.y } }
+    end
+    if not pts then
         return false
     end
     local okAnchor = pcall(function()
         if type(mm.ClearAllPoints) == "function" and type(mm.SetPoint) == "function" then
             mm:ClearAllPoints()
-            mm:SetPoint(snap.point, snap.relTo or _G.MinimapCluster or _G.UIParent, snap.relPoint or snap.point, snap.x or 0, snap.y or 0)
+            for i = 1, #pts do
+                local pt = pts[i]
+                mm:SetPoint(pt.point, pt.relTo or _G.MinimapCluster or _G.UIParent, pt.relPoint or pt.point, pt.x or 0, pt.y or 0)
+            end
         end
     end)
     if not okAnchor then
-        -- A9-1: Never leave Minimap anchorless/invisible after ClearAllPoints; fall back to Classic default immediately!
-        ApplyClassicMinimapFallback(mm)
         return false
     end
     local okProps = pcall(function()
@@ -477,12 +485,32 @@ local function ApplyMinimapSnapshot(mm, snap)
             mm:EnableMouse(snap.mouseEnabled)
         end
     end)
-    return okProps
+    if not okProps then
+        return false
+    end
+    -- Verify anchor actually took effect when GetPoint is readable
+    if type(mm.GetPoint) == "function" then
+        local okV, vp = pcall(mm.GetPoint, mm, 1)
+        local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+        if okV and (not (isSec and isSec(vp))) and type(vp) == "string" and vp ~= pts[1].point then
+            return false
+        end
+    end
+    return true
 end
 
 function FishingPoolRadar:RestoreFarmHudOverlay(silent)
     if not self.farmHudActive then
         return false, "INACTIVE"
+    end
+    -- P1-5: NEVER call ClearAllPoints/SetPoint/SetScale on Minimap during combat lockdown; defer to CombatQueue!
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+        if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+            ns.Secure.CombatQueue:RunOrDefer("farmHudRestore", function()
+                FishingPoolRadar:RestoreFarmHudOverlay(silent)
+            end)
+        end
+        return false, "DEFERRED"
     end
     local mm = _G.Minimap
     local snap = self._farmHudSavedMinimap
@@ -538,38 +566,55 @@ function FishingPoolRadar:ToggleFarmHudOverlay()
         ns.Api.SafeAPI.Print("미니맵 프레임을 찾을 수 없어 FarmHud Lite를 시작할 수 없습니다.")
         return false, "NO_MINIMAP"
     end
-    local point, relTo, relPoint, x, y = nil, nil, nil, 0, 0
+    local isSec = ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
+    local points = {}
     if type(mm.GetPoint) == "function" then
-        local okP, p, rt, rp, ox, oy = pcall(mm.GetPoint, mm, 1)
-        if okP and type(p) == "string" then
-            point, relTo, relPoint, x, y = p, rt, rp, ox or 0, oy or 0
+        local numPts = 1
+        if type(mm.GetNumPoints) == "function" then
+            local okN, n = pcall(mm.GetNumPoints, mm)
+            if okN and (not (isSec and isSec(n))) and type(n) == "number" and n >= 1 then
+                numPts = math_floor(n)
+            end
+        end
+        for i = 1, numPts do
+            local okP, p, rt, rp, ox, oy = pcall(mm.GetPoint, mm, i)
+            if okP and (not (isSec and (isSec(p) or isSec(rp) or isSec(ox) or isSec(oy)))) and type(p) == "string" then
+                points[#points + 1] = {
+                    point = p,
+                    relTo = rt,
+                    relPoint = (type(rp) == "string" and rp) or p,
+                    x = (type(ox) == "number") and ox or 0,
+                    y = (type(oy) == "number") and oy or 0,
+                }
+            end
         end
     end
-    if not point then
+    if #points == 0 then
         ns.Api.SafeAPI.Print("미니맵 기준 앵커를 확인할 수 없어 FarmHud Lite를 시작하지 않았습니다.")
         return false, "NO_ANCHOR"
     end
     local origScale = 1.0
     if type(mm.GetScale) == "function" then
         local okS, s = pcall(mm.GetScale, mm)
-        if okS and type(s) == "number" and s == s and s > 0 then origScale = s end
+        if okS and (not (isSec and isSec(s))) and type(s) == "number" and s == s and s > 0 then origScale = s end
     end
     local origAlpha = 1.0
     if type(mm.GetAlpha) == "function" then
         local okA, a = pcall(mm.GetAlpha, mm)
-        if okA and type(a) == "number" and a == a and a >= 0 then origAlpha = a end
+        if okA and (not (isSec and isSec(a))) and type(a) == "number" and a == a and a >= 0 then origAlpha = a end
     end
     local origMouse = true
     if type(mm.IsMouseEnabled) == "function" then
         local okM, m = pcall(mm.IsMouseEnabled, mm)
-        if okM and type(m) == "boolean" then origMouse = m end
+        if okM and (not (isSec and isSec(m))) and type(m) == "boolean" then origMouse = m end
     end
     local snap = {
-        point = point,
-        relTo = relTo,
-        relPoint = relPoint or point,
-        x = x,
-        y = y,
+        point = points[1].point,
+        relTo = points[1].relTo,
+        relPoint = points[1].relPoint,
+        x = points[1].x,
+        y = points[1].y,
+        points = points,
         scale = origScale,
         alpha = origAlpha,
         mouseEnabled = origMouse,
@@ -583,7 +628,10 @@ function FishingPoolRadar:ToggleFarmHudOverlay()
         if type(mm.EnableMouse) == "function" then mm:EnableMouse(false) end
     end)
     if not okSet then
-        ApplyMinimapSnapshot(mm, snap)
+        local okRest = ApplyMinimapSnapshot(mm, snap)
+        if (not okRest) and (not ns.Api.SafeAPI.InCombat()) then
+            ApplyClassicMinimapFallback(mm)
+        end
         self._farmHudSavedMinimap = nil
         return false, "APPLY_FAILED"
     end

@@ -29,7 +29,9 @@ function GameAdapters.AcceptQuestSafe()
     return false, "UNSUPPORTED"
 end
 
-function GameAdapters.CompleteQuestSafe()
+-- P1-8: Unified Fail-Closed donation/cost guard shared by BOTH CompleteQuestSafe and TurnInQuestSafe
+-- (checks required gold, required items, AND required currencies via GetNumQuestCurrencies / C_QuestOffer).
+local function CheckQuestRequiredCostsSafe()
     if type(_G.GetQuestMoneyToGet) == "function" then
         local reqMoney = SafeAPI.SafeRead(_G.GetQuestMoneyToGet)
         if reqMoney == UNAVAILABLE or (type(reqMoney) == "number" and reqMoney > 0) then
@@ -41,6 +43,26 @@ function GameAdapters.CompleteQuestSafe()
         if reqItems == UNAVAILABLE or (type(reqItems) == "number" and reqItems > 0) then
             return false, "ITEM_DONATION_CONFIRM_REQUIRED"
         end
+    end
+    if type(_G.GetNumQuestCurrencies) == "function" then
+        local reqCur = SafeAPI.SafeRead(_G.GetNumQuestCurrencies)
+        if reqCur == UNAVAILABLE or (type(reqCur) == "number" and reqCur > 0) then
+            return false, "CURRENCY_DONATION_CONFIRM_REQUIRED"
+        end
+    end
+    if _G.C_QuestOffer and type(_G.C_QuestOffer.GetQuestRequiredCurrencyInfo) == "function" then
+        local reqCurInfo = SafeAPI.SafeRead(_G.C_QuestOffer.GetQuestRequiredCurrencyInfo, 1)
+        if reqCurInfo == UNAVAILABLE or reqCurInfo ~= nil then
+            return false, "CURRENCY_DONATION_CONFIRM_REQUIRED"
+        end
+    end
+    return true, nil
+end
+
+function GameAdapters.CompleteQuestSafe()
+    local okCost, costReason = CheckQuestRequiredCostsSafe()
+    if not okCost then
+        return false, costReason
     end
     if type(_G.IsQuestCompletable) == "function" then
         local completable = SafeAPI.SafeRead(_G.IsQuestCompletable)
@@ -56,11 +78,9 @@ function GameAdapters.CompleteQuestSafe()
 end
 
 function GameAdapters.TurnInQuestSafe()
-    if type(_G.GetQuestMoneyToGet) == "function" then
-        local reqMoney = SafeAPI.SafeRead(_G.GetQuestMoneyToGet)
-        if reqMoney == UNAVAILABLE or (type(reqMoney) == "number" and reqMoney > 0) then
-            return false, "MONEY_CONFIRM_REQUIRED"
-        end
+    local okCost, costReason = CheckQuestRequiredCostsSafe()
+    if not okCost then
+        return false, costReason
     end
     -- Fail-closed on GetNumQuestChoices: must be a readable number <= 1
     if type(_G.GetNumQuestChoices) ~= "function" then

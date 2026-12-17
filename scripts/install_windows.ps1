@@ -22,6 +22,10 @@ param(
     [switch]$SkipTaskRegister,
     [switch]$ForceWhileRunning,
     [int]$AutoUpdateIntervalMinutes = 30,
+    [string]$ExpectedVersion = "",
+    [string]$ExpectedCurrentVersion = "",
+    [switch]$EnforceRollbackHold,
+    [switch]$ClearRollbackHold,
     [switch]$Rollback,
     [switch]$Quiet,
     [switch]$PauseOnExit
@@ -226,7 +230,21 @@ function Rotate-Backups([string]$DirPath, [string]$FilterPattern, [int]$Keep) {
     }
 }
 
-function Copy-FolderSafe([string]$Src, [string]$Dst) {
+function Parse-SemVer([string]$Raw) {
+    if ([string]::IsNullOrWhiteSpace($Raw)) { return $null }
+    $clean = $Raw.Trim().TrimStart('v', 'V')
+    if ($clean -match '^(\d+)\.(\d+)\.(\d+)$') {
+        return [Version]::new([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
+    }
+    return $null
+}
+
+function Copy-FolderSafe {
+    param(
+        [string]$Src,
+        [string]$Dst,
+        [switch]$BackupMode
+    )
     $null = New-Item -ItemType Directory -Path $Dst -Force
     $entries = Get-ChildItem -LiteralPath $Src -Recurse -Force
     $srcResolved = (Resolve-Path -LiteralPath $Src).Path.TrimEnd('\', '/')
@@ -235,9 +253,11 @@ function Copy-FolderSafe([string]$Src, [string]$Dst) {
             throw "보안 차단: 심볼릭 링크가 감지되었습니다 ($($item.FullName))"
         }
         $rel = $item.FullName.Substring($srcResolved.Length).TrimStart('\', '/')
-        $lowerSegs = $rel.ToLowerInvariant().Split(@('\', '/'))
-        if ($lowerSegs -contains ".ds_store" -or $lowerSegs -contains "thumbs.db" -or $lowerSegs -contains ".git" -or $lowerSegs -contains "private" -or $lowerSegs -contains "foreversuite_dev") {
-            continue
+        if (-not $BackupMode) {
+            $lowerSegs = $rel.ToLowerInvariant().Split(@('\', '/'))
+            if ($lowerSegs -contains ".ds_store" -or $lowerSegs -contains "thumbs.db" -or $lowerSegs -contains ".git" -or $lowerSegs -contains "private" -or $lowerSegs -contains "foreversuite_dev") {
+                continue
+            }
         }
         $targetPath = Join-Path $Dst $rel
         if ($item.PSIsContainer) {
@@ -277,9 +297,9 @@ function Invoke-AtomicAddonSwap {
 
     try {
         $null = New-Item -ItemType Directory -Path $oldDir -Force
-        # Phase 1: Move existing managed folders aside (-Force includes hidden dirs; Directory::Move never nests)
+        # Phase 1: Move ONLY explicitly owned folders in $ExpectedAddOns aside (never delete user custom ForeverSuite_* folders!)
         foreach ($existing in Get-ChildItem -LiteralPath $TargetAddOnsDir -Directory -Force -ErrorAction SilentlyContinue) {
-            if ($existing.Name -eq "ForeverSuite" -or $existing.Name -like "ForeverSuite_*") {
+            if ($ExpectedAddOns -contains $existing.Name) {
                 [System.IO.Directory]::Move($existing.FullName, (Join-Path $oldDir $existing.Name))
                 $movedAside.Add($existing.Name)
             }
@@ -342,12 +362,16 @@ try {
     $null = New-Item -ItemType Directory -Path $backupBase -Force
     $null = New-Item -ItemType Directory -Path $wtfBackupBase -Force
 
-    # Acquire exclusive lock to prevent concurrent install/rollback interference
+    # Acquire BOTH exclusive locks in deterministic order to prevent interference with
+    # other PowerShell install/rollback runs ($stateBase\installer.lock) AND Setup.exe ($backupBase\installer.lock)
     $lockPath = Join-Path $stateBase "installer.lock"
+    $backupLockPath = Join-Path $backupBase "installer.lock"
+    $backupLockStream = $null
     try {
         $lockStream = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $backupLockStream = [System.IO.File]::Open($backupLockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
     } catch {
-        throw "이미 다른 ForeverSuite 설치 또는 롤백 작업이 실행 중입니다 ($lockPath)."
+        throw "이미 다른 ForeverSuite 설치(또는 Setup.exe/롤백) 작업이 실행 중입니다 ($lockPath / $backupLockPath)."
     }
 
     $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
@@ -427,7 +451,7 @@ try {
         try {
             Write-Info "매니페스트 검증된 최근 백업을 스테이징 중: $($latest.FullName)"
             foreach ($fn in $expectedBackupFolders) {
-                Copy-FolderSafe -Src (Join-Path $latest.FullName $fn) -Dst (Join-Path $rbStage $fn)
+                Copy-FolderSafe -Src (Join-Path $latest.FullName $fn) -Dst (Join-Path $rbStage $fn) -BackupMode
                 if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $rbStage $fn) "$fn.toc") -PathType Leaf)) {
                     throw "백업 스테이징 무결성 오류: $fn.toc 누락"
                 }
@@ -478,6 +502,37 @@ try {
     $coreVersion = Get-TocVersion (Join-Path (Join-Path $srcRoot "ForeverSuite") "ForeverSuite.toc")
     Write-Info "소스 경로: $srcRoot (ForeverSuite v$coreVersion)"
 
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedVersion)) {
+        $expectedClean = $ExpectedVersion.Trim().TrimStart('v', 'V')
+        if ($coreVersion -ne $expectedClean) {
+            throw "보안 차단: 패키지 TOC 버전($coreVersion)이 요청된 릴리즈 버전($expectedClean)과 일치하지 않습니다."
+        }
+    }
+
+    # Re-verify current installed version & rollback hold INSIDE installer.lock (prevents TOCTOU race with concurrent rollback)
+    $liveCoreTocNow = Join-Path (Join-Path $canonicalAddOnsDir "ForeverSuite") "ForeverSuite.toc"
+    $liveCurrentVerNow = if (Test-Path -LiteralPath $liveCoreTocNow -PathType Leaf) { Get-TocVersion $liveCoreTocNow } else { "NONE" }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedCurrentVersion)) {
+        $expectedCurClean = $ExpectedCurrentVersion.Trim().TrimStart('v', 'V')
+        if ($liveCurrentVerNow -ine $expectedCurClean) {
+            throw "동시 설치 또는 롤백이 감지되어 자동 업데이트를 안전하게 취소했습니다 (시작 시점=$expectedCurClean, 현재=$liveCurrentVerNow)."
+        }
+    }
+    $holdPathLocked = Join-Path $stateBase "rollback_hold.json"
+    if ($EnforceRollbackHold -and (Test-Path -LiteralPath $holdPathLocked -PathType Leaf)) {
+        $holdData = $null
+        try {
+            $holdData = Get-Content -LiteralPath $holdPathLocked -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch {
+            throw "보안/롤백 보호: rollback_hold.json 손상으로 자동 업데이트를 중단합니다."
+        }
+        $heldSem = if ($null -ne $holdData -and $holdData.PSObject.Properties["rolledBackFrom"]) { Parse-SemVer ([string]$holdData.rolledBackFrom) } else { $null }
+        $coreSem = Parse-SemVer $coreVersion
+        if ($null -eq $heldSem -or $null -eq $coreSem -or $coreSem -le $heldSem) {
+            throw "롤백 보호 활성(v$heldSem)으로 인해 v$coreVersion 자동 업데이트를 차단했습니다."
+        }
+    }
+
     foreach ($addon in $ExpectedAddOns) {
         $dirPath = Join-Path $srcRoot $addon
         $tocPath = Join-Path $dirPath "$addon.toc"
@@ -522,7 +577,7 @@ try {
                 if ($backedUpNames.Count -eq 0) {
                     $null = New-Item -ItemType Directory -Path $tmpBackupDir -Force
                 }
-                Copy-FolderSafe -Src $existing.FullName -Dst (Join-Path $tmpBackupDir $existing.Name)
+                Copy-FolderSafe -Src $existing.FullName -Dst (Join-Path $tmpBackupDir $existing.Name) -BackupMode
                 $backedUpNames.Add($existing.Name)
             }
         }
@@ -560,12 +615,16 @@ try {
         }
     }
 
-    # 4. Post-install verification
+    # 4. Post-install verification (TOC existence + version match)
     $verified = 0
     foreach ($addon in $ExpectedAddOns) {
         $installedToc = Join-Path (Join-Path $AddOnsDir $addon) "$addon.toc"
         if (-not (Test-Path -LiteralPath $installedToc -PathType Leaf)) {
             throw "설치 후 검증 실패: $installedToc 누락"
+        }
+        $installedVer = Get-TocVersion $installedToc
+        if ($installedVer -ne $coreVersion) {
+            throw "설치 후 버전 검증 실패: $addon.toc ($installedVer != $coreVersion)"
         }
         $verified++
     }
@@ -617,14 +676,19 @@ try {
                 Write-Ok "자동 업데이트 활성화 완료 (Windows 로그인 시 + 매 ${AutoUpdateIntervalMinutes}분 자동 확인 · 해제: Disable_AutoUpdate_Windows.bat)"
             }
         }
-        if (-not $SkipTaskRegister) {
-            $holdPath = Join-Path $stateBase "rollback_hold.json"
-            if (Test-Path -LiteralPath $holdPath -PathType Leaf) {
-                Remove-Item -LiteralPath $holdPath -Force -ErrorAction SilentlyContinue
-            }
-        }
     } catch {
         Write-WarnMsg "자동 업데이트 구성 건너뜀 (애드온 설치 자체는 정상 완료): $_"
+    }
+
+    # Clear rollback_hold.json INSIDE installer.lock AFTER post-install verification (Fail-Closed!)
+    if ((-not $SkipTaskRegister) -or $EnforceRollbackHold -or $ClearRollbackHold) {
+        $holdPath = Join-Path $stateBase "rollback_hold.json"
+        if (Test-Path -LiteralPath $holdPath -PathType Leaf) {
+            Remove-Item -LiteralPath $holdPath -Force
+            if (Test-Path -LiteralPath $holdPath -PathType Leaf) {
+                throw "롤백 보호 파일(rollback_hold.json) 삭제에 실패했습니다: $holdPath"
+            }
+        }
     }
 
     Write-Info "WoW 클라이언트에서 '/reload' (또는 게임 재실행) 후 '/fs' 를 입력해 확인하세요."
@@ -632,6 +696,9 @@ try {
 } catch {
     Finish-Exit -Code 1 -Summary "설치 실패: $_" -IsError $true
 } finally {
+    if ($null -ne $backupLockStream) {
+        try { $backupLockStream.Dispose() } catch { }
+    }
     if ($null -ne $lockStream) {
         try { $lockStream.Dispose() } catch { }
     }

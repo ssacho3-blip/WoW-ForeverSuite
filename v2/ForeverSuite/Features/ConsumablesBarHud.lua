@@ -28,15 +28,21 @@ end
 
 local function CollectPlayerBuffs()
     local buffs = {}
-    if not (ns.Api and ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerAurasSafe) == "function") then
-        return buffs
+    local ga = ns.Api and ns.Api.GameAdapters
+    if type(ga) ~= "table" then
+        return buffs, false
     end
-    local auras = ns.Api.GameAdapters.GetPlayerAurasSafe()
+    local auras, allReadable = nil, false
+    if type(ga.ScanUnitAurasForRaidFrame) == "function" then
+        auras, allReadable = ga.ScanUnitAurasForRaidFrame("player", "HELPFUL")
+    else
+        return buffs, false
+    end
     if type(auras) ~= "table" then
-        return buffs
+        return buffs, false
     end
     local isSec = ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret
-    local now = (type(ns.Api.GameAdapters.GetMonotonicTime) == "function" and ns.Api.GameAdapters.GetMonotonicTime()) or 0
+    local now = (type(ga.GetMonotonicTime) == "function" and ga.GetMonotonicTime()) or 0
     for _, a in ipairs(auras) do
         if type(a) == "table" then
             local nm = a.name
@@ -51,27 +57,44 @@ local function CollectPlayerBuffs()
             end
         end
     end
-    return buffs
+    return buffs, (allReadable == true)
 end
 
-function ConsumablesBarHud:Refresh()
+function ConsumablesBarHud:Refresh(forceEvaluate)
+    local showBar = ns.Api.ProfileStore and ns.Api.ProfileStore:Get("combat", "showConsumablesBar") == true
+    -- P3-3: Early return when bar is disabled so UNIT_AURA never scans bags or queues CombatQueue unnecessarily.
+    if (not showBar) and (forceEvaluate ~= true) then
+        if ns.Secure and ns.Secure.ConsumablesBarFactory and ns.Secure.ConsumablesBarFactory.visible then
+            if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
+                if ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
+                    ns.Secure.CombatQueue:RunOrDefer("consumablesBar:refresh", function()
+                        ConsumablesBarHud:Refresh(false)
+                    end)
+                end
+            else
+                ns.Secure.ConsumablesBarFactory:ApplySlots({}, false, nil)
+            end
+        end
+        return self.lastStates
+    end
+
     -- P0-1 / P1-1: Never scan bags/auras or capture stale closures during combat lockdown;
     -- defer a fresh post-combat recompute cleanly via CombatQueue:RunOrDefer.
     if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.InCombat() then
         if ns.Secure and ns.Secure.CombatQueue and type(ns.Secure.CombatQueue.RunOrDefer) == "function" then
             ns.Secure.CombatQueue:RunOrDefer("consumablesBar:refresh", function()
-                ConsumablesBarHud:Refresh()
+                ConsumablesBarHud:Refresh(forceEvaluate)
             end)
         end
         return self.lastStates
     end
 
-    local showBar = ns.Api.ProfileStore and ns.Api.ProfileStore:Get("combat", "showConsumablesBar") == true
     local cls = ns.Api.GameAdapters.GetPlayerClass()
     local lv = ns.Api.GameAdapters.GetPlayerLevel()
     local bagCounts = CollectBagCounts()
     local recs = ns.Domain.ConsumablesModel.GetRecommendedConsumables(cls, lv, nil, bagCounts)
-    local states = ns.Domain.ConsumablesModel.EvaluateBarSlots(recs, bagCounts, CollectPlayerBuffs(), 300)
+    local buffs, allReadable = CollectPlayerBuffs()
+    local states = ns.Domain.ConsumablesModel.EvaluateBarSlots(recs, bagCounts, buffs, 300, allReadable)
     self.lastStates = states
 
     ns.Secure.ConsumablesBarFactory:ApplySlots(states, showBar, function(itemID)
@@ -92,10 +115,13 @@ function ConsumablesBarHud:Toggle()
 end
 
 function ConsumablesBarHud:PrintRecommendations()
-    local states = self:Refresh()
+    local states = self:Refresh(true)
     ns.Api.SafeAPI.Print("=== 현재 레벨·직업 추천 소모품 (" .. tostring(#states) .. "종) ===")
     for _, st in ipairs(states) do
-        local tag = (st.state == "ACTIVE_LOCKED") and "[적용중]" or ((st.state == "EXPIRING") and "[만료임박]" or ((st.state == "READY") and "[준비]" or "[미보유]"))
+        local tag = (st.state == "ACTIVE_LOCKED") and "[적용중]"
+            or ((st.state == "UNVERIFIED_LOCKED") and "[버프미확인잠금]"
+            or ((st.state == "EXPIRING") and "[만료임박]"
+            or ((st.state == "READY") and "[준비]" or "[미보유]")))
         ns.Api.SafeAPI.Print("  " .. tag .. " " .. tostring(st.item.name) .. " (보유 " .. tostring(st.count) .. "개)")
     end
     return states

@@ -310,6 +310,56 @@ try {
         throw "설치된 WoW AddOns 경로가 config.json에 없습니다. Install_ForeverSuite_Windows.bat을 먼저 1회 실행하세요."
     }
 
+    # When invoked from a local release folder (e.g. v7.1.2 Update_Now_Windows.bat), atomically sync the trusted
+    # sibling updater/installer scripts into $UpdaterDir BEFORE checking whether AddOns are already up-to-date.
+    # This ensures users who already updated AddOns via offline Setup.exe still upgrade their scheduled task scripts.
+    $invSelfDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+    if (-not [string]::IsNullOrWhiteSpace($invSelfDir)) {
+        $resolvedSelfDir = [System.IO.Path]::GetFullPath($invSelfDir).TrimEnd('\', '/')
+        $resolvedUpdaterDir = [System.IO.Path]::GetFullPath($UpdaterDir).TrimEnd('\', '/')
+        $resolvedStateBase = [System.IO.Path]::GetFullPath($StateBase).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+        if (($resolvedSelfDir -ine $resolvedUpdaterDir) -and (-not $resolvedSelfDir.StartsWith($resolvedStateBase, [System.StringComparison]::OrdinalIgnoreCase))) {
+            $sibInstall = Join-Path $resolvedSelfDir "install_windows.ps1"
+            $sibAuto = Join-Path $resolvedSelfDir "auto_update_windows.ps1"
+            if ((Test-Path -LiteralPath $sibInstall -PathType Leaf) -and (Test-Path -LiteralPath $sibAuto -PathType Leaf)) {
+                $dstInst = Join-Path $UpdaterDir "install_windows.ps1"
+                $dstAuto = Join-Path $UpdaterDir "auto_update_windows.ps1"
+                $syncId = "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())_${PID}_$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+                $bakInst = "$dstInst.syncbak.$syncId"
+                $hadOldInst = Test-Path -LiteralPath $dstInst -PathType Leaf
+                $keepBackup = $false
+                if ($hadOldInst) { Copy-Item -LiteralPath $dstInst -Destination $bakInst -Force }
+                try {
+                    foreach ($syncPair in @(@($sibInstall, $dstInst), @($sibAuto, $dstAuto))) {
+                        $tmpSync = "$($syncPair[1]).tmp"
+                        Copy-Item -LiteralPath $syncPair[0] -Destination $tmpSync -Force
+                        if (Test-Path -LiteralPath $syncPair[1] -PathType Leaf) {
+                            [System.IO.File]::Replace($tmpSync, $syncPair[1], [NullString]::Value)
+                        } else {
+                            [System.IO.File]::Move($tmpSync, $syncPair[1])
+                        }
+                    }
+                    Write-Log "INFO" "로컬 업데이터 스크립트($UpdaterDir)를 최신 버전으로 동기화했습니다."
+                } catch {
+                    # Rollback first script via non-destructive Copy-Item from unique timestamped backup (preserves backup intact on error or retry)
+                    if ($hadOldInst -and (Test-Path -LiteralPath $bakInst -PathType Leaf)) {
+                        try {
+                            Copy-Item -LiteralPath $bakInst -Destination $dstInst -Force
+                        } catch {
+                            $keepBackup = $true
+                            Write-Log "ERROR" "업데이터 동기화 롤백 실패 — 원본 백업 보존됨: $bakInst ($_)"
+                        }
+                    }
+                    throw
+                } finally {
+                    if ((-not $keepBackup) -and (Test-Path -LiteralPath $bakInst -PathType Leaf)) {
+                        Remove-Item -LiteralPath $bakInst -Force -ErrorAction SilentlyContinue
+                    }
+                }
+            }
+        }
+    }
+
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $localVer = Get-LocalInstalledVersion -TargetAddOnsDir $AddOnsDir
     Write-Log "INFO" "업데이트 확인 시작 (현재: $(if ($localVer) { "v$localVer" } else { "미설치" }) · 저장소: $Repo)"
@@ -416,21 +466,52 @@ try {
         }
         Assert-SafeAddonTree -AddonV2Dir $pkgSourceV2
 
-        # Always execute the locally trusted installer rather than untrusted script code from the downloaded archive
-        $localInstaller = Join-Path $UpdaterDir "install_windows.ps1"
-        if (-not (Test-Path -LiteralPath $localInstaller -PathType Leaf)) {
-            $selfDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-            $siblingInstaller = Join-Path $selfDir "install_windows.ps1"
-            if (Test-Path -LiteralPath $siblingInstaller -PathType Leaf) {
-                $localInstaller = $siblingInstaller
-            } else {
-                throw "로컬 설치기(install_windows.ps1)를 찾을 수 없습니다. Install_ForeverSuite_Windows.bat을 먼저 실행하세요."
+        # Defense-in-depth: verify downloaded package TOC version equals $remoteVer BEFORE invoking installer
+        $pkgVer = Get-LocalInstalledVersion $pkgSourceV2
+        if ($null -eq $pkgVer -or $pkgVer -ne $remoteVer) {
+            throw "보안 차단: 다운로드된 패키지 TOC 버전($pkgVer)이 릴리즈 버전($remoteVer)과 일치하지 않습니다."
+        }
+
+        # Always execute a locally trusted installer (NEVER from the downloaded $workDir archive!).
+        # Prefer sibling install_windows.ps1 next to the running auto_update_windows.ps1 so that:
+        #   - Running v7.1.2 Update_Now_Windows.bat on a v7.1.1 install invokes the matching v7.1.2 installer
+        #     (which also upgrades %LOCALAPPDATA%\ForeverSuite\updater\*.ps1 atomically), and
+        #   - Scheduled tasks running from $UpdaterDir invoke $UpdaterDir\install_windows.ps1 directly.
+        $selfDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+        $siblingInstaller = if (-not [string]::IsNullOrWhiteSpace($selfDir)) { Join-Path $selfDir "install_windows.ps1" } else { "" }
+        $installedUpdater = Join-Path $UpdaterDir "install_windows.ps1"
+        $localInstaller = ""
+        if (-not [string]::IsNullOrWhiteSpace($siblingInstaller) -and (Test-Path -LiteralPath $siblingInstaller -PathType Leaf)) {
+            $localInstaller = $siblingInstaller
+        } elseif (Test-Path -LiteralPath $installedUpdater -PathType Leaf) {
+            $localInstaller = $installedUpdater
+        } else {
+            throw "로컬 설치기(install_windows.ps1)를 찾을 수 없습니다. Install_ForeverSuite_Windows.bat을 먼저 실행하세요."
+        }
+        $workFull = [System.IO.Path]::GetFullPath($workDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+        $instFull = [System.IO.Path]::GetFullPath($localInstaller)
+        if ($instFull.StartsWith($workFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "보안 차단: 다운로드된 임시 경로의 설치기는 실행할 수 없습니다 ($instFull)"
+        }
+
+        # Inspect target installer parameter contract (Fail-Closed on metadata lookup failure so safety switches are never silently dropped!)
+        $installerParams = $null
+        try {
+            $cmdMeta = Get-Command -Name $localInstaller -CommandType ExternalScript -ErrorAction Stop
+            if ($null -ne $cmdMeta -and $null -ne $cmdMeta.Parameters) {
+                $installerParams = $cmdMeta.Parameters
             }
+        } catch {
+            throw "보안 차단: 로컬 설치기 매개변수 메타데이터 검증에 실패했습니다 ($localInstaller): $_"
+        }
+        if ($null -eq $installerParams) {
+            throw "보안 차단: 로컬 설치기 매개변수 정보를 읽을 수 없어 설치를 중단합니다 ($localInstaller)."
         }
 
         Write-Log "INFO" "ForeverSuite v$remoteVer 원자적 설치 실행 중 (로컬 신뢰 설치기 사용)..."
         $cleanAddOns = $AddOnsDir.TrimEnd('\', '/')
         $cleanPkgV2 = $pkgSourceV2.TrimEnd('\', '/')
+        $expectedCurrentArg = if ($null -ne $localVer) { $localVer.ToString() } else { "NONE" }
         $installArgs = @(
             "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", $localInstaller,
@@ -439,6 +520,26 @@ try {
             "-Quiet",
             "-SkipTaskRegister"
         )
+        if (-not $installerParams.ContainsKey("ExpectedVersion")) {
+            throw "구형 설치기는 -ExpectedVersion 버전 검증을 지원하지 않습니다. v7.1.2 Install_ForeverSuite_Windows.bat 또는 Update_Now_Windows.bat을 실행하세요."
+        }
+        $installArgs += @("-ExpectedVersion", $remoteVer.ToString())
+        if ($installerParams.ContainsKey("ExpectedCurrentVersion")) {
+            $installArgs += @("-ExpectedCurrentVersion", $expectedCurrentArg)
+        }
+        if (-not $ForceUpdate) {
+            if (-not $installerParams.ContainsKey("EnforceRollbackHold")) {
+                throw "구형 설치기는 -EnforceRollbackHold 롤백 보호를 지원하지 않습니다. v7.1.2 Install_ForeverSuite_Windows.bat 또는 Update_Now_Windows.bat을 실행하세요."
+            }
+            $installArgs += "-EnforceRollbackHold"
+        } else {
+            # Clear rollback_hold.json ONLY inside installer.lock (prevents unlocked post-exit race with concurrent rollback)
+            if ($installerParams.ContainsKey("ClearRollbackHold")) {
+                $installArgs += "-ClearRollbackHold"
+            } else {
+                throw "구형 설치기는 -ClearRollbackHold를 지원하지 않아 -ForceUpdate를 안전하게 수행할 수 없습니다. Install_ForeverSuite_Windows.bat을 실행하세요."
+            }
+        }
         if ($ForceWhileRunning) {
             $installArgs += "-ForceWhileRunning"
         }
@@ -448,10 +549,6 @@ try {
         & $SystemPowerShell @installArgs
         if ($LASTEXITCODE -ne 0) {
             throw "설치기 실행 실패 (exit=$LASTEXITCODE)"
-        }
-
-        if (Test-Path -LiteralPath $RollbackHoldPath -PathType Leaf) {
-            Remove-Item -LiteralPath $RollbackHoldPath -Force -ErrorAction SilentlyContinue
         }
 
         Finish-Exit -Code 0 -Summary "ForeverSuite v$remoteVer 자동 업데이트 완료!" -IsError $false
