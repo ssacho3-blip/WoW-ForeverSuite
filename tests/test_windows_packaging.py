@@ -189,6 +189,60 @@ class WindowsPackagingTests(unittest.TestCase):
             )
             self.assertNotEqual(res.returncode, 0, "Mismatched tag must fail closed")
 
+    def test_build_windows_zip_with_bundled_addons_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out_dir = root / "out"
+            bundle_dir = root / "Baganator"
+            bundle_dir.mkdir()
+            (bundle_dir / "Baganator.toc").write_text("## Interface: 16001\n", encoding="utf-8")
+            (bundle_dir / "Core.lua").write_text("local x = 1\n", encoding="utf-8")
+
+            zip_path, _, _ = build_windows_zip.build_windows_zip(
+                REPO_ROOT,
+                out_dir,
+                bundle_addons=[bundle_dir],
+            )
+            ver = build_windows_zip.read_toc_version(REPO_ROOT / "v2" / "ForeverSuite" / "ForeverSuite.toc")
+            prefix = f"ForeverSuite-Windows-v{ver}"
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn(f"{prefix}/bundled_addons/Baganator/Baganator.toc", names)
+                self.assertIn(f"{prefix}/bundled_addons/Baganator/Core.lua", names)
+
+            bad_bliz = root / "Blizzard_Bad"
+            bad_bliz.mkdir()
+            (bad_bliz / "Blizzard_Bad.toc").write_text("## Interface: 16001\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                build_windows_zip.build_windows_zip(REPO_ROOT, out_dir, bundle_addons=[bad_bliz])
+
+            no_toc = root / "NoTocAddon"
+            no_toc.mkdir()
+            (no_toc / "Init.lua").write_text("local x = 1\n", encoding="utf-8")
+            with self.assertRaises(FileNotFoundError):
+                build_windows_zip.build_windows_zip(REPO_ROOT, out_dir, bundle_addons=[no_toc])
+
+            # Reject symlink root BEFORE resolve()
+            sym_bundle = root / "SymAddon"
+            sym_bundle.symlink_to(bundle_dir)
+            with self.assertRaises(ValueError):
+                build_windows_zip.build_windows_zip(REPO_ROOT, out_dir, bundle_addons=[sym_bundle])
+
+            # Reject forbidden root name (Private)
+            priv_dir = root / "Private"
+            priv_dir.mkdir()
+            (priv_dir / "Private.toc").write_text("## Interface: 16001\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                build_windows_zip.build_windows_zip(REPO_ROOT, out_dir, bundle_addons=[priv_dir])
+
+            # Reject Windows reserved filename inside bundled addon
+            res_dir = root / "ReservedFileAddon"
+            res_dir.mkdir()
+            (res_dir / "ReservedFileAddon.toc").write_text("## Interface: 16001\n", encoding="utf-8")
+            (res_dir / "CON.lua").write_text("local x = 1\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                build_windows_zip.build_windows_zip(REPO_ROOT, out_dir, bundle_addons=[res_dir])
+
 
 if __name__ == "__main__":
     unittest.main()

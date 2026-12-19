@@ -43,6 +43,35 @@ FORBIDDEN_SEGMENTS = {
     "__pycache__",
 }
 
+MAX_ZIP_ENTRIES = 15_000
+MAX_UNCOMPRESSED_BYTES = 768 * 1024 * 1024
+WINDOWS_RESERVED_NAMES = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+
+def _raise_walk_error(err: OSError) -> None:
+    raise err
+
+
+def _validate_archive_rel_path(rel_posix: str) -> None:
+    if not rel_posix or "\\" in rel_posix or "\0" in rel_posix:
+        raise ValueError(f"Unsafe Windows archive path: {rel_posix!r}")
+    for seg in rel_posix.split("/"):
+        if (
+            not seg
+            or seg in {".", ".."}
+            or any(ch in '<>:"|?*' or ord(ch) < 0x20 for ch in seg)
+            or seg.endswith(".")
+            or seg.endswith(" ")
+        ):
+            raise ValueError(f"Disallowed Windows path segment in archive: {rel_posix!r}")
+        stem = seg.split(".", 1)[0].upper()
+        if stem in WINDOWS_RESERVED_NAMES:
+            raise ValueError(f"Windows reserved device name in archive: {rel_posix!r}")
+
 
 def read_toc_version(toc_path: Path) -> str:
     text = toc_path.read_text(encoding="utf-8-sig")
@@ -100,7 +129,12 @@ def normalize_crlf_ascii(data: bytes) -> bytes:
     return text.replace("\n", "\r\n").encode("ascii")
 
 
-def build_windows_zip(repo_root: Path, out_dir: Path, tag: str | None = None) -> tuple[Path, Path, str]:
+def build_windows_zip(
+    repo_root: Path,
+    out_dir: Path,
+    tag: str | None = None,
+    bundle_addons: list[Path] | None = None,
+) -> tuple[Path, Path, str]:
     v2_root = repo_root / "v2"
     core_toc = v2_root / "ForeverSuite" / "ForeverSuite.toc"
     version = read_toc_version(core_toc)
@@ -156,6 +190,77 @@ def build_windows_zip(repo_root: Path, out_dir: Path, tag: str | None = None) ->
                     continue
                 entries[f"{top_prefix}/v2/{addon}/{rel_posix}"] = fpath.read_bytes()
 
+    if bundle_addons:
+        seen_bundled_lower: set[str] = set()
+        for raw_dir in bundle_addons:
+            if raw_dir.is_symlink() or not raw_dir.exists() or not raw_dir.is_dir():
+                raise ValueError(f"Invalid bundled addon directory (missing, non-dir, or symlink): {raw_dir}")
+            addon_dir = raw_dir.resolve()
+            addon_name = raw_dir.name
+            low_name = addon_name.lower()
+            if (
+                not addon_name
+                or addon_name.startswith(".")
+                or "~" in addon_name
+                or is_forbidden(addon_name)
+                or low_name.startswith("blizzard_")
+                or low_name == "foreversuite"
+                or low_name.startswith("foreversuite_")
+            ):
+                raise ValueError(f"Disallowed bundled addon folder name: {addon_name}")
+            _validate_archive_rel_path(addon_name)
+            if low_name in seen_bundled_lower:
+                raise ValueError(f"Duplicate bundled addon folder name: {addon_name}")
+            seen_bundled_lower.add(low_name)
+            has_toc = any(
+                not p.is_symlink() and p.is_file() and p.name.lower() == f"{low_name}.toc"
+                for p in addon_dir.iterdir()
+            )
+            if not has_toc:
+                raise FileNotFoundError(f"Missing required TOC in bundled addon: {addon_dir / (addon_name + '.toc')}")
+            for root, dirs, files in os.walk(addon_dir, followlinks=False, onerror=_raise_walk_error):
+                root_path = Path(root)
+                kept_dirs: list[str] = []
+                for d in sorted(dirs):
+                    dpath = root_path / d
+                    if dpath.is_symlink():
+                        raise ValueError(f"Symlink directory rejected during bundled addon packaging: {dpath}")
+                    if not is_forbidden(d):
+                        kept_dirs.append(d)
+                dirs[:] = kept_dirs
+                for fname in sorted(files):
+                    fpath = root_path / fname
+                    if fpath.is_symlink():
+                        raise ValueError(f"Symlink rejected during bundled addon packaging: {fpath}")
+                    rel_posix = fpath.relative_to(addon_dir).as_posix()
+                    if is_forbidden(rel_posix):
+                        continue
+                    _validate_archive_rel_path(rel_posix)
+                    entries[f"{top_prefix}/bundled_addons/{addon_name}/{rel_posix}"] = fpath.read_bytes()
+
+    if len(entries) > MAX_ZIP_ENTRIES:
+        raise ValueError(f"Archive entry count exceeds SFX limit: {len(entries)} > {MAX_ZIP_ENTRIES}")
+    seen_archive_lower: set[str] = set()
+    seen_dirs_lower: set[str] = set()
+    total_uncompressed = 0
+    for arcname, payload in entries.items():
+        _validate_archive_rel_path(arcname)
+        low_arc = arcname.lower()
+        if low_arc in seen_archive_lower:
+            raise ValueError(f"Case-insensitive duplicate archive path detected: {arcname}")
+        seen_archive_lower.add(low_arc)
+        parts = low_arc.split("/")
+        for i in range(1, len(parts)):
+            seen_dirs_lower.add("/".join(parts[:i]))
+        total_uncompressed += len(payload)
+    for low_arc in seen_archive_lower:
+        if low_arc in seen_dirs_lower:
+            raise ValueError(f"File/directory path collision detected in archive: {low_arc}")
+    if total_uncompressed > MAX_UNCOMPRESSED_BYTES:
+        raise ValueError(
+            f"Archive uncompressed size exceeds SFX limit: {total_uncompressed} > {MAX_UNCOMPRESSED_BYTES}"
+        )
+
     tmp_zip = out_dir / f".{zip_name}.tmp"
     with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for arcname in sorted(entries.keys()):
@@ -174,11 +279,23 @@ def main() -> int:
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--tag", type=str, default=None)
+    parser.add_argument(
+        "--bundle-addon",
+        type=Path,
+        action="append",
+        default=[],
+        help="Optional local-only companion addon folder to bundle under bundled_addons/ (repeatable)",
+    )
     args = parser.parse_args()
 
     repo_root = args.repo_root.resolve()
     out_dir = (args.out or (repo_root / "dist")).resolve()
-    zip_path, sha_path, digest = build_windows_zip(repo_root, out_dir, tag=args.tag)
+    zip_path, sha_path, digest = build_windows_zip(
+        repo_root,
+        out_dir,
+        tag=args.tag,
+        bundle_addons=args.bundle_addon or None,
+    )
     size_mb = zip_path.stat().st_size / (1024 * 1024)
     print(f"[OK] Windows ZIP built: {zip_path} ({size_mb:.2f} MB)")
     print(f"[OK] SHA-256: {digest} ({sha_path})")

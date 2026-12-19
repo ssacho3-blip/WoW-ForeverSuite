@@ -19,8 +19,9 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 const TRAILER_MAGIC: &[u8; 8] = b"FSESFX01";
 const TRAILER_LEN: u64 = 56; // 8 (magic) + 8 (offset) + 8 (len) + 32 (sha256)
-const MAX_ZIP_ENTRIES: usize = 5000;
-const MAX_UNCOMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_ZIP_ENTRIES: usize = 15_000;
+const MAX_UNCOMPRESSED_BYTES: u64 = 768 * 1024 * 1024;
+const MAX_TOC_BYTES: u64 = 64 * 1024;
 const KEEP_BACKUPS: usize = 2;
 
 const EXPECTED_ADDONS: &[&str] = &[
@@ -56,11 +57,15 @@ struct SwapJournal {
     staging_dir: String,
     addons: Vec<String>,
     #[serde(default)]
-    preexisting_addons: Vec<String>,
+    bundled_addons: Vec<String>,
+    #[serde(default)]
+    preexisting_addons: Option<Vec<String>>,
     #[serde(default)]
     legacy_addons: Vec<String>,
     #[serde(default)]
     removed_third_party: Vec<String>,
+    #[serde(default)]
+    committed: bool,
 }
 
 fn is_safe_addon_folder_name(name: &str) -> bool {
@@ -77,7 +82,78 @@ fn is_blizzard_builtin_dir_name(name: &str) -> bool {
     name.to_ascii_lowercase().starts_with("blizzard_")
 }
 
-fn discover_third_party_addons(addons_dir: &Path) -> Vec<String> {
+fn is_reparse_or_symlink(meta: &fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_valid_bundled_addon_name(name: &str) -> bool {
+    is_safe_addon_folder_name(name)
+        && !name.contains('~')
+        && !name.ends_with('.')
+        && !name.ends_with(' ')
+        && !is_blizzard_builtin_dir_name(name)
+        && !is_managed_foreversuite_dir_name(name)
+}
+
+fn assert_real_dir_or_absent(path: &Path, label: &str) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if is_reparse_or_symlink(&meta) {
+                bail!("보안 차단: {label} 경로가 심볼릭 링크 또는 정션입니다: {}", path.display());
+            }
+            if !meta.is_dir() {
+                bail!("무결성 차단: {label} 대상 경로에 폴더가 아닌 일반 파일이 존재합니다: {}", path.display());
+            }
+            Ok(true)
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("{label} 경로 상태 확인 실패: {}", path.display())),
+    }
+}
+
+fn create_exclusive_work_dir(parent: &Path, prefix: &str, pid: u32, ts: u64) -> Result<PathBuf> {
+    let parent_meta = fs::symlink_metadata(parent)
+        .with_context(|| format!("AddOns 상위 폴더 상태 확인 실패: {}", parent.display()))?;
+    if is_reparse_or_symlink(&parent_meta) || !parent_meta.is_dir() {
+        bail!("보안 차단: AddOns 상위 폴더가 유효한 실제 디렉토리가 아닙니다: {}", parent.display());
+    }
+    for attempt in 0u32..32 {
+        let name = if attempt == 0 {
+            format!("{prefix}{pid}_{ts}")
+        } else {
+            format!("{prefix}{pid}_{ts}_{attempt}")
+        };
+        let cand = parent.join(name);
+        match fs::create_dir(&cand) {
+            Ok(()) => {
+                let meta = fs::symlink_metadata(&cand)?;
+                if is_reparse_or_symlink(&meta) || !meta.is_dir() {
+                    bail!("보안 차단: 작업 폴더가 예상치 못한 파일 형식으로 생성되었습니다: {}", cand.display());
+                }
+                return Ok(cand);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e).with_context(|| format!("작업 폴더 생성 실패: {}", cand.display())),
+        }
+    }
+    bail!("고유한 작업 폴더를 생성하지 못했습니다 ({prefix})")
+}
+
+fn discover_third_party_addons(addons_dir: &Path, excluded_bundled: &[String]) -> Vec<String> {
+    let excluded_lower: HashSet<String> = excluded_bundled
+        .iter()
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
     let mut out = Vec::new();
     let Ok(entries) = fs::read_dir(addons_dir) else {
         return out;
@@ -103,6 +179,7 @@ fn discover_third_party_addons(addons_dir: &Path) -> Vec<String> {
         if !is_safe_addon_folder_name(name)
             || is_blizzard_builtin_dir_name(name)
             || is_managed_foreversuite_dir_name(name)
+            || excluded_lower.contains(&name.to_ascii_lowercase())
         {
             continue;
         }
@@ -110,6 +187,10 @@ fn discover_third_party_addons(addons_dir: &Path) -> Vec<String> {
     }
     out.sort();
     out
+}
+
+fn parse_clean_prompt_choice(input: &str) -> bool {
+    input.trim() == "2"
 }
 
 fn prompt_clean_third_party_addons(third_party: &[String]) -> bool {
@@ -129,16 +210,15 @@ fn prompt_clean_third_party_addons(third_party: &[String]) -> bool {
     } else {
         println!("       {}", preview.join(", "));
     }
-    println!("       타사 애드온과 충돌 없이 ForeverSuite만 온전히 사용하시겠습니까?");
-    println!("  [1] 기존 타사 애드온 모두 백업 후 삭제하고 ForeverSuite만 클린 설치 (최초 설치 권장)");
-    println!("  [2] 기존 타사 애드온 유지하고 ForeverSuite만 설치/업데이트");
+    println!("       기존 타사 애드온을 어떻게 처리할까요?");
+    println!("  [1] 기존 타사 애드온 유지하고 설치/업데이트 (기본값 · 권장)");
+    println!("  [2] 기존 타사 애드온 백업 후 삭제하고 클린 설치");
     println!("------------------------------------------------------------");
-    print!("선택 (1 또는 2, Enter=1): ");
+    print!("선택 (1 또는 2, Enter=1 유지): ");
     let _ = io::stdout().flush();
     let mut line = String::new();
     let _ = io::stdin().lock().read_line(&mut line);
-    let trimmed = line.trim();
-    trimmed != "2"
+    parse_clean_prompt_choice(&line)
 }
 
 fn is_managed_foreversuite_dir_name(name: &str) -> bool {
@@ -397,8 +477,15 @@ fn sanitize_zip_rel_path(raw_name: &str) -> Result<Option<PathBuf>> {
 }
 
 fn parse_toc_version(toc_path: &Path) -> Result<String> {
-    let content = fs::read_to_string(toc_path)
+    let f = File::open(toc_path)
         .with_context(|| format!("TOC 파일 읽기 실패: {}", toc_path.display()))?;
+    let mut content = String::new();
+    f.take(MAX_TOC_BYTES + 1)
+        .read_to_string(&mut content)
+        .with_context(|| format!("TOC 파일 읽기 실패: {}", toc_path.display()))?;
+    if content.len() as u64 > MAX_TOC_BYTES {
+        bail!("보안 차단: TOC 파일 크기가 제한({MAX_TOC_BYTES}B)을 초과합니다: {}", toc_path.display());
+    }
     for line in content.trim_start_matches('\u{feff}').lines() {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("##") {
@@ -414,7 +501,9 @@ fn parse_toc_version(toc_path: &Path) -> Result<String> {
     bail!("TOC에 ## Version 헤더가 없습니다: {}", toc_path.display())
 }
 
-fn verify_embedded_zip_structure<R: Read + Seek>(archive: &mut ZipArchive<R>) -> Result<String> {
+fn verify_embedded_zip_structure<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+) -> Result<(String, Vec<String>)> {
     if archive.len() > MAX_ZIP_ENTRIES {
         bail!("보안 차단: ZIP 항목 수 초과 ({} > {MAX_ZIP_ENTRIES})", archive.len());
     }
@@ -422,6 +511,9 @@ fn verify_embedded_zip_structure<R: Read + Seek>(archive: &mut ZipArchive<R>) ->
     let mut seen_lower: HashSet<String> = HashSet::new();
     let mut found_tocs: HashSet<String> = HashSet::new();
     let mut core_version: Option<String> = None;
+    let mut bundled_names: std::collections::BTreeMap<String, String> =
+        std::collections::BTreeMap::new();
+    let mut bundled_tocs: HashSet<String> = HashSet::new();
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i)?;
@@ -436,7 +528,10 @@ fn verify_embedded_zip_structure<R: Read + Seek>(archive: &mut ZipArchive<R>) ->
             }
             total_bytes = total_bytes.saturating_add(entry.size());
             if total_bytes > MAX_UNCOMPRESSED_BYTES {
-                bail!("보안 차단: 압축 해제 용량이 512MB 제한을 초과합니다.");
+                bail!(
+                    "보안 차단: 압축 해제 용량이 {}MB 제한을 초과합니다.",
+                    MAX_UNCOMPRESSED_BYTES / (1024 * 1024)
+                );
             }
             let norm = clean.to_string_lossy().replace('\\', "/");
             let parts: Vec<&str> = norm.split('/').collect();
@@ -445,7 +540,11 @@ fn verify_embedded_zip_structure<R: Read + Seek>(archive: &mut ZipArchive<R>) ->
                 if EXPECTED_ADDONS.contains(&addon) && parts[3] == format!("{addon}.toc") {
                     found_tocs.insert(addon.to_string());
                     let mut text = String::new();
-                    entry.read_to_string(&mut text)?;
+                    let mut limited = (&mut entry).take(MAX_TOC_BYTES + 1);
+                    limited.read_to_string(&mut text)?;
+                    if text.len() as u64 > MAX_TOC_BYTES {
+                        bail!("보안 차단: TOC 파일 크기가 제한({MAX_TOC_BYTES}B)을 초과합니다: {raw_name}");
+                    }
                     let mut toc_ver: Option<String> = None;
                     for line in text.trim_start_matches('\u{feff}').lines() {
                         if let Some(rest) = line.trim().strip_prefix("##") {
@@ -464,6 +563,22 @@ fn verify_embedded_zip_structure<R: Read + Seek>(archive: &mut ZipArchive<R>) ->
                         core_version = Some(ver);
                     }
                 }
+            } else if parts.len() >= 4 && parts[1] == "bundled_addons" {
+                let addon = parts[2];
+                if !is_valid_bundled_addon_name(addon) {
+                    bail!("보안 차단: 허용되지 않는 동봉 애드온 이름입니다: {addon}");
+                }
+                let low = addon.to_ascii_lowercase();
+                if let Some(prev) = bundled_names.get(&low) {
+                    if prev != addon {
+                        bail!("보안 차단: 대소문자 충돌 동봉 애드온 폴더 감지: {prev} vs {addon}");
+                    }
+                } else {
+                    bundled_names.insert(low.clone(), addon.to_string());
+                }
+                if parts.len() == 4 && parts[3].eq_ignore_ascii_case(&format!("{addon}.toc")) {
+                    bundled_tocs.insert(low);
+                }
             }
         }
     }
@@ -473,18 +588,29 @@ fn verify_embedded_zip_structure<R: Read + Seek>(archive: &mut ZipArchive<R>) ->
             bail!("내장 패키지에 필수 애드온 TOC가 누락되었습니다: {addon}");
         }
     }
-    core_version.context("내장 패키지에서 ForeverSuite 버전을 확인할 수 없습니다.")
+    let mut bundled_list: Vec<String> = Vec::with_capacity(bundled_names.len());
+    for (low, addon) in bundled_names {
+        if !bundled_tocs.contains(&low) {
+            bail!("내장 패키지에 동봉 애드온 TOC가 누락되었습니다: {addon}");
+        }
+        bundled_list.push(addon);
+    }
+    bundled_list.sort();
+    let ver = core_version.context("내장 패키지에서 ForeverSuite 버전을 확인할 수 없습니다.")?;
+    Ok((ver, bundled_list))
 }
 
 fn extract_addons_to_staging<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     staging_dir: &Path,
+    bundled_addons: &[String],
 ) -> Result<String> {
     if archive.len() > MAX_ZIP_ENTRIES {
         bail!("보안 차단: ZIP 항목 수 초과 ({} > {MAX_ZIP_ENTRIES})", archive.len());
     }
     fs::create_dir_all(staging_dir)?;
     let expected_set: HashSet<&str> = EXPECTED_ADDONS.iter().copied().collect();
+    let bundled_set: HashSet<&str> = bundled_addons.iter().map(String::as_str).collect();
     let mut seen_lower: HashSet<String> = HashSet::new();
     let mut total_bytes: u64 = 0;
 
@@ -502,12 +628,17 @@ fn extract_addons_to_staging<R: Read + Seek>(
             })
             .collect();
 
-        // Expect <top_prefix>/v2/<AddonName>/...
-        if parts.len() < 3 || parts[1] != "v2" {
+        // Expect <top_prefix>/v2/<AddonName>/... or <top_prefix>/bundled_addons/<AddonName>/...
+        if parts.len() < 3 {
             continue;
         }
         let addon_name = parts[2].as_str();
-        if !expected_set.contains(addon_name) {
+        let allowed = match parts[1].as_str() {
+            "v2" => expected_set.contains(addon_name),
+            "bundled_addons" => bundled_set.contains(addon_name),
+            _ => false,
+        };
+        if !allowed {
             continue;
         }
 
@@ -526,7 +657,10 @@ fn extract_addons_to_staging<R: Read + Seek>(
             }
             let declared_size = entry.size();
             if total_bytes.saturating_add(declared_size) > MAX_UNCOMPRESSED_BYTES {
-                bail!("보안 차단: 압축 해제 용량이 512MB 제한을 초과합니다.");
+                bail!(
+                    "보안 차단: 압축 해제 용량이 {}MB 제한을 초과합니다.",
+                    MAX_UNCOMPRESSED_BYTES / (1024 * 1024)
+                );
             }
             if let Some(parent) = out_path.parent() {
                 fs::create_dir_all(parent)?;
@@ -536,7 +670,10 @@ fn extract_addons_to_staging<R: Read + Seek>(
             let mut limited = (&mut entry).take(remaining_budget.saturating_add(1));
             let written = io::copy(&mut limited, &mut out_file)?;
             if written > remaining_budget {
-                bail!("보안 차단: 실제 압축 해제 용량이 512MB 제한을 초과합니다: {raw_name}");
+                bail!(
+                    "보안 차단: 실제 압축 해제 용량이 {}MB 제한을 초과합니다: {raw_name}",
+                    MAX_UNCOMPRESSED_BYTES / (1024 * 1024)
+                );
             }
             if written != declared_size {
                 bail!(
@@ -558,6 +695,23 @@ fn extract_addons_to_staging<R: Read + Seek>(
         let ver = parse_toc_version(&toc)?;
         if ver != expected_ver {
             bail!("스테이징 버전 불일치 ({addon}: {ver} != {expected_ver})");
+        }
+    }
+    for addon in bundled_addons {
+        let addon_dir = staging_dir.join(addon);
+        let has_toc = fs::read_dir(&addon_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| {
+                e.path().is_file()
+                    && e.file_name()
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case(&format!("{addon}.toc"))
+            });
+        if !has_toc {
+            bail!("스테이징 검증 실패: 동봉 애드온 {addon}.toc 파일이 누락되었습니다.");
         }
     }
     Ok(expected_ver)
@@ -756,9 +910,7 @@ fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<()> {
         f.write_all(bytes)?;
         f.sync_all()?;
     }
-    if target.exists() {
-        let _ = fs::remove_file(target);
-    }
+    // Atomic same-directory replace (never remove target before rename!)
     fs::rename(&tmp, target)?;
     Ok(())
 }
@@ -795,12 +947,94 @@ fn is_safe_direct_child_with_prefix(parent: &Path, child: &Path, prefix: &str) -
     }
 }
 
+fn validate_journal_before_recovery(addons_dir: &Path, journal: &SwapJournal) -> Result<()> {
+    let expected_set: HashSet<&str> = EXPECTED_ADDONS.iter().copied().collect();
+    let mut seen_all_lower: HashSet<String> = HashSet::new();
+
+    for addon in &journal.addons {
+        if !expected_set.contains(addon.as_str()) {
+            bail!("보안 차단: swap_journal.json에 허용되지 않은 애드온 이름이 포함됨: {addon}");
+        }
+        if !seen_all_lower.insert(addon.to_ascii_lowercase()) {
+            bail!("보안 차단: swap_journal.json에 중복 애드온 항목이 포함됨: {addon}");
+        }
+    }
+    for bundled in &journal.bundled_addons {
+        if !is_valid_bundled_addon_name(bundled) {
+            bail!("보안 차단: swap_journal.json에 허용되지 않은 동봉 애드온 이름이 포함됨: {bundled}");
+        }
+        if !seen_all_lower.insert(bundled.to_ascii_lowercase()) {
+            bail!("보안 차단: swap_journal.json에 중복/충돌 동봉 애드온 항목이 포함됨: {bundled}");
+        }
+    }
+    for legacy in &journal.legacy_addons {
+        if !is_managed_foreversuite_dir_name(legacy) || !is_safe_addon_folder_name(legacy) {
+            bail!("보안 차단: swap_journal.json에 허용되지 않은 구버전 폴더명이 포함됨: {legacy}");
+        }
+        if !seen_all_lower.insert(legacy.to_ascii_lowercase()) {
+            bail!("보안 차단: swap_journal.json에 중복/충돌 구버전 항목이 포함됨: {legacy}");
+        }
+    }
+    for tp in &journal.removed_third_party {
+        if !is_safe_addon_folder_name(tp)
+            || is_blizzard_builtin_dir_name(tp)
+            || is_managed_foreversuite_dir_name(tp)
+        {
+            bail!("보안 차단: swap_journal.json에 허용되지 않은 타사 애드온 이름이 포함됨: {tp}");
+        }
+        if !seen_all_lower.insert(tp.to_ascii_lowercase()) {
+            bail!("보안 차단: swap_journal.json에 중복/충돌 타사 애드온 항목이 포함됨: {tp}");
+        }
+    }
+
+    let managed_lower: HashSet<String> = journal
+        .addons
+        .iter()
+        .chain(journal.bundled_addons.iter())
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+    if let Some(ref pre) = journal.preexisting_addons {
+        let mut seen_pre: HashSet<String> = HashSet::new();
+        for name in pre {
+            let low = name.to_ascii_lowercase();
+            if !managed_lower.contains(&low) {
+                bail!("보안 차단: swap_journal.json의 preexisting_addons에 미등록 항목이 포함됨: {name}");
+            }
+            if !seen_pre.insert(low) {
+                bail!("보안 차단: swap_journal.json의 preexisting_addons에 중복 항목이 포함됨: {name}");
+            }
+        }
+    }
+
+    let parking = PathBuf::from(&journal.parking_dir);
+    if !is_safe_direct_child_with_prefix(addons_dir, &parking, "._fs_parking_") {
+        bail!("보안 차단: swap_journal.json의 parking_dir 경로가 AddOns 내부가 아닙니다.");
+    }
+    let staging = PathBuf::from(&journal.staging_dir);
+    if !is_safe_direct_child_with_prefix(addons_dir, &staging, "._fs_staging_") {
+        bail!("보안 차단: swap_journal.json의 staging_dir 경로가 AddOns 내부가 아닙니다.");
+    }
+    Ok(())
+}
+
 fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<()> {
-    if !journal_path.is_file() {
-        return Ok(());
+    match fs::symlink_metadata(journal_path) {
+        Ok(meta) => {
+            if is_reparse_or_symlink(&meta) || !meta.is_file() {
+                bail!(
+                    "보안/무결성 차단: swap_journal.json이 일반 파일이 아닙니다: {}",
+                    journal_path.display()
+                );
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => {
+            return Err(e).with_context(|| {
+                format!("복구 저널 상태 확인 실패 (안전 차단): {}", journal_path.display())
+            });
+        }
     }
     let raw = fs::read_to_string(journal_path)?;
-    let expected_set: HashSet<&str> = EXPECTED_ADDONS.iter().copied().collect();
     // Fail-Closed: never silently discard a corrupt/tampered swap_journal.json
     let journal: SwapJournal = serde_json::from_str(&raw).with_context(|| {
         format!(
@@ -808,24 +1042,82 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
             journal_path.display()
         )
     })?;
-    let preexisting_set: HashSet<&str> = journal.preexisting_addons.iter().map(String::as_str).collect();
-    let has_preexisting_record = !journal.preexisting_addons.is_empty();
+    validate_journal_before_recovery(addons_dir, &journal)?;
 
     let parking = PathBuf::from(&journal.parking_dir);
-    if parking.exists() {
-        if !is_safe_direct_child_with_prefix(addons_dir, &parking, "._fs_parking_") {
-            bail!("보안 차단: swap_journal.json의 parking_dir 경로가 AddOns 내부가 아닙니다.");
+    let staging = PathBuf::from(&journal.staging_dir);
+    let parking_active = assert_real_dir_or_absent(&parking, "parking_dir")?;
+    let staging_active = assert_real_dir_or_absent(&staging, "staging_dir")?;
+
+    // Validate EVERY entry inside parking_dir belongs to the journal BEFORE either committed cleanup or rollback!
+    if parking_active {
+        let registered_lower: HashSet<String> = journal
+            .addons
+            .iter()
+            .chain(journal.bundled_addons.iter())
+            .chain(journal.legacy_addons.iter())
+            .chain(journal.removed_third_party.iter())
+            .map(|s| s.to_ascii_lowercase())
+            .collect();
+        for entry_res in fs::read_dir(&parking)
+            .with_context(|| format!("파킹 폴더 목록 확인 실패: {}", parking.display()))?
+        {
+            let entry = entry_res?;
+            let fname = entry.file_name().to_string_lossy().to_string();
+            if !registered_lower.contains(&fname.to_ascii_lowercase()) {
+                bail!(
+                    "보안/무결성 차단: 파킹 폴더에 저널 미등록 항목이 존재하여 정리를 중단합니다 ({fname})"
+                );
+            }
         }
+    }
+
+    // If swap already committed before crash during cleanup, finish cleanup ONLY (never rollback!)
+    if journal.committed {
+        if parking_active {
+            fs::remove_dir_all(&parking)
+                .with_context(|| format!("커밋 완료 후 임시 파킹 폴더 정리 실패: {}", parking.display()))?;
+        }
+        if staging_active {
+            fs::remove_dir_all(&staging)
+                .with_context(|| format!("커밋 완료 후 임시 스테이징 폴더 정리 실패: {}", staging.display()))?;
+        }
+        fs::remove_file(journal_path)?;
+        return Ok(());
+    }
+
+    let preexisting_set: Option<HashSet<String>> = journal.preexisting_addons.as_ref().map(|list| {
+        list.iter().map(|s| s.to_ascii_lowercase()).collect()
+    });
+
+    if parking_active {
+        // Pre-validate parked & live entries before any mutation
+        for name in journal
+            .addons
+            .iter()
+            .chain(journal.bundled_addons.iter())
+            .chain(journal.legacy_addons.iter())
+            .chain(journal.removed_third_party.iter())
+        {
+            let _ = assert_real_dir_or_absent(&parking.join(name), name)?;
+            let _ = assert_real_dir_or_absent(&addons_dir.join(name), name)?;
+        }
+        for name in journal.legacy_addons.iter().chain(journal.removed_third_party.iter()) {
+            let parked_exists = assert_real_dir_or_absent(&parking.join(name), name)?;
+            let live_exists = assert_real_dir_or_absent(&addons_dir.join(name), name)?;
+            if parked_exists && live_exists {
+                bail!(
+                    "복구 충돌: 파킹 원본과 라이브 폴더가 동시에 존재하여 원본 보호를 위해 중단합니다 ({name})"
+                );
+            }
+        }
+
         println!("[복구] 이전 설치 중단 저널을 감지하여 안전하게 전체 롤백합니다...");
         for addon in &journal.addons {
-            if !expected_set.contains(addon.as_str()) {
-                bail!("보안 차단: swap_journal.json에 허용되지 않은 애드온 이름이 포함됨: {addon}");
-            }
             let live = addons_dir.join(addon);
             let parked = parking.join(addon);
-            if parked.exists() {
-                if live.exists() {
-                    // Mid-Phase-2 crash: remove partially promoted new folder before restoring old parked copy
+            if assert_real_dir_or_absent(&parked, addon)? {
+                if assert_real_dir_or_absent(&live, addon)? {
                     fs::remove_dir_all(&live).with_context(|| {
                         format!("중단 복구 중 부분 교체 폴더 제거 실패: {}", live.display())
                     })?;
@@ -833,47 +1125,68 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
                 fs::rename(&parked, &live).with_context(|| {
                     format!("중단 복구 중 이전 애드온 복원 실패: {addon}")
                 })?;
-            } else if has_preexisting_record && !preexisting_set.contains(addon.as_str()) && live.exists() {
-                // Mid-Phase-2 crash on a brand-new addon that did not exist before swap: remove orphan
-                fs::remove_dir_all(&live).with_context(|| {
-                    format!("중단 복구 중 신규 부분 승격 폴더 제거 실패: {}", live.display())
+            } else if let Some(ref pre) = preexisting_set {
+                if !pre.contains(&addon.to_ascii_lowercase())
+                    && staging_active
+                    && !assert_real_dir_or_absent(&staging.join(addon), addon)?
+                    && assert_real_dir_or_absent(&live, addon)?
+                {
+                    fs::remove_dir_all(&live).with_context(|| {
+                        format!("중단 복구 중 신규 부분 승격 폴더 제거 실패: {}", live.display())
+                    })?;
+                }
+            }
+        }
+        for bundled in &journal.bundled_addons {
+            let live = addons_dir.join(bundled);
+            let parked = parking.join(bundled);
+            if assert_real_dir_or_absent(&parked, bundled)? {
+                if assert_real_dir_or_absent(&live, bundled)? {
+                    fs::remove_dir_all(&live).with_context(|| {
+                        format!("중단 복구 중 부분 교체 동봉 애드온 제거 실패: {}", live.display())
+                    })?;
+                }
+                fs::rename(&parked, &live).with_context(|| {
+                    format!("중단 복구 중 이전 동봉 애드온 복원 실패: {bundled}")
                 })?;
+            } else if let Some(ref pre) = preexisting_set {
+                if !pre.contains(&bundled.to_ascii_lowercase())
+                    && staging_active
+                    && !assert_real_dir_or_absent(&staging.join(bundled), bundled)?
+                    && assert_real_dir_or_absent(&live, bundled)?
+                {
+                    fs::remove_dir_all(&live).with_context(|| {
+                        format!("중단 복구 중 신규 부분 승격 동봉 애드온 제거 실패: {}", live.display())
+                    })?;
+                }
             }
         }
         for legacy in &journal.legacy_addons {
-            if !is_managed_foreversuite_dir_name(legacy) {
-                bail!("보안 차단: swap_journal.json에 허용되지 않은 구버전 폴더명이 포함됨: {legacy}");
-            }
             let live = addons_dir.join(legacy);
             let parked = parking.join(legacy);
-            if parked.exists() && !live.exists() {
+            if assert_real_dir_or_absent(&parked, legacy)? {
                 fs::rename(&parked, &live).with_context(|| {
                     format!("중단 복구 중 이전 구버전 애드온 복원 실패: {legacy}")
                 })?;
             }
         }
         for tp in &journal.removed_third_party {
-            if !is_safe_addon_folder_name(tp) || is_blizzard_builtin_dir_name(tp) {
-                bail!("보안 차단: swap_journal.json에 허용되지 않은 타사 애드온 이름이 포함됨: {tp}");
-            }
             let live = addons_dir.join(tp);
             let parked = parking.join(tp);
-            if parked.exists() && !live.exists() {
+            if assert_real_dir_or_absent(&parked, tp)? {
                 fs::rename(&parked, &live).with_context(|| {
                     format!("중단 복구 중 이전 타사 애드온 복원 실패: {tp}")
                 })?;
             }
         }
-        let _ = fs::remove_dir_all(&parking);
+        fs::remove_dir(&parking)
+            .with_context(|| format!("롤백 완료 후 파킹 폴더(빈 폴더) 정리 실패: {}", parking.display()))?;
     }
-    let staging = PathBuf::from(&journal.staging_dir);
-    if staging.exists() {
-        if !is_safe_direct_child_with_prefix(addons_dir, &staging, "._fs_staging_") {
-            bail!("보안 차단: swap_journal.json의 staging_dir 경로가 AddOns 내부가 아닙니다.");
-        }
-        let _ = fs::remove_dir_all(&staging);
+    if staging_active {
+        fs::remove_dir_all(&staging)
+            .with_context(|| format!("롤백 완료 후 스테이징 폴더 정리 실패: {}", staging.display()))?;
     }
-    let _ = fs::remove_file(journal_path);
+    fs::remove_file(journal_path)?;
     Ok(())
 }
 
@@ -882,6 +1195,7 @@ fn atomic_swap_addons(
     addons_dir: &Path,
     backup_dir: &Path,
     ts: u64,
+    bundled_addons: &[String],
     third_party_to_remove: &[String],
 ) -> Result<Option<PathBuf>> {
     fs::create_dir_all(addons_dir)?;
@@ -895,6 +1209,22 @@ fn atomic_swap_addons(
         .iter()
         .map(|s| s.to_ascii_lowercase())
         .collect();
+    let bundled_lower: HashSet<String> = bundled_addons
+        .iter()
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+    for b in bundled_addons {
+        if !is_valid_bundled_addon_name(b) {
+            bail!("보안 차단: 허용되지 않는 동봉 애드온 이름입니다: {b}");
+        }
+    }
+    // Pre-flight type validation: reject regular files, symlinks, or junctions at any managed/bundled target path
+    for addon in EXPECTED_ADDONS {
+        let _ = assert_real_dir_or_absent(&addons_dir.join(addon), addon)?;
+    }
+    for bundled in bundled_addons {
+        let _ = assert_real_dir_or_absent(&addons_dir.join(bundled), bundled)?;
+    }
     // Discover any retired/legacy ForeverSuite_* folders outside the current 15-folder allowlist
     let mut legacy_addons: Vec<String> = Vec::new();
     if let Ok(entries) = fs::read_dir(addons_dir) {
@@ -935,6 +1265,13 @@ fn atomic_swap_addons(
                 copy_dir_recursive(&live, &ext_prev_tmp.join(addon))?;
             }
         }
+        for bundled in bundled_addons {
+            let live = addons_dir.join(bundled);
+            if live.is_dir() {
+                preexisting_addons.push(bundled.clone());
+                copy_dir_recursive(&live, &ext_prev_tmp.join(bundled))?;
+            }
+        }
         for legacy in &legacy_addons {
             let live = addons_dir.join(legacy);
             if live.is_dir() {
@@ -963,6 +1300,7 @@ fn atomic_swap_addons(
                 if !is_safe_addon_folder_name(tp)
                     || is_blizzard_builtin_dir_name(tp)
                     || is_managed_foreversuite_dir_name(tp)
+                    || bundled_lower.contains(&tp.to_ascii_lowercase())
                 {
                     continue;
                 }
@@ -985,25 +1323,26 @@ fn atomic_swap_addons(
         }
     }
 
-    let parking_dir = addons_dir.join(format!("._fs_parking_{pid}_{ts}"));
-    fs::create_dir_all(&parking_dir)?;
+    let parking_dir = create_exclusive_work_dir(addons_dir, "._fs_parking_", pid, ts)?;
 
     // 2. Persist crash-recovery journal atomically right before Phase 1 live mutation
-    let journal = SwapJournal {
+    let mut journal = SwapJournal {
         pid,
         timestamp: ts,
         parking_dir: parking_dir.to_string_lossy().to_string(),
         staging_dir: staging_dir.to_string_lossy().to_string(),
         addons: EXPECTED_ADDONS.iter().map(|s| s.to_string()).collect(),
-        preexisting_addons,
+        bundled_addons: bundled_addons.to_vec(),
+        preexisting_addons: Some(preexisting_addons),
         legacy_addons: legacy_addons.clone(),
         removed_third_party: verified_tp.clone(),
+        committed: false,
     };
     write_file_atomic(&journal_path, &serde_json::to_vec_pretty(&journal)?)?;
 
-    // Phase 1: Park existing live folders + legacy ForeverSuite_* + selected third-party addons
+    // Phase 1: Park existing live folders + bundled + legacy ForeverSuite_* + selected third-party addons
     let mut parked: Vec<String> = Vec::new();
-    let mut promoted: Vec<&str> = Vec::new();
+    let mut promoted: Vec<String> = Vec::new();
 
     let swap_result: Result<()> = (|| {
         for addon in EXPECTED_ADDONS {
@@ -1012,6 +1351,14 @@ fn atomic_swap_addons(
                 fs::rename(&live, parking_dir.join(addon))
                     .with_context(|| format!("기존 애드온 이동 실패: {addon}"))?;
                 parked.push((*addon).to_string());
+            }
+        }
+        for bundled in bundled_addons {
+            let live = addons_dir.join(bundled);
+            if live.exists() {
+                fs::rename(&live, parking_dir.join(bundled))
+                    .with_context(|| format!("기존 동봉 애드온 이동 실패: {bundled}"))?;
+                parked.push(bundled.clone());
             }
         }
         for legacy in &legacy_addons {
@@ -1036,27 +1383,59 @@ fn atomic_swap_addons(
             let dst = addons_dir.join(addon);
             fs::rename(&src, &dst)
                 .with_context(|| format!("새 애드온 배치 실패: {addon}"))?;
-            promoted.push(addon);
+            promoted.push((*addon).to_string());
+        }
+        for bundled in bundled_addons {
+            let src = staging_dir.join(bundled);
+            let dst = addons_dir.join(bundled);
+            fs::rename(&src, &dst)
+                .with_context(|| format!("새 동봉 애드온 배치 실패: {bundled}"))?;
+            promoted.push(bundled.clone());
         }
         Ok(())
     })();
 
     if let Err(err) = swap_result {
         eprintln!("[오류] 설치 중 문제가 발생하여 직전 상태로 자동 롤백합니다: {err}");
+        let mut rollback_ok = true;
         for addon in promoted.iter().rev() {
-            let _ = fs::remove_dir_all(addons_dir.join(addon));
+            let live = addons_dir.join(addon);
+            if let Err(e) = fs::remove_dir_all(&live) {
+                eprintln!("[경고] 부분 승격 폴더 제거 실패 ({}): {e}", live.display());
+                rollback_ok = false;
+            }
         }
         for addon in parked.iter().rev() {
-            let _ = fs::rename(parking_dir.join(addon), addons_dir.join(addon));
+            let src = parking_dir.join(addon);
+            let dst = addons_dir.join(addon);
+            if let Err(e) = fs::rename(&src, &dst) {
+                eprintln!("[경고] 이전 폴더 복원 실패 ({} -> {}): {e}", src.display(), dst.display());
+                rollback_ok = false;
+            }
         }
-        let _ = fs::remove_dir_all(&parking_dir);
-        let _ = fs::remove_file(&journal_path);
+        if rollback_ok {
+            let _ = fs::remove_dir_all(&parking_dir);
+            let _ = fs::remove_file(&journal_path);
+        } else {
+            eprintln!(
+                "[복구 보존] 일부 자동 롤백이 실패하여 복구용 파킹 폴더와 저널을 보존합니다: {} / {}",
+                parking_dir.display(),
+                journal_path.display()
+            );
+        }
         return Err(err);
     }
 
+    // Persist committed state BEFORE removing parking_dir so a crash during cleanup never rolls back
+    journal.committed = true;
+    write_file_atomic(&journal_path, &serde_json::to_vec_pretty(&journal)?)?;
+
     // Commit complete: permanently delete parked old folders & crash journal
-    let _ = fs::remove_dir_all(&parking_dir);
-    let _ = fs::remove_file(&journal_path);
+    if let Err(e) = fs::remove_dir_all(&parking_dir) {
+        eprintln!("[경고] 이전 파킹 폴더 정리 지연 ({}): {e}", parking_dir.display());
+    } else {
+        let _ = fs::remove_file(&journal_path);
+    }
     if !legacy_addons.is_empty() {
         println!(
             "      구버전 잔여 ForeverSuite 폴더 {}개 정리 완료: {}",
@@ -1356,8 +1735,16 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
 
     let slice = SliceReader::new(file, trailer.payload_offset, trailer.payload_len)?;
     let mut archive = ZipArchive::new(slice).context("내장 ZIP 패키지를 열 수 없습니다.")?;
-    let version = verify_embedded_zip_structure(&mut archive)?;
-    println!("[OK] ForeverSuite v{version} 패키지 무결성 확인 완료 (15개 애드온 · SHA-256 일치)");
+    let (version, bundled_addons) = verify_embedded_zip_structure(&mut archive)?;
+    if bundled_addons.is_empty() {
+        println!("[OK] ForeverSuite v{version} 패키지 무결성 확인 완료 (15개 애드온 · SHA-256 일치)");
+    } else {
+        println!(
+            "[OK] ForeverSuite v{version} 패키지 무결성 확인 완료 (15개 + 동봉 애드온 {}개 · SHA-256 일치)",
+            bundled_addons.len()
+        );
+        println!("     동봉 애드온: {}", bundled_addons.join(", "));
+    }
 
     if opts.verify_only {
         return Ok(version);
@@ -1383,6 +1770,9 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
     // Pre-flight UAC write permission probe BEFORE rotating WTF backups
     probe_dir_writable(&addons_dir, ts)?;
 
+    // Recover any interrupted prior swap BEFORE WTF backup or third-party discovery
+    recover_incomplete_journal(&addons_dir, &backup_dir.join("swap_journal.json"))?;
+
     println!("[3/5] WTF 설정 백업 생성 중...");
     if let Some(wtf_zip) = backup_wtf_to_zip(&wtf_dir, &backup_dir, ts)? {
         println!("      WTF 백업 완료: {}", wtf_zip.display());
@@ -1390,10 +1780,11 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
         println!("      (WTF 폴더 없음 — 신규 설치로 진행)");
     }
 
-    println!("[4/5] 15개 애드온 스테이징 추출 중 (완전 오프라인 · 자동업데이트 미등록)...");
+    let total_addons = EXPECTED_ADDONS.len() + bundled_addons.len();
+    println!("[4/5] {total_addons}개 애드온 스테이징 추출 중 (완전 오프라인 · 자동업데이트 미등록)...");
     fs::create_dir_all(&addons_dir)?;
-    let staging_dir = addons_dir.join(format!("._fs_staging_{}_{ts}", std::process::id()));
-    let extract_res = extract_addons_to_staging(&mut archive, &staging_dir);
+    let staging_dir = create_exclusive_work_dir(&addons_dir, "._fs_staging_", std::process::id(), ts)?;
+    let extract_res = extract_addons_to_staging(&mut archive, &staging_dir, &bundled_addons);
     let staged_ver = match extract_res {
         Ok(v) => v,
         Err(e) => {
@@ -1402,8 +1793,8 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
         }
     };
 
-    // Detect existing third-party addons: prompt ONLY when third-party addons exist (never prompts on clean updates!)
-    let detected_tp = discover_third_party_addons(&addons_dir);
+    // Detect existing third-party addons (excluding bundled ones): default is PRESERVE
+    let detected_tp = discover_third_party_addons(&addons_dir, &bundled_addons);
     let third_party_to_remove: Vec<String> = if detected_tp.is_empty() {
         Vec::new()
     } else if opts.clean_addons {
@@ -1415,15 +1806,36 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
     };
 
     if third_party_to_remove.is_empty() {
-        println!("[5/5] ForeverSuite 원자적 교체 적용 중 (타사 애드온·WTF 100% 보존)...");
+        if bundled_addons.is_empty() {
+            println!("[5/5] ForeverSuite 원자적 교체 적용 중 (기존 타사 애드온·WTF 100% 보존)...");
+        } else {
+            println!(
+                "[5/5] ForeverSuite + 동봉 애드온 {}개 원자적 교체 적용 중 (기타 타사 애드온·WTF 보존)...",
+                bundled_addons.len()
+            );
+        }
     } else {
         println!(
-            "[5/5] 기존 타사 애드온 {}개 백업 후 정리 및 ForeverSuite 단독 클린 설치 중...",
+            "[5/5] 기타 타사 애드온 {}개 백업 후 정리 및 클린 설치 중...",
             third_party_to_remove.len()
         );
     }
-    let swap_res = atomic_swap_addons(&staging_dir, &addons_dir, &backup_dir, ts, &third_party_to_remove);
-    let _ = fs::remove_dir_all(&staging_dir);
+    let swap_res = atomic_swap_addons(
+        &staging_dir,
+        &addons_dir,
+        &backup_dir,
+        ts,
+        &bundled_addons,
+        &third_party_to_remove,
+    );
+    // Preserve staging_dir whenever a recovery journal remains pending or unreadable after failed rollback
+    let journal_absent = matches!(
+        fs::symlink_metadata(backup_dir.join("swap_journal.json")),
+        Err(e) if e.kind() == io::ErrorKind::NotFound
+    );
+    if swap_res.is_ok() || journal_absent {
+        let _ = fs::remove_dir_all(&staging_dir);
+    }
     let tp_backup_path = swap_res?;
 
     // Post-install cleanup: remove older ForeverSuite installer files in the same download folder
@@ -1434,11 +1846,26 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
     println!("[완료] ForeverSuite v{staged_ver} 설치가 성공적으로 완료되었습니다!");
     println!("  - 설치 위치: {}", addons_dir.display());
     println!("  - ForeverSuite: 최신 15개 폴더로 원자적 교체 완료");
-    if let Some(ref tp_bk) = tp_backup_path {
+    if !bundled_addons.is_empty() {
         println!(
-            "  - 기존 타사 애드온 정리: {}개 백업 후 삭제 완료 (ForeverSuite 단독 구성)",
-            third_party_to_remove.len()
+            "  - 동봉 외부 애드온: {}개 설치 완료 ({})",
+            bundled_addons.len(),
+            bundled_addons.join(", ")
         );
+    }
+    if let Some(ref tp_bk) = tp_backup_path {
+        if bundled_addons.is_empty() {
+            println!(
+                "  - 기존 타사 애드온 정리: {}개 백업 후 삭제 완료 (ForeverSuite 단독 구성)",
+                third_party_to_remove.len()
+            );
+        } else {
+            println!(
+                "  - 기타 타사 애드온 정리: {}개 백업 후 삭제 완료 (ForeverSuite + 동봉 {}개 구성)",
+                third_party_to_remove.len(),
+                bundled_addons.len()
+            );
+        }
         println!("  - 타사 애드온 복원용 백업: {}", tp_bk.display());
     }
     if cleaned_files > 0 {
@@ -1687,9 +2114,11 @@ mod tests {
             parking_dir: outside.to_string_lossy().to_string(),
             staging_dir: outside.to_string_lossy().to_string(),
             addons: vec!["../OutsideDir".to_string()],
-            preexisting_addons: Vec::new(),
+            bundled_addons: Vec::new(),
+            preexisting_addons: Some(Vec::new()),
             legacy_addons: Vec::new(),
             removed_third_party: Vec::new(),
+            committed: false,
         };
         fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
 
@@ -1750,9 +2179,11 @@ mod tests {
                 "ForeverSuite_Data".to_string(),
                 "ForeverSuite_Media".to_string(),
             ],
-            preexisting_addons: vec!["ForeverSuite".to_string(), "ForeverSuite_Data".to_string()],
+            bundled_addons: Vec::new(),
+            preexisting_addons: Some(vec!["ForeverSuite".to_string(), "ForeverSuite_Data".to_string()]),
             legacy_addons: Vec::new(),
             removed_third_party: Vec::new(),
+            committed: false,
         };
         fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
 
@@ -1875,5 +2306,262 @@ mod tests {
             fs::read_to_string(tp_bk.path().join("Questie").join("q.lua")).unwrap(),
             "q=1"
         );
+    }
+
+    fn build_fake_sfx_with_bundled(dir: &Path, version: &str, bundled: &[(&str, bool)]) -> PathBuf {
+        let zip_path = dir.join("payload_bundled.zip");
+        {
+            let f = File::create(&zip_path).unwrap();
+            let mut zw = ZipWriter::new(f);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            for addon in EXPECTED_ADDONS {
+                let toc = format!("ForeverSuite-Windows-v{version}/v2/{addon}/{addon}.toc");
+                zw.start_file(toc, opts).unwrap();
+                zw.write_all(format!("## Interface: 16001\n## Version: {version}\n").as_bytes())
+                    .unwrap();
+                let lua = format!("ForeverSuite-Windows-v{version}/v2/{addon}/Init.lua");
+                zw.start_file(lua, opts).unwrap();
+                zw.write_all(b"local x = 1\n").unwrap();
+            }
+            for (name, with_toc) in bundled {
+                if *with_toc {
+                    let toc = format!("ForeverSuite-Windows-v{version}/bundled_addons/{name}/{name}.toc");
+                    zw.start_file(toc, opts).unwrap();
+                    zw.write_all(b"## Interface: 16001\n## Version: 1.0\n").unwrap();
+                }
+                let lua = format!("ForeverSuite-Windows-v{version}/bundled_addons/{name}/Main.lua");
+                zw.start_file(lua, opts).unwrap();
+                zw.write_all(format!("-- bundled {name}\n").as_bytes()).unwrap();
+            }
+            zw.finish().unwrap();
+        }
+        let stub_bytes = b"MZ_FAKE_PE_STUB_HEADER_PADDING_0123456789ABCDEF";
+        let zip_bytes = fs::read(&zip_path).unwrap();
+        let sha: [u8; 32] = Sha256::digest(&zip_bytes).into();
+        let sfx_path = dir.join("ForeverSuite-Setup-Windows-Bundle.exe");
+        let mut out = File::create(&sfx_path).unwrap();
+        out.write_all(stub_bytes).unwrap();
+        let offset = stub_bytes.len() as u64;
+        out.write_all(&zip_bytes).unwrap();
+        out.write_all(TRAILER_MAGIC).unwrap();
+        out.write_all(&offset.to_le_bytes()).unwrap();
+        out.write_all(&(zip_bytes.len() as u64).to_le_bytes()).unwrap();
+        out.write_all(&sha).unwrap();
+        sfx_path
+    }
+
+    #[test]
+    fn clean_prompt_defaults_to_preserve_third_party_addons() {
+        assert!(!parse_clean_prompt_choice(""), "Empty Enter must preserve third-party addons");
+        assert!(!parse_clean_prompt_choice("1"), "Choice 1 must preserve third-party addons");
+        assert!(!parse_clean_prompt_choice("  1\r\n"), "Choice 1 with whitespace must preserve");
+        assert!(!parse_clean_prompt_choice("invalid"), "Unknown input must fail safe to preserve");
+        assert!(parse_clean_prompt_choice("2"), "Explicit choice 2 triggers clean install");
+        assert!(parse_clean_prompt_choice(" 2 \r\n"), "Choice 2 with whitespace triggers clean install");
+    }
+
+    #[test]
+    fn bundled_addons_install_atomically_and_survive_clean_addons_mode() {
+        let td = tempdir().unwrap();
+        let sfx = build_fake_sfx_with_bundled(
+            td.path(),
+            "7.1.2",
+            &[("Baganator", true), ("Auctionator", true)],
+        );
+        let wow_root = td.path().join("World of Warcraft").join("_forever_");
+        let addons = wow_root.join("Interface").join("AddOns");
+        fs::create_dir_all(addons.join("Baganator")).unwrap();
+        fs::write(addons.join("Baganator").join("old.lua"), "old-bag").unwrap();
+        fs::create_dir_all(addons.join("Questie")).unwrap();
+        fs::write(addons.join("Questie").join("q.lua"), "q=1").unwrap();
+
+        let backup_root = td.path().join("backups");
+        let ver = install_from_sfx_file(
+            &sfx,
+            &CliOpts {
+                wow_dir: Some(wow_root.clone()),
+                backup_dir: Some(backup_root.clone()),
+                force: true,
+                no_pause: true,
+                clean_addons: true,
+                ..CliOpts::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(ver, "7.1.2");
+        assert!(addons.join("Baganator").join("Baganator.toc").is_file());
+        assert!(!addons.join("Baganator").join("old.lua").exists());
+        assert!(addons.join("Auctionator").join("Auctionator.toc").is_file());
+        assert!(!addons.join("Questie").exists(), "Non-bundled third-party removed in clean mode");
+    }
+
+    #[test]
+    fn bundled_addons_reject_invalid_names_and_missing_toc() {
+        let td = tempdir().unwrap();
+        let bad_bliz = build_fake_sfx_with_bundled(td.path(), "7.1.2", &[("Blizzard_Fake", true)]);
+        assert!(install_from_sfx_file(
+            &bad_bliz,
+            &CliOpts {
+                verify_only: true,
+                no_pause: true,
+                ..CliOpts::default()
+            },
+        )
+        .is_err());
+
+        let td2 = tempdir().unwrap();
+        let missing_toc = build_fake_sfx_with_bundled(td2.path(), "7.1.2", &[("Baganator", false)]);
+        assert!(install_from_sfx_file(
+            &missing_toc,
+            &CliOpts {
+                verify_only: true,
+                no_pause: true,
+                ..CliOpts::default()
+            },
+        )
+        .is_err());
+
+        let td3 = tempdir().unwrap();
+        let short_alias = build_fake_sfx_with_bundled(td3.path(), "7.1.2", &[("BLIZZA~1", true)]);
+        assert!(install_from_sfx_file(
+            &short_alias,
+            &CliOpts {
+                verify_only: true,
+                no_pause: true,
+                ..CliOpts::default()
+            },
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn fresh_install_crash_recovery_cleans_orphans_and_committed_journal_never_rolls_back() {
+        let td = tempdir().unwrap();
+        let addons = td.path().join("AddOns");
+        let parking = addons.join("._fs_parking_777_1");
+        let staging = addons.join("._fs_staging_777_1");
+        fs::create_dir_all(&parking).unwrap();
+        fs::create_dir_all(&staging).unwrap();
+        // Brand-new fresh install (preexisting_addons = Some([])): Baganator was promoted out of staging before crash
+        fs::create_dir_all(addons.join("Baganator")).unwrap();
+        fs::write(addons.join("Baganator").join("Main.lua"), "new").unwrap();
+        // Unrelated live folder NOT promoted (still present in staging or not in journal)
+        fs::create_dir_all(addons.join("Unrelated")).unwrap();
+        fs::write(addons.join("Unrelated").join("keep.lua"), "keep").unwrap();
+
+        let journal_path = td.path().join("swap_journal.json");
+        let j = SwapJournal {
+            pid: 777,
+            timestamp: 1,
+            parking_dir: parking.to_string_lossy().to_string(),
+            staging_dir: staging.to_string_lossy().to_string(),
+            addons: vec!["ForeverSuite".to_string()],
+            bundled_addons: vec!["Baganator".to_string()],
+            preexisting_addons: Some(Vec::new()),
+            legacy_addons: Vec::new(),
+            removed_third_party: Vec::new(),
+            committed: false,
+        };
+        fs::write(&journal_path, serde_json::to_vec(&j).unwrap()).unwrap();
+        recover_incomplete_journal(&addons, &journal_path).unwrap();
+        assert!(!addons.join("Baganator").exists(), "Orphan promoted bundled addon removed on fresh-install crash recovery");
+        assert!(addons.join("Unrelated").join("keep.lua").is_file(), "Unrelated addon untouched");
+        assert!(!journal_path.exists());
+
+        // Committed journal crash during parking cleanup: must keep live new version and only delete parking!
+        let parking2 = addons.join("._fs_parking_778_2");
+        fs::create_dir_all(parking2.join("Baganator")).unwrap();
+        fs::write(parking2.join("Baganator").join("Main.lua"), "old").unwrap();
+        fs::create_dir_all(addons.join("Baganator")).unwrap();
+        fs::write(addons.join("Baganator").join("Main.lua"), "new-committed").unwrap();
+        let j2 = SwapJournal {
+            pid: 778,
+            timestamp: 2,
+            parking_dir: parking2.to_string_lossy().to_string(),
+            staging_dir: addons.join("._fs_staging_778_2").to_string_lossy().to_string(),
+            addons: vec!["ForeverSuite".to_string()],
+            bundled_addons: vec!["Baganator".to_string()],
+            preexisting_addons: Some(vec!["Baganator".to_string()]),
+            legacy_addons: Vec::new(),
+            removed_third_party: Vec::new(),
+            committed: true,
+        };
+        fs::write(&journal_path, serde_json::to_vec(&j2).unwrap()).unwrap();
+        recover_incomplete_journal(&addons, &journal_path).unwrap();
+        assert_eq!(fs::read_to_string(addons.join("Baganator").join("Main.lua")).unwrap(), "new-committed");
+        assert!(!parking2.exists());
+        assert!(!journal_path.exists());
+    }
+
+    #[test]
+    fn regular_file_collision_at_bundled_target_fails_closed() {
+        let td = tempdir().unwrap();
+        let sfx = build_fake_sfx_with_bundled(td.path(), "7.1.2", &[("Baganator", true)]);
+        let wow_root = td.path().join("World of Warcraft").join("_forever_");
+        let addons = wow_root.join("Interface").join("AddOns");
+        fs::create_dir_all(&addons).unwrap();
+        fs::write(addons.join("Baganator"), "important-user-file").unwrap();
+
+        let backup_root = td.path().join("backups");
+        let err = install_from_sfx_file(
+            &sfx,
+            &CliOpts {
+                wow_dir: Some(wow_root.clone()),
+                backup_dir: Some(backup_root),
+                force: true,
+                no_pause: true,
+                ..CliOpts::default()
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("일반 파일"));
+        assert_eq!(fs::read_to_string(addons.join("Baganator")).unwrap(), "important-user-file");
+    }
+
+    #[test]
+    fn recovery_rejects_unregistered_preexisting_and_third_party_conflict_without_deleting_parking() {
+        let td = tempdir().unwrap();
+        let addons = td.path().join("AddOns");
+        let parking = addons.join("._fs_parking_888_1");
+        let staging = addons.join("._fs_staging_888_1");
+        fs::create_dir_all(parking.join("Questie")).unwrap();
+        fs::write(parking.join("Questie").join("old.lua"), "orig").unwrap();
+        fs::create_dir_all(addons.join("Questie")).unwrap();
+        fs::write(addons.join("Questie").join("live.lua"), "live").unwrap();
+        fs::create_dir_all(&staging).unwrap();
+
+        let journal_path = td.path().join("swap_journal.json");
+        let conflict_j = SwapJournal {
+            pid: 888,
+            timestamp: 1,
+            parking_dir: parking.to_string_lossy().to_string(),
+            staging_dir: staging.to_string_lossy().to_string(),
+            addons: vec!["ForeverSuite".to_string()],
+            bundled_addons: Vec::new(),
+            preexisting_addons: Some(Vec::new()),
+            legacy_addons: Vec::new(),
+            removed_third_party: vec!["Questie".to_string()],
+            committed: false,
+        };
+        fs::write(&journal_path, serde_json::to_vec(&conflict_j).unwrap()).unwrap();
+        assert!(recover_incomplete_journal(&addons, &journal_path).is_err());
+        assert!(parking.join("Questie").join("old.lua").is_file(), "Parked original MUST be preserved on conflict");
+        assert!(journal_path.is_file(), "Journal MUST be preserved on conflict");
+
+        // Tampered preexisting_addons with unregistered addon name must be rejected
+        let bad_pre_j = SwapJournal {
+            pid: 888,
+            timestamp: 1,
+            parking_dir: parking.to_string_lossy().to_string(),
+            staging_dir: staging.to_string_lossy().to_string(),
+            addons: vec!["ForeverSuite".to_string()],
+            bundled_addons: Vec::new(),
+            preexisting_addons: Some(vec!["UnregisteredAddon".to_string()]),
+            legacy_addons: Vec::new(),
+            removed_third_party: Vec::new(),
+            committed: false,
+        };
+        fs::write(&journal_path, serde_json::to_vec(&bad_pre_j).unwrap()).unwrap();
+        assert!(recover_incomplete_journal(&addons, &journal_path).is_err());
     }
 }
