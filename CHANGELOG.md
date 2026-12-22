@@ -2,6 +2,28 @@
 
 All notable changes to **ForeverSuite** are documented in this file.
 
+## [7.1.3] - 2026-12-22
+
+### Claude Opus 5.6 + GPT-6.3 Astra Dual-Audit Hardening (`82/82 Lua + 38/38 fsx + 17/17 SFX + 7/7 Python Tests PASS`)
+- **[High] Windows SFX ↔ PowerShell `Rollback` 백업 호환성 복구 (`tools/win-sfx-stub/src/main.rs` · `scripts/install_windows.ps1`)**:
+  - 오프라인 `Setup.exe`가 생성하는 `prev_backup_*`에도 PowerShell 호환 `backup.complete` 매니페스트(`version`/`count`/`run`/`target`/`folders`)를 원자적으로 기록하고, 동봉·구버전 폴더는 `extra_backup_*`로 분리해 SFX 설치 후 `Rollback_ForeverSuite_Windows.bat` 복원이 100% 정상 동작하도록 수정.
+  - 모든 백업(`prev_backup_*`, `extra_backup_*`, `third_party_backup_*`, `WTF_backup_*`) 회전 시점을 원자적 커밋 성공 이후로 이동해 반복 실패 시 기존 정상 롤백 백업이 밀려나지 않도록 보호.
+- **[Medium] SFX 크래시 복구 저널 격리 · 오설치/오삭제 전면 차단 (`tools/win-sfx-stub/src/main.rs` · `scripts/install_windows.ps1` · `scripts/auto_update_windows.ps1` · `scripts/build_windows_zip.py`)**:
+  - 복구 저널을 대상 `AddOns` 경로별 `swap_journal_<hash>.json`으로 분리하고, 대상 경로 잠금(`._fs_install.lock`) + 활성 마커(`._fs_active_journal.txt`)로 다중 설치/다른 `--backup-dir` 간 경합 차단, 충돌 시 파킹 원본을 `recovery_conflict_*`에 보존.
+  - 타사 애드온 정리 확인 프롬프트를 ~280MB 스테이징 추출 이전으로 이동하고 미참조 고아 `._fs_staging_*` 폴더를 Fail-Safe로 자동 정리.
+  - PowerShell 설치기에서도 미완료 `swap_journal*.json` 감지 시 Fail-Closed 중단, `-WowDir`/`-AddOnsDir` 모두 `_forever_\Interface\AddOns` 구조 및 `ReparsePoint`(정션/심볼릭 링크) 검증 강제.
+  - 구버전 정리를 명시적 `RETIRED_LEGACY_ADDONS`(`ForeverSuiteV2`, `ForeverSuite_GJBridge`)로 제한해 사용자 커스텀 `ForeverSuite_*` 폴더 보존.
+  - 엄격한 SemVer 2.0.0 비교(프리릴리스 우선순위·원본 대소문자 보존·임의 길이 숫자) 및 ` ([0-9]+)` 앵커 매칭으로 구버전 SFX가 신버전/사용자 백업 파일을 삭제하지 못하도록 차단하고 다운그레이드 가드 추가.
+  - 예약 자동 업데이트(`-Scheduled`) 시 사용자가 삭제한 애드온(`ForeverSuite.toc` 부재)을 몰래 재설치하지 않도록 수정, 로컬 동봉 빌드(`--bundle-addon`)는 `-bundled-local.zip` + `dist/local-bundled/`로 분리.
+- **[Medium / Low] WoW Lua 런타임 버그 4건 수정 (`Domain/ProfileMigrationModel.lua` · `Features/Boot/Events.lua` · `Domain/InstanceLogModel.lua` · `Features/InstanceTrackerModule.lua` · `Secure/FishingCastButton.lua`)**:
+  - UI 배율/해상도 변경 시 새 장치 키가 오래된 v5 `devices.legacy` 대신 최신 `v2.layout`을 우선 상속하도록 수정(비테이블 손상 복구 포함).
+  - `PLAYER_ENTERING_WORLD`, `PLAYER_LOGOUT`, `CHAT_MSG_SYSTEM`, `PLAYER_REGEN_DISABLED`, `PLAYER_REGEN_ENABLED`의 모듈별 호출을 `SafeStep`으로 격리해 한 모듈 오류가 뒤따르는 전투/로그아웃 정리를 중단시키지 않도록 보강.
+  - 동일 캐릭터(`Name-Realm`)·인스턴스·난이도(`difficultyID`) 단시간 재입장(15분)을 기존 런에 병합해 수리·정비 복귀 시 1시간 5회 제한 중복 카운트 방지(인스턴스 초기화 메시지 감지 시 새 카운트), 동일 던전 내 `/reload` 시 2시간 초과도 정규 캐릭터 일치 조건으로 안전 복원.
+  - `FishingCastButton:SyncDock`의 `GEOMETRY_UNAVAILABLE` 조기 반환 시 `fsVisible=false` 초기화.
+- **[CI / AST] 정적 분석 `pcall`/`xpcall` 언래핑 및 `windows-latest` CI 신설 (`tools/fsx/src/check.rs` · `.github/workflows/ci.yml`)**:
+  - `pcall`/`xpcall` + 괄호 표현식 + 다중 홉 별칭으로 감싼 `CreateFrame`/`SetScript`/`Secure SetPoint` 우회까지 정적 차단.
+  - PR/Push CI에 `windows-latest` 잡을 추가해 SFX Rust 테스트, Python 패키징/SFX 테스트, PowerShell 5.1 `_retail_`·예약 삭제·PS↔SFX 롤백·저널 차단 통합 테스트 자동 실행.
+
 ## [7.1.2] - 2026-12-17
 
 ### GPT-6.3 Astra Deep Audit Full Hardening (27+1 Verified Fixes · `81/81 Lua + 38/38 Rust + 6/6 Python Tests PASS`)

@@ -43,6 +43,11 @@ FORBIDDEN_SEGMENTS = {
     "__pycache__",
 }
 
+RETIRED_LEGACY_ADDONS = {
+    "foreversuitev2",
+    "foreversuite_gjbridge",
+}
+
 MAX_ZIP_ENTRIES = 15_000
 MAX_UNCOMPRESSED_BYTES = 768 * 1024 * 1024
 WINDOWS_RESERVED_NAMES = {
@@ -110,8 +115,8 @@ def build_readme(version: str) -> bytes:
         "- 직전 버전으로 롤백: 'Rollback_ForeverSuite_Windows.bat' 더블클릭",
         "",
         "[참고]",
-        "- 오프라인 원클릭 Setup.exe는 작업 스케줄러를 변경하지 않습니다. 기존 v7.1.1에서 백그라운드 자동 업데이트를 켜 두었던 경우 Update_Now_Windows.bat 또는 Install_ForeverSuite_Windows.bat을 1회 실행하면 %USERPROFILE%\\.foreversuite\\updater\\ 스크립트도 v7.1.2로 갱신됩니다.",
-        "- 타사 애드온(Baganator, WeakAuras 등)은 절대 건드리지 않습니다.",
+        f"- 오프라인 원클릭 Setup.exe는 작업 스케줄러를 변경하지 않습니다. 기존 백그라운드 자동 업데이트를 켜 두었던 경우 Update_Now_Windows.bat 또는 Install_ForeverSuite_Windows.bat을 1회 실행하면 %USERPROFILE%\\.foreversuite\\updater\\ 스크립트도 v{version}으로 갱신됩니다.",
+        "- 기본 설치는 타사 애드온(Baganator, WeakAuras 등)을 보존합니다 (단, Setup.exe 클린 설치 선택 시 타사 애드온은 백업 후 정리되며, 로컬 전용 동봉 빌드에서는 동봉 애드온이 함께 갱신됩니다).",
         "- 백업 및 로그 경로: %USERPROFILE%\\.foreversuite\\",
         "- WTF 폴더는 macOS와 Windows 간 그래픽/해상도 차이 때문에 별도 동기화하지 마세요.",
         "",
@@ -161,10 +166,18 @@ def build_windows_zip(
         if not req.is_file():
             raise FileNotFoundError(f"Missing Windows installer file: {req}")
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    zip_name = f"ForeverSuite-Windows-v{version}.zip"
-    zip_path = out_dir / zip_name
-    sha_path = out_dir / f"{zip_name}.sha256"
+    is_bundled_local = bool(bundle_addons)
+    effective_out_dir = out_dir
+    if is_bundled_local and out_dir.resolve() == (repo_root / "dist").resolve():
+        effective_out_dir = out_dir / "local-bundled"
+    effective_out_dir.mkdir(parents=True, exist_ok=True)
+    zip_name = (
+        f"ForeverSuite-Windows-v{version}-bundled-local.zip"
+        if is_bundled_local
+        else f"ForeverSuite-Windows-v{version}.zip"
+    )
+    zip_path = effective_out_dir / zip_name
+    sha_path = effective_out_dir / f"{zip_name}.sha256"
     top_prefix = f"ForeverSuite-Windows-v{version}"
 
     entries: dict[str, bytes] = {}
@@ -206,6 +219,7 @@ def build_windows_zip(
                 or low_name.startswith("blizzard_")
                 or low_name == "foreversuite"
                 or low_name.startswith("foreversuite_")
+                or low_name in RETIRED_LEGACY_ADDONS
             ):
                 raise ValueError(f"Disallowed bundled addon folder name: {addon_name}")
             _validate_archive_rel_path(addon_name)
@@ -261,7 +275,7 @@ def build_windows_zip(
             f"Archive uncompressed size exceeds SFX limit: {total_uncompressed} > {MAX_UNCOMPRESSED_BYTES}"
         )
 
-    tmp_zip = out_dir / f".{zip_name}.tmp"
+    tmp_zip = effective_out_dir / f".{zip_name}.tmp"
     with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for arcname in sorted(entries.keys()):
             zi = zipfile.ZipInfo(arcname, date_time=(2026, 1, 1, 0, 0, 0))
@@ -289,7 +303,8 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_root = args.repo_root.resolve()
-    out_dir = (args.out or (repo_root / "dist")).resolve()
+    default_out = (repo_root / "dist" / "local-bundled") if args.bundle_addon else (repo_root / "dist")
+    out_dir = (args.out or default_out).resolve()
     zip_path, sha_path, digest = build_windows_zip(
         repo_root,
         out_dir,

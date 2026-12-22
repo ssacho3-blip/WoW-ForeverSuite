@@ -252,6 +252,8 @@ function FishingCastButton:SyncDock(anchorFrame, visible, lureInfo, isResync)
         local eff = (ns.UI and ns.UI.HudLayout and type(ns.UI.HudLayout.GetEffectiveAnchor) == "function")
             and ns.UI.HudLayout:GetEffectiveAnchor("fishingCard") or nil
         if type(eff) ~= "table" or type(eff.x) ~= "number" or type(eff.y) ~= "number" then
+            if type(cbtn.SetAttribute) == "function" then pcall(cbtn.SetAttribute, cbtn, "fsVisible", false) end
+            if type(lbtn.SetAttribute) == "function" then pcall(lbtn.SetAttribute, lbtn, "fsVisible", false) end
             if type(cbtn.Hide) == "function" then pcall(cbtn.Hide, cbtn) end
             if type(lbtn.Hide) == "function" then pcall(lbtn.Hide, lbtn) end
             return false, "GEOMETRY_UNAVAILABLE"

@@ -228,10 +228,16 @@ function ProfileMigrationModel.ResolveDeviceLayout(db, widgetId, deviceKey, read
         if type(devices[deviceKey]) == "table" and type(devices[deviceKey][widgetId]) == "table" then
             return devices[deviceKey][widgetId]
         end
-        if type(devices.legacy) == "table" and type(devices.legacy[widgetId]) == "table" then
-            local copied = DeepCopy(devices.legacy[widgetId])
+        -- Prefer latest mirrored v2.layout over stale v5-migration devices.legacy snapshot
+        local seed = (type(db.v2.layout) == "table" and type(db.v2.layout[widgetId]) == "table")
+            and db.v2.layout[widgetId]
+            or (type(devices.legacy) == "table" and type(devices.legacy[widgetId]) == "table" and devices.legacy[widgetId] or nil)
+        if type(seed) == "table" then
+            local copied = DeepCopy(seed)
             if not isReadOnly then
-                devices[deviceKey] = devices[deviceKey] or {}
+                if type(devices[deviceKey]) ~= "table" then
+                    devices[deviceKey] = {}
+                end
                 devices[deviceKey][widgetId] = copied
             end
             return copied

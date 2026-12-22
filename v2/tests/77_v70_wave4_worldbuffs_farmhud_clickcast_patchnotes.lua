@@ -230,10 +230,10 @@ do
     __FS_LOAD_DATA_ADDON("ForeverSuite_Data")
     local origMeta = _G.C_AddOns and _G.C_AddOns.GetAddOnMetadata
     if _G.C_AddOns then _G.C_AddOns.GetAddOnMetadata = function() return nil end end
-    assertEq(ns.Api.SafeAPI.GetAddonVersion(), "7.1.2", "Release metadata: SafeAPI version is 7.1.2")
-    assertEq(_G.ForeverSuiteData and _G.ForeverSuiteData.version, "7.1.2", "Release metadata: Data manifest version is 7.1.2")
+    assertEq(ns.Api.SafeAPI.GetAddonVersion(), "7.1.3", "Release metadata: SafeAPI version is 7.1.3")
+    assertEq(_G.ForeverSuiteData and _G.ForeverSuiteData.version, "7.1.3", "Release metadata: Data manifest version is 7.1.3")
     local pn = ns.Features.HomePage:GetPatchNotesSummary()
-    assertEq(pn.version, "7.1.2", "Release metadata: HomePage patch notes version is 7.1.2")
+    assertEq(pn.version, "7.1.3", "Release metadata: HomePage patch notes version is 7.1.3")
     if _G.C_AddOns then _G.C_AddOns.GetAddOnMetadata = origMeta end
     assertTrue(type(pn) == "table" and type(pn.lines) == "table" and #pn.lines >= 10, "A10: HomePage patch notes summary lists A1~A10")
 end

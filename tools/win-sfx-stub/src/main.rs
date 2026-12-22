@@ -42,6 +42,10 @@ const EXPECTED_ADDONS: &[&str] = &[
     "ForeverSuite_Media_Assets",
 ];
 
+// Explicit allowlist of historically shipped, now-retired ForeverSuite addon folders.
+// Never wildcard-delete arbitrary user-created ForeverSuite_* folders!
+const RETIRED_LEGACY_ADDONS: &[&str] = &["ForeverSuiteV2", "ForeverSuite_GJBridge"];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Trailer {
     payload_offset: u64,
@@ -53,6 +57,8 @@ struct Trailer {
 struct SwapJournal {
     pid: u32,
     timestamp: u64,
+    #[serde(default)]
+    target_addons_dir: Option<String>,
     parking_dir: String,
     staging_dir: String,
     addons: Vec<String>,
@@ -226,23 +232,201 @@ fn is_managed_foreversuite_dir_name(name: &str) -> bool {
         return false;
     }
     let low = name.to_ascii_lowercase();
-    low == "foreversuite" || low.starts_with("foreversuite_")
+    low == "foreversuite" || low.starts_with("foreversuite_") || is_retired_legacy_addon_name(name)
 }
 
-fn is_older_foreversuite_installer_name(name: &str) -> bool {
-    if name.is_empty() || name.contains("..") || name.contains('/') || name.contains('\\') {
-        return false;
+fn is_retired_legacy_addon_name(name: &str) -> bool {
+    RETIRED_LEGACY_ADDONS
+        .iter()
+        .any(|legacy| legacy.eq_ignore_ascii_case(name))
+}
+
+fn cmp_numeric_ident(a: &str, b: &str) -> std::cmp::Ordering {
+    a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PreIdent {
+    Num(String),
+    Alpha(String),
+}
+
+impl Ord for PreIdent {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        match (self, other) {
+            (PreIdent::Num(a), PreIdent::Num(b)) => cmp_numeric_ident(a, b),
+            (PreIdent::Num(_), PreIdent::Alpha(_)) => std::cmp::Ordering::Less,
+            (PreIdent::Alpha(_), PreIdent::Num(_)) => std::cmp::Ordering::Greater,
+            (PreIdent::Alpha(a), PreIdent::Alpha(b)) => a.cmp(b),
+        }
     }
-    let low = name.to_ascii_lowercase();
-    (low.starts_with("foreversuite-setup-windows")
-        && (low.ends_with(".exe") || low.ends_with(".exe.sha256")))
-        || (low.starts_with("foreversuite-windows-v")
-            && (low.ends_with(".zip") || low.ends_with(".zip.sha256")))
 }
 
-/// Removes previous ForeverSuite Windows installer files in the same folder as the running SFX
-/// (excluding the currently running SFX itself, symlinks, directories, and unrelated files).
-fn cleanup_older_installers(current_sfx: &Path) -> (usize, u64) {
+impl PartialOrd for PreIdent {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SemVer {
+    major: String,
+    minor: String,
+    patch: String,
+    pre: Vec<PreIdent>,
+}
+
+impl Ord for SemVer {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        cmp_numeric_ident(&self.major, &other.major)
+            .then_with(|| cmp_numeric_ident(&self.minor, &other.minor))
+            .then_with(|| cmp_numeric_ident(&self.patch, &other.patch))
+            .then_with(|| match (self.pre.is_empty(), other.pre.is_empty()) {
+                (true, true) => std::cmp::Ordering::Equal,
+                (true, false) => std::cmp::Ordering::Greater, // release > prerelease
+                (false, true) => std::cmp::Ordering::Less,
+                (false, false) => self.pre.cmp(&other.pre),
+            })
+    }
+}
+
+impl PartialOrd for SemVer {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn is_valid_semver_ident(seg: &str) -> bool {
+    !seg.is_empty()
+        && seg
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn parse_semver(raw: &str) -> Option<SemVer> {
+    let trimmed = raw.trim();
+    // Allow at most one optional leading 'v'/'V' (reject malformed prefixes like "vv1.2.3")
+    let clean = trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed);
+    let without_build = if let Some((left, build)) = clean.split_once('+') {
+        if build.is_empty() || !build.split('.').all(is_valid_semver_ident) {
+            return None;
+        }
+        left
+    } else {
+        clean
+    };
+    let (core, pre_list) = if let Some((left, pre)) = without_build.split_once('-') {
+        if pre.is_empty() {
+            return None;
+        }
+        let mut idents = Vec::new();
+        for seg in pre.split('.') {
+            if !is_valid_semver_ident(seg) {
+                return None;
+            }
+            if seg.bytes().all(|b| b.is_ascii_digit()) {
+                if seg.len() > 1 && seg.starts_with('0') {
+                    return None;
+                }
+                idents.push(PreIdent::Num(seg.to_string()));
+            } else {
+                idents.push(PreIdent::Alpha(seg.to_string()));
+            }
+        }
+        (left, idents)
+    } else {
+        (without_build, Vec::new())
+    };
+    let mut parts = core.split('.');
+    let major_s = parts.next()?;
+    let minor_s = parts.next()?;
+    let patch_s = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    for s in [major_s, minor_s, patch_s] {
+        if s.is_empty() || (s.len() > 1 && s.starts_with('0')) || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+    }
+    Some(SemVer {
+        major: major_s.to_string(),
+        minor: minor_s.to_string(),
+        patch: patch_s.to_string(),
+        pre: pre_list,
+    })
+}
+
+fn extract_installer_filename_semver(name: &str) -> Option<SemVer> {
+    if name.is_empty() || name.contains("..") || name.contains('/') || name.contains('\\') || !name.is_ascii() {
+        return None;
+    }
+    // Match wrappers case-insensitively while slicing original-case `name` to preserve prerelease casing
+    let low = name.to_ascii_lowercase();
+    let (prefix_len, suffix_len) = if low.starts_with("foreversuite-setup-windows-v") {
+        let suf = if low.ends_with(".exe.sha256") {
+            ".exe.sha256".len()
+        } else if low.ends_with(".exe") {
+            ".exe".len()
+        } else {
+            return None;
+        };
+        ("foreversuite-setup-windows-v".len(), suf)
+    } else if low.starts_with("foreversuite-windows-v") {
+        let suf = if low.ends_with(".zip.sha256") {
+            ".zip.sha256".len()
+        } else if low.ends_with(".zip") {
+            ".zip".len()
+        } else {
+            return None;
+        };
+        if low.contains("-bundled-local") {
+            return None;
+        }
+        ("foreversuite-windows-v".len(), suf)
+    } else {
+        return None;
+    };
+    if name.len() <= prefix_len + suffix_len {
+        return None;
+    }
+    let rest = &name[prefix_len..name.len() - suffix_len];
+    // Accept ONLY an anchored optional browser duplicate suffix " (<digits>)" — preserve all other annotations!
+    let ver_part = if let Some((ver, dup_tail)) = rest.split_once(" (") {
+        let digits = dup_tail.strip_suffix(')')?;
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        ver
+    } else {
+        rest
+    };
+    parse_semver(ver_part)
+}
+
+fn prompt_confirm_downgrade(installed_ver: &str, target_ver: &str) -> bool {
+    println!();
+    println!("------------------------------------------------------------");
+    println!(
+        "[경고] 현재 설치된 ForeverSuite(v{installed_ver})보다 낮은 버전(v{target_ver})으로 다운그레이드하려고 합니다."
+    );
+    println!("------------------------------------------------------------");
+    print!("다운그레이드를 계속할까요? (y/N): ");
+    let _ = io::stdout().flush();
+    let mut line = String::new();
+    let _ = io::stdin().lock().read_line(&mut line);
+    matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
+/// Removes ONLY strictly older versioned ForeverSuite Windows installer files in the same folder
+/// as the running SFX (never deletes newer versions, unversioned aliases, symlinks, or unrelated files).
+fn cleanup_older_installers(current_sfx: &Path, current_version: &str) -> (usize, u64) {
+    let Some(cur_ver) = parse_semver(current_version) else {
+        return (0, 0);
+    };
     let Some(parent) = current_sfx.parent() else {
         return (0, 0);
     };
@@ -267,7 +451,10 @@ fn cleanup_older_installers(current_sfx: &Path) -> (usize, u64) {
         let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
             continue;
         };
-        if !is_older_foreversuite_installer_name(name) {
+        let Some(cand_ver) = extract_installer_filename_semver(name) else {
+            continue;
+        };
+        if cand_ver >= cur_ver {
             continue;
         }
         // Strictly skip the currently running installer itself
@@ -459,7 +646,12 @@ fn sanitize_zip_rel_path(raw_name: &str) -> Result<Option<PathBuf>> {
         match comp {
             Component::Normal(seg) => {
                 let s = seg.to_string_lossy();
-                if s.contains(':') || s.ends_with('.') || s.ends_with(' ') || is_windows_reserved_name(&s) {
+                if s.chars()
+                    .any(|c| matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') || (c as u32) < 0x20)
+                    || s.ends_with('.')
+                    || s.ends_with(' ')
+                    || is_windows_reserved_name(&s)
+                {
                     bail!("보안 차단(Win32 경로): 허용되지 않는 파일/폴더명입니다: {raw_name}");
                 }
                 clean.push(seg);
@@ -811,7 +1003,6 @@ fn backup_wtf_to_zip(wtf_dir: &Path, backup_dir: &Path, ts: u64) -> Result<Optio
         let _ = fs::remove_file(&final_zip);
     }
     fs::rename(&tmp_zip, &final_zip)?;
-    rotate_named_entries(backup_dir, "WTF_backup_", KEEP_BACKUPS);
     Ok(Some(final_zip))
 }
 
@@ -823,8 +1014,15 @@ struct InstallerLock {
 
 impl InstallerLock {
     fn acquire(backup_dir: &Path) -> Result<Self> {
-        fs::create_dir_all(backup_dir)?;
-        let lock_path = backup_dir.join("installer.lock");
+        Self::acquire_file(&backup_dir.join("installer.lock"), backup_dir)
+    }
+
+    fn acquire_target(addons_dir: &Path) -> Result<Self> {
+        Self::acquire_file(&addons_dir.join("._fs_install.lock"), addons_dir)
+    }
+
+    fn acquire_file(lock_path: &Path, parent_dir: &Path) -> Result<Self> {
+        fs::create_dir_all(parent_dir)?;
         #[cfg(target_os = "windows")]
         {
             // share_mode(0) holds an OS kernel exclusive handle lock that auto-releases even on hard crash
@@ -832,7 +1030,7 @@ impl InstallerLock {
                 .write(true)
                 .create(true)
                 .share_mode(0)
-                .open(&lock_path)
+                .open(lock_path)
                 .map_err(|e| {
                     anyhow::anyhow!(
                         "이미 ForeverSuite 설치 프로그램이 실행 중이거나 잠금 파일을 열 수 없습니다 ({e}). 기존 설치 창이 끝날 때까지 기다려 주세요."
@@ -846,7 +1044,7 @@ impl InstallerLock {
             let mut file = OpenOptions::new()
                 .write(true)
                 .create_new(true)
-                .open(&lock_path)
+                .open(lock_path)
                 .map_err(|e| {
                     anyhow::anyhow!(
                         "이미 ForeverSuite 설치 프로그램이 실행 중입니다 ({e})."
@@ -855,7 +1053,7 @@ impl InstallerLock {
             let _ = write!(file, "pid={}\n", std::process::id());
             Ok(Self {
                 _file: file,
-                path: lock_path,
+                path: lock_path.to_path_buf(),
             })
         }
     }
@@ -945,6 +1143,240 @@ fn is_safe_direct_child_with_prefix(parent: &Path, child: &Path, prefix: &str) -
             _ => child.parent() == Some(parent),
         },
     }
+}
+
+fn format_backup_target_path(addons_dir: &Path) -> String {
+    let resolved = addons_dir
+        .canonicalize()
+        .unwrap_or_else(|_| addons_dir.to_path_buf());
+    let s = resolved.to_string_lossy();
+    let stripped = if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        s.to_string()
+    };
+    stripped.trim_end_matches(['\\', '/']).to_string()
+}
+
+fn journal_path_for_target(backup_dir: &Path, addons_dir: &Path) -> PathBuf {
+    let key = format_backup_target_path(addons_dir).to_ascii_lowercase();
+    let digest = Sha256::digest(key.as_bytes());
+    let mut hex = String::with_capacity(16);
+    for b in &digest[..8] {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    backup_dir.join(format!("swap_journal_{hex}.json"))
+}
+
+fn is_generated_staging_dir_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("._fs_staging_") else {
+        return false;
+    };
+    let parts: Vec<&str> = rest.split('_').collect();
+    if !(parts.len() == 2 || parts.len() == 3) {
+        return false;
+    }
+    parts
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+const ACTIVE_JOURNAL_MARKER: &str = "._fs_active_journal.txt";
+
+fn reserve_active_journal_marker(addons_dir: &Path, journal_path: &Path) -> Result<PathBuf> {
+    let marker = addons_dir.join(ACTIVE_JOURNAL_MARKER);
+    let journal_str = journal_path
+        .canonicalize()
+        .unwrap_or_else(|_| journal_path.to_path_buf())
+        .to_string_lossy()
+        .to_string();
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&marker)
+        .with_context(|| {
+            format!(
+                "보안/복구 차단: 대상 AddOns에 다른 백업 경로의 미완료 복구 마커({})가 이미 존재합니다. 기존 설치 복구를 먼저 완료해 주세요.",
+                marker.display()
+            )
+        })?;
+    f.write_all(journal_str.as_bytes())?;
+    f.sync_all()?;
+    Ok(marker)
+}
+
+fn release_active_journal_marker_if_owned(addons_dir: &Path, journal_path: &Path) {
+    let marker = addons_dir.join(ACTIVE_JOURNAL_MARKER);
+    let Ok(raw) = fs::read_to_string(&marker) else {
+        return;
+    };
+    let expected = journal_path
+        .canonicalize()
+        .unwrap_or_else(|_| journal_path.to_path_buf())
+        .to_string_lossy()
+        .to_string();
+    let raw_trimmed = raw.trim();
+    if raw_trimmed == expected || raw_trimmed == journal_path.to_string_lossy() {
+        let _ = fs::remove_file(&marker);
+    }
+}
+
+fn cleanup_orphaned_staging_dirs(addons_dir: &Path, backup_dir: &Path) {
+    // Fail-safe: if a target-local active journal marker exists (possibly created with a different --backup-dir),
+    // skip orphan staging cleanup entirely so we never delete another backup-dir's recovery staging!
+    if !matches!(
+        fs::symlink_metadata(addons_dir.join(ACTIVE_JOURNAL_MARKER)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound
+    ) {
+        return;
+    }
+    // Fail-safe: validate ALL journal references and ALL staging candidates BEFORE deleting anything;
+    // abort completely on any enumeration, metadata, parse, or canonicalization error.
+    let Ok(backup_entries) = fs::read_dir(backup_dir) else {
+        return;
+    };
+    let mut referenced: HashSet<PathBuf> = HashSet::new();
+    for entry_res in backup_entries {
+        let Ok(entry) = entry_res else {
+            return;
+        };
+        let p = entry.path();
+        let fname = entry.file_name().to_string_lossy().to_string();
+        if !(fname.starts_with("swap_journal") && fname.ends_with(".json")) {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&p) else {
+            return;
+        };
+        let Ok(j) = serde_json::from_str::<SwapJournal>(&raw) else {
+            return;
+        };
+        let sp = PathBuf::from(&j.staging_dir);
+        match fs::symlink_metadata(&sp) {
+            Ok(_) => {
+                let Ok(canon) = sp.canonicalize() else {
+                    return;
+                };
+                referenced.insert(canon);
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(_) => return,
+        }
+    }
+    let Ok(entries) = fs::read_dir(addons_dir) else {
+        return;
+    };
+    let mut to_remove: Vec<PathBuf> = Vec::new();
+    for entry_res in entries {
+        let Ok(entry) = entry_res else {
+            return;
+        };
+        let p = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&p) else {
+            return;
+        };
+        if is_reparse_or_symlink(&meta) || !meta.is_dir() {
+            continue;
+        }
+        let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !is_generated_staging_dir_name(name) {
+            continue;
+        }
+        let Ok(canon) = p.canonicalize() else {
+            return;
+        };
+        if !referenced.contains(&canon) {
+            to_remove.push(p);
+        }
+    }
+    for p in to_remove {
+        if fs::remove_dir_all(&p).is_err() {
+            return;
+        }
+    }
+}
+
+fn resolved_existing_parent_canon(candidate_child: &str) -> Option<PathBuf> {
+    let p = PathBuf::from(candidate_child);
+    let parent = p.parent()?;
+    if !parent.is_dir() {
+        return None;
+    }
+    parent.canonicalize().ok()
+}
+
+fn recover_all_matching_journals(addons_dir: &Path, backup_dir: &Path) -> Result<()> {
+    let scoped = journal_path_for_target(backup_dir, addons_dir);
+    recover_incomplete_journal(addons_dir, &scoped)?;
+
+    // Backward compatibility: skip legacy single-path swap_journal.json ONLY when parking_dir.parent(),
+    // staging_dir.parent(), and any declared target_addons_dir all canonicalize to the EXACT SAME existing foreign dir.
+    let legacy = backup_dir.join("swap_journal.json");
+    match fs::symlink_metadata(&legacy) {
+        Ok(meta) => {
+            if is_reparse_or_symlink(&meta) || !meta.is_file() {
+                bail!(
+                    "보안/무결성 차단: swap_journal.json이 일반 파일이 아닙니다: {}",
+                    legacy.display()
+                );
+            }
+            let raw = fs::read_to_string(&legacy)?;
+            let raw_json: serde_json::Value = serde_json::from_str(&raw).with_context(|| {
+                format!(
+                    "보안/무결성 차단: 손상되었거나 변조된 swap_journal.json 감지 ({}).",
+                    legacy.display()
+                )
+            })?;
+            let has_explicit_target_key = raw_json
+                .as_object()
+                .map(|m| m.contains_key("target_addons_dir"))
+                .unwrap_or(false);
+            let parsed: SwapJournal = serde_json::from_value(raw_json).with_context(|| {
+                format!(
+                    "보안/무결성 차단: 손상되었거나 변조된 swap_journal.json 감지 ({}).",
+                    legacy.display()
+                )
+            })?;
+            let addons_canon = addons_dir.canonicalize().with_context(|| {
+                format!("AddOns 대상 경로 정규화 실패: {}", addons_dir.display())
+            })?;
+            let p_parent = resolved_existing_parent_canon(&parsed.parking_dir);
+            let s_parent = resolved_existing_parent_canon(&parsed.staging_dir);
+            let same_foreign_parent = match (p_parent, s_parent) {
+                (Some(pp), Some(sp)) if pp == sp && pp != addons_canon => Some(pp),
+                _ => None,
+            };
+            let definitely_other = match (same_foreign_parent, parsed.target_addons_dir.as_deref()) {
+                (Some(foreign), Some(t)) => {
+                    let t_trimmed = t.trim();
+                    if t_trimmed.is_empty() {
+                        false
+                    } else {
+                        let tp = Path::new(t_trimmed);
+                        tp.is_dir()
+                            && tp
+                                .canonicalize()
+                                .ok()
+                                .map(|c| c == foreign)
+                                .unwrap_or(false)
+                    }
+                }
+                (Some(_), None) => !has_explicit_target_key,
+                _ => false,
+            };
+            if !definitely_other {
+                recover_incomplete_journal(addons_dir, &legacy)?;
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e).context("레거시 복구 저널 상태 확인 실패"),
+    }
+    Ok(())
 }
 
 fn validate_journal_before_recovery(addons_dir: &Path, journal: &SwapJournal) -> Result<()> {
@@ -1083,6 +1515,7 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
                 .with_context(|| format!("커밋 완료 후 임시 스테이징 폴더 정리 실패: {}", staging.display()))?;
         }
         fs::remove_file(journal_path)?;
+        release_active_journal_marker_if_owned(addons_dir, journal_path);
         return Ok(());
     }
 
@@ -1102,14 +1535,49 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
             let _ = assert_real_dir_or_absent(&parking.join(name), name)?;
             let _ = assert_real_dir_or_absent(&addons_dir.join(name), name)?;
         }
+        let mut conflicts: Vec<String> = Vec::new();
         for name in journal.legacy_addons.iter().chain(journal.removed_third_party.iter()) {
             let parked_exists = assert_real_dir_or_absent(&parking.join(name), name)?;
             let live_exists = assert_real_dir_or_absent(&addons_dir.join(name), name)?;
             if parked_exists && live_exists {
-                bail!(
-                    "복구 충돌: 파킹 원본과 라이브 폴더가 동시에 존재하여 원본 보호를 위해 중단합니다 ({name})"
-                );
+                conflicts.push(name.clone());
             }
+        }
+        if !conflicts.is_empty() {
+            let preserve_parent = journal_path
+                .parent()
+                .context("복구 충돌 사본을 보존할 백업 폴더를 확인할 수 없습니다.")?;
+            let preserve_dir = preserve_parent.join(format!(
+                "recovery_conflict_{}_{}",
+                unix_timestamp(),
+                std::process::id()
+            ));
+            let tmp_preserve = preserve_parent.join(format!(
+                ".recovery_conflict_{}_{}.tmp",
+                unix_timestamp(),
+                std::process::id()
+            ));
+            let copy_res: Result<()> = (|| {
+                for name in &conflicts {
+                    copy_dir_recursive(&parking.join(name), &tmp_preserve.join(name))?;
+                }
+                Ok(())
+            })();
+            if let Err(e) = copy_res {
+                let _ = fs::remove_dir_all(&tmp_preserve);
+                bail!("복구 충돌 사본 보존 실패 — 원본 보호를 위해 중단합니다: {e}");
+            }
+            fs::rename(&tmp_preserve, &preserve_dir)?;
+            for name in &conflicts {
+                fs::remove_dir_all(parking.join(name)).with_context(|| {
+                    format!("보존 완료 후 파킹 충돌 폴더 정리 실패 ({name})")
+                })?;
+            }
+            println!(
+                "[복구 안내] 라이브 폴더와 충돌한 파킹 원본 {}개를 백업 폴더로 안전 보존했습니다: {}",
+                conflicts.len(),
+                preserve_dir.display()
+            );
         }
 
         println!("[복구] 이전 설치 중단 저널을 감지하여 안전하게 전체 롤백합니다...");
@@ -1187,6 +1655,7 @@ fn recover_incomplete_journal(addons_dir: &Path, journal_path: &Path) -> Result<
             .with_context(|| format!("롤백 완료 후 스테이징 폴더 정리 실패: {}", staging.display()))?;
     }
     fs::remove_file(journal_path)?;
+    release_active_journal_marker_if_owned(addons_dir, journal_path);
     Ok(())
 }
 
@@ -1195,20 +1664,17 @@ fn atomic_swap_addons(
     addons_dir: &Path,
     backup_dir: &Path,
     ts: u64,
+    target_version: &str,
     bundled_addons: &[String],
     third_party_to_remove: &[String],
 ) -> Result<Option<PathBuf>> {
     fs::create_dir_all(addons_dir)?;
     fs::create_dir_all(backup_dir)?;
 
-    let journal_path = backup_dir.join("swap_journal.json");
-    recover_incomplete_journal(addons_dir, &journal_path)?;
+    let journal_path = journal_path_for_target(backup_dir, addons_dir);
+    recover_all_matching_journals(addons_dir, backup_dir)?;
 
     let pid = std::process::id();
-    let expected_lower: HashSet<String> = EXPECTED_ADDONS
-        .iter()
-        .map(|s| s.to_ascii_lowercase())
-        .collect();
     let bundled_lower: HashSet<String> = bundled_addons
         .iter()
         .map(|s| s.to_ascii_lowercase())
@@ -1225,7 +1691,7 @@ fn atomic_swap_addons(
     for bundled in bundled_addons {
         let _ = assert_real_dir_or_absent(&addons_dir.join(bundled), bundled)?;
     }
-    // Discover any retired/legacy ForeverSuite_* folders outside the current 15-folder allowlist
+    // Discover ONLY explicitly retired legacy ForeverSuite folders (never delete user custom ForeverSuite_*!)
     let mut legacy_addons: Vec<String> = Vec::new();
     if let Ok(entries) = fs::read_dir(addons_dir) {
         for entry in entries.flatten() {
@@ -1233,35 +1699,36 @@ fn atomic_swap_addons(
             let Ok(meta) = fs::symlink_metadata(&p) else {
                 continue;
             };
-            if meta.file_type().is_symlink() || !meta.is_dir() {
+            if is_reparse_or_symlink(&meta) || !meta.is_dir() {
                 continue;
-            }
-            #[cfg(target_os = "windows")]
-            {
-                const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-                if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
-                    continue;
-                }
             }
             let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
                 continue;
             };
-            if is_managed_foreversuite_dir_name(name) && !expected_lower.contains(&name.to_ascii_lowercase()) {
+            if is_retired_legacy_addon_name(name) {
                 legacy_addons.push(name.to_string());
             }
         }
     }
     legacy_addons.sort();
 
-    // 1. Atomic external backup copy BEFORE writing swap journal or touching live AddOns
+    // 1. Atomic external backup copy BEFORE writing swap journal or touching live AddOns.
+    //    Managed EXPECTED_ADDONS go into prev_backup_* with PS-compatible backup.complete manifest;
+    //    bundled/legacy folders go into separate extra_backup_* so PowerShell -Rollback allowlist stays 100% valid.
+    let target_canonical = format_backup_target_path(addons_dir);
     let ext_prev_tmp = backup_dir.join(format!(".prev_backup_{ts}_{pid}.tmp"));
     let ext_prev = backup_dir.join(format!("prev_backup_{ts}_{pid}"));
+    let ext_extra_tmp = backup_dir.join(format!(".extra_backup_{ts}_{pid}.tmp"));
+    let ext_extra = backup_dir.join(format!("extra_backup_{ts}_{pid}"));
     let mut preexisting_addons: Vec<String> = Vec::new();
+    let mut backed_up_managed: Vec<String> = Vec::new();
+    let mut backed_up_extra: Vec<String> = Vec::new();
     let backup_res: Result<()> = (|| {
         for addon in EXPECTED_ADDONS {
             let live = addons_dir.join(addon);
             if live.is_dir() {
                 preexisting_addons.push((*addon).to_string());
+                backed_up_managed.push((*addon).to_string());
                 copy_dir_recursive(&live, &ext_prev_tmp.join(addon))?;
             }
         }
@@ -1269,24 +1736,50 @@ fn atomic_swap_addons(
             let live = addons_dir.join(bundled);
             if live.is_dir() {
                 preexisting_addons.push(bundled.clone());
-                copy_dir_recursive(&live, &ext_prev_tmp.join(bundled))?;
+                backed_up_extra.push(bundled.clone());
+                copy_dir_recursive(&live, &ext_extra_tmp.join(bundled))?;
             }
         }
         for legacy in &legacy_addons {
             let live = addons_dir.join(legacy);
             if live.is_dir() {
-                copy_dir_recursive(&live, &ext_prev_tmp.join(legacy))?;
+                backed_up_extra.push(legacy.clone());
+                copy_dir_recursive(&live, &ext_extra_tmp.join(legacy))?;
             }
         }
         Ok(())
     })();
     if let Err(err) = backup_res {
         let _ = fs::remove_dir_all(&ext_prev_tmp);
+        let _ = fs::remove_dir_all(&ext_extra_tmp);
         return Err(err);
     }
-    if !preexisting_addons.is_empty() || !legacy_addons.is_empty() {
+    let has_complete_managed_backup = backed_up_managed.iter().any(|n| n == "ForeverSuite")
+        && backed_up_managed
+            .iter()
+            .all(|n| ext_prev_tmp.join(n).join(format!("{n}.toc")).is_file());
+    let mut created_prev_backup = false;
+    let mut created_extra_backup = false;
+    if has_complete_managed_backup {
+        let manifest = format!(
+            "version={target_version}\ncount={}\nrun={ts}_{pid}\ntarget={target_canonical}\nfolders={}\n",
+            backed_up_managed.len(),
+            backed_up_managed.join(",")
+        );
+        write_file_atomic(&ext_prev_tmp.join("backup.complete"), manifest.as_bytes())?;
         fs::rename(&ext_prev_tmp, &ext_prev)?;
-        rotate_named_entries(backup_dir, "prev_backup_", KEEP_BACKUPS);
+        created_prev_backup = true;
+    } else if !backed_up_managed.is_empty() {
+        // Partial managed state (missing core TOC): preserve under extra_backup_ so valid prev_backup_ slots are never rotated out
+        for name in &backed_up_managed {
+            copy_dir_recursive(&ext_prev_tmp.join(name), &ext_extra_tmp.join(name))?;
+            backed_up_extra.push(name.clone());
+        }
+        let _ = fs::remove_dir_all(&ext_prev_tmp);
+    }
+    if !backed_up_extra.is_empty() {
+        fs::rename(&ext_extra_tmp, &ext_extra)?;
+        created_extra_backup = true;
     }
 
     // 1b. Backup third-party addons BEFORE removal when clean-install option is selected
@@ -1318,7 +1811,6 @@ fn atomic_swap_addons(
         }
         if !verified_tp.is_empty() {
             fs::rename(&tp_tmp, &tp_final)?;
-            rotate_named_entries(backup_dir, "third_party_backup_", KEEP_BACKUPS);
             tp_backup_path = Some(tp_final);
         }
     }
@@ -1329,6 +1821,7 @@ fn atomic_swap_addons(
     let mut journal = SwapJournal {
         pid,
         timestamp: ts,
+        target_addons_dir: Some(target_canonical),
         parking_dir: parking_dir.to_string_lossy().to_string(),
         staging_dir: staging_dir.to_string_lossy().to_string(),
         addons: EXPECTED_ADDONS.iter().map(|s| s.to_string()).collect(),
@@ -1338,7 +1831,25 @@ fn atomic_swap_addons(
         removed_third_party: verified_tp.clone(),
         committed: false,
     };
-    write_file_atomic(&journal_path, &serde_json::to_vec_pretty(&journal)?)?;
+    // Atomically reserve target-local active journal marker BEFORE publishing the swap journal
+    let _active_marker = match reserve_active_journal_marker(addons_dir, &journal_path) {
+        Ok(m) => m,
+        Err(err) => {
+            let _ = fs::remove_dir(&parking_dir);
+            return Err(err);
+        }
+    };
+    if let Err(err) = write_file_atomic(&journal_path, &serde_json::to_vec_pretty(&journal)?) {
+        let journal_absent = matches!(
+            fs::symlink_metadata(&journal_path),
+            Err(e) if e.kind() == io::ErrorKind::NotFound
+        );
+        if journal_absent {
+            release_active_journal_marker_if_owned(addons_dir, &journal_path);
+        }
+        let _ = fs::remove_dir(&parking_dir);
+        return Err(err);
+    }
 
     // Phase 1: Park existing live folders + bundled + legacy ForeverSuite_* + selected third-party addons
     let mut parked: Vec<String> = Vec::new();
@@ -1415,7 +1926,9 @@ fn atomic_swap_addons(
         }
         if rollback_ok {
             let _ = fs::remove_dir_all(&parking_dir);
-            let _ = fs::remove_file(&journal_path);
+            if fs::remove_file(&journal_path).is_ok() {
+                release_active_journal_marker_if_owned(addons_dir, &journal_path);
+            }
         } else {
             eprintln!(
                 "[복구 보존] 일부 자동 롤백이 실패하여 복구용 파킹 폴더와 저널을 보존합니다: {} / {}",
@@ -1430,11 +1943,20 @@ fn atomic_swap_addons(
     journal.committed = true;
     write_file_atomic(&journal_path, &serde_json::to_vec_pretty(&journal)?)?;
 
-    // Commit complete: permanently delete parked old folders & crash journal
+    // Commit complete: permanently delete parked old folders & crash journal, then rotate backup retention
     if let Err(e) = fs::remove_dir_all(&parking_dir) {
         eprintln!("[경고] 이전 파킹 폴더 정리 지연 ({}): {e}", parking_dir.display());
-    } else {
-        let _ = fs::remove_file(&journal_path);
+    } else if fs::remove_file(&journal_path).is_ok() {
+        release_active_journal_marker_if_owned(addons_dir, &journal_path);
+    }
+    if created_prev_backup {
+        rotate_named_entries(backup_dir, "prev_backup_", KEEP_BACKUPS);
+    }
+    if created_extra_backup {
+        rotate_named_entries(backup_dir, "extra_backup_", KEEP_BACKUPS);
+    }
+    if tp_backup_path.is_some() {
+        rotate_named_entries(backup_dir, "third_party_backup_", KEEP_BACKUPS);
     }
     if !legacy_addons.is_empty() {
         println!(
@@ -1763,22 +2285,70 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
     let backup_dir = opts.backup_dir.clone().unwrap_or_else(user_backup_dir);
     println!("      감지 경로: {}", forever_root.display());
 
-    // Acquire single-instance exclusive OS lock BEFORE touching backups or live AddOns
+    // Acquire BOTH backup-scoped and target-scoped exclusive OS locks BEFORE touching backups or live AddOns
     let _instance_lock = InstallerLock::acquire(&backup_dir)?;
 
     let ts = unix_timestamp();
-    // Pre-flight UAC write permission probe BEFORE rotating WTF backups
+    // Pre-flight UAC write permission probe BEFORE locking target or rotating WTF backups
     probe_dir_writable(&addons_dir, ts)?;
+    let _target_lock = InstallerLock::acquire_target(&addons_dir)?;
 
-    // Recover any interrupted prior swap BEFORE WTF backup or third-party discovery
-    recover_incomplete_journal(&addons_dir, &backup_dir.join("swap_journal.json"))?;
+    // Recover any interrupted prior swap BEFORE WTF backup or third-party discovery, then clean orphaned staging dirs
+    recover_all_matching_journals(&addons_dir, &backup_dir)?;
+    cleanup_orphaned_staging_dirs(&addons_dir, &backup_dir);
+
+    // Downgrade guard: prevent accidental overwrite of a newer or indeterminate installed ForeverSuite without confirmation or --force
+    let live_core_toc = addons_dir.join("ForeverSuite").join("ForeverSuite.toc");
+    if !opts.force {
+        match fs::symlink_metadata(&live_core_toc) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            meta_res => {
+                let installed_ver_res = match meta_res {
+                    Ok(meta) if !is_reparse_or_symlink(&meta) && meta.is_file() => {
+                        parse_toc_version(&live_core_toc)
+                    }
+                    Ok(_) => Err(anyhow::anyhow!("기존 ForeverSuite.toc가 일반 파일이 아닙니다")),
+                    Err(e) => Err(anyhow::anyhow!("기존 ForeverSuite.toc 상태 확인 실패: {e}")),
+                };
+                let needs_confirm = match (&installed_ver_res, parse_semver(&version)) {
+                    (Ok(inst_ver), Some(pkg_sv)) => match parse_semver(inst_ver) {
+                        Some(inst_sv) => inst_sv > pkg_sv,
+                        None => true,
+                    },
+                    _ => true,
+                };
+                if needs_confirm {
+                    let inst_label = installed_ver_res.as_deref().unwrap_or("알 수 없음/손상");
+                    if opts.no_pause || !prompt_confirm_downgrade(inst_label, &version) {
+                        bail!(
+                            "다운그레이드/버전 불확정 차단: 현재 설치된 ForeverSuite(v{inst_label})를 v{version}으로 덮어쓰려면 명시적 확인 또는 --force가 필요합니다."
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // Ask third-party cleanup preference BEFORE extracting ~280MB staging payload so cancelling leaves 0 temporary files!
+    let detected_tp = discover_third_party_addons(&addons_dir, &bundled_addons);
+    let third_party_to_remove: Vec<String> = if detected_tp.is_empty() {
+        Vec::new()
+    } else if opts.clean_addons {
+        detected_tp
+    } else if !opts.no_pause && prompt_clean_third_party_addons(&detected_tp) {
+        detected_tp
+    } else {
+        Vec::new()
+    };
 
     println!("[3/5] WTF 설정 백업 생성 중...");
-    if let Some(wtf_zip) = backup_wtf_to_zip(&wtf_dir, &backup_dir, ts)? {
+    let wtf_backup_created = if let Some(wtf_zip) = backup_wtf_to_zip(&wtf_dir, &backup_dir, ts)? {
         println!("      WTF 백업 완료: {}", wtf_zip.display());
+        true
     } else {
         println!("      (WTF 폴더 없음 — 신규 설치로 진행)");
-    }
+        false
+    };
 
     let total_addons = EXPECTED_ADDONS.len() + bundled_addons.len();
     println!("[4/5] {total_addons}개 애드온 스테이징 추출 중 (완전 오프라인 · 자동업데이트 미등록)...");
@@ -1791,18 +2361,6 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
             let _ = fs::remove_dir_all(&staging_dir);
             return Err(e);
         }
-    };
-
-    // Detect existing third-party addons (excluding bundled ones): default is PRESERVE
-    let detected_tp = discover_third_party_addons(&addons_dir, &bundled_addons);
-    let third_party_to_remove: Vec<String> = if detected_tp.is_empty() {
-        Vec::new()
-    } else if opts.clean_addons {
-        detected_tp
-    } else if !opts.no_pause && prompt_clean_third_party_addons(&detected_tp) {
-        detected_tp
-    } else {
-        Vec::new()
     };
 
     if third_party_to_remove.is_empty() {
@@ -1825,12 +2383,14 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
         &addons_dir,
         &backup_dir,
         ts,
+        &staged_ver,
         &bundled_addons,
         &third_party_to_remove,
     );
     // Preserve staging_dir whenever a recovery journal remains pending or unreadable after failed rollback
+    let scoped_journal = journal_path_for_target(&backup_dir, &addons_dir);
     let journal_absent = matches!(
-        fs::symlink_metadata(backup_dir.join("swap_journal.json")),
+        fs::symlink_metadata(&scoped_journal),
         Err(e) if e.kind() == io::ErrorKind::NotFound
     );
     if swap_res.is_ok() || journal_absent {
@@ -1838,8 +2398,13 @@ fn install_from_sfx_file(sfx_path: &Path, opts: &CliOpts) -> Result<String> {
     }
     let tp_backup_path = swap_res?;
 
-    // Post-install cleanup: remove older ForeverSuite installer files in the same download folder
-    let (cleaned_files, freed_bytes) = cleanup_older_installers(sfx_path);
+    // Rotate WTF backups only AFTER install succeeds so failed retries never evict good backups
+    if wtf_backup_created {
+        rotate_named_entries(&backup_dir, "WTF_backup_", KEEP_BACKUPS);
+    }
+
+    // Post-install cleanup: remove ONLY strictly older versioned ForeverSuite installer files
+    let (cleaned_files, freed_bytes) = cleanup_older_installers(sfx_path, &staged_ver);
 
     println!();
     println!("============================================================");
@@ -2095,6 +2660,11 @@ mod tests {
         assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/NUL").is_err());
         assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/CON.lua").is_err());
         assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/COM1.txt").is_err());
+        assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/bad<name>.lua").is_err());
+        assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/bad|pipe.lua").is_err());
+        assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/bad?q.lua").is_err());
+        assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/bad*star.lua").is_err());
+        assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/bad\x07ctrl.lua").is_err());
         assert!(sanitize_zip_rel_path("ForeverSuite/v2/ForeverSuite/Init.lua").is_ok());
     }
 
@@ -2111,6 +2681,7 @@ mod tests {
         let j = SwapJournal {
             pid: 1,
             timestamp: 1,
+            target_addons_dir: None,
             parking_dir: outside.to_string_lossy().to_string(),
             staging_dir: outside.to_string_lossy().to_string(),
             addons: vec!["../OutsideDir".to_string()],
@@ -2172,6 +2743,7 @@ mod tests {
         let j = SwapJournal {
             pid: 999,
             timestamp: 1,
+            target_addons_dir: None,
             parking_dir: parking.to_string_lossy().to_string(),
             staging_dir: staging.to_string_lossy().to_string(),
             addons: vec![
@@ -2206,25 +2778,38 @@ mod tests {
         let td = tempdir().unwrap();
         let dl_dir = td.path().join("Downloads");
         fs::create_dir_all(&dl_dir).unwrap();
-        let sfx = build_fake_sfx(&dl_dir, "6.17.2", true);
+        let raw_sfx = build_fake_sfx(&dl_dir, "6.17.2", true);
+        let sfx = dl_dir.join("ForeverSuite-Setup-Windows-v6.17.2.exe");
+        fs::rename(&raw_sfx, &sfx).unwrap();
 
-        // Place older ForeverSuite installer files + unrelated user files in the same Downloads folder
+        // Place older + newer + unversioned ForeverSuite installer files + unrelated user files
         let old_exe_ver = dl_dir.join("ForeverSuite-Setup-Windows-v6.15.0.exe");
-        let old_exe_dup = dl_dir.join("ForeverSuite-Setup-Windows (1).exe");
+        let old_exe_dup = dl_dir.join("ForeverSuite-Setup-Windows-v6.16.0 (1).exe");
         let old_zip = dl_dir.join("ForeverSuite-Windows-v6.12.0.zip");
+        let annotated_backup = dl_dir.join("ForeverSuite-Windows-v6.0.0 (personal backup).zip");
+        let newer_exe = dl_dir.join("ForeverSuite-Setup-Windows-v7.2.0.exe");
+        let newer_zip = dl_dir.join("ForeverSuite-Windows-v7.2.0.zip");
+        let unversioned_exe = dl_dir.join("ForeverSuite-Setup-Windows.exe");
         let keep_other = dl_dir.join("ImportantTax2026.exe");
         fs::write(&old_exe_ver, b"old-exe-1").unwrap();
         fs::write(&old_exe_dup, b"old-exe-2").unwrap();
         fs::write(&old_zip, b"old-zip").unwrap();
+        fs::write(&annotated_backup, b"keep-annotated").unwrap();
+        fs::write(&newer_exe, b"newer-exe").unwrap();
+        fs::write(&newer_zip, b"newer-zip").unwrap();
+        fs::write(&unversioned_exe, b"unversioned-exe").unwrap();
         fs::write(&keep_other, b"keep-me").unwrap();
 
-        // Mock WoW _forever_ with old ForeverSuite + stale file + retired ForeverSuite_LegacyModule + Baganator
+        // Mock WoW _forever_ with old ForeverSuite + explicit retired ForeverSuite_GJBridge + user custom ForeverSuite_MyNotes + Baganator
         let wow_root = td.path().join("World of Warcraft").join("_forever_");
         let addons = wow_root.join("Interface").join("AddOns");
         fs::create_dir_all(addons.join("ForeverSuite")).unwrap();
+        fs::write(addons.join("ForeverSuite").join("ForeverSuite.toc"), "## Version: 6.15.0\n").unwrap();
         fs::write(addons.join("ForeverSuite").join("StaleOldFile.lua"), "old").unwrap();
-        fs::create_dir_all(addons.join("ForeverSuite_LegacyModule")).unwrap();
-        fs::write(addons.join("ForeverSuite_LegacyModule").join("old.lua"), "legacy").unwrap();
+        fs::create_dir_all(addons.join("ForeverSuite_GJBridge")).unwrap();
+        fs::write(addons.join("ForeverSuite_GJBridge").join("old.lua"), "legacy").unwrap();
+        fs::create_dir_all(addons.join("ForeverSuite_MyNotes")).unwrap();
+        fs::write(addons.join("ForeverSuite_MyNotes").join("custom.lua"), "user-custom").unwrap();
         fs::create_dir_all(addons.join("Baganator")).unwrap();
         fs::write(addons.join("Baganator").join("keep.txt"), "third-party").unwrap();
 
@@ -2242,15 +2827,24 @@ mod tests {
         .unwrap();
         assert_eq!(ver, "6.17.2");
 
-        // 1. Old ForeverSuite files & retired ForeverSuite_* folder are completely gone
+        // 1. Old ForeverSuite files & explicit retired ForeverSuite_GJBridge are gone; user custom ForeverSuite_MyNotes preserved!
         assert!(!addons.join("ForeverSuite").join("StaleOldFile.lua").exists(), "Stale file inside ForeverSuite removed");
-        assert!(!addons.join("ForeverSuite_LegacyModule").exists(), "Retired ForeverSuite_* folder removed");
+        assert!(!addons.join("ForeverSuite_GJBridge").exists(), "Explicit retired ForeverSuite_GJBridge removed");
+        assert_eq!(
+            fs::read_to_string(addons.join("ForeverSuite_MyNotes").join("custom.lua")).unwrap(),
+            "user-custom",
+            "User-created ForeverSuite_* folder MUST NOT be deleted"
+        );
         assert_eq!(fs::read_to_string(addons.join("Baganator").join("keep.txt")).unwrap(), "third-party");
 
-        // 2. Older installer files in Downloads were deleted; current SFX & unrelated files remain intact
-        assert!(!old_exe_ver.exists(), "Old versioned SFX removed");
-        assert!(!old_exe_dup.exists(), "Duplicate (1) SFX removed");
-        assert!(!old_zip.exists(), "Old Windows ZIP removed");
+        // 2. Strictly older installers removed; newer, unversioned, running SFX, and unrelated files preserved
+        assert!(!old_exe_ver.exists(), "Older versioned SFX removed");
+        assert!(!old_exe_dup.exists(), "Older duplicate (1) SFX removed");
+        assert!(!old_zip.exists(), "Older Windows ZIP removed");
+        assert!(annotated_backup.is_file(), "Annotated user backup ZIP MUST NOT be deleted");
+        assert!(newer_exe.is_file(), "Newer versioned SFX MUST NOT be deleted by older SFX");
+        assert!(newer_zip.is_file(), "Newer versioned ZIP MUST NOT be deleted by older SFX");
+        assert!(unversioned_exe.is_file(), "Unversioned latest SFX alias MUST NOT be deleted blindly");
         assert!(sfx.is_file(), "Currently running SFX preserved");
         assert!(keep_other.is_file(), "Unrelated user file preserved");
     }
@@ -2453,6 +3047,7 @@ mod tests {
         let j = SwapJournal {
             pid: 777,
             timestamp: 1,
+            target_addons_dir: None,
             parking_dir: parking.to_string_lossy().to_string(),
             staging_dir: staging.to_string_lossy().to_string(),
             addons: vec!["ForeverSuite".to_string()],
@@ -2477,6 +3072,7 @@ mod tests {
         let j2 = SwapJournal {
             pid: 778,
             timestamp: 2,
+            target_addons_dir: None,
             parking_dir: parking2.to_string_lossy().to_string(),
             staging_dir: addons.join("._fs_staging_778_2").to_string_lossy().to_string(),
             addons: vec!["ForeverSuite".to_string()],
@@ -2519,7 +3115,7 @@ mod tests {
     }
 
     #[test]
-    fn recovery_rejects_unregistered_preexisting_and_third_party_conflict_without_deleting_parking() {
+    fn recovery_preserves_third_party_conflict_to_backup_and_rejects_unregistered_preexisting() {
         let td = tempdir().unwrap();
         let addons = td.path().join("AddOns");
         let parking = addons.join("._fs_parking_888_1");
@@ -2534,6 +3130,7 @@ mod tests {
         let conflict_j = SwapJournal {
             pid: 888,
             timestamp: 1,
+            target_addons_dir: Some(format_backup_target_path(&addons)),
             parking_dir: parking.to_string_lossy().to_string(),
             staging_dir: staging.to_string_lossy().to_string(),
             addons: vec!["ForeverSuite".to_string()],
@@ -2544,14 +3141,26 @@ mod tests {
             committed: false,
         };
         fs::write(&journal_path, serde_json::to_vec(&conflict_j).unwrap()).unwrap();
-        assert!(recover_incomplete_journal(&addons, &journal_path).is_err());
-        assert!(parking.join("Questie").join("old.lua").is_file(), "Parked original MUST be preserved on conflict");
-        assert!(journal_path.is_file(), "Journal MUST be preserved on conflict");
+        // Conflict MUST preserve parked copy in backup dir, keep live folder, and unblock journal!
+        recover_incomplete_journal(&addons, &journal_path).unwrap();
+        assert_eq!(fs::read_to_string(addons.join("Questie").join("live.lua")).unwrap(), "live");
+        let preserved = fs::read_dir(td.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().starts_with("recovery_conflict_"))
+            .expect("Conflicting parked original must be preserved under recovery_conflict_*");
+        assert_eq!(
+            fs::read_to_string(preserved.path().join("Questie").join("old.lua")).unwrap(),
+            "orig"
+        );
+        assert!(!journal_path.exists(), "Journal cleared after preserving conflict copy");
 
-        // Tampered preexisting_addons with unregistered addon name must be rejected
+        // Tampered preexisting_addons with unregistered addon name must still fail closed
+        fs::create_dir_all(&parking).unwrap();
         let bad_pre_j = SwapJournal {
             pid: 888,
             timestamp: 1,
+            target_addons_dir: None,
             parking_dir: parking.to_string_lossy().to_string(),
             staging_dir: staging.to_string_lossy().to_string(),
             addons: vec!["ForeverSuite".to_string()],
@@ -2563,5 +3172,186 @@ mod tests {
         };
         fs::write(&journal_path, serde_json::to_vec(&bad_pre_j).unwrap()).unwrap();
         assert!(recover_incomplete_journal(&addons, &journal_path).is_err());
+    }
+
+    #[test]
+    fn sfx_backup_writes_ps_compatible_backup_complete_and_separates_bundled_extra() {
+        let td = tempdir().unwrap();
+        let sfx = build_fake_sfx_with_bundled(td.path(), "7.1.3", &[("Baganator", true)]);
+        let wow_root = td.path().join("World of Warcraft").join("_forever_");
+        let addons = wow_root.join("Interface").join("AddOns");
+        for addon in EXPECTED_ADDONS {
+            fs::create_dir_all(addons.join(addon)).unwrap();
+            fs::write(
+                addons.join(addon).join(format!("{addon}.toc")),
+                "## Interface: 16001\n## Version: 7.1.2\n",
+            )
+            .unwrap();
+        }
+        fs::create_dir_all(addons.join("Baganator")).unwrap();
+        fs::write(addons.join("Baganator").join("old.lua"), "old-bag").unwrap();
+
+        let backup_root = td.path().join("backups");
+        install_from_sfx_file(
+            &sfx,
+            &CliOpts {
+                wow_dir: Some(wow_root.clone()),
+                backup_dir: Some(backup_root.clone()),
+                force: true,
+                no_pause: true,
+                ..CliOpts::default()
+            },
+        )
+        .unwrap();
+
+        let prev_bk = fs::read_dir(&backup_root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().starts_with("prev_backup_"))
+            .expect("prev_backup_* must be created");
+        let marker = fs::read_to_string(prev_bk.path().join("backup.complete"))
+            .expect("SFX prev_backup_* MUST write PowerShell-compatible backup.complete manifest");
+        assert!(marker.contains("count=15\n"), "manifest count=15: {marker}");
+        assert!(
+            marker.contains(&format!("target={}\n", format_backup_target_path(&addons))),
+            "manifest target matches addons_dir: {marker}"
+        );
+        assert!(marker.contains("folders=ForeverSuite,"), "manifest lists managed folders: {marker}");
+        assert!(!marker.contains("Baganator"), "bundled addon must NOT pollute prev_backup_* manifest");
+        assert!(!prev_bk.path().join("Baganator").exists(), "bundled addon must live in extra_backup_*");
+
+        let extra_bk = fs::read_dir(&backup_root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().starts_with("extra_backup_"))
+            .expect("extra_backup_* must preserve replaced bundled addon");
+        assert_eq!(
+            fs::read_to_string(extra_bk.path().join("Baganator").join("old.lua")).unwrap(),
+            "old-bag"
+        );
+    }
+
+    #[test]
+    fn per_target_journal_isolates_wow_dirs_cleans_orphan_staging_and_guards_downgrade() {
+        let td = tempdir().unwrap();
+        let wow_a = td.path().join("WoW_A").join("_forever_");
+        let addons_a = wow_a.join("Interface").join("AddOns");
+        let wow_b = td.path().join("WoW_B").join("_forever_");
+        let addons_b = wow_b.join("Interface").join("AddOns");
+        fs::create_dir_all(&addons_a).unwrap();
+        fs::create_dir_all(&addons_b).unwrap();
+        let backup_root = td.path().join("backups");
+        fs::create_dir_all(&backup_root).unwrap();
+
+        // Pending journal for WoW_A MUST NOT block installing into WoW_B!
+        let j_a_path = journal_path_for_target(&backup_root, &addons_a);
+        let j_a = SwapJournal {
+            pid: 555,
+            timestamp: 1,
+            target_addons_dir: Some(format_backup_target_path(&addons_a)),
+            parking_dir: addons_a.join("._fs_parking_555_1").to_string_lossy().to_string(),
+            staging_dir: addons_a.join("._fs_staging_555_1").to_string_lossy().to_string(),
+            addons: vec!["ForeverSuite".to_string()],
+            bundled_addons: Vec::new(),
+            preexisting_addons: Some(Vec::new()),
+            legacy_addons: Vec::new(),
+            removed_third_party: Vec::new(),
+            committed: false,
+        };
+        fs::write(&j_a_path, serde_json::to_vec(&j_a).unwrap()).unwrap();
+
+        // Orphaned staging dir in WoW_B (not referenced by any journal) MUST be cleaned up automatically
+        let orphan_staging = addons_b.join("._fs_staging_99999_1");
+        fs::create_dir_all(&orphan_staging).unwrap();
+        fs::write(orphan_staging.join("junk.bin"), "280mb-leftover").unwrap();
+
+        let sfx_v712 = build_fake_sfx(td.path(), "7.1.2", true);
+        install_from_sfx_file(
+            &sfx_v712,
+            &CliOpts {
+                wow_dir: Some(wow_b.clone()),
+                backup_dir: Some(backup_root.clone()),
+                force: true,
+                no_pause: true,
+                ..CliOpts::default()
+            },
+        )
+        .unwrap();
+        assert!(!orphan_staging.exists(), "Orphaned staging dir in WoW_B must be cleaned");
+        assert!(j_a_path.is_file(), "WoW_A pending journal must remain untouched");
+
+        // Downgrade guard: running v7.1.0 SFX over v7.1.2 without --force MUST fail closed
+        let sfx_v710 = build_fake_sfx(td.path(), "7.1.0", true);
+        let down_err = install_from_sfx_file(
+            &sfx_v710,
+            &CliOpts {
+                wow_dir: Some(wow_b.clone()),
+                backup_dir: Some(backup_root.clone()),
+                force: false,
+                no_pause: true,
+                ..CliOpts::default()
+            },
+        )
+        .unwrap_err();
+        assert!(
+            down_err.to_string().contains("다운그레이드"),
+            "Downgrade without --force must be blocked: {down_err}"
+        );
+
+        // Downgrade guard with +build metadata & unparseable TOC MUST also fail closed without --force
+        fs::write(
+            addons_b.join("ForeverSuite").join("ForeverSuite.toc"),
+            "## Interface: 16001\n## Version: 8.0.0+build.1\n",
+        )
+        .unwrap();
+        assert!(
+            install_from_sfx_file(
+                &sfx_v710,
+                &CliOpts {
+                    wow_dir: Some(wow_b.clone()),
+                    backup_dir: Some(backup_root.clone()),
+                    force: false,
+                    no_pause: true,
+                    ..CliOpts::default()
+                },
+            )
+            .is_err(),
+            "8.0.0+build.1 MUST be treated as newer than 7.1.0"
+        );
+        fs::write(
+            addons_b.join("ForeverSuite").join("ForeverSuite.toc"),
+            "## Interface: 16001\n## Version: custom-dev-build\n",
+        )
+        .unwrap();
+        assert!(
+            install_from_sfx_file(
+                &sfx_v710,
+                &CliOpts {
+                    wow_dir: Some(wow_b.clone()),
+                    backup_dir: Some(backup_root.clone()),
+                    force: false,
+                    no_pause: true,
+                    ..CliOpts::default()
+                },
+            )
+            .is_err(),
+            "Unparseable installed TOC version MUST fail closed without --force"
+        );
+
+        // SemVer prerelease precedence: release 7.1.2 > prerelease 7.1.2-rc.1 (must not silently downgrade)
+        assert!(parse_semver("7.1.2").unwrap() > parse_semver("7.1.2-rc.1").unwrap());
+        assert!(parse_semver("7.1.2-rc.2").unwrap() > parse_semver("7.1.2-rc.1").unwrap());
+        assert!(parse_semver("vv7.1.2").is_none(), "Double v prefix must be rejected");
+        assert!(parse_semver("7.1.2-").is_none(), "Malformed prerelease must be rejected");
+        assert!(parse_semver("7.1.2+").is_none(), "Malformed build metadata must be rejected");
+        assert!(
+            parse_semver("9999999999999999999999999.0.0").unwrap() > parse_semver("7.1.2").unwrap(),
+            "Arbitrary-length numeric SemVer identifiers must compare accurately"
+        );
+        assert!(
+            extract_installer_filename_semver("ForeverSuite-Setup-Windows-v7.1.2-Alpha.exe").unwrap()
+                < extract_installer_filename_semver("ForeverSuite-Setup-Windows-v7.1.2-alpha.exe").unwrap(),
+            "Case-sensitive prerelease ordering must be preserved from installer filename"
+        );
     }
 }

@@ -47,6 +47,7 @@ class WindowsPackagingTests(unittest.TestCase):
             "$ClearRollbackHold",
             "$backupLockPath",
             "Get-TocVersion $installedToc",
+            "swap_journal*.json",
         ):
             self.assertIn(marker, inst, f"P1-9: missing marker {marker} in install_windows.ps1")
         for addon in build_windows_zip.EXPECTED_ADDONS:
@@ -110,6 +111,8 @@ class WindowsPackagingTests(unittest.TestCase):
             "$siblingInstaller",
             "$resolvedSelfDir",
             "매개변수 메타데이터 검증에 실패했습니다",
+            "[switch]$Scheduled",
+            "-Quiet -Scheduled",
         ):
             self.assertIn(marker, auto, f"Missing marker {marker} in auto_update_windows.ps1")
 
@@ -204,11 +207,19 @@ class WindowsPackagingTests(unittest.TestCase):
                 bundle_addons=[bundle_dir],
             )
             ver = build_windows_zip.read_toc_version(REPO_ROOT / "v2" / "ForeverSuite" / "ForeverSuite.toc")
+            self.assertEqual(
+                zip_path.name,
+                f"ForeverSuite-Windows-v{ver}-bundled-local.zip",
+                "Local bundled build must use -bundled-local.zip filename to never overwrite official release ZIP",
+            )
             prefix = f"ForeverSuite-Windows-v{ver}"
             with zipfile.ZipFile(zip_path, "r") as zf:
                 names = set(zf.namelist())
                 self.assertIn(f"{prefix}/bundled_addons/Baganator/Baganator.toc", names)
                 self.assertIn(f"{prefix}/bundled_addons/Baganator/Core.lua", names)
+                readme = zf.read(f"{prefix}/README_WINDOWS.txt").decode("utf-8-sig")
+                self.assertIn(f"v{ver}", readme)
+                self.assertNotIn("v7.1.1", readme)
 
             bad_bliz = root / "Blizzard_Bad"
             bad_bliz.mkdir()
@@ -242,6 +253,13 @@ class WindowsPackagingTests(unittest.TestCase):
             (res_dir / "CON.lua").write_text("local x = 1\n", encoding="utf-8")
             with self.assertRaises(ValueError):
                 build_windows_zip.build_windows_zip(REPO_ROOT, out_dir, bundle_addons=[res_dir])
+
+            # Reject retired legacy ForeverSuiteV2 folder name (matches Rust SFX denylist)
+            leg_dir = root / "ForeverSuiteV2"
+            leg_dir.mkdir()
+            (leg_dir / "ForeverSuiteV2.toc").write_text("## Interface: 16001\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                build_windows_zip.build_windows_zip(REPO_ROOT, out_dir, bundle_addons=[leg_dir])
 
 
 if __name__ == "__main__":

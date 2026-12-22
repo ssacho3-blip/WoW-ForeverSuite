@@ -99,11 +99,27 @@ function Resolve-ForeverRootFromCandidate([string]$Candidate) {
     if ((Split-Path -Leaf $clean) -ieq "AddOns") {
         $iface = Split-Path -Parent $clean
         if ((Split-Path -Leaf $iface) -ieq "Interface") {
-            return (Split-Path -Parent $iface)
+            $parentRoot = Split-Path -Parent $iface
+            if ((Split-Path -Leaf $parentRoot) -ieq "_forever_") {
+                return $parentRoot
+            }
+            $siblingForever = Join-Path (Split-Path -Parent $parentRoot) "_forever_"
+            if (Test-Path -LiteralPath $siblingForever -PathType Container) {
+                return $siblingForever
+            }
+            return $null
         }
     }
     if ((Split-Path -Leaf $clean) -ieq "Interface") {
-        return (Split-Path -Parent $clean)
+        $parentRoot = Split-Path -Parent $clean
+        if ((Split-Path -Leaf $parentRoot) -ieq "_forever_") {
+            return $parentRoot
+        }
+        $siblingForever = Join-Path (Split-Path -Parent $parentRoot) "_forever_"
+        if (Test-Path -LiteralPath $siblingForever -PathType Container) {
+            return $siblingForever
+        }
+        return $null
     }
     return $null
 }
@@ -385,14 +401,74 @@ try {
             $WtfDir = Join-Path $foreverRoot "WTF"
         }
     }
-    if (-not (Test-Path -LiteralPath $AddOnsDir -PathType Container)) {
-        $null = New-Item -ItemType Directory -Path $AddOnsDir -Force
-    }
     $canonicalAddOnsDir = [System.IO.Path]::GetFullPath($AddOnsDir).TrimEnd('\', '/')
+    # Validate final destination even when -AddOnsDir is explicitly passed (never allow _retail_!)
+    $leafAddOns = Split-Path -Leaf $canonicalAddOnsDir
+    $parentIface = Split-Path -Parent $canonicalAddOnsDir
+    $leafIface = if ($parentIface) { Split-Path -Leaf $parentIface } else { "" }
+    $grandRoot = if ($parentIface) { Split-Path -Parent $parentIface } else { "" }
+    $leafRoot = if ($grandRoot) { Split-Path -Leaf $grandRoot } else { "" }
+    if (($leafAddOns -ine "AddOns") -or ($leafIface -ine "Interface") -or ($leafRoot -ine "_forever_")) {
+        throw "보안 차단: 대상 AddOns 경로가 '_forever_\Interface\AddOns' 구조가 아닙니다 ($canonicalAddOnsDir)."
+    }
+    foreach ($ancestor in @($grandRoot, $parentIface, $canonicalAddOnsDir)) {
+        if (-not [string]::IsNullOrWhiteSpace($ancestor) -and (Test-Path -LiteralPath $ancestor)) {
+            $ancItem = Get-Item -LiteralPath $ancestor -Force
+            if (($ancItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "보안 차단: 대상 경로에 심볼릭 링크 또는 정션(ReparsePoint)이 포함되어 있습니다 ($ancestor)."
+            }
+        }
+    }
+    if (-not (Test-Path -LiteralPath $canonicalAddOnsDir -PathType Container)) {
+        $null = New-Item -ItemType Directory -Path $canonicalAddOnsDir -Force
+    }
+    $AddOnsDir = $canonicalAddOnsDir
     Write-Info "대상 애드온 폴더: $canonicalAddOnsDir"
 
     if ((-not $ForceWhileRunning) -and (Test-WowProcessRunning)) {
         throw "WoW 클라이언트가 실행 중입니다. NTFS 파일 잠금 및 WTF 손상을 방지하기 위해 WoW를 종료한 뒤 다시 실행하세요 (강제 진행: -ForceWhileRunning)."
+    }
+
+    # Fail-Closed check: never overwrite/rollback an AddOns folder that has an unfinished SFX swap_journal
+    $pendingJournals = @(Get-ChildItem -LiteralPath $backupBase -File -Force -Filter "swap_journal*.json" -ErrorAction Stop)
+    foreach ($jf in $pendingJournals) {
+        $jMatchesTarget = $false
+        $jCorrupt = $false
+        try {
+            $jObj = Get-Content -LiteralPath $jf.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -eq $jObj) {
+                $jCorrupt = $true
+            } else {
+                $derivedTargets = New-Object System.Collections.Generic.List[string]
+                if ($jObj.PSObject.Properties["target_addons_dir"] -and -not [string]::IsNullOrWhiteSpace([string]$jObj.target_addons_dir)) {
+                    $derivedTargets.Add([System.IO.Path]::GetFullPath([string]$jObj.target_addons_dir).TrimEnd('\', '/'))
+                }
+                if ($jObj.PSObject.Properties["parking_dir"] -and -not [string]::IsNullOrWhiteSpace([string]$jObj.parking_dir)) {
+                    $pParent = Split-Path -Parent ([string]$jObj.parking_dir)
+                    if ([string]::IsNullOrWhiteSpace($pParent)) { $jCorrupt = $true }
+                    else { $derivedTargets.Add([System.IO.Path]::GetFullPath($pParent).TrimEnd('\', '/')) }
+                }
+                if ($jObj.PSObject.Properties["staging_dir"] -and -not [string]::IsNullOrWhiteSpace([string]$jObj.staging_dir)) {
+                    $sParent = Split-Path -Parent ([string]$jObj.staging_dir)
+                    if ([string]::IsNullOrWhiteSpace($sParent)) { $jCorrupt = $true }
+                    else { $derivedTargets.Add([System.IO.Path]::GetFullPath($sParent).TrimEnd('\', '/')) }
+                }
+                if ($derivedTargets.Count -eq 0) {
+                    $jCorrupt = $true
+                } else {
+                    $firstT = $derivedTargets[0]
+                    foreach ($dt in $derivedTargets) {
+                        if ($dt -ine $firstT) { $jCorrupt = $true }
+                        if ($dt -ieq $canonicalAddOnsDir) { $jMatchesTarget = $true }
+                    }
+                }
+            }
+        } catch {
+            $jCorrupt = $true
+        }
+        if ($jCorrupt -or $jMatchesTarget) {
+            throw "미완료 Setup.exe 복구 저널($($jf.Name))이 감지되었습니다. 데이터 손상을 막기 위해 PowerShell 설치/롤백을 중단합니다. ForeverSuite-Setup-Windows.exe를 1회 실행해 자동 복구를 먼저 완료해 주세요."
+        }
     }
 
     # Rollback mode (selects only committed backups whose manifest-listed folders, allowlist, target & TOCs are 100% intact)

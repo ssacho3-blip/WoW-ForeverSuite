@@ -356,6 +356,83 @@ impl AstRuleChecker {
             }
         }
 
+        // Unwrap pcall(fn, ...) / xpcall(fn, errh, ...) so CreateFrame / Secure SetPoint / layer rules cannot be bypassed
+        if matches!(parts.first().map(String::as_str), Some("pcall" | "xpcall")) {
+            let is_xpcall = parts.first().map(String::as_str) == Some("xpcall");
+            for suf in &suffixes {
+                if let Suffix::Call(Call::AnonymousCall(FunctionArgs::Parentheses {
+                    arguments,
+                    ..
+                })) = suf
+                {
+                    let args: Vec<String> = arguments
+                        .iter()
+                        .map(|e| e.to_string().trim().to_string())
+                        .collect();
+                    let fn_raw = Self::strip_outer_parens(args.first().map(String::as_str).unwrap_or(""));
+                    let arg_start = if is_xpcall { 2 } else { 1 };
+                    let inner_args: &[String] = if args.len() > arg_start {
+                        &args[arg_start..]
+                    } else {
+                        &[]
+                    };
+                    let fn_resolved_raw = self.resolve_alias_chain(fn_raw);
+                    let fn_resolved = Self::strip_outer_parens(&fn_resolved_raw).to_string();
+                    let fn_unbracketed = if let (Some(lb), Some(rb)) =
+                        (fn_resolved.find('['), fn_resolved.find(']'))
+                    {
+                        if rb > lb {
+                            let head_part = &fn_resolved[..lb];
+                            let inner_raw = fn_resolved[lb + 1..rb].trim();
+                            let inner_res = self.resolve_alias_chain(inner_raw);
+                            let inner_clean = Self::strip_quotes(&inner_res).unwrap_or(inner_res);
+                            format!("{head_part}.{inner_clean}{}", &fn_resolved[rb + 1..])
+                        } else {
+                            fn_resolved.clone()
+                        }
+                    } else {
+                        fn_resolved.clone()
+                    };
+                    let fn_norm = fn_unbracketed.trim_start_matches("_G.");
+
+                    if fn_norm == "CreateFrame" {
+                        match self.layer {
+                            Layer::Domain => self.push_violation(
+                                "Domain layer must not call CreateFrame (via pcall/xpcall)"
+                                    .to_string(),
+                            ),
+                            Layer::Features => self.push_violation(
+                                "Features layer must use UI/Widgets instead of raw CreateFrame (via pcall/xpcall)"
+                                    .to_string(),
+                            ),
+                            _ => {}
+                        }
+                        self.check_create_frame_args(inner_args);
+                    }
+
+                    if let Some((_recv_expr, method)) = fn_norm.rsplit_once('.') {
+                        if self.layer == Layer::Blizzard && method == "SetScript" {
+                            self.push_violation(
+                                "Blizzard/ layer must NEVER call SetScript via pcall/xpcall (use HookScript only)"
+                                    .to_string(),
+                            );
+                        }
+                        if self.layer == Layer::Domain
+                            && matches!(method, "SetScript" | "HookScript" | "RegisterEvent")
+                        {
+                            self.push_violation(format!(
+                                "Domain/ layer must not call frame method '{method}' via pcall/xpcall"
+                            ));
+                        }
+                        if self.layer == Layer::Secure && method == "SetPoint" && inner_args.len() >= 3
+                        {
+                            self.check_secure_setpoint_rel(&inner_args[0], &inner_args[2]);
+                        }
+                    }
+                }
+            }
+        }
+
         let is_create_frame = parts.first().map(String::as_str) == Some("CreateFrame");
         if is_create_frame {
             for suf in &suffixes {
@@ -368,29 +445,7 @@ impl AstRuleChecker {
                         .iter()
                         .map(|e| e.to_string().trim().to_string())
                         .collect();
-                    if let Some(tpl) = args.get(3) {
-                        let resolved_tpl = self.aliases.get(tpl).map(String::as_str).unwrap_or(tpl);
-                        if resolved_tpl.contains("SecureActionButtonTemplate")
-                            || resolved_tpl.contains("Secure")
-                        {
-                            if self.layer != Layer::Secure {
-                                self.push_violation(format!(
-                                    "SecureActionButtonTemplate only allowed in Secure/ layer (found in {:?})",
-                                    self.layer
-                                ));
-                            }
-                            let parent_ok = args
-                                .get(2)
-                                .map(|p| p == "UIParent" || p == "_G.UIParent")
-                                .unwrap_or(false);
-                            if !parent_ok {
-                                self.push_violation(
-                                    "SecureActionButtonTemplate parent MUST be UIParent or _G.UIParent"
-                                        .to_string(),
-                                );
-                            }
-                        }
-                    }
+                    self.check_create_frame_args(&args);
                 }
             }
         }
@@ -418,26 +473,89 @@ impl AstRuleChecker {
                             .map(|e| e.to_string().trim().to_string())
                             .collect();
                         if args.len() >= 2 {
-                            let rel_to = args[1].as_str();
-                            let is_numeric = rel_to.parse::<f64>().is_ok();
                             let receiver = parts.join(".");
-                            let is_proven_child_of_rel = self
-                                .child_region_parents
-                                .get(&receiver)
-                                .map(|parent| parent.as_str() == rel_to)
-                                .unwrap_or(false);
-                            let rel_ok = is_numeric
-                                || matches!(rel_to, "UIParent" | "_G.UIParent")
-                                || is_proven_child_of_rel;
-                            if !rel_ok {
-                                self.push_violation(format!(
-                                    "Secure/ layer :SetPoint relativeTo MUST be UIParent or _G.UIParent (or proven child region->parent), never frame '{rel_to}'"
-                                ));
-                            }
+                            self.check_secure_setpoint_rel(&receiver, args[1].as_str());
                         }
                     }
                 }
             }
+        }
+    }
+
+    fn strip_outer_parens(mut s: &str) -> &str {
+        loop {
+            let trimmed = s.trim();
+            if trimmed.starts_with('(') && trimmed.ends_with(')') {
+                let mut depth = 0usize;
+                let mut wraps_entire = true;
+                for (i, ch) in trimmed.char_indices() {
+                    match ch {
+                        '(' => depth += 1,
+                        ')' => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 && i + ch.len_utf8() < trimmed.len() {
+                                wraps_entire = false;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if wraps_entire && depth == 0 {
+                    s = &trimmed[1..trimmed.len() - 1];
+                    continue;
+                }
+            }
+            return trimmed;
+        }
+    }
+
+    fn check_create_frame_args(&mut self, args: &[String]) {
+        if let Some(tpl) = args.get(3) {
+            let tpl_clean = Self::strip_outer_parens(tpl);
+            let resolved_tpl = self.resolve_alias_chain(tpl_clean);
+            if resolved_tpl.contains("SecureActionButtonTemplate")
+                || resolved_tpl.contains("Secure")
+            {
+                if self.layer != Layer::Secure {
+                    self.push_violation(format!(
+                        "SecureActionButtonTemplate only allowed in Secure/ layer (found in {:?})",
+                        self.layer
+                    ));
+                }
+                let parent_ok = args
+                    .get(2)
+                    .map(|p| {
+                        let p_clean = Self::strip_outer_parens(p);
+                        p_clean == "UIParent" || p_clean == "_G.UIParent"
+                    })
+                    .unwrap_or(false);
+                if !parent_ok {
+                    self.push_violation(
+                        "SecureActionButtonTemplate parent MUST be UIParent or _G.UIParent"
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
+    fn check_secure_setpoint_rel(&mut self, receiver: &str, rel_to: &str) {
+        let recv_clean = Self::strip_outer_parens(receiver);
+        let rel_clean = Self::strip_outer_parens(rel_to);
+        let is_numeric = rel_clean.parse::<f64>().is_ok();
+        let is_proven_child_of_rel = self
+            .child_region_parents
+            .get(recv_clean)
+            .map(|parent| parent.as_str() == rel_clean)
+            .unwrap_or(false);
+        let rel_ok = is_numeric
+            || matches!(rel_clean, "UIParent" | "_G.UIParent")
+            || is_proven_child_of_rel;
+        if !rel_ok {
+            self.push_violation(format!(
+                "Secure/ layer :SetPoint relativeTo MUST be UIParent or _G.UIParent (or proven child region->parent), never frame '{rel_clean}'"
+            ));
         }
     }
 }
@@ -1458,6 +1576,49 @@ end
         let good = "local btn = CreateFrame('Button', 'B1', _G.UIParent, 'SecureActionButtonTemplate')\nbtn:SetPoint('BOTTOMLEFT', _G.UIParent, 'BOTTOMLEFT', 8, 8)\nlocal lbl = btn:CreateFontString(nil, 'OVERLAY')\nlbl:SetPoint('CENTER', btn, 'CENTER', 0, 0)\n";
         let ok_errs = check_lua_source(Path::new("Secure/GoodAnchor.lua"), good);
         assert!(ok_errs.is_empty(), "Secure/ UIParent anchor and child->btn must pass: {ok_errs:?}");
+
+        // Opus audit regression: pcall/xpcall wrappers MUST NOT bypass CreateFrame or Secure SetPoint checks!
+        let pcall_ui = "pcall(_G.CreateFrame, 'Button', 'B2', myPanel, 'SecureActionButtonTemplate')\n";
+        let ui_errs = check_lua_source(Path::new("UI/PcallBypass.lua"), pcall_ui);
+        assert!(
+            ui_errs.iter().any(|e| e.contains("only allowed in Secure/")),
+            "pcall(_G.CreateFrame, ..., SecureActionButtonTemplate) in UI/ must fail: {ui_errs:?}"
+        );
+        assert!(
+            ui_errs.iter().any(|e| e.contains("parent MUST be UIParent")),
+            "pcall(_G.CreateFrame) with non-UIParent parent must fail: {ui_errs:?}"
+        );
+
+        let pcall_sec = "local btn = CreateFrame('Button', 'B3', _G.UIParent, 'SecureActionButtonTemplate')\npcall(btn.SetPoint, btn, 'CENTER', insecureFrame, 'CENTER', 0, 0)\nxpcall(btn.SetPoint, errh, btn, 'TOPLEFT', otherFrame, 'TOPLEFT', 0, 0)\n";
+        let sec_errs = check_lua_source(Path::new("Secure/PcallSetPoint.lua"), pcall_sec);
+        assert!(
+            sec_errs.iter().filter(|e| e.contains("relativeTo MUST be UIParent")).count() == 2,
+            "pcall and xpcall btn.SetPoint to insecure frame must both fail: {sec_errs:?}"
+        );
+
+        let pcall_sec_ok = "local btn = CreateFrame('Button', 'B4', _G.UIParent, 'SecureActionButtonTemplate')\npcall(btn.SetPoint, btn, 'CENTER', _G.UIParent, 'CENTER', 0, 0)\nlocal lbl = btn:CreateFontString(nil, 'OVERLAY')\npcall(lbl.SetPoint, lbl, 'CENTER', btn, 'CENTER', 0, 0)\n";
+        let sec_ok_errs = check_lua_source(Path::new("Secure/PcallGood.lua"), pcall_sec_ok);
+        assert!(sec_ok_errs.is_empty(), "pcall SetPoint to UIParent/proven parent must pass: {sec_ok_errs:?}");
+
+        // Parenthesized expressions & multi-hop template aliases MUST NOT evade pcall detection!
+        let paren_ui = "local a = 'SecureActionButtonTemplate'\nlocal b = a\npcall((_G.CreateFrame), 'Button', 'B5', myPanel, (b))\n";
+        let paren_ui_errs = check_lua_source(Path::new("UI/ParenBypass.lua"), paren_ui);
+        assert!(
+            paren_ui_errs.iter().any(|e| e.contains("only allowed in Secure/")),
+            "parenthesized pcall((_G.CreateFrame), ..., (b)) must fail: {paren_ui_errs:?}"
+        );
+        let paren_bliz = "pcall((ObjectiveTrackerFrame.SetScript), ObjectiveTrackerFrame, 'OnShow', function() end)\n";
+        let paren_bliz_errs = check_lua_source(Path::new("Blizzard/ParenSetScript.lua"), paren_bliz);
+        assert!(
+            paren_bliz_errs.iter().any(|e| e.contains("SetScript")),
+            "parenthesized pcall((ObjectiveTrackerFrame.SetScript)) must fail: {paren_bliz_errs:?}"
+        );
+        let paren_sec = "local btn = CreateFrame('Button', 'B6', _G.UIParent, 'SecureActionButtonTemplate')\npcall((btn.SetPoint), btn, 'CENTER', (insecureFrame), 'CENTER', 0, 0)\n";
+        let paren_sec_errs = check_lua_source(Path::new("Secure/ParenSetPoint.lua"), paren_sec);
+        assert!(
+            paren_sec_errs.iter().any(|e| e.contains("relativeTo MUST be UIParent")),
+            "parenthesized pcall((btn.SetPoint), ..., (insecureFrame)) must fail: {paren_sec_errs:?}"
+        );
     }
 
     #[test]

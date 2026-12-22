@@ -52,3 +52,92 @@ jobs:
             DP_COUNT=$((DP_COUNT + 1))
           done
           test "$DP_COUNT" -eq 10
+
+  windows-packaging:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Windows SFX Rust tests
+        run: cargo test --manifest-path tools/win-sfx-stub/Cargo.toml
+
+      - name: Build Windows SFX stub
+        run: cargo build --release --manifest-path tools/win-sfx-stub/Cargo.toml
+
+      - name: Run Windows packaging & SFX Python tests
+        run: python -m unittest discover -s tests -p "test_windows_*.py" -v
+
+      - name: Run PowerShell 5.1 install / SFX-interop rollback / journal & _retail_ guard integration test
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "fs_win_ci_test"
+          if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+          $null = New-Item -ItemType Directory -Path $tmp -Force
+
+          $foreverRoot = Join-Path $tmp "WoW\_forever_"
+          $foreverAddOns = Join-Path $foreverRoot "Interface\AddOns"
+          $null = New-Item -ItemType Directory -Path $foreverAddOns -Force
+
+          # 1. PowerShell installer must reject _retail_ via BOTH -WowDir and explicit -AddOnsDir
+          $isolatedRetail = Join-Path $tmp "RetailOnly\_retail_\Interface\AddOns"
+          $null = New-Item -ItemType Directory -Path $isolatedRetail -Force
+          $retailOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -WowDir $isolatedRetail -NoWtfBackup -NoAutoUpdate -SkipTaskRegister -Quiet 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0 -or ($retailOut -notmatch "_forever_")) { throw "FAIL: install_windows.ps1 did not reject _retail_ with _forever_ diagnostic via -WowDir! ($retailOut)" }
+          $retailDirectOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -AddOnsDir $isolatedRetail -NoWtfBackup -NoAutoUpdate -SkipTaskRegister -Quiet 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0 -or ($retailDirectOut -notmatch "_forever_")) { throw "FAIL: install_windows.ps1 accepted _retail_ via -AddOnsDir! ($retailDirectOut)" }
+          if ((Get-ChildItem -LiteralPath $isolatedRetail -Force).Count -ne 0) { throw "FAIL: _retail_ AddOns was modified!" }
+
+          # 2. Scheduled auto-updater skips silent reinstall when ForeverSuite.toc is absent
+          $emptyForever = Join-Path $tmp "EmptyForever\_forever_\Interface\AddOns"
+          $null = New-Item -ItemType Directory -Path $emptyForever -Force
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\auto_update_windows.ps1 -AddOnsDir $emptyForever -Scheduled -Quiet
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: scheduled auto-updater failed on uninstalled dir ($LASTEXITCODE)" }
+          if ((Get-ChildItem -LiteralPath $emptyForever -Force).Count -ne 0) { throw "FAIL: scheduled auto-updater reinstalled deleted addon!" }
+
+          # 3. PowerShell install vA -> SFX install vB -> PowerShell -Rollback restores vA
+          $ver = (Select-String -Path v2\ForeverSuite\ForeverSuite.toc -Pattern '^\s*##\s*Version:\s*(.+?)\s*$').Matches[0].Groups[1].Value.Trim()
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -WowDir $foreverRoot -NoWtfBackup -NoAutoUpdate -SkipTaskRegister -Quiet
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: initial PS install failed ($LASTEXITCODE)" }
+          Set-Content -LiteralPath (Join-Path $foreverAddOns "ForeverSuite\marker_vA.txt") -Value "from-ps-install" -Encoding UTF8
+
+          $distDir = Join-Path $tmp "dist"
+          python scripts/build_windows_zip.py --out $distDir
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: build_windows_zip.py failed ($LASTEXITCODE)" }
+          $zipPath = Join-Path $distDir "ForeverSuite-Windows-v$ver.zip"
+          python scripts/build_windows_sfx.py --stub tools/win-sfx-stub/target/release/win-sfx-stub.exe --zip $zipPath --out $distDir --version $ver
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: build_windows_sfx.py failed ($LASTEXITCODE)" }
+          $sfxExe = Join-Path $distDir "ForeverSuite-Setup-Windows-v$ver.exe"
+
+          $backupDir = Join-Path $env:USERPROFILE ".foreversuite\backups"
+          & $sfxExe --wow-dir $foreverRoot --backup-dir $backupDir --force --no-pause
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: SFX install failed ($LASTEXITCODE)" }
+          if (Test-Path -LiteralPath (Join-Path $foreverAddOns "ForeverSuite\marker_vA.txt")) { throw "FAIL: SFX did not replace old ForeverSuite" }
+
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -WowDir $foreverRoot -Rollback -NoWtfBackup -NoAutoUpdate -SkipTaskRegister -Quiet
+          if ($LASTEXITCODE -ne 0) { throw "FAIL: PS rollback after SFX install failed ($LASTEXITCODE)" }
+          if (-not (Test-Path -LiteralPath (Join-Path $foreverAddOns "ForeverSuite\marker_vA.txt"))) { throw "FAIL: PS rollback did not restore pre-SFX marker_vA.txt!" }
+
+          # 4. Pending SFX swap_journal blocks PowerShell installer (Fail-Closed)
+          $fakeJournal = Join-Path $backupDir "swap_journal_ci_test.json"
+          @{ target_addons_dir = $foreverAddOns; parking_dir = (Join-Path $foreverAddOns "._fs_parking_1_1"); staging_dir = (Join-Path $foreverAddOns "._fs_staging_1_1") } | ConvertTo-Json | Set-Content -LiteralPath $fakeJournal -Encoding UTF8
+          $jOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\install_windows.ps1 -WowDir $foreverRoot -NoWtfBackup -NoAutoUpdate -SkipTaskRegister -Quiet 2>&1 | Out-String
+          $jExit = $LASTEXITCODE
+          Remove-Item -LiteralPath $fakeJournal -Force -ErrorAction SilentlyContinue
+          if ($jExit -eq 0 -or ($jOut -notmatch "swap_journal_ci_test.json")) { throw "FAIL: install_windows.ps1 did not abort on pending swap_journal! ($jOut)" }
+
+          Write-Host "[OK] Windows PS + SFX interop CI passed"
+          exit 0

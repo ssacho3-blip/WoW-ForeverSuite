@@ -17,11 +17,13 @@ local MAX_RUNS_PER_DAY = 30
 local MAX_STORED_RUNS = 50
 local HOUR_SEC = 3600
 local DAY_SEC = 86400
+local REENTRY_MERGE_WINDOW_SEC = 900
 
 local InstanceLogModel = {
     MAX_RUNS_PER_HOUR = MAX_RUNS_PER_HOUR,
     MAX_RUNS_PER_DAY = MAX_RUNS_PER_DAY,
     MAX_STORED_RUNS = MAX_STORED_RUNS,
+    REENTRY_MERGE_WINDOW_SEC = REENTRY_MERGE_WINDOW_SEC,
 }
 ns.Domain.InstanceLogModel = InstanceLogModel
 
@@ -38,6 +40,7 @@ function InstanceLogModel.BeginRun(ctx)
         instanceName = ctx.instanceName,
         instanceID = (type(ctx.instanceID) == "number" and ctx.instanceID > 0) and math_floor(ctx.instanceID) or 0,
         instanceType = tostring(ctx.instanceType or "party"),
+        difficultyID = (type(ctx.difficultyID) == "number" and ctx.difficultyID >= 0) and math_floor(ctx.difficultyID) or 0,
         character = tostring(ctx.character or ""),
         enteredAt = enteredAt,
         startGold = (type(ctx.gold) == "number" and ctx.gold == ctx.gold and ctx.gold >= 0) and math_floor(ctx.gold) or nil,
@@ -70,13 +73,104 @@ function InstanceLogModel.CompleteRun(activeRun, exitCtx)
         instanceName = activeRun.instanceName,
         instanceID = activeRun.instanceID or 0,
         instanceType = activeRun.instanceType or "party",
+        difficultyID = (type(activeRun.difficultyID) == "number" and activeRun.difficultyID >= 0) and math_floor(activeRun.difficultyID) or 0,
         character = activeRun.character or "",
         enteredAt = activeRun.enteredAt or exitedAt,
         exitedAt = exitedAt,
         durationSec = durationSec,
         goldDelta = goldDelta,
         xpDelta = xpDelta,
+        startGold = activeRun.startGold,
+        startXP = activeRun.startXP,
+        startLevel = activeRun.startLevel,
     }
+end
+
+-- Detects WoW system messages emitted when instances are reset (EN + KR; excludes unrelated resets like talents).
+function InstanceLogModel.IsInstanceResetMessage(msg)
+    if type(msg) ~= "string" or msg == "" then
+        return false
+    end
+    if (string.find(msg, "인스턴스가 초기화되었습니다", 1, true) ~= nil)
+        or (string.find(msg, "모든 인스턴스가 초기화되었습니다", 1, true) ~= nil)
+        or (string.find(msg, "All instances have been reset.", 1, true) ~= nil)
+    then
+        return true
+    end
+    -- WoW INSTANCE_RESET_SUCCESS: "%s has been reset." (singular; reject "Your ... has been reset.")
+    if string.find(msg, " has been reset.", 1, true) ~= nil
+        and string.sub(msg, 1, 5) ~= "Your "
+    then
+        return true
+    end
+    return false
+end
+
+-- Merges a short-window re-entry into the same dungeon (e.g., repair/vendor run) back into the
+-- previous completed run instead of double-counting a lockout slot, unless an instance reset occurred.
+function InstanceLogModel.TryMergeReentry(runs, ctx, mergeWindowSec, lastResetAt)
+    if type(runs) ~= "table" or #runs == 0 or type(ctx) ~= "table" then
+        return nil, runs
+    end
+    local now = ValidTime(ctx.nowSec) and math_floor(ctx.nowSec) or 0
+    local window = (type(mergeWindowSec) == "number" and mergeWindowSec >= 0) and mergeWindowSec or REENTRY_MERGE_WINDOW_SEC
+    local targetID = (type(ctx.instanceID) == "number" and ctx.instanceID > 0) and math_floor(ctx.instanceID) or 0
+    local targetName = type(ctx.instanceName) == "string" and ctx.instanceName or ""
+    local targetType = tostring(ctx.instanceType or "party")
+    local targetDiff = (type(ctx.difficultyID) == "number" and ctx.difficultyID >= 0) and math_floor(ctx.difficultyID) or 0
+    local targetChar = tostring(ctx.character or "")
+    if targetID <= 0 or targetName == "" then
+        return nil, runs
+    end
+
+    local matchIdx = nil
+    for i = #runs, 1, -1 do
+        local r = runs[i]
+        if type(r) == "table" and ValidTime(r.exitedAt) then
+            local gap = now - r.exitedAt
+            if gap > window then
+                break
+            end
+            local resetAfterExit = (type(lastResetAt) == "number" and lastResetAt >= r.exitedAt)
+            local charOk = (r.character or "") == "" or targetChar == "" or r.character == targetChar
+            local diffOk = ((type(r.difficultyID) == "number" and r.difficultyID >= 0) and math_floor(r.difficultyID) or 0) == targetDiff
+            if (not resetAfterExit)
+                and gap >= 0
+                and charOk
+                and diffOk
+                and (r.instanceID or 0) == targetID
+                and r.instanceName == targetName
+                and (r.instanceType or "party") == targetType
+            then
+                matchIdx = i
+                break
+            end
+        end
+    end
+
+    if not matchIdx then
+        return nil, runs
+    end
+
+    local prev = runs[matchIdx]
+    local remaining = {}
+    for i = 1, #runs do
+        if i ~= matchIdx then
+            remaining[#remaining + 1] = runs[i]
+        end
+    end
+    local resumed = {
+        instanceName = prev.instanceName,
+        instanceID = prev.instanceID or targetID,
+        instanceType = prev.instanceType or targetType,
+        difficultyID = (type(prev.difficultyID) == "number" and prev.difficultyID >= 0) and math_floor(prev.difficultyID) or targetDiff,
+        character = (prev.character and prev.character ~= "") and prev.character or targetChar,
+        enteredAt = prev.enteredAt or now,
+        startGold = prev.startGold,
+        startXP = prev.startXP,
+        startLevel = prev.startLevel,
+    }
+    return resumed, remaining
 end
 
 function InstanceLogModel.AppendRunBounded(runs, completed, maxRuns)

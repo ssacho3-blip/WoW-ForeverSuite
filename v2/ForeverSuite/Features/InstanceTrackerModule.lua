@@ -55,9 +55,10 @@ local function ReadStoredState(charKey)
         elseif type(raw.activeRun) == "table" then
             active = raw.activeRun
         end
-        return runs, active, byChar
+        local lastResetAt = type(raw.lastResetAt) == "number" and raw.lastResetAt or 0
+        return runs, active, byChar, lastResetAt
     end
-    return {}, nil, nil
+    return {}, nil, nil, 0
 end
 
 local function ReadStoredRuns()
@@ -65,7 +66,7 @@ local function ReadStoredRuns()
     return runs
 end
 
-local function WriteStoredState(runs, activeRun, charKey, prevByChar)
+local function WriteStoredState(runs, activeRun, charKey, prevByChar, lastResetAt)
     if not (ns.Api.ProfileStore and ns.Api.ProfileStore:CanWrite()) then
         return false
     end
@@ -83,6 +84,7 @@ local function WriteStoredState(runs, activeRun, charKey, prevByChar)
         runs = runs,
         activeRun = activeRun,
         activeRunsByChar = byChar,
+        lastResetAt = type(lastResetAt) == "number" and lastResetAt or 0,
     })
     return true
 end
@@ -90,23 +92,47 @@ end
 -- P2-7: Tri-state instance query ("INSIDE" | "OUTSIDE" | "UNKNOWN") so transient API errors/Secrets NEVER fabricate an exit!
 local function GetCurrentInstanceSafe()
     if type(_G.GetInstanceInfo) ~= "function" then
-        return "UNKNOWN", nil, "unknown", 0
+        return "UNKNOWN", nil, "unknown", 0, 0
     end
-    local ok, name, instType, _, _, _, _, _, instID = pcall(_G.GetInstanceInfo)
-    if not ok or ns.Api.SafeAPI.IsSecret(name) or ns.Api.SafeAPI.IsSecret(instType) or ns.Api.SafeAPI.IsSecret(instID) then
-        return "UNKNOWN", nil, "unknown", 0
+    local ok, name, instType, difficultyID, _, _, _, _, instID = pcall(_G.GetInstanceInfo)
+    if not ok
+        or ns.Api.SafeAPI.IsSecret(name)
+        or ns.Api.SafeAPI.IsSecret(instType)
+        or ns.Api.SafeAPI.IsSecret(difficultyID)
+        or ns.Api.SafeAPI.IsSecret(instID)
+    then
+        return "UNKNOWN", nil, "unknown", 0, 0
     end
     local tStr = (type(instType) == "string" and instType ~= "") and instType or "none"
     local idNum = (type(instID) == "number") and instID or 0
+    local diffNum = (type(difficultyID) == "number" and difficultyID >= 0) and difficultyID or 0
     local cleanName = (type(name) == "string" and name ~= "") and name or nil
     if (tStr == "party" or tStr == "raid") and cleanName ~= nil then
-        return "INSIDE", cleanName, tStr, idNum
+        return "INSIDE", cleanName, tStr, idNum, diffNum
     end
-    return "OUTSIDE", cleanName, tStr, idNum
+    return "OUTSIDE", cleanName, tStr, idNum, diffNum
+end
+
+function InstanceTrackerModule:OnSystemMessage(msg)
+    if ns.Api and ns.Api.SafeAPI and ns.Api.SafeAPI.IsSecret(msg) then
+        return false
+    end
+    if not ns.Domain.InstanceLogModel.IsInstanceResetMessage(msg) then
+        return false
+    end
+    local nowSec = GetWallNow()
+    if type(nowSec) ~= "number" or nowSec <= 0 then
+        return false
+    end
+    self.lastResetAt = nowSec
+    local charKey = GetCharRunKey()
+    local runs, savedActive, prevByChar = ReadStoredState(charKey)
+    WriteStoredState(runs, self.activeRun or savedActive, charKey, prevByChar, nowSec)
+    return true
 end
 
 function InstanceTrackerModule:OnZoneChanged()
-    local instState, instName, instType, instID = GetCurrentInstanceSafe()
+    local instState, instName, instType, instID, instDiffID = GetCurrentInstanceSafe()
     if instState == "UNKNOWN" then
         -- Fail-Closed: preserve existing activeRun during transient API failure or Secret return
         return self:GetLockoutStatus()
@@ -120,12 +146,24 @@ function InstanceTrackerModule:OnZoneChanged()
     local curChar = (ns.Api.GameAdapters and type(ns.Api.GameAdapters.GetPlayerName) == "function"
         and ns.Api.GameAdapters.GetPlayerName()) or ""
     local charKey = GetCharRunKey()
-    local runs, savedActive, prevByChar = ReadStoredState(charKey)
+    local canonicalChar = (charKey ~= "") and charKey or curChar
+    local runs, savedActive, prevByChar, storedResetAt = ReadStoredState(charKey)
+    local effectiveResetAt = math.max(self.lastResetAt or 0, storedResetAt or 0)
     if (not self.activeRun) and savedActive then
         local age = (type(savedActive.enteredAt) == "number") and (nowSec - savedActive.enteredAt) or -1
         local savedChar = savedActive.character or ""
-        local matchesChar = (savedChar == "" or savedChar == curChar or savedChar == charKey)
-        if age >= 0 and age <= 7200 and matchesChar then
+        local matchesCharBounded = (savedChar == "" or savedChar == curChar or savedChar == charKey)
+        local matchesCanonicalChar = (charKey ~= "" and charKey ~= curChar and savedChar == charKey)
+        local resetAfterEntry = (effectiveResetAt > 0 and type(savedActive.enteredAt) == "number" and effectiveResetAt >= savedActive.enteredAt)
+        local insideSameInstance = isDungeonOrRaid
+            and matchesCanonicalChar
+            and instID > 0
+            and savedActive.instanceID == instID
+            and savedActive.instanceName == instName
+            and (savedActive.instanceType or "party") == instType
+            and (savedActive.difficultyID or 0) == instDiffID
+            and (not resetAfterEntry)
+        if age >= 0 and (insideSameInstance or (matchesCharBounded and age <= 7200 and not resetAfterEntry)) then
             self.activeRun = savedActive
         end
     end
@@ -144,7 +182,11 @@ function InstanceTrackerModule:OnZoneChanged()
     end
 
     local stateDirty = false
-    if self.activeRun and ((not isDungeonOrRaid) or (self.activeRun.instanceID ~= instID or self.activeRun.instanceName ~= instName)) then
+    if self.activeRun and ((not isDungeonOrRaid)
+        or (self.activeRun.instanceID ~= instID
+            or self.activeRun.instanceName ~= instName
+            or (self.activeRun.difficultyID or 0) ~= instDiffID))
+    then
         local completed = ns.Domain.InstanceLogModel.CompleteRun(self.activeRun, {
             nowSec = nowSec,
             gold = curGold,
@@ -164,25 +206,39 @@ function InstanceTrackerModule:OnZoneChanged()
     end
 
     if isDungeonOrRaid and not self.activeRun then
-        self.activeRun = ns.Domain.InstanceLogModel.BeginRun({
+        local entryCtx = {
             instanceName = instName,
             instanceID = instID,
             instanceType = instType,
-            character = curChar,
+            difficultyID = instDiffID,
+            character = canonicalChar,
             nowSec = nowSec,
             gold = curGold,
             xp = curXP,
             level = curLv,
-        })
-        stateDirty = true
-        local liveSt = self:GetLockoutStatus()
-        if liveSt and (liveSt.count1h >= 4 or liveSt.count24h >= 25) and ns.Api.SafeAPI and type(ns.Api.SafeAPI.Print) == "function" then
-            ns.Api.SafeAPI.Print("[인던 입장 경고] " .. ns.Domain.InstanceLogModel.FormatLockoutBadge(liveSt))
+        }
+        local mergedRun, remainingRuns = ns.Domain.InstanceLogModel.TryMergeReentry(
+            runs,
+            entryCtx,
+            ns.Domain.InstanceLogModel.REENTRY_MERGE_WINDOW_SEC,
+            effectiveResetAt
+        )
+        if mergedRun then
+            runs = remainingRuns
+            self.activeRun = mergedRun
+            stateDirty = true
+        else
+            self.activeRun = ns.Domain.InstanceLogModel.BeginRun(entryCtx)
+            stateDirty = true
+            local liveSt = self:GetLockoutStatus()
+            if liveSt and (liveSt.count1h >= 4 or liveSt.count24h >= 25) and ns.Api.SafeAPI and type(ns.Api.SafeAPI.Print) == "function" then
+                ns.Api.SafeAPI.Print("[인던 입장 경고] " .. ns.Domain.InstanceLogModel.FormatLockoutBadge(liveSt))
+            end
         end
     end
 
     if stateDirty then
-        WriteStoredState(runs, self.activeRun, charKey, prevByChar)
+        WriteStoredState(runs, self.activeRun, charKey, prevByChar, effectiveResetAt)
     end
     return self:GetLockoutStatus()
 end

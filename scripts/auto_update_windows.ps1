@@ -16,6 +16,7 @@ param(
     [switch]$UnregisterTask,
     [switch]$ForceWhileRunning,
     [switch]$ForceUpdate,
+    [switch]$Scheduled,
     [switch]$Quiet,
     [switch]$PauseOnExit
 )
@@ -74,7 +75,7 @@ function Ensure-HiddenVbs([string]$ScriptPath) {
         'Option Explicit',
         'Dim sh, cmd',
         'Set sh = CreateObject("WScript.Shell")',
-        ("cmd = """"""" + $safeExe + """"" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File """"" + $safePs + """"" -Quiet"""),
+        ("cmd = """"""" + $safeExe + """"" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File """"" + $safePs + """"" -Quiet -Scheduled"""),
         'sh.Run cmd, 0, False'
     ) -join "`r`n"
     $tmpVbs = "$vbsPath.tmp"
@@ -363,6 +364,11 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $localVer = Get-LocalInstalledVersion -TargetAddOnsDir $AddOnsDir
     Write-Log "INFO" "업데이트 확인 시작 (현재: $(if ($localVer) { "v$localVer" } else { "미설치" }) · 저장소: $Repo)"
+
+    # Respect user uninstall on scheduled/background runs: never silently reinstall when ForeverSuite.toc is absent
+    if (($null -eq $localVer) -and (-not $ForceUpdate) -and ($Scheduled -or $Quiet)) {
+        Finish-Exit -Code 0 -Summary "로컬 ForeverSuite가 설치되어 있지 않아 예약 자동 업데이트를 건너뜁니다 (신규 설치는 Install_ForeverSuite_Windows.bat 또는 Setup.exe를 실행하세요)." -IsError $false
+    }
 
     $apiUrl = "https://api.github.com/repos/$Repo/releases/latest"
     Assert-TrustedGitHubUrl -Url $apiUrl -ExpectedRepo $PinnedRepo

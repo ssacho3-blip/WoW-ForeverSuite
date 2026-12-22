@@ -8,6 +8,24 @@ ns.Features.Boot = ns.Features.Boot or {}
 local type = type
 local pcall = pcall
 
+local function ReportStepError(err)
+    local getter = _G.geterrorhandler
+    if type(getter) == "function" then
+        local okGet, handler = pcall(getter)
+        if okGet and type(handler) == "function" then
+            pcall(handler, err)
+        end
+    end
+end
+
+local function SafeStep(fn, ...)
+    if type(fn) ~= "function" then return end
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        ReportStepError(err)
+    end
+end
+
 local function RefreshHomeIfVisible()
     if ns.UI and ns.UI.CommandHub and ns.UI.CommandHub.activePageId == "home"
         and ns.UI.CommandHub.window and type(ns.UI.CommandHub.window.IsShown) == "function"
@@ -61,51 +79,35 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
 
     ns.Api.EventBus:OnEvent("v2:enterWorld", "PLAYER_ENTERING_WORLD", function()
-        if ns.Api.Compat121 and type(ns.Api.Compat121.Reset) == "function" then
-            ns.Api.Compat121:Reset()
+        if ns.Api.Compat121 then SafeStep(ns.Api.Compat121.Reset, ns.Api.Compat121) end
+        if ns.Api.GameAdapters then SafeStep(ns.Api.GameAdapters.ResetHealPredictionCapability) end
+        if ns.Features.TooltipEnhanceModule then SafeStep(ns.Features.TooltipEnhanceModule.InvalidateEquippedGearCache, ns.Features.TooltipEnhanceModule) end
+        SafeStep(function()
+            ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
+        end)
+        if ns.Features.EncounterTimerHud then SafeStep(ns.Features.EncounterTimerHud.OnZoneOrInstanceChanged, ns.Features.EncounterTimerHud) end
+        if ns.Features.RaidFrameSuite then SafeStep(ns.Features.RaidFrameSuite.OnEnterWorld, ns.Features.RaidFrameSuite) end
+        if ns.Features.PartyStatusHud then SafeStep(ns.Features.PartyStatusHud.Refresh, ns.Features.PartyStatusHud) end
+        if ns.Features.PartyGridHud then SafeStep(ns.Features.PartyGridHud.SyncLayout, ns.Features.PartyGridHud) end
+        if ns.Features.QuickDockHud then SafeStep(ns.Features.QuickDockHud.SyncPartyAvoidance, ns.Features.QuickDockHud) end
+        if ns.Features.DungeonBrowserPage then SafeStep(ns.Features.DungeonBrowserPage.OnInstanceChanged, ns.Features.DungeonBrowserPage) end
+        if ns.Features.InstanceTrackerModule then SafeStep(ns.Features.InstanceTrackerModule.OnZoneChanged, ns.Features.InstanceTrackerModule) end
+        if ns.Features.ConsumablesBarHud then SafeStep(ns.Features.ConsumablesBarHud.Refresh, ns.Features.ConsumablesBarHud) end
+        if ns.Features.ThreatMeterHud then SafeStep(ns.Features.ThreatMeterHud.Refresh, ns.Features.ThreatMeterHud) end
+        if ns.Features.QoLModule then SafeStep(ns.Features.QoLModule.SyncSessionXP, ns.Features.QoLModule) end
+        if ns.Features.AutoGreetingModule then SafeStep(ns.Features.AutoGreetingModule.OnEnterWorld, ns.Features.AutoGreetingModule) end
+        if ns.Features.CharacterAssistModule then SafeStep(ns.Features.CharacterAssistModule.CheckTalents, ns.Features.CharacterAssistModule, false) end
+        if ns.Features.UtilitiesPage then SafeStep(ns.Features.UtilitiesPage.RecordCurrentCharacter, ns.Features.UtilitiesPage) end
+        if ns.Features.ProfessionPage then SafeStep(ns.Features.ProfessionPage.SyncAltCooldowns, ns.Features.ProfessionPage, true) end
+        if ns.Features.TrackingSwitcher then
+            SafeStep(ns.Features.TrackingSwitcher.CheckMissingTrackingAlert, ns.Features.TrackingSwitcher, false)
+            SafeStep(ns.Features.TrackingSwitcher.SyncAutoCycle, ns.Features.TrackingSwitcher)
         end
-        if ns.Api.GameAdapters and type(ns.Api.GameAdapters.ResetHealPredictionCapability) == "function" then
-            ns.Api.GameAdapters.ResetHealPredictionCapability()
-        end
-        if ns.Features.TooltipEnhanceModule and type(ns.Features.TooltipEnhanceModule.InvalidateEquippedGearCache) == "function" then
-            ns.Features.TooltipEnhanceModule:InvalidateEquippedGearCache()
-        end
-        ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
-        ns.Features.EncounterTimerHud:OnZoneOrInstanceChanged()
-        if ns.Features.RaidFrameSuite then
-            ns.Features.RaidFrameSuite:OnEnterWorld()
-        end
-        if ns.Features.PartyStatusHud then
-            ns.Features.PartyStatusHud:Refresh()
-        end
-        if ns.Features.PartyGridHud then
-            ns.Features.PartyGridHud:SyncLayout()
-        end
-        if ns.Features.QuickDockHud and type(ns.Features.QuickDockHud.SyncPartyAvoidance) == "function" then
-            ns.Features.QuickDockHud:SyncPartyAvoidance()
-        end
-        ns.Features.DungeonBrowserPage:OnInstanceChanged()
-        if ns.Features.InstanceTrackerModule and type(ns.Features.InstanceTrackerModule.OnZoneChanged) == "function" then
-            ns.Features.InstanceTrackerModule:OnZoneChanged()
-        end
-        if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
-            ns.Features.ConsumablesBarHud:Refresh()
-        end
-        ns.Features.ThreatMeterHud:Refresh()
-        ns.Features.QoLModule:SyncSessionXP()
-        ns.Features.AutoGreetingModule:OnEnterWorld()
-        ns.Features.CharacterAssistModule:CheckTalents(false)
-        ns.Features.UtilitiesPage:RecordCurrentCharacter()
-        ns.Features.ProfessionPage:SyncAltCooldowns(true)
-        ns.Features.TrackingSwitcher:CheckMissingTrackingAlert(false)
-        ns.Features.TrackingSwitcher:SyncAutoCycle()
-        ns.Features.NavigationHud:SyncSuperTrackedQuest(false)
-        if ns.Features.QuestExtraModule and type(ns.Features.QuestExtraModule.CheckQuestStarterDrops) == "function" then
-            ns.Features.QuestExtraModule:CheckQuestStarterDrops()
-        end
-        SetDialogueFlag(false)
-        SyncDirectorState(nil, true)
-        RefreshHomeIfVisible()
+        if ns.Features.NavigationHud then SafeStep(ns.Features.NavigationHud.SyncSuperTrackedQuest, ns.Features.NavigationHud, false) end
+        if ns.Features.QuestExtraModule then SafeStep(ns.Features.QuestExtraModule.CheckQuestStarterDrops, ns.Features.QuestExtraModule) end
+        SafeStep(SetDialogueFlag, false)
+        SafeStep(SyncDirectorState, nil, true)
+        SafeStep(RefreshHomeIfVisible)
     end)
     ns.Api.EventBus:OnEvent("v2:questWatchChanged", "QUEST_WATCH_LIST_CHANGED", function()
         ApplyTrackerModeSafely(ns.Api.ProfileStore:Get("quest", "defaultTrackerMode") or "hide")
@@ -217,33 +219,29 @@ function ns.Features.Boot.WireEvents(ctx)
         end
     end)
     ns.Api.EventBus:OnEvent("v6:logoutCleanup", "PLAYER_LOGOUT", function()
-        if ns.Features.ProfessionPage and type(ns.Features.ProfessionPage.SyncAltCooldowns) == "function" then
-            pcall(ns.Features.ProfessionPage.SyncAltCooldowns, ns.Features.ProfessionPage, false, true)
+        if ns.Features.ProfessionPage then
+            SafeStep(ns.Features.ProfessionPage.SyncAltCooldowns, ns.Features.ProfessionPage, false, true)
         end
         if ns.Secure and ns.Secure.FishingCastButton then
-            if type(ns.Secure.FishingCastButton.DisarmNow) == "function" then
-                pcall(ns.Secure.FishingCastButton.DisarmNow, ns.Secure.FishingCastButton)
-            end
-            if type(ns.Secure.FishingCastButton.SetInteractKeyOverride) == "function" then
-                pcall(ns.Secure.FishingCastButton.SetInteractKeyOverride, ns.Secure.FishingCastButton, false)
-            end
+            SafeStep(ns.Secure.FishingCastButton.DisarmNow, ns.Secure.FishingCastButton)
+            SafeStep(ns.Secure.FishingCastButton.SetInteractKeyOverride, ns.Secure.FishingCastButton, false)
         end
         if ns.Features.FishingCardHud then
             if ns.Features.FishingCardHud.soundBoost then
-                ns.Features.FishingCardHud:ToggleSoundBoost(false)
+                SafeStep(ns.Features.FishingCardHud.ToggleSoundBoost, ns.Features.FishingCardHud, false)
             end
             if ns.Features.FishingCardHud.oneKeyInteract then
-                ns.Features.FishingCardHud:ToggleOneKeyInteract(false)
+                SafeStep(ns.Features.FishingCardHud.ToggleOneKeyInteract, ns.Features.FishingCardHud, false)
             end
             if ns.Features.FishingCardHud.clickMoveGuarded then
-                ns.Features.FishingCardHud:SyncClickMoveGuard(false)
+                SafeStep(ns.Features.FishingCardHud.SyncClickMoveGuard, ns.Features.FishingCardHud, false)
             end
         end
-        if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.RestoreFarmHudOverlay) == "function" then
-            pcall(ns.Features.FishingPoolRadar.RestoreFarmHudOverlay, ns.Features.FishingPoolRadar, true)
+        if ns.Features.FishingPoolRadar then
+            SafeStep(ns.Features.FishingPoolRadar.RestoreFarmHudOverlay, ns.Features.FishingPoolRadar, true)
         end
-        if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.SaveArchive) == "function" then
-            pcall(ns.Features.ChatToolsModule.SaveArchive, ns.Features.ChatToolsModule)
+        if ns.Features.ChatToolsModule then
+            SafeStep(ns.Features.ChatToolsModule.SaveArchive, ns.Features.ChatToolsModule)
         end
     end)
     ns.Api.EventBus:OnEvent("v4:bankOpen", "BANKFRAME_OPENED", function()
@@ -428,8 +426,11 @@ function ns.Features.Boot.WireEvents(ctx)
     end)
     ns.Api.EventBus:OnEvent("v610:sysReset", "CHAT_MSG_SYSTEM", function(_, msg)
         if ns.Api.SafeAPI.IsSecret(msg) then return end
-        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnSystemMessage) == "function" then
-            ns.Features.DungeonBrowserPage:OnSystemMessage(msg)
+        if ns.Features.DungeonBrowserPage then
+            SafeStep(ns.Features.DungeonBrowserPage.OnSystemMessage, ns.Features.DungeonBrowserPage, msg)
+        end
+        if ns.Features.InstanceTrackerModule then
+            SafeStep(ns.Features.InstanceTrackerModule.OnSystemMessage, ns.Features.InstanceTrackerModule, msg)
         end
     end)
     ns.Api.EventBus:OnEvent("v610:mouseoverDead", "UPDATE_MOUSEOVER_UNIT", function()
@@ -853,81 +854,55 @@ function ns.Features.Boot.WireEvents(ctx)
         end
     end)
     ns.Api.EventBus:OnEvent("v2:combatStart", "PLAYER_REGEN_DISABLED", function()
-        if ns.UI and ns.UI.Widgets and type(ns.UI.Widgets.ClearAllEditBoxFocus) == "function" then
-            ns.UI.Widgets.ClearAllEditBoxFocus()
-        end
-        if ns.Features.CommandPalette and type(ns.Features.CommandPalette.Hide) == "function" then
-            ns.Features.CommandPalette:Hide()
-        end
-        if ns.UI and ns.UI.CommandHub and type(ns.UI.CommandHub.CloseSearchPalette) == "function" then
-            ns.UI.CommandHub:CloseSearchPalette()
-        end
-        if _G.ForeverSuiteV3CopyPasteModal and type(_G.ForeverSuiteV3CopyPasteModal.Hide) == "function" then
-            pcall(_G.ForeverSuiteV3CopyPasteModal.Hide, _G.ForeverSuiteV3CopyPasteModal)
-        end
+        if ns.UI and ns.UI.Widgets then SafeStep(ns.UI.Widgets.ClearAllEditBoxFocus) end
+        if ns.Features.CommandPalette then SafeStep(ns.Features.CommandPalette.Hide, ns.Features.CommandPalette) end
+        if ns.UI and ns.UI.CommandHub then SafeStep(ns.UI.CommandHub.CloseSearchPalette, ns.UI.CommandHub) end
+        if _G.ForeverSuiteV3CopyPasteModal then SafeStep(_G.ForeverSuiteV3CopyPasteModal.Hide, _G.ForeverSuiteV3CopyPasteModal) end
         if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnCombatChanged) == "function" then
-            ns.Features.DungeonBrowserPage:OnCombatChanged(true)
-        elseif ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.quickLootPopup
-            and type(ns.Features.DungeonBrowserPage.quickLootPopup.Hide) == "function"
-        then
-            ns.Features.DungeonBrowserPage.quickLootPopup:Hide()
+            SafeStep(ns.Features.DungeonBrowserPage.OnCombatChanged, ns.Features.DungeonBrowserPage, true)
+        elseif ns.Features.DungeonBrowserPage and ns.Features.DungeonBrowserPage.quickLootPopup then
+            SafeStep(ns.Features.DungeonBrowserPage.quickLootPopup.Hide, ns.Features.DungeonBrowserPage.quickLootPopup)
         end
-        if ns.Features.QuestTrackerView and ns.Features.QuestTrackerView.detailCard
-            and type(ns.Features.QuestTrackerView.detailCard.Hide) == "function"
-        then
-            ns.Features.QuestTrackerView.detailCard:Hide()
+        if ns.Features.QuestTrackerView and ns.Features.QuestTrackerView.detailCard then
+            SafeStep(ns.Features.QuestTrackerView.detailCard.Hide, ns.Features.QuestTrackerView.detailCard)
         end
-        if ns.Features.SetupWizard and ns.Features.SetupWizard.frame
-            and type(ns.Features.SetupWizard.frame.Hide) == "function"
-        then
-            ns.Features.SetupWizard.frame:Hide()
+        if ns.Features.SetupWizard and ns.Features.SetupWizard.frame then
+            SafeStep(ns.Features.SetupWizard.frame.Hide, ns.Features.SetupWizard.frame)
         end
-        if ns.UI and ns.UI.Motion and type(ns.UI.Motion.SnapAllForCombat) == "function" then
-            ns.UI.Motion.SnapAllForCombat()
-        end
-        if ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
-            ns.UI.HudLayout:SetUnlocked(false)
-        end
+        if ns.UI and ns.UI.Motion then SafeStep(ns.UI.Motion.SnapAllForCombat) end
+        SafeStep(function()
+            if ns.UI and ns.UI.HudLayout and ns.UI.HudLayout:IsUnlocked() then
+                ns.UI.HudLayout:SetUnlocked(false)
+            end
+        end)
         if ns.Secure and ns.Secure.FishingCastButton then
-            ns.Secure.FishingCastButton:OnCombatEntered()
+            SafeStep(ns.Secure.FishingCastButton.OnCombatEntered, ns.Secure.FishingCastButton)
         end
-        if ns.Features.FishingCardHud and type(ns.Features.FishingCardHud.OnCombatEntered) == "function" then
-            ns.Features.FishingCardHud:OnCombatEntered()
+        if ns.Features.FishingCardHud then
+            SafeStep(ns.Features.FishingCardHud.OnCombatEntered, ns.Features.FishingCardHud)
         end
-        if ns.Features.FishingPoolRadar and type(ns.Features.FishingPoolRadar.RestoreFarmHudOverlay) == "function" then
-            ns.Features.FishingPoolRadar:RestoreFarmHudOverlay(false)
+        if ns.Features.FishingPoolRadar then
+            SafeStep(ns.Features.FishingPoolRadar.RestoreFarmHudOverlay, ns.Features.FishingPoolRadar, false)
         end
-        ns.Features.QuestTrackerView:UpdateCombatVisuals(true)
-        ns.Features.CombatAssistHud:Refresh(true)
-        ns.Features.CombatHudPack:RefreshRange(true)
-        ns.Features.CombatHudPack:RefreshShortBuffs()
-        if ns.Features.ProcCooldownHud then
-            ns.Features.ProcCooldownHud:RefreshCooldowns()
+        if ns.Features.QuestTrackerView then SafeStep(ns.Features.QuestTrackerView.UpdateCombatVisuals, ns.Features.QuestTrackerView, true) end
+        if ns.Features.CombatAssistHud then SafeStep(ns.Features.CombatAssistHud.Refresh, ns.Features.CombatAssistHud, true) end
+        if ns.Features.CombatHudPack then
+            SafeStep(ns.Features.CombatHudPack.RefreshRange, ns.Features.CombatHudPack, true)
+            SafeStep(ns.Features.CombatHudPack.RefreshShortBuffs, ns.Features.CombatHudPack)
         end
-        ns.Features.ThreatMeterHud:OnCombatStart()
-        ns.Features.CursorTrailHud:ApplyVisibility(true)
-        ns.Features.EncounterTimerHud:OnCombatStart()
-        ns.Features.QuestExtraModule:SyncProximityTicker(true)
-        ns.Features.TrackingSwitcher:StopAutoCycle()
-        if ns.Features.SpellRankAuditModule and type(ns.Features.SpellRankAuditModule.OnCombatStart) == "function" then
-            ns.Features.SpellRankAuditModule:OnCombatStart()
-        end
-        if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.OnCombatEnter) == "function" then
-            ns.Features.ChatToolsModule:OnCombatEnter()
-        end
-        if ns.Features.RaidFrameSuite then
-            ns.Features.RaidFrameSuite:OnCombatStart()
-        end
-        if ns.Features.PartyStatusHud then
-            ns.Features.PartyStatusHud:OnCombatStart()
-        end
-        if ns.Features.PartyGridHud then
-            ns.Features.PartyGridHud:OnCombatStart()
-        end
-        if ns.Features.RaidPrepHud and type(ns.Features.RaidPrepHud.Hide) == "function" then
-            ns.Features.RaidPrepHud:Hide()
-        end
-        SyncDirectorState(true, true)
+        if ns.Features.ProcCooldownHud then SafeStep(ns.Features.ProcCooldownHud.RefreshCooldowns, ns.Features.ProcCooldownHud) end
+        if ns.Features.ThreatMeterHud then SafeStep(ns.Features.ThreatMeterHud.OnCombatStart, ns.Features.ThreatMeterHud) end
+        if ns.Features.CursorTrailHud then SafeStep(ns.Features.CursorTrailHud.ApplyVisibility, ns.Features.CursorTrailHud, true) end
+        if ns.Features.EncounterTimerHud then SafeStep(ns.Features.EncounterTimerHud.OnCombatStart, ns.Features.EncounterTimerHud) end
+        if ns.Features.QuestExtraModule then SafeStep(ns.Features.QuestExtraModule.SyncProximityTicker, ns.Features.QuestExtraModule, true) end
+        if ns.Features.TrackingSwitcher then SafeStep(ns.Features.TrackingSwitcher.StopAutoCycle, ns.Features.TrackingSwitcher) end
+        if ns.Features.SpellRankAuditModule then SafeStep(ns.Features.SpellRankAuditModule.OnCombatStart, ns.Features.SpellRankAuditModule) end
+        if ns.Features.ChatToolsModule then SafeStep(ns.Features.ChatToolsModule.OnCombatEnter, ns.Features.ChatToolsModule) end
+        if ns.Features.RaidFrameSuite then SafeStep(ns.Features.RaidFrameSuite.OnCombatStart, ns.Features.RaidFrameSuite) end
+        if ns.Features.PartyStatusHud then SafeStep(ns.Features.PartyStatusHud.OnCombatStart, ns.Features.PartyStatusHud) end
+        if ns.Features.PartyGridHud then SafeStep(ns.Features.PartyGridHud.OnCombatStart, ns.Features.PartyGridHud) end
+        if ns.Features.RaidPrepHud then SafeStep(ns.Features.RaidPrepHud.Hide, ns.Features.RaidPrepHud) end
+        SafeStep(SyncDirectorState, true, true)
     end)
     ns.Api.EventBus:OnEvent("v67:actionBarSlotChanged", "ACTIONBAR_SLOT_CHANGED", function(_, slot)
         if ns.Features.SpellRankAuditModule and type(ns.Features.SpellRankAuditModule.OnActionBarSlotChanged) == "function" then
@@ -935,63 +910,43 @@ function ns.Features.Boot.WireEvents(ctx)
         end
     end)
     ns.Api.EventBus:OnEvent("v2:combatEnd", "PLAYER_REGEN_ENABLED", function()
-        ns.Secure.CombatQueue:Flush()
-        ns.Api.NavPort.FlushIfSafe()
-        ns.Features.NavigationHud:SyncSuperTrackedQuest(false)
-        if ns.Features.FishingCardHud and type(ns.Features.FishingCardHud.ReconcileSpokenAudio) == "function" then
-            ns.Features.FishingCardHud:ReconcileSpokenAudio()
-        end
-        if ns.Features.WorldMapOverlay and type(ns.Features.WorldMapOverlay.InvalidatePinCache) == "function" then
-            ns.Features.WorldMapOverlay:InvalidatePinCache()
-        end
+        if ns.Secure and ns.Secure.CombatQueue then SafeStep(ns.Secure.CombatQueue.Flush, ns.Secure.CombatQueue) end
+        if ns.Api and ns.Api.NavPort then SafeStep(ns.Api.NavPort.FlushIfSafe) end
+        if ns.Features.NavigationHud then SafeStep(ns.Features.NavigationHud.SyncSuperTrackedQuest, ns.Features.NavigationHud, false) end
+        if ns.Features.FishingCardHud then SafeStep(ns.Features.FishingCardHud.ReconcileSpokenAudio, ns.Features.FishingCardHud) end
+        if ns.Features.WorldMapOverlay then SafeStep(ns.Features.WorldMapOverlay.InvalidatePinCache, ns.Features.WorldMapOverlay) end
         if ns.Features.FontsPage and (ns.Features.FontsPage.pendingApply or (not ns.Features.FontsPage.lastAppliedPreset)) then
-            ns.Features.FontsPage:ApplySavedFonts()
+            SafeStep(ns.Features.FontsPage.ApplySavedFonts, ns.Features.FontsPage)
         end
-        ns.Features.QuestTrackerView:UpdateCombatVisuals(false)
-        ns.Features.QuestTrackerView:ReRenderLast()
-        ns.Features.CombatAssistHud:Refresh(false)
-        ns.Features.CombatHudPack:RefreshRange(false)
-        ns.Features.CombatHudPack:RefreshShortBuffs()
-        if ns.Features.ProcCooldownHud then
-            ns.Features.ProcCooldownHud:RefreshCooldowns()
+        if ns.Features.QuestTrackerView then
+            SafeStep(ns.Features.QuestTrackerView.UpdateCombatVisuals, ns.Features.QuestTrackerView, false)
+            SafeStep(ns.Features.QuestTrackerView.ReRenderLast, ns.Features.QuestTrackerView)
         end
-        ns.Features.ThreatMeterHud:OnCombatEnd()
-        ns.Features.CursorTrailHud:ApplyVisibility(false)
-        ns.Features.EncounterTimerHud:OnCombatEnd()
-        ns.Features.QoLModule:ApplyCameraZoomIfEnabled()
-        ns.Features.QuestExtraModule:SyncProximityTicker(false)
-        ns.Features.TrackingSwitcher:SyncAutoCycle()
+        if ns.Features.CombatAssistHud then SafeStep(ns.Features.CombatAssistHud.Refresh, ns.Features.CombatAssistHud, false) end
+        if ns.Features.CombatHudPack then
+            SafeStep(ns.Features.CombatHudPack.RefreshRange, ns.Features.CombatHudPack, false)
+            SafeStep(ns.Features.CombatHudPack.RefreshShortBuffs, ns.Features.CombatHudPack)
+        end
+        if ns.Features.ProcCooldownHud then SafeStep(ns.Features.ProcCooldownHud.RefreshCooldowns, ns.Features.ProcCooldownHud) end
+        if ns.Features.ThreatMeterHud then SafeStep(ns.Features.ThreatMeterHud.OnCombatEnd, ns.Features.ThreatMeterHud) end
+        if ns.Features.CursorTrailHud then SafeStep(ns.Features.CursorTrailHud.ApplyVisibility, ns.Features.CursorTrailHud, false) end
+        if ns.Features.EncounterTimerHud then SafeStep(ns.Features.EncounterTimerHud.OnCombatEnd, ns.Features.EncounterTimerHud) end
+        if ns.Features.QoLModule then SafeStep(ns.Features.QoLModule.ApplyCameraZoomIfEnabled, ns.Features.QoLModule) end
+        if ns.Features.QuestExtraModule then SafeStep(ns.Features.QuestExtraModule.SyncProximityTicker, ns.Features.QuestExtraModule, false) end
+        if ns.Features.TrackingSwitcher then SafeStep(ns.Features.TrackingSwitcher.SyncAutoCycle, ns.Features.TrackingSwitcher) end
         if ns.Features.FishingCardHud and ns.Features.FishingCardHud.visible then
-            ns.Features.FishingCardHud:Refresh()
+            SafeStep(ns.Features.FishingCardHud.Refresh, ns.Features.FishingCardHud)
         end
-        if ns.Features.ChatToolsModule and type(ns.Features.ChatToolsModule.OnCombatLeave) == "function" then
-            ns.Features.ChatToolsModule:OnCombatLeave()
-        end
-        if ns.Features.RaidFrameSuite then
-            ns.Features.RaidFrameSuite:OnCombatEnd()
-        end
-        if ns.Features.PartyStatusHud then
-            ns.Features.PartyStatusHud:OnCombatEnd()
-        end
-        if ns.Features.PartyGridHud then
-            pcall(ns.Features.PartyGridHud.OnCombatEnd, ns.Features.PartyGridHud)
-        end
-        if ns.Features.QuickDockHud and type(ns.Features.QuickDockHud.SyncPartyAvoidance) == "function" then
-            pcall(ns.Features.QuickDockHud.SyncPartyAvoidance, ns.Features.QuickDockHud)
-        end
-        if ns.Features.QuestAnnounceModule and type(ns.Features.QuestAnnounceModule.OnCombatEnd) == "function" then
-            ns.Features.QuestAnnounceModule:OnCombatEnd()
-        end
-        if ns.Features.DungeonBrowserPage and type(ns.Features.DungeonBrowserPage.OnCombatChanged) == "function" then
-            ns.Features.DungeonBrowserPage:OnCombatChanged(false)
-        end
-        if ns.Features.ConsumablesBarHud and type(ns.Features.ConsumablesBarHud.Refresh) == "function" then
-            ns.Features.ConsumablesBarHud:Refresh()
-        end
-        if ns.Features.SpellRankAuditModule and type(ns.Features.SpellRankAuditModule.FlushPendingLevelUp) == "function" then
-            ns.Features.SpellRankAuditModule:FlushPendingLevelUp()
-        end
-        SyncDirectorState(false, false)
+        if ns.Features.ChatToolsModule then SafeStep(ns.Features.ChatToolsModule.OnCombatLeave, ns.Features.ChatToolsModule) end
+        if ns.Features.RaidFrameSuite then SafeStep(ns.Features.RaidFrameSuite.OnCombatEnd, ns.Features.RaidFrameSuite) end
+        if ns.Features.PartyStatusHud then SafeStep(ns.Features.PartyStatusHud.OnCombatEnd, ns.Features.PartyStatusHud) end
+        if ns.Features.PartyGridHud then SafeStep(ns.Features.PartyGridHud.OnCombatEnd, ns.Features.PartyGridHud) end
+        if ns.Features.QuickDockHud then SafeStep(ns.Features.QuickDockHud.SyncPartyAvoidance, ns.Features.QuickDockHud) end
+        if ns.Features.QuestAnnounceModule then SafeStep(ns.Features.QuestAnnounceModule.OnCombatEnd, ns.Features.QuestAnnounceModule) end
+        if ns.Features.DungeonBrowserPage then SafeStep(ns.Features.DungeonBrowserPage.OnCombatChanged, ns.Features.DungeonBrowserPage, false) end
+        if ns.Features.ConsumablesBarHud then SafeStep(ns.Features.ConsumablesBarHud.Refresh, ns.Features.ConsumablesBarHud) end
+        if ns.Features.SpellRankAuditModule then SafeStep(ns.Features.SpellRankAuditModule.FlushPendingLevelUp, ns.Features.SpellRankAuditModule) end
+        SafeStep(SyncDirectorState, false, false)
     end)
 
     ns.Api.EventBus:OnEvent("v611:readyStart", "READY_CHECK", function()
