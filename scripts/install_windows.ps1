@@ -71,13 +71,12 @@ function Write-ErrMsg([string]$Msg) {
 }
 
 function Finish-Exit([int]$Code, [string]$Summary, [bool]$IsError) {
+    if ($IsError) {
+        Write-ErrMsg $Summary
+    } elseif (-not $Quiet) {
+        Write-Ok $Summary
+    }
     if ($PauseOnExit -and -not $Quiet) {
-        Write-Host ""
-        if ($IsError) {
-            Write-ErrMsg $Summary
-        } else {
-            Write-Ok $Summary
-        }
         Write-Host ""
         Read-Host "창을 닫으려면 Enter 키를 누르세요" | Out-Null
     }
